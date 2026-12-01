@@ -180,6 +180,22 @@ test('production rejects a terminal match start even after the short response ca
   assert.equal(responses[0].code,409);assert.equal(runtime.registry.tables.size,0);
 });
 
+test('voiding an in-flight distributed start prevents a stale authority reply from creating an orphan table',async()=>{
+  let releaseLookup,lookupStarted;const entered=new Promise(resolve=>lookupStarted=resolve);
+  const runtime={env:'prod',config:{match_control_secret:'private',game_server_directory:true},registry:createRegistry(),
+    rpc:{lobby:{getMatch:async()=>{lookupStarted();return new Promise(resolve=>releaseLookup=resolve);}}}};
+  const control=await createTournamentControl(runtime,()=>assert.fail('late start must never allocate a game'),()=>({}));
+  const replies=[],ws={readyState:1,send:raw=>replies.push(JSON.parse(String(raw)))};
+  const pending=control.handle(ws,signControl('private',{action:'distributed-start',agentId:1,matchId:99,controlVersion:1}));
+  await entered;
+  await control.handle(ws,signControl('private',{action:'invalidate',agentId:1,matchId:99,controlVersion:2}));
+  const expires=runtime.tournamentRooms.tombstones.get('1:99').expiresAt;
+  releaseLookup({id:99,agent_id:1,state:1});await pending;
+  assert.equal(replies[0].data.released,true);assert.equal(replies[1].reason,'MATCH_STATE_LOST');assert.equal(runtime.registry.tables.size,0);
+  await control.handle(ws,signControl('private',{action:'invalidate',agentId:1,matchId:99,controlVersion:3}));
+  assert.equal(runtime.tournamentRooms.tombstones.get('1:99').expiresAt,expires,'repeated cleanup cannot renew terminal protection');
+});
+
 test('signed invalidation aborts virtual tournament chips without settlement or cash-out',async()=>{
   const f=await fixture(),s=await f.start(2),room=s.data.tables[0].room_id,peer=await f.join(10001,room);
   const table=f.runtime.registry.getTable(room,1,'holdem');table.startAt=0;await f.tick();assert.ok(table.hand);

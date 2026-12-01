@@ -1,0 +1,53 @@
+{
+  "at": "2026-12-01T03:42:36.788Z",
+  "kind": "isolated-dev-transport-baseline",
+  "node": "v24.14.1",
+  "platform": "win32",
+  "cpu": "Intel(R) Xeon(R) Platinum 8369B CPU @ 2.70GHz",
+  "logicalCpus": 8,
+  "instances": 2,
+  "clients": 128,
+  "seconds": 5,
+  "completed": 287644,
+  "failed": 0,
+  "elapsedMs": 5001.229,
+  "qps": 57514.662895860194,
+  "latencyMs": {
+    "p50": 2.0875999999998385,
+    "p95": 3.0734000000002197,
+    "p99": 3.626800000000003
+  },
+  "workers": [
+    {
+      "pid": 11688,
+      "tables": 1,
+      "connections": 64,
+      "cpu": {
+        "user": 2734000,
+        "system": 1328000
+      },
+      "elapsedMs": 5002.5891,
+      "rssBytes": 206356480,
+      "eventLoopP99Ms": 11.108351,
+      "errors": []
+    },
+    {
+      "pid": 14632,
+      "tables": 1,
+      "connections": 64,
+      "cpu": {
+        "user": 3000000,
+        "system": 1532000
+      },
+      "elapsedMs": 5001.955599999999,
+      "rssBytes": 199712768,
+      "eventLoopP99Ms": 10.944511,
+      "errors": []
+    }
+  ],
+  "limitations": [
+    "Loopback only; dev authentication/wallet.",
+    "Observers and heartbeat frames; no funded betting/settlement.",
+    "Does not measure real online-player capacity, nginx, Redis, data-center or lottery latency."
+  ]
+}

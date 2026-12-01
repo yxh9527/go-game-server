@@ -36,6 +36,8 @@ export function browserSocketDomain(url) {
 export function clientEndpointScript(config = {}) {
   const endpoints = browserEndpoints(config);
   if (!Object.keys(endpoints).length) return '';
+  endpoints.game_server_urls=(config.game_servers||[]).flatMap(node=>[node.public_ws_url,node.public_hundred_ws_url]).filter(Boolean);
+  endpoints.game_server_directory=Boolean(config.game_server_directory);
   const json = JSON.stringify(endpoints).replaceAll('<', '\\u003c');
   return `<script>(function(p){
     window.__GOGAME_ENDPOINTS__=p;
@@ -57,7 +59,9 @@ export function clientEndpointScript(config = {}) {
     var Native=window.WebSocket;
     function Socket(url,protocols){
       var parsed;try{parsed=new URL(url);}catch(e){}
-      [p.game_ws_url,p.hundred_ws_url].forEach(function(target){
+      if(parsed&&p.game_server_directory&&p.game_ws_url){var base=new URL(p.game_ws_url);
+        if(parsed.hostname===base.hostname){parsed.protocol=base.protocol;url=parsed.href;}}
+      [p.game_ws_url,p.hundred_ws_url].concat(p.game_server_urls||[]).forEach(function(target){
         if(!target||!parsed)return;var configured=new URL(target);
         if(parsed.host===configured.host&&parsed.pathname===configured.pathname){parsed.protocol=configured.protocol;url=parsed.href;}
       });

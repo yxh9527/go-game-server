@@ -102,6 +102,29 @@ test("allocation groups by the game's effective default play mode", () => {
   assert.equal(registry.tables.size, 1);
 });
 
+test('fixed server slots allocate disjoint room indexes and skip reserved identities after restart',async()=>{
+  const cfg={game_room_config_id:70,room_type:19,play_mode:0,room_index:0};
+  const values=new Map();
+  const redis={async incrby(key,step){const value=(values.get(key)||0)+step;values.set(key,value);return value;}};
+  const make=slot=>{
+    const registry=createRegistry();
+    const pool=createRoomPool({registry,bus:{redis},config:{game_server_instance_slot:slot,game_server_instance_count:2}},()=>new HoldemGame());
+    return {registry,pool};
+  };
+  const first=make(0),second=make(1);
+  await first.pool.prepareIndices(1,cfg);await second.pool.prepareIndices(1,cfg);
+  const a=first.pool.allocate(1,cfg,0),b=second.pool.allocate(1,cfg,0);
+  assert.equal(a.roomId,700000);
+  assert.equal(b.roomId,700001);
+  assert.equal(a.roomIndex%2,0);
+  assert.equal(b.roomIndex%2,1);
+  assert.notEqual(a.roomId,b.roomId);
+  assert.equal(second.pool.allocate(1,{...cfg,room_index:b.roomIndex},b.roomIndex).roomId,b.roomId);
+  const restarted=make(1);
+  await restarted.pool.prepareIndices(1,cfg);
+  assert.equal(restarted.pool.allocate(1,cfg,0).roomId,700257,'reserved IDs from lost process must never be reused');
+});
+
 test("exhausted configuration indexes do not interrupt expansion of other pools", () => {
   const { pool, cfg, fill, registry, game } = fixture();
   fill(pool.create(709999, 19, 1, cfg));

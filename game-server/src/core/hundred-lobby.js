@@ -1,3 +1,4 @@
+import {canonicalHundredRows} from '../../../shared/game-server-routing.js';
 // Public hall cards reuse the game's visibility rules, never the raw hand.
 const PUBLIC_FIELDS = ['state', 'inning', 'countDown', 'ways', 'boardTypeStats',
   'showdownPokers', 'showdownTypes', 'dealPokers', 'bankerCards', 'playerCards',
@@ -32,7 +33,7 @@ export function hundredLobbySnapshot(game, table, now = Date.now()) {
 
 export function listHundredLobbyRooms(runtime, gameOf, agentId, selection = {}) {
   const now = Date.now();
-  return (runtime.configs || []).filter(row => Number(row.state ?? 1) === 1
+  return canonicalHundredRows(runtime.configs || [],runtime.registry.tables?.values()||[],agentId).filter(row => Number(row.state ?? 1) === 1
     && (selection.gameType == null || Number(row.game_type) === Number(selection.gameType))
     && (selection.roomType == null || Number(row.room_type) === Number(selection.roomType)))
     .flatMap(row => {

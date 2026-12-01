@@ -20,7 +20,11 @@ export function loadServiceConfig(service, { argv = process.argv, environment = 
   } else if (environment.GOGAME_SERVICE_CONFIG) {
     config = JSON.parse(environment.GOGAME_SERVICE_CONFIG);
   } else {
-    const app = require(ecosystemFile).apps.find(app => app.name === `gogame-${service}`);
+    const apps = require(ecosystemFile).apps;
+    const app = service === 'game-server'
+      ? apps.find(item => item.name === `gogame-${environment.GOGAME_GAME_SERVER_ID || 'game-server-1'}`)
+      : apps.find(item => item.name === `gogame-${service}`);
+    if (!app) throw new Error(`No PM2 configuration found for ${service}`);
     const mode = String(environment.GOGAME_ENV || environment.NODE_ENV || '').toLowerCase();
     const production = environment.IS_DEV === '0' || environment.IS_DEV !== '1' && ['prod', 'production', 'online', '0'].includes(mode);
     const selected = production ? app.env : app.env_development || app.env;

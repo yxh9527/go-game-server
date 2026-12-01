@@ -18,6 +18,27 @@ export async function createHandler(runtime) {
     await localConfigs.refreshRoomConfigs(runtime);
   }
   const codec = await rel(import.meta.url, "./codec.js", v);
+  const { gameServerForRoom, gameServerSlot,logGameServerFault,hundredGameServerForAgent,assertHundredAgentOwner,
+    canonicalHundredRows,canonicalHundredRoom,hundredMode,isHundredRoomType,publicGameServerDomain } = await rel(import.meta.url, '../../shared/game-server-routing.js', v);
+  runtime.hundredAgentOwners||=new Map();
+  async function hundredOwner(agentId,fresh=false){
+    if(!fresh&&runtime.hundredAgentOwners.has(Number(agentId)))return runtime.hundredAgentOwners.get(Number(agentId));
+    const owner=await hundredGameServerForAgent(runtime,agentId);
+    runtime.hundredAgentOwners.set(Number(agentId),owner);return owner;
+  }
+  const hundredIdentities=new Set();
+  for(const table of runtime.registry.tables.values())if(table.kind==='hundred'){
+    const key=`${table.agentId}:${table.roomType}:${hundredMode(table)}`;
+    if(hundredIdentities.has(key))throw new Error('同代理同百人玩法已有多张活动桌，需维护结束旧桌后切换');
+    hundredIdentities.add(key);
+  }
+  if(runtime.config?.game_servers?.length>1){
+    const node=gameServerSlot(runtime.config);
+    const signature=JSON.stringify(runtime.config.game_servers.map(item=>[item.id,item.slot,item.address,item.public_ws_url,item.public_hundred_ws_url]));
+    if(runtime.gameServerTopology&&runtime.gameServerTopology!==signature)throw new Error('Cannot change game-server topology in an active process');
+    runtime.gameServerTopology=signature;
+    runtime.gameServerNode=node;
+  }
   const messages = await rel(import.meta.url, "./messages.js", v);
   const catalog = await rel(import.meta.url, "./games/catalog.js", v);
   const holdemEngine = await rel(import.meta.url, "./games/holdem/engine.js", v);
@@ -237,7 +258,7 @@ export async function createHandler(runtime) {
     try {
       await runtime.wallet.persist(session);
     } catch (err) {
-      runtime.log.error("save score failed", err.message);
+      logGameServerFault(runtime,err,{event:'save-score-failed',session,table:runtime.registry.getTable(session.roomId,session.agentId,session.gameId)});
     }
   }
 
@@ -245,6 +266,17 @@ export async function createHandler(runtime) {
     if(!Number.isSafeInteger(Number(roomId))||Number(roomId)<=0)return null;
     const cfg = runtime.findConfig(runtime.configs, roomId, roomType);
     const game = gameOf(roomType) || gameOf(cfg?.room_type);
+    if(game?.kind==='hundred'){
+      assertHundredAgentOwner(runtime,agentId);
+      if(!cfg)return null;
+      const canonical=canonicalHundredRoom(runtime.configs,cfg,runtime.registry.tables.values(),agentId);
+      if(!canonical||Number(canonical.state??1)!==1||Number(canonical.game_room_config_id)*10000+Number(canonical.room_index||0)!==Number(roomId))return null;
+    }
+    if (roomType !== 101 && game&&game.kind!=='hundred') {
+      const owner = gameServerForRoom(runtime.config, { roomId, roomType: roomType || cfg?.room_type, agentId, gameId: game.id });
+      const current = gameServerSlot(runtime.config);
+      if (!(runtime.config?.game_server_directory&&game.kind==='normal')&&owner.id !== current.id) return null;
+    }
     let table = game ? runtime.registry.getTable(roomId, agentId, game.id) : null;
     if (table) {
       if(roomType&&Number(table.roomType)!==Number(roomType))return null;
@@ -254,6 +286,7 @@ export async function createHandler(runtime) {
     }
     // Only match can create tournament rooms; stale client joins cannot mint chips.
     if (Number(roomType) === 101) return null;
+    if((runtime.config?.game_server_directory||runtime.config?.game_servers?.length>1)&&game?.kind==='normal')return null;
     // findConfig has a legacy room-type fallback. It must not let a client
     // forge arbitrary room IDs/indexes and fill memory or exhaust the pool.
     if(cfg&&(Number(cfg.state??1)!==1||Number(cfg.room_type)!==Number(roomType||cfg.room_type)
@@ -286,7 +319,7 @@ export async function createHandler(runtime) {
       if(existing)resolveRoomGameRoute(financeRoutes,existing.cfg);
       if (existing && Number(existing.roomType) === roomType) return existing;
     }
-    const row = runtime.configs.find(row => Number(row.state ?? 1) === 1
+    const row = canonicalHundredRows(runtime.configs,runtime.registry.tables.values(),session.agentId).find(row => Number(row.state ?? 1) === 1
       && Number(row.room_type) === roomType
       && (requestedId ? Number(row.game_room_config_id) * 10000 + Number(row.room_index || 0) === requestedId
         : Number(row.play_mode) === Number(body.playMode ?? ([53, 54, 55, 56, 57, 58, 59, 60].includes(roomType) ? 0 : 1))
@@ -305,7 +338,8 @@ export async function createHandler(runtime) {
   // It never binds a room session and never uses invented client message IDs.
   async function internalRoomPool(ws, body) {
     const respond = (payload) => {
-      if (ws.readyState === 1) ws.send(JSON.stringify({ type: "room-pool-result", ...payload }));
+      if (ws.readyState === 1) ws.send(JSON.stringify({ type: "room-pool-result",
+        ...((runtime.config?.game_server_directory||runtime.config?.game_servers?.length>1)?{instanceId:gameServerSlot(runtime.config).id}:{}),...payload }));
     };
     try {
       const uid = Number(body.userId);
@@ -316,7 +350,11 @@ export async function createHandler(runtime) {
       }
       const profile = await runtime.gateway.getLoginData(uid);
       const agentId = Number(profile?.agentId) || 0;
+      if(body.action==='hundred-owner'){
+        const owner=await hundredOwner(agentId,true);respond({code:200,data:{...owner,agentId}});return;
+      }
       if(body.action==='smart-bet'){
+        await hundredOwner(agentId);assertHundredAgentOwner(runtime,agentId);
         try{respond({code:200,data:await smartBet.command({userId:uid,agentId,currency:profile.currency?.symbol||profile.currencyType||'CNY'},body.request||{})});}
         catch(error){respond({code:error.status||503,error:error.message});}return;
       }
@@ -358,6 +396,7 @@ export async function createHandler(runtime) {
         respond({code:200,data:{walletAmount:account.wallet}});return;
       }
       if (body.action === "hundred-list") {
+        await hundredOwner(agentId);assertHundredAgentOwner(runtime,agentId);
         const { listHundredLobbyRooms } = await rel(import.meta.url, './core/hundred-lobby.js', v);
         respond({ code: 200, data: listHundredLobbyRooms(runtime, gameOf, agentId, body) });
         return;
@@ -372,7 +411,18 @@ export async function createHandler(runtime) {
         respond({code:200,data:userCenter.query(query)});return;
       }
       if (body.action === "list") {
-        respond({ code: 200, data: pool.list(agentId) });
+        const node=gameServerSlot(runtime.config||{});
+        const rooms=pool.list(agentId).map(room=>({...room,gameServerId:node.id,gameServerDomain:runtime.config?.game_server_public_ws_url||node.public_ws_url}));
+        respond({ code: 200, data: rooms });
+        return;
+      }
+      if (body.action === 'carry-room') {
+        const account={userId:uid,agentId,currency:profile?.currency?.symbol||'CNY'};
+        const carry=await cashWallet.refreshCarry(account);
+        const roomId=Number(String(carry?.tableKey||'').split(':').at(-1));
+        const node=gameServerSlot(runtime.config||{});
+        const room=roomId?pool.list(agentId).find(item=>Number(item.roomId)===roomId):null;
+        respond({code:200,data:room?{...room,gameServerId:node.id,gameServerDomain:runtime.config?.game_server_public_ws_url||node.public_ws_url}:carry?{carryUnresolved:true,roomId,roomType:0}:null});
         return;
       }
       if (body.action !== "allocate") {
@@ -398,10 +448,17 @@ export async function createHandler(runtime) {
             || Number(owned.gameRoomConfigId) !== Number(cfg.game_room_config_id)) {
             throw Object.assign(new Error('当前仍有棋牌桌带入，请先离座'), { code: 503 });
           }
-          respond({ code: 200, data: owned }); return;
+          const node=gameServerSlot(runtime.config||{});
+          respond({ code: 200, data: {...owned,gameServerId:node.id,gameServerDomain:runtime.config?.game_server_public_ws_url||node.public_ws_url} }); return;
         }
       }
-      respond({ code: 200, data: pool.allocate(agentId, cfg, body.roomIndex) });
+      const node=gameServerSlot(runtime.config||{});
+      if(runtime.gameServerDraining)throw Object.assign(new Error('游戏服正在排空，不再接收新桌'),{code:503});
+      await pool.prepareIndices(agentId,cfg);
+      const auxiliary=await hundredOwner(agentId);
+      respond({ code: 200, data: {...pool.allocate(agentId, cfg, body.roomIndex),gameServerId:node.id,
+        gameServerDomain:runtime.config?.game_server_public_ws_url||node.public_ws_url,
+        hundredDomain:publicGameServerDomain(auxiliary,true),hundredGameServerId:auxiliary.id} });
     } catch (error) {
       runtime.log.error("room pool query failed", error.message);
       respond({ code: 503, error: error.code === 503 ? error.message : "房间暂不可用" });
@@ -477,7 +534,7 @@ export async function createHandler(runtime) {
       }
     })();
     table.closureTask = task;
-    task.catch((error) => runtime.log.error("room expiry refund failed; will retry", error.message))
+    task.catch(error=>logGameServerFault(runtime,error,{event:'room-expiry-cash-out-failed',table}))
       .finally(() => { delete table.closureTask; });
     return task;
   }
@@ -614,6 +671,19 @@ export async function createHandler(runtime) {
           const loginType=Number(loginTable?.roomType
             ||loginConfig&&Number(loginConfig.state??1)===1&&Math.floor(session.roomId/10000)===Number(loginConfig.game_room_config_id)&&loginConfig.room_type)||0;
           if(gameOf(loginType)&&loginType!==101)session.roomType=loginType;
+          if(body.auxiliaryOnly===true||gameOf(loginType)?.kind==='hundred'){
+            await hundredOwner(session.agentId);assertHundredAgentOwner(runtime,session.agentId);
+          }
+          if((runtime.config?.game_server_directory||runtime.config?.game_servers?.length>1)&&body.auxiliaryOnly!==true){
+            if(loginTable?.roomType===101||gameOf(loginType)?.kind==='hundred'){
+              // Match creates tournament tables before clients are admitted.
+            }else{
+              const type=Number(loginTable?.roomType||loginConfig?.room_type);
+              const owner=gameServerForRoom(runtime.config,{roomId:session.roomId,roomType:type,agentId:session.agentId});
+              if((!(runtime.config.game_server_directory&&gameOf(type)?.kind==='normal')&&owner.id!==gameServerSlot(runtime.config).id)
+                ||gameOf(type)?.kind==='normal'&&!loginTable)throw new Error('Room is not active on this game-server');
+            }
+          }
           session.authenticated = true;
           if (!await sessions.accept(ws, session, order,body)) return;
         } catch (err) {
@@ -650,6 +720,11 @@ export async function createHandler(runtime) {
     }
     if (!currentSession()) return;
     // Inline shortcuts intentionally subscribe to OTHER games (60 -> 58, 62 -> 50).
+    const hundredContext=gameOf(payload?.roomType)?.kind==='hundred'||payload?.mulRoomTypeList?.some(row=>gameOf(row.roomType)?.kind==='hundred')
+      ||payload?.roomType==null&&registeredHundredGame(session);
+    if(hundredContext){
+      await hundredOwner(session.agentId);assertHundredAgentOwner(runtime,session.agentId);
+    }
     // Discovery and registration must follow the request, without changing the selected table.
     if (msgid === SEND.GR_GET_ALL_ROOMS_REQ
       && (gameOf(payload?.roomType)?.kind === 'hundred' || gameOf(payload?.roomType)?.multiBet)) {
@@ -854,6 +929,7 @@ export async function createHandler(runtime) {
       return;
     }
     if (session.inRoom === false) return;
+    if(table.mtt?.fault){send(ws,9999,{msgCode:503,errorMsg:'比赛异常，正在作废退款'});return;}
     if(runtime.env==='prod'&&table.fairPersistence?.pending.size){void fair.flushFairProof(table);send(ws,9999,{msgCode:503,errorMsg:'验牌数据保存中，请稍后重试'});return;}
     if (msgid !== SEND.SEND_LEVEL_OUT) {
       try { cashWallet.guardCashTable(table); }
@@ -991,7 +1067,7 @@ export async function createHandler(runtime) {
     if (runtime.wallet.authoritative && !runtime.wallet.managed()) {
       if(runtime.cashTickTask)return runtime.cashTickTask;
       const batch=Promise.allSettled([...runtime.registry.tables.values()].map(table =>
-        runtime.wallet.run(() => tick(table), runtime).catch(error => { runtime.log.error('cash tick failed', error.message); throw error; })));
+        runtime.wallet.run(() => tick(table), runtime).catch(error => { logGameServerFault(runtime,error,{event:'cash-tick-failed',table}); throw error; })));
       runtime.cashTickTask=batch;
       const done=()=>{if(runtime.cashTickTask===batch)delete runtime.cashTickTask;};batch.then(done,done);
       return batch;
@@ -1013,10 +1089,13 @@ export async function createHandler(runtime) {
       }
       closing.push(leaveTable(ws, session, table, gameOf(table.roomType)).then(() => {
         if (ws.readyState !== 1) runtime.registry.drop(ws);
-      }).catch(error => runtime.log.error('room cash-out failed; will retry', error.message)));
+      }).catch(error => logGameServerFault(runtime,error,{event:'room-cash-out-failed',session,table})));
     }
     for (const table of [...runtime.registry.tables.values()]) {
       if (onlyTable && table !== onlyTable) continue;
+      if(table.mtt?.fault)continue;
+      try{
+      if(runtime.gameServerDraining&&table.kind==='normal'&&!table.mtt)table.expiresAt=Math.min(table.expiresAt||Date.now(),Date.now());
       const game = gameOf(table.roomType);
       const context = { runtime, io: tableIo(table), table };
       const currentTable=()=>runtime.registry.getTable(table.roomId,table.agentId,table.gameId)===table;
@@ -1024,7 +1103,7 @@ export async function createHandler(runtime) {
       // data-center has not durably acknowledged the existing backlog.
       if(runtime.env==='prod'&&table.fairPersistence?.pending.size){void fair.flushFairProof(table);continue;}
       try { cashWallet.guardCashTable(table); }
-      catch (error) { runtime.log.error('cash table paused', error.message); continue; }
+      catch (error) { logGameServerFault(runtime,error,{event:'cash-table-paused',table}); continue; }
       const admission = game?.afterRound?.(context);
       if (admission) {
         closing.push(admission);
@@ -1058,7 +1137,7 @@ export async function createHandler(runtime) {
             if(table.kind==='normal'&&lifecycle.isExpired(table)&&table.phase!=='playing')await expireRoom(table);
             if(currentTable()&&table.kind!=='normal'&&table.retired)runtime.registry.removeTable(table.roomId,table.agentId,table.gameId);
           },error=>{
-            runtime.log.error('game tick failed',error.message);
+            logGameServerFault(runtime,error,{event:'game-tick-failed',table});
             if(runtime.wallet.authoritative)throw error;
           }));
           continue;
@@ -1074,6 +1153,7 @@ export async function createHandler(runtime) {
         closing.push(expireRoom(table));
       }
       if (table.kind !== "normal" && table.retired) runtime.registry.removeTable(table.roomId, table.agentId, table.gameId);
+      }catch(error){throw Object.assign(error instanceof Error?error:new Error(String(error)),{gameTable:table});}
     }
     pool.expand();
     return Promise.allSettled(closing).then(results => {

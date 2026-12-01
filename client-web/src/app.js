@@ -103,7 +103,7 @@ export function createClientApp() {
     app.get([`/${version}/assets/MultyBet/${name}`, `/assets/MultyBet/${name}`], (_req, res) => {
       const current = fs.statSync(file).mtimeMs;
       if (current !== modified) {
-        adapted = adaptScratchMultiResponse(fs.readFileSync(file, 'utf8'));
+        adapted = adaptHundredCleanupResponse(adaptScratchMultiResponse(fs.readFileSync(file, 'utf8')));
         modified = current;
       }
       res.set('Cache-Control', 'no-store').type('js').send(adapted);

@@ -216,6 +216,10 @@ export const CLIENT_DEV_PATCH = `<script>
     if (early && !early.__sitPatched) {
       var take = early.take.bind(early);
       early.take = function () {
+        // The next WebHallOb.start can run before the polling bridge sees
+        // the return. Retire the previous entry before native startup is
+        // allowed to consume a cache left by dev's fallback entry path.
+        retireReturnedEntry();
         var cached = take();
         step("webHallEarly.take " + (cached && cached.openGame ? "openGame" : "empty"));
         if (cached && cached.openGame) {

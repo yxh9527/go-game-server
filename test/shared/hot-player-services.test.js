@@ -14,7 +14,7 @@ function room(roomType=19){
 }
 
 test('six player service modules use factories without replacing resident RPC, registry or watcher owners',()=>{
-  assert.equal(collectiblePlayerServiceFiles.length,6);assert.equal(collectibleModuleFiles.length,242);assert.equal(new Set(collectibleModuleFiles).size,242);
+  assert.equal(collectiblePlayerServiceFiles.length,6);assert.equal(collectibleModuleFiles.length, 244);assert.equal(new Set(collectibleModuleFiles).size, 244);
   const loader=createCollectibleEntryLoader();for(const file of collectiblePlayerServiceFiles){assert.ok(fs.existsSync(file));assert.equal(loader.handles(pathToFileURL(file).href),true);}
   for(const file of ['../../shared/rpc/index.js','../../game-server/src/registry.js','../../hall/src/projection-watch.js'])assert.equal(loader.handles(new URL(file,import.meta.url).href),false);
 });

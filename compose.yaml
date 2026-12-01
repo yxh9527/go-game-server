@@ -71,12 +71,22 @@ x-health: &health
   start_period: 60s
 
 services:
-  game-server:
+  game-server-1:
     <<: *node
-    command: ["start", "ecosystem.config.cjs", "--only", "gogame-game-server"]
+    command: ["start", "ecosystem.config.cjs", "--only", "gogame-game-server-1"]
     expose: ["11041"]
     ports:
       - "0.0.0.0:11041:11041"
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "/usr/local/lib/gogame-healthcheck.cjs", "game-server"]
+
+  game-server-2:
+    <<: *node
+    command: ["start", "ecosystem.config.cjs", "--only", "gogame-game-server-2"]
+    expose: ["11041"]
+    ports:
+      - "0.0.0.0:11142:11041"
     healthcheck:
       <<: *health
       test: ["CMD", "node", "/usr/local/lib/gogame-healthcheck.cjs", "game-server"]
@@ -88,7 +98,9 @@ services:
     ports:
       - "0.0.0.0:11040:11040"
     depends_on:
-      game-server:
+      game-server-1:
+        condition: service_healthy
+      game-server-2:
         condition: service_healthy
     healthcheck:
       <<: *health
@@ -111,7 +123,9 @@ services:
     ports:
       - "0.0.0.0:11042:11042"
     depends_on:
-      game-server:
+      game-server-1:
+        condition: service_healthy
+      game-server-2:
         condition: service_healthy
       match:
         condition: service_healthy

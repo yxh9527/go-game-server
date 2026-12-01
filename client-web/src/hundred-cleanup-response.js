@@ -3,6 +3,44 @@ export function unavailableCleanupSocket(error){
   return message.includes('当前没有hundredDomain百人服地址')||message.includes('当前无可用房间服');
 }
 
+// Native getUrlDomain() drops the path. The same authority can now host the
+// ordinary socket at / and this agent's hundred socket at /hundred.
+// Select by the complete configured endpoint, without falling back to another
+// instance's main socket or retaining a cached socket after a route change.
+export function selectHundredRoomSocket(helper,connection,sockets,canKiwi){
+  if(canKiwi){
+    const socket=[...sockets].reverse().find(item=>item?.ip);
+    if(!socket)throw new Error('当前无可用房间服');
+    helper._socketIns=socket;return socket;
+  }
+  const configured=connection?.hundredDomain;
+  if(!configured)throw new Error('当前没有hundredDomain百人服地址, 无法连接百人服');
+  function endpoint(value,protocol){
+    if(typeof value!=='string'||!value.trim())return null;
+    try{
+      const url=new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(value)?value:protocol+'//'+value.trim());
+      if(!['ws:','wss:'].includes(url.protocol)||url.username||url.password)return null;
+      // Explicit ports distinguish instances; equivalent default ports and a
+      // terminal slash normalize through URL. Other paths remain distinct.
+      return url.hostname+':'+(url.port||(url.protocol==='wss:'?'443':'80'))+(url.pathname.replace(/\/+$/,'')||'/');
+    }catch{return null;}
+  }
+  const targets=String(configured).split(',').map(value=>value.trim()).filter(Boolean);
+  const selected=sockets.find(socket=>{
+    if(!socket)return false;
+    const raw=socket._socket;
+    const current=socket.socketUrl||raw?.url;
+    // During startup native loaded() only needs the reconnect event source;
+    // ip is the actual parsed target, not a request to send before login.
+    const value=current||socket.ip;
+    const protocol=/^ws:\/\//i.test(value||'')?'ws:':'wss:';
+    const key=endpoint(value,protocol);
+    return key&&targets.some(target=>endpoint(target,protocol)===key);
+  });
+  if(!selected){helper._socketIns=null;throw new Error('当前无可用房间服');}
+  helper._socketIns=selected;return selected;
+}
+
 export function prepareSocketLogin(socket,args,primary,standaloneHundred,notify){
   if(socket.channel!==2){
     if(socket.__gogamePrimarySocket!==socket._socket){socket.__gogamePrimarySocket=socket._socket;socket.__gogamePrimaryLoginReady=false;}
@@ -79,6 +117,14 @@ export function unregisterHundredRooms(viewModel,notify,protocol,transport,isUna
 }
 
 export function adaptHundredCleanupResponse(source){
+  for(const owner of ['N','P']){
+    const marker="Object['defineProperty']("+owner+",'roomSocket',{'get':";
+    const start=source.indexOf(marker);
+    if(start<0)continue;
+    const body=start+marker.length,end=source.indexOf(",'enumerable':",body);
+    if(end<0||source.slice(body,end).includes('GOGAME_HUNDRED_SOCKET_V1'))continue;
+    source=source.slice(0,body)+"function(){/* GOGAME_HUNDRED_SOCKET_V1 */return ("+selectHundredRoomSocket.toString()+")(this,E['default']['instance']['connectRoomData'],[C['default']['ins'],D['default']['ins']],G['default']['canKiwi']);}"+source.slice(end);
+  }
   if(!source.includes('GOGAME_AUXILIARY_LOGIN_V2')){
     source=source.replace("Z['prototype']['sendLogin']=function(a0,a1){",
       "Z['prototype']['sendLogin']=function(a0,a1){/* GOGAME_AUXILIARY_LOGIN_V2 */if(("+prepareSocketLogin.toString()+")(this,Array['prototype']['slice']['call'](arguments),this['channel']===2?__require('RoomSocket')['default']['ins']:null,W['default']['isInBairenQpGame'],K['default']))return;");

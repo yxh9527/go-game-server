@@ -37,7 +37,7 @@ test('an original data-center callback transaction finishes across business repl
 });
 
 test('RPC transport and injected Redis dependency remain resident outside business factories',()=>{
-  assert.equal(collectibleRpcAccessFiles.length,6);assert.equal(collectibleModuleFiles.length,242);
+  assert.equal(collectibleRpcAccessFiles.length,6);assert.equal(collectibleModuleFiles.length, 244);
   const resolver=installHotResolver(),loader=createCollectibleEntryLoader();
   for(const file of ['utils/dataCenterGrpc.js','utils/gogameStorageGrpc.js','utils/lotteryGrpc.js','implementations/prod/prodDeps.js']){
     const url=new URL('../../shared/rpc/'+file,import.meta.url);assert.equal(loader.handles(url.href),false);url.searchParams.set('v','changed');

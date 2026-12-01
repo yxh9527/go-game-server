@@ -27,8 +27,8 @@ test('Blackjack discovers and subscribes Baccarat shortcuts without replacing it
   const f = await fixture();
   await f.send(6126, { roomType: 58, type: [] });
   const list = f.messages.find(m => m.msgid === 6230).payload;
-  assert.equal(list.length, 50); assert.ok(list.every(r => r.roomType === 58));
-  const selected = list.filter(r => r.playMode === 0).slice(0, 3);
+  assert.equal(list.length, 5); assert.ok(list.every(r => r.roomType === 58));
+  const selected = list.filter(r => r.playMode!==4).slice(0, 3);
   await f.send(6123, { roomType: 58, roomIds: selected.map(r => r.roomId), customData: 2 });
   const rooms = f.messages.findLast(m => m.msgid === 6227).payload;
   assert.equal(rooms.customData, 2); assert.equal(rooms.roomInfos.length, 3);

@@ -9,7 +9,7 @@ import baccarat from '../../game-server/src/games/baccarat/config.js';
 import dragonTiger from '../../game-server/src/games/dragon-tiger/config.js';
 
 test('five pricing and rule modules are selected without selecting bankroll or persistent transport state',()=>{
-  assert.equal(collectibleRuleFiles.length,5);assert.equal(collectibleModuleFiles.length,242);assert.equal(new Set(collectibleModuleFiles).size,242);
+  assert.equal(collectibleRuleFiles.length,5);assert.equal(collectibleModuleFiles.length, 244);assert.equal(new Set(collectibleModuleFiles).size, 244);
   const loader=createCollectibleEntryLoader();for(const file of collectibleRuleFiles){assert.ok(fs.existsSync(file));assert.equal(loader.handles(pathToFileURL(file).href),true);}
   for(const file of ['../../shared/session-revocation-listener.js','../../shared/session-revocation-listener.js'])assert.equal(loader.handles(new URL(file,import.meta.url).href),false);
 });

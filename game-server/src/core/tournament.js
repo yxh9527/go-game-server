@@ -3,6 +3,7 @@ import {randomUUID} from 'node:crypto';
 
 export async function createTournamentControl(runtime,gameOf,ioOf) {
   const {verifyControl,controlError}=await rel(import.meta.url,'../../../shared/tournament-control.js',runtime.hotVersion);
+  const {normalizeGameServers,selectGameServer,gameServerSlot}=await rel(import.meta.url,'../../../shared/game-server-routing.js',runtime.hotVersion);
   const {PUSH}=await rel(import.meta.url,'../messages.js',runtime.hotVersion);
   const {normalizeTournamentLevels,blindAt,updateTournamentClock,tournamentRestSeconds,resumeTournamentClock}=await rel(import.meta.url,'../../../shared/tournament-blinds.js',runtime.hotVersion);
   const {lateRegistrationOpen}=await rel(import.meta.url,'../../../shared/tournament-registration.js',runtime.hotVersion);
@@ -12,10 +13,18 @@ export async function createTournamentControl(runtime,gameOf,ioOf) {
   const secret=runtime.config?.match_control_secret || (runtime.env==='dev'
     ? (await rel(import.meta.url,'../../../cache/match/control.js',runtime.hotVersion)).devControlSecret : '');
   const resident=runtime.tournamentRooms ||= {matches:new Map(),nextRoomId:81000000};
+  resident.tombstones||=new Map();
   resident.processId||=randomUUID();
   const payment=runtime.env==='dev'?(await rel(import.meta.url,'../../../cache/match/wallet.js',runtime.hotVersion)).createDevTournamentWallet(runtime,ioOf):null;
   const keyOf=(agent,id)=>agent+':'+id;
   const now=()=>runtime.clock?.()??Date.now();
+  function tombstone(agentId,matchId){
+    const key=keyOf(agentId,matchId),entry=resident.tombstones.get(key);
+    if(entry&&entry.expiresAt<=now()){resident.tombstones.delete(key);return null;}
+    return entry;
+  }
+  function rememberClosed(agentId,matchId){const key=keyOf(agentId,matchId);if(!tombstone(agentId,matchId))resident.tombstones.set(key,{expiresAt:now()+3600000});}
+  function assertNotClosed(p){if(tombstone(p.agentId,p.matchId))throw Object.assign(controlError(409,'比赛已作废或回收，拒绝迟到开桌'),{reason:'MATCH_STATE_LOST'});}
   // Final competition results are persisted by match; per-hand reports are disabled.
   const reportsReady=()=>true;
   function revivalWindow(m){return lateRegistrationOpen({state:2,start_time:m.config.startedAt,delay_register_level:m.config.lateLevel,delay_register_time:m.config.lateSeconds},{...m.clock,...blindAt(m.config,now(),m.clock)},now());}
@@ -24,17 +33,18 @@ export async function createTournamentControl(runtime,gameOf,ioOf) {
   if(!Number.isSafeInteger(cleanupDelay)||cleanupDelay<0||cleanupDelay>3600000)throw controlError(400,'比赛回收等待时间无效');
   function syncClock(m){
     const previous=m.clock?.waitingIndex,wasResting=m.clock?.restUntil,previousPause=m.clock?.autoPauseIndex;
-    const clock=updateTournamentClock(m,now());
+    const clock=updateTournamentClock(m.config.distributed?{...m,tables:[...m.tables,{hand:{},phase:'playing',mtt:{closed:false}}]}:m,now());
     if(clock.autoPauseIndex!=null&&clock.autoPauseIndex!==previousPause)m.pauseVersion=(m.pauseVersion||0)+1;
     if(clock.waitingIndex!=null&&previous!==clock.waitingIndex)for(const t of m.tables)ioOf(t).broadcast(20013);
     if(clock.restUntil!=null&&clock.restUntil!==wasResting)for(const t of m.tables)ioOf(t).broadcast(20014,tournamentRestSeconds(clock,now()));
     return clock;
   }
   function snapshot(m) {
+    if(m.tables.some(table=>table.mtt?.fault))throw Object.assign(controlError(503,'比赛桌发生异常，禁止继续牌局'),{reason:'MATCH_STATE_LOST'});
     const clock=syncClock(m);
     const reportingPending=!reportsReady(m);
     const {nextUpBlindTime,...blind}=blindAt(m.config,now(),clock);
-    return {processId:resident.processId,rebuyLimit:Number(m.config.rebuyLimit||0),revision:m.revision||0,tables:m.tables.filter(t=>!t.mtt.closed).map(t=>({match_id:m.id,room_id:t.roomId,room_index:t.mtt.index,
+    return {processId:resident.processId,gameServerId:String(runtime.config?.game_server_instance_id||''),rebuyLimit:Number(m.config.rebuyLimit||0),revision:m.revision||0,tables:m.tables.filter(t=>!t.mtt.closed).map(t=>({match_id:m.id,room_id:t.roomId,room_index:t.mtt.index,
       player_nums:t.members.filter(p=>p.point>0).length,players:t.members.map(p=>p.uid)})),
       players:m.tables.flatMap(t=>t.members.map(p=>({uid:p.uid,point:p.point,openingPoint:p.openingPoint??p.point,roomId:t.roomId}))),
       clock:{...blind,restUntil:clock.restUntil||0,waitingForRest:clock.waitingIndex!=null&&!clock.restUntil,
@@ -42,6 +52,8 @@ export async function createTournamentControl(runtime,gameOf,ioOf) {
         autoPauseIndex:clock.autoPauseIndex??null,completedPauseIndex:clock.completedPauseIndex??-1},
       waitingForReentry:Boolean(m.waitingForReentry&&canWaitForReentry(m)),
       reportingPending,
+      checkpointReady:m.tables.every(t=>!t.hand&&t.phase!=='playing'&&(t.mtt.closed||now()>=t.startAt)),
+      tableStates:m.tables.map(t=>({roomId:t.roomId,handActive:Boolean(t.hand),phase:t.phase,startAt:t.startAt,closed:Boolean(t.mtt.closed)})),
       ready:!reportingPending&&!clock.pauseRequested&&clock.waitingIndex==null&&m.tables.every(t=>!t.hand&&t.phase!=='playing'&&(t.mtt.closed||t.mtt.paused&&now()>=t.startAt)),finished:Boolean(m.finished)};
   }
   function start(body) {
@@ -74,10 +86,15 @@ export async function createTournamentControl(runtime,gameOf,ioOf) {
     }
     resident.matches.set(key,m);return snapshot(m);
   }
-  function allocateTable(m,index){
+  function allocateTable(m,index,assignedRoomId){
     const game=gameOf(101),level=blindAt(m.config,now(),m.clock);
-    while([...runtime.registry.tables.values()].some(t=>t.roomId===resident.nextRoomId))resident.nextRoomId++;
-    const table=game.createTable(resident.nextRoomId++,101,{room_type:101,play_mode:0,small_blind:level.smallBlind,big_blind:level.bigBlind,
+    const nodes=normalizeGameServers(runtime.config||{}),slot=gameServerSlot(runtime.config||{}).slot;
+    const stride=nodes.length;
+    resident.nextRoomId+=((slot-(resident.nextRoomId-81000000)%stride+stride)%stride);
+    while([...runtime.registry.tables.values()].some(t=>t.roomId===resident.nextRoomId))resident.nextRoomId+=stride;
+    const roomId=assignedRoomId??resident.nextRoomId;resident.nextRoomId+=stride;
+    if(runtime.registry.getTable(roomId,m.agentId,game.id))throw controlError(409,'比赛桌身份已存在');
+    const table=game.createTable(roomId,101,{room_type:101,play_mode:0,small_blind:level.smallBlind,big_blind:level.bigBlind,
       initial_bet:level.ante,ante:level.ante,carry_min:0,force_show_card:m.config.forceShowCard?1:0,game_room_config_id:0});
     table.agentId=m.agentId;table.mtt={id:m.id,index:index+1,level:level.index,config:m.config,clock:m.clock,paused:false};
     runtime.registry.setTable(table.roomId,table,m.agentId,game.id);m.tables.push(table);return table;
@@ -185,7 +202,7 @@ export async function createTournamentControl(runtime,gameOf,ioOf) {
     if(!m.invalidated&&(!m.finished||!m.awardsAcknowledged||!reportsReady(m)||m.tables.some(t=>t.hand||t.phase==='playing')))throw controlError(409,'比赛尚有未完成牌局、回放或奖励通知');
     // Competition points are never cashed out. Keep the authenticated socket
     // alive and detach its room before discarding table-local references.
-    for(const table of m.tables){
+    for(const table of new Set([...m.tables,...(m.retiredTables||[])])){
       for(const [ws,session]of runtime.registry.sessions){
         if(Number(session.agentId)!==m.agentId||Number(session.roomId)!==table.roomId||session.gameId!==table.gameId)continue;
         session.inRoom=false;
@@ -198,7 +215,8 @@ export async function createTournamentControl(runtime,gameOf,ioOf) {
       table.mtt.finalResults?.clear();table.retired=true;
       if(runtime.registry.getTable(table.roomId,table.agentId,table.gameId)===table)runtime.registry.removeTable(table.roomId,table.agentId,table.gameId);
     }
-    m.tables=[];m.finalResults?.clear();resident.matches.delete(keyOf(m.agentId,m.id));
+    m.tables=[];delete m.retiredTables;delete m.moves;m.finalResults?.clear();resident.matches.delete(keyOf(m.agentId,m.id));
+    rememberClosed(m.agentId,m.id);
   }
   function cleanup(m){
     if(!m.finished||!m.awardsAcknowledged)throw controlError(409,'比赛尚未确认最终奖励通知');
@@ -209,38 +227,165 @@ export async function createTournamentControl(runtime,gameOf,ioOf) {
     removeFinished(m);return {released:true};
   }
   function tick(){
+    for(const [key,entry]of resident.tombstones)if(entry.expiresAt<=now())resident.tombstones.delete(key);
     for(const m of [...resident.matches.values()]){
       syncClock(m);
       if(m.cleanupAt!=null&&now()>=m.cleanupAt)cleanup(m);
+    }
+  }
+
+  function distributedStart(p){
+    const key=keyOf(p.agentId,p.matchId),existing=resident.matches.get(key);
+    if(existing){if(!existing.config.distributed)throw controlError(409,'不能把旧单实例比赛转换为分布式比赛');return snapshot(existing);}
+    const config={...p.config,levels:normalizeTournamentLevels(p.config?.levels)};
+    if(!config.distributed||!Number.isSafeInteger(config.initPoint)||config.initPoint<=0||!Number.isSafeInteger(config.startedAt))throw controlError(400,'分布式比赛配置无效');
+    if(!Array.isArray(p.roster)||!p.roster.length||p.roster.length>5000||new Set(p.roster).size!==p.roster.length||p.roster.some(uid=>!Number.isSafeInteger(uid)||uid<=0))throw controlError(400,'比赛名单无效');
+    const m={id:p.matchId,agentId:p.agentId,controlVersion:p.controlVersion,config,roster:p.roster,reentries:new Map(),tables:[],revision:Number(p.revision)||0,clock:p.clock||{delayMs:0,completedRestIndex:-1}};
+    validateDistributedTables(m,p.tables);
+    for(const row of p.tables){
+      const table=allocateTable(m,row.room_index-1,row.room_id);
+      table.members=row.players.map((player,pos)=>({...player,pos,state:1,bot:false,lastOperation:0,totalBet:0,streetBet:0,dealer:false,clubId:0}));
+      table.standby=false;gameOf(101).queueStart(table);table.mtt.paused=true;
+    }
+    resident.matches.set(key,m);return snapshot(m);
+  }
+  function validateDistributedTables(m,tables){
+    if(!Array.isArray(tables)||tables.length>5000)throw controlError(400,'分布式比赛桌无效');
+    const ids=new Set(),players=new Set(),node=gameServerSlot(runtime.config||{});
+    for(const table of tables){
+      if(!Number.isSafeInteger(table.room_id)||table.room_id<81000000||ids.has(table.room_id)||!Array.isArray(table.players)||table.players.length>7)throw controlError(400,'比赛桌身份或人数无效');
+      ids.add(table.room_id);
+      for(const player of table.players){
+        if(!m.roster.includes(player.uid)||players.has(player.uid)||!Number.isSafeInteger(player.point)||player.point<=0)throw controlError(400,'比赛桌名单或积分无效');
+        players.add(player.uid);
+      }
+      if(table.gameServerId!==node.id)throw controlError(403,'比赛桌不属于当前实例');
+    }
+  }
+  function distributedCheckpoint(m,p){
+    if(!m.config.distributed)throw controlError(409,'比赛不是分布式模式');
+    const target=p.checkpoint;
+    if(!target||!Number.isSafeInteger(target.version)||typeof target.digest!=='string')throw controlError(400,'比赛协调检查点无效');
+    if(m.revision===target.version){
+      if(m.committedDigest!==target.digest)throw controlError(409,'比赛检查点摘要冲突');
+      if(p.action==='distributed-release'&&m.releasedRevision!==target.version)releaseDistributed(m,target);
+      return snapshot(m);
+    }
+    if(target.version!==m.revision+1||!snapshot(m).checkpointReady)throw controlError(409,'比赛桌尚未全部完成当前手牌');
+    const nextRoster=target.roster;
+    if(!Array.isArray(nextRoster)||new Set(nextRoster).size!==nextRoster.length||nextRoster.some(uid=>!Number.isSafeInteger(uid)||uid<=0))throw controlError(400,'下一检查点名单无效');
+    const local=target.tables.filter(table=>table.gameServerId===gameServerSlot(runtime.config||{}).id);
+    validateDistributedTables({...m,roster:nextRoster},local);
+    if(p.action==='distributed-prepare'){
+      m.preparedDigest=target.digest;return {processId:resident.processId,prepared:true};
+    }
+    if(p.action!=='distributed-commit'||m.preparedDigest!==target.digest)throw controlError(409,'比赛检查点尚未准备');
+    const previous=m.tables,oldMembers=new Map(previous.flatMap(table=>table.members.map(member=>[member.uid,member])));
+    m.moves=[];
+    for(const table of previous)for(const member of table.members){
+      const destination=target.tables.find(row=>row.players.some(player=>player.uid===member.uid));
+      if(destination&&destination.room_id!==table.roomId)m.moves.push({table,uid:member.uid,roomId:destination.room_id});
+    }
+    const retained=[];
+    m.roster=nextRoster;m.reentries=new Map(Object.entries(target.reentries||{}).map(([uid,count])=>[Number(uid),count]));
+    for(const row of local){
+      let table=previous.find(table=>table.roomId===row.room_id);
+      if(!table)table=allocateTable(m,row.room_index-1,row.room_id);
+      table.members=row.players.map((player,pos)=>({...oldMembers.get(player.uid),...player,pos,state:1,bot:false,
+        hole:[],folded:false,allIn:false,streetBet:0,totalBet:0,lastOperation:0}));
+      table.hand=null;table.phase='starting';table.startAt=now()+500;
+      table.mtt.paused=true;table.mtt.finished=Boolean(target.finished);table.mtt.closed=false;table.mtt.reentries=m.reentries;
+      retained.push(table);
+    }
+    m.retiredTables=previous.filter(table=>!retained.includes(table));
+    for(const table of m.retiredTables){table.mtt.paused=true;table.mtt.closed=true;}
+    m.tables=retained;m.revision=target.version;m.committedDigest=target.digest;
+    m.finished=Boolean(target.finished);m.waitingForReentry=Boolean(target.waitingForReentry);
+    return snapshot(m);
+  }
+  function releaseDistributed(m,target){
+    if(m.releasedRevision===target.version)return;
+    m.releasedRevision=target.version;
+    for(const move of m.moves||[])ioOf(move.table).sendUser(move.uid,20004,{mttId:m.id,roomId:move.roomId});
+    for(const table of m.retiredTables||[]){
+      for(const [ws,session] of runtime.registry.sessions)if(session.agentId===m.agentId&&session.roomId===table.roomId){
+        if(!(m.moves||[]).some(move=>move.uid===session.userId))ioOf(table).send(ws,20004,{mttId:m.id,roomId:target.tables[0]?.room_id});
+        session.inRoom=false;
+      }
+      runtime.registry.removeTable(table.roomId,m.agentId,table.gameId);
+    }
+    delete m.moves;delete m.retiredTables;
+    for(const table of m.tables){
+      table.mtt.paused=Boolean(m.finished||m.waitingForReentry);table.startAt=Math.max(table.startAt,now()+500);
+      if(m.finished)ioOf(table).broadcast(20007,{mttId:m.id});
+      else ioOf(table).broadcast(PUSH.ROOM_INFO,gameOf(101).roomInfo(table));
     }
   }
   async function handle(ws,body) {
     try{
       const p=verifyControl(secret,body);
       if(!Number.isSafeInteger(p.agentId)||p.agentId<=0||!Number.isSafeInteger(p.matchId)||p.matchId<=0)throw controlError(400,'比赛身份无效');
-      const data=['status','cleanup','invalidate','pause'].includes(p.action)?await dispatch(p):await dedup.run('control:'+tournamentRequestKey(p),()=>dispatch(p));
+      if(runtime.config?.game_servers?.length>1&&!runtime.config.game_server_directory){
+        const owner=selectGameServer(runtime.config,`tournament:${p.agentId}:${p.matchId}`);
+        if(owner.id!==gameServerSlot(runtime.config).id)throw controlError(409,'比赛不属于此游戏服');
+      }
+      const data=p.action.startsWith('distributed-')||['status','cleanup','invalidate','pause'].includes(p.action)?await dispatch(p):await dedup.run('control:'+tournamentRequestKey(p),()=>dispatch(p));
       if(ws.readyState===1)ws.send(JSON.stringify({code:200,data}));
     }catch(error){if(ws.readyState===1)ws.send(JSON.stringify({code:error.status||503,error:error.message,reason:error.reason}));}
   }
   async function dispatch(p) {
       let data;
-      if(p.action==='payment'){
+      const current=resident.matches.get(keyOf(p.agentId,p.matchId));
+      if(current?.config.distributed||p.action.startsWith('distributed-')){
+        if(!Number.isSafeInteger(p.controlVersion)||p.controlVersion<=0)throw controlError(409,'分布式比赛控制序号缺失');
+        if(current&&p.controlVersion<(current.controlVersion||0))throw controlError(409,'比赛控制请求已被新协调者取代');
+        if(current)current.controlVersion=p.controlVersion;
+      }
+      if(p.action==='distributed-start'){
+        assertNotClosed(p);
+        if(runtime.gameServerDraining&&p.tables?.length)throw controlError(409,'实例排空，不接收新比赛桌');
+        if(runtime.env==='prod'){
+          const row=await runtime.rpc.lobby.getMatch(p.matchId);
+          if(!row||Number(row.agent_id)!==p.agentId||![1,2].includes(Number(row.state)))throw controlError(409,'比赛不允许创建牌桌');
+        }
+        assertNotClosed(p);
+        return distributedStart(p);
+      }else if(p.action==='payment'){
         if(!payment)throw controlError(403,'本地比赛钱包不适用于生产');
         data=await payment(p);
       } else if(p.action==='start'){
+        assertNotClosed(p);
         // After a completed table is reclaimed, an old signed start must not
         // recreate it when the short response cache expires.
         if(runtime.env==='prod'){
           const row=await runtime.rpc?.lobby?.getMatch(p.matchId);
           if(!row||Number(row.agent_id)!==p.agentId||![1,2].includes(Number(row.state)))throw controlError(409,'比赛已结束或不允许创建牌桌');
         }
+        assertNotClosed(p);
         data=start(p);
       }
       else {
         const m=resident.matches.get(keyOf(p.agentId,p.matchId));
-        if(!m&&p.action==='invalidate')return {invalidated:true,released:true};
+        if(!m&&p.action==='invalidate'){rememberClosed(p.agentId,p.matchId);return {invalidated:true,released:true};}
+        if(!m&&p.action==='distributed-detach')return {released:true};
         if(!m&&p.action==='cleanup')return {released:true};
         if(!m)throw Object.assign(controlError(404,'比赛牌桌不存在'),{reason:'MATCH_STATE_LOST'});
+        if(p.action==='distributed-initial-release'){
+          if(!m.config.distributed)throw controlError(409,'比赛不是分布式模式');
+          if(!m.initialReleased){m.initialReleased=true;for(const table of m.tables){table.mtt.paused=false;table.startAt=now()+500;}}
+          return snapshot(m);
+        }
+        if(p.action==='distributed-detach'){
+          if(!m.config.distributed||m.tables.length)throw controlError(409,'比赛实例仍有活动桌');
+          resident.matches.delete(keyOf(m.agentId,m.id));return {released:true};
+        }
+        if(p.action==='distributed-clock'){
+          if(!m.config.distributed)throw controlError(409,'比赛不是分布式模式');
+          m.clock={...p.clock};m.pauseVersion=p.pauseVersion;
+          for(const table of m.tables)table.mtt.clock=m.clock;
+          return {processId:resident.processId,synced:true};
+        }
+        if(p.action.startsWith('distributed-'))return distributedCheckpoint(m,p);
         if(p.action==='invalidate'){
           if(m.awardsAcknowledged)throw controlError(409,'已确认最终奖励的比赛不可按异常在局作废');
           m.invalidated=true;

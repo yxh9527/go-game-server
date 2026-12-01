@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import http from 'node:http';
 import {createClientApp} from '../../client-web/src/app.js';
-import {adaptHundredCleanupResponse,unregisterHundredRooms,unavailableCleanupSocket,prepareSocketLogin} from '../../client-web/src/hundred-cleanup-response.js';
+import {adaptHundredCleanupResponse,unregisterHundredRooms,unavailableCleanupSocket,prepareSocketLogin,selectHundredRoomSocket} from '../../client-web/src/hundred-cleanup-response.js';
 const file=new URL('../../static/client/2.0.1279/assets/BairenMultyBet/index.74b50.js',import.meta.url);
 const original=fs.readFileSync(file,'utf8'),adapted=adaptHundredCleanupResponse(original);
 const protocol={Request:{MB_UNREG_ROOMS_REQ:6124},Response:{MB_UNREG_ROOMS_RES:6225}};
@@ -17,6 +17,58 @@ function fixture(){
   const run=()=>unregisterHundredRooms(viewModel,notify,protocol,transport,unavailableCleanupSocket);
   return {listeners,events,sent,notify,raw,socket,transport,viewModel,run};
 }
+
+test('both native multi-bet selectors match the hundred path instead of comparing only its authority',()=>{
+  const main=fs.readFileSync(new URL('../../static/client/2.0.1279/assets/main/index.88f4e.js',import.meta.url),'utf8');
+  const parseStart=main.indexOf("U['parseURL']=")+"U['parseURL']=".length;
+  const parseEnd=main.indexOf(",U['getUrlDomain']=",parseStart);
+  const utils={parseURL:vm.runInNewContext('('+main.slice(parseStart,parseEnd)+')'),getUrlDomain(value){return this.parseURL(value).domain;}};
+  for(const [bundle,name,owner]of [['MultyBet','4816c','N'],['BairenMultyBet','74b50','P']]){
+    const original=fs.readFileSync(new URL(`../../static/client/2.0.1279/assets/${bundle}/index.${name}.js`,import.meta.url),'utf8');
+    const primary={socketUrl:'wss://172.21.211.219:10033/',send:()=>assert.fail('hundred requests cannot use the ordinary socket')};
+    const sent=[],auxiliary={socketUrl:'wss://172.21.211.219:10033/hundred',send:(...args)=>sent.push(args)};
+    const conf={hundredDomain:'172.21.211.219:10033/hundred'},context={URL,
+      A:{default:utils},B:{default:utils},C:{default:{ins:primary}},D:{default:{ins:auxiliary}},
+      E:{default:{instance:{connectRoomData:conf}}},G:{default:{canKiwi:false}},console:{log(){}},
+    };
+    function getter(source){const marker="Object['defineProperty']("+owner+",'roomSocket',{'get':",a=source.indexOf(marker)+marker.length,b=source.indexOf(",'enumerable':",a);return vm.runInNewContext('('+source.slice(a,b)+')',context);}
+    assert.equal(utils.getUrlDomain(auxiliary.socketUrl),'172.21.211.219:10033','native helper excludes /hundred');
+    assert.throws(()=>getter(original).call({}),/当前无可用房间服/,'reproduce the reported error with the real original getter');
+    const adapted=adaptHundredCleanupResponse(original),helper={_socketIns:primary};
+    Object.defineProperty(helper,'roomSocket',{get:getter(adapted)});
+    assert.equal(helper.roomSocket,auxiliary);helper.roomSocket.send(6123,{roomType:58});assert.equal(sent.length,1);
+    assert.equal(adaptHundredCleanupResponse(adapted),adapted);new vm.Script(adapted);
+  }
+});
+
+test('MultyBet native loaded registers the correct reconnect event and initializes when hundredDomain has a path',()=>{
+  const raw=fs.readFileSync(new URL('../../static/client/2.0.1279/assets/MultyBet/index.4816c.js',import.meta.url),'utf8'),source=adaptHundredCleanupResponse(raw);
+  const events=[],gameEvents=[],notifications=[],auxiliary={socketUrl:'ws://game.test:8446/hundred'},primary={socketUrl:'ws://game.test:8446/'};
+  const helper={};Object.defineProperties(helper,{roomSocket:{get:()=>selectHundredRoomSocket(helper,{hundredDomain:'game.test:8446/hundred'},[primary,auxiliary],false)},
+    socketReconnectEvent:{get(){return this.roomSocket===primary?'primary-reconnect':'auxiliary-reconnect';}}});
+  const marker="O['prototype']['loaded']=",start=source.indexOf(marker)+marker.length,end=source.indexOf(",O['prototype']['unload']=",start);
+  assert.ok(start>marker.length&&end>start);
+  const loaded=vm.runInNewContext('('+source.slice(start,end)+')',{
+    D:{default:{getInt:()=>0}},E:{default:{on:(...args)=>events.push(args)}},I:{default:helper},
+    H:{MBDef:{Event:{Main:'main',CHIP_CLICK:'chip'}}},cc:{game:{EVENT_SHOW:'show',EVENT_HIDE:'hide',on:(...args)=>gameEvents.push(args)}},
+  });
+  let registered=false;const owner={module:{notify:{on:(...args)=>notifications.push(args)}},sendRegRoomsReq(){registered=true;},__currentCategory:1};
+  assert.doesNotThrow(()=>loaded.call(owner));assert.equal(events[0][0],'auxiliary-reconnect');assert.equal(gameEvents.length,2);assert.equal(notifications.length,1);
+  events[0][1]();assert.equal(registered,true);
+});
+
+test('hundred endpoint selection keeps instance ports and paths distinct and rechecks cached selections',()=>{
+  const helper={},primary={socketUrl:'wss://game.test:8445/'},wrong={socketUrl:'wss://game.test:8446/hundred'},right={socketUrl:'wss://game.test:8445/hundred'};
+  const pick=domain=>selectHundredRoomSocket(helper,{hundredDomain:domain},[primary,wrong,right],false);
+  assert.equal(pick('game.test:8445/hundred'),right);assert.equal(pick('game.test:8446/hundred'),wrong,'new agent route replaces cached connection');
+  assert.equal(pick('wss://GAME.test:8445/hundred/'),right);assert.equal(pick('other.test:8445/hundred, game.test:8446/hundred'),wrong);
+  assert.throws(()=>pick('game.test:8447/hundred'),/当前无可用房间服/);assert.equal(helper._socketIns,null);
+  assert.throws(()=>pick(''),/当前没有hundredDomain/);
+  assert.equal(selectHundredRoomSocket({}, {hundredDomain:'game.test:443'},[{socketUrl:'wss://game.test/'}],false).socketUrl,'wss://game.test/');
+  assert.throws(()=>selectHundredRoomSocket({}, {hundredDomain:'wss://game.test/'},[{socketUrl:'ws://game.test/'}],false),/当前无可用房间服/,'implicit 443 and 80 remain distinct ports');
+  const connecting={ip:'game.test:8445/hundred',_socket:null};assert.equal(selectHundredRoomSocket({}, {hundredDomain:'game.test:8445/hundred'},[connecting],false),connecting);
+  assert.equal(selectHundredRoomSocket({},null,[{ip:'main'},{ip:'auxiliary'}],true).ip,'auxiliary','native Kiwi preference remains auxiliary first');
+});
 
 test('cleanup completes when the native selector cannot find an available room server',async()=>{
   const src=original,anchor="Object['defineProperty'](P,'roomSocket',{'get':",start=src.indexOf(anchor)+anchor.length,end=src.indexOf(",'enumerable':",start);
@@ -165,6 +217,13 @@ test('native cleanup response compiles, is idempotent, and serves both routes wi
       const response=await fetch('http://127.0.0.1:'+server.address().port+prefix+'/assets/BairenMultyBet/index.74b50.js');
       assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'no-store');assert.equal(await response.text(),adapted);
     }
+    const multiFile=new URL('../../static/client/2.0.1279/assets/MultyBet/index.4816c.js',import.meta.url),multi=fs.readFileSync(multiFile,'utf8');
+    for(const prefix of ['/2.0.1279','']){
+      const response=await fetch('http://127.0.0.1:'+server.address().port+prefix+'/assets/MultyBet/index.4816c.js'),source=await response.text();
+      assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'no-store');assert.ok(source.includes('GOGAME_HUNDRED_SOCKET_V1'));new vm.Script(source);
+      assert.ok(source.includes("if(Number("),'existing scratch multi response adapter stays enabled');
+    }
+    assert.equal(fs.readFileSync(multiFile,'utf8'),multi);
     assert.equal(fs.readFileSync(file,'utf8'),original);
   }finally{await new Promise(resolve=>server.close(resolve));}
 });

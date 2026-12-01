@@ -38,6 +38,14 @@ export async function createApp(runtime) {
   const wrap = (fn) => (req, res, next) => {
     Promise.resolve(fn(req, res, next)).catch(next);
   };
+  const {createGameServerDirectory}=await rel(import.meta.url,'../../shared/game-server-routing.js',v);
+  const instanceDirectory=()=>createGameServerDirectory(runtime.bus?.redis||runtime.rpc?.bus?.redis,runtime.config);
+  admin.get('/game-servers',wrap(async(_req,res)=>{
+    res.set('Cache-Control','no-store').json({code:0,msg:'ok',data:await instanceDirectory().list({includeOffline:true})});
+  }));
+  admin.post('/game-servers/:id/drain',wrap(async(req,res)=>{
+    res.json({code:0,msg:'ok',data:await instanceDirectory().drain(req.params.id,req.body?.draining)});
+  }));
 
   admin.use('/matches/:id', wrap(async (req,_res,next) => {
     const row=await matches.get(Number(req.params.id));

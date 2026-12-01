@@ -337,7 +337,7 @@ test('an asynchronously failed real game tick rolls back staged chips and never 
   let admissions=0;game.afterRound=()=>{admissions++;};game.tick=async()=>{f.member.point-=100;table.phase='partial';f.wallet.deliver(()=>delivered.push('partial success'));await Promise.resolve();throw Error('asynchronous engine failure');};
   try{
     const result=await handler.tick();assert.equal(result.length,1);assert.equal(result[0].status,'rejected');assert.match(result[0].reason.message,/asynchronous engine failure/);
-    assert.equal(f.requests.length,1,'failed tick committed a partial financial mutation');assert.equal(f.stored.balance,1000);assert.equal(f.session.wallet,1000);assert.equal(f.member.point,500);assert.equal(table.phase,phase);assert.deepEqual(delivered,[]);assert.equal(f.runtime.cashTickTask,undefined);assert.ok(logs.some(row=>row[0]==='game tick failed'));
+    assert.equal(f.requests.length,1,'failed tick committed a partial financial mutation');assert.equal(f.stored.balance,1000);assert.equal(f.session.wallet,1000);assert.equal(f.member.point,500);assert.equal(table.phase,phase);assert.deepEqual(delivered,[]);assert.equal(f.runtime.cashTickTask,undefined);assert.ok(logs.some(row=>{try{const record=JSON.parse(row[0]);return record.event==='game-tick-failed'&&record.roomId===undefined&&record.error.message==='asynchronous engine failure';}catch{return false;}}));
     assert.equal(admissions,1,'failed engine tick ran post-round cleanup');
     game.tick=async()=>{f.member.point-=50;table.phase='accepted';};await handler.tick();assert.equal(f.requests.length,2);assert.equal(f.member.point,450);assert.equal(f.stored.balance,950);assert.equal(table.phase,'accepted');
   }finally{game.tick=originalTick;game.afterRound=originalAfter;}

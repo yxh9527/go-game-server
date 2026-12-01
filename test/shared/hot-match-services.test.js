@@ -15,8 +15,8 @@ async function services(f,x,revision){
 
 test('match business factories are selected while scheduler transport stays resident',()=>{
   const loader=createCollectibleEntryLoader();
-  assert.equal(collectibleMatchServiceFiles.length,14);
-  assert.equal(collectibleModuleFiles.length,242);
+  assert.equal(collectibleMatchServiceFiles.length,15);
+  assert.equal(collectibleModuleFiles.length, 244);
   for(const file of collectibleMatchServiceFiles)assert.equal(loader.handles(pathToFileURL(file).href),true);
   assert.equal(loader.handles(new URL('../../match/src/scheduler-loop.js',import.meta.url).href),false);
 });

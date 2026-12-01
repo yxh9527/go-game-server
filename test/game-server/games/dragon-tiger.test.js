@@ -103,9 +103,9 @@ test('Baccarat multi-room fallback retains the native other/banker point arrays'
   assert.equal(renderer.labels.pointsLb2.string, '7');
 });
 
-test('Dragon Tiger catalog uses the five captured tables and all four native modes', () => {
+test('Dragon Tiger canonical catalog exposes one room for each of its four native modes', () => {
   const logic = createRoomLogic(decode), rows = seedRooms(), selected = logic.filterRooms(rows, { gameType: 1003 });
-  assert.equal(selected.length, 5); assert.deepEqual([...new Set(selected.map(r => r.play_mode))].sort(), [0,1,3,4]);
+  assert.equal(selected.length, 4); assert.deepEqual([...new Set(selected.map(r => r.play_mode))].sort(), [0,1,3,4]);
   for (const row of selected) {
     assert.equal(row.room_type, 59);
     assert.equal(logic.findRoom(rows, { roomType: 59, playMode: row.play_mode, roomIndex: row.room_index }), row);

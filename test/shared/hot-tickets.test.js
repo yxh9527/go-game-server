@@ -19,7 +19,7 @@ function fixture(){
 }
 
 test('ticket factories are selected without moving inventory, money or original queue ownership',()=>{
-  assert.equal(collectibleTicketFiles.length,3);assert.equal(collectibleModuleFiles.length,242);assert.equal(new Set(collectibleModuleFiles).size,242);
+  assert.equal(collectibleTicketFiles.length,3);assert.equal(collectibleModuleFiles.length, 244);assert.equal(new Set(collectibleModuleFiles).size, 244);
   const loader=createCollectibleEntryLoader();for(const file of collectibleTicketFiles){assert.ok(fs.existsSync(file));assert.equal(loader.handles(pathToFileURL(file).href),true);}
   for(const file of ['../../game-server/src/registry.js','../../shared/session-revocation-listener.js','../../shared/rpc/index.js'])assert.equal(loader.handles(new URL(file,import.meta.url).href),false);
 });

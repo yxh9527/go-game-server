@@ -7,7 +7,7 @@ import {coreHelperFixture} from '../fixtures/hot-core-helpers.mjs';
 import {collectibleCoreHelperFiles,collectibleModuleFiles,createCollectibleEntryLoader} from '../../shared/hot-entry-factory.js';
 
 test('five shared projection and sampling helpers are selected without replacing resident wallet or room owners',()=>{
-  assert.equal(collectibleCoreHelperFiles.length,5);assert.equal(collectibleModuleFiles.length,242);assert.equal(new Set(collectibleModuleFiles).size,242);
+  assert.equal(collectibleCoreHelperFiles.length,5);assert.equal(collectibleModuleFiles.length, 244);assert.equal(new Set(collectibleModuleFiles).size, 244);
   const loader=createCollectibleEntryLoader();for(const file of collectibleCoreHelperFiles){assert.ok(fs.existsSync(file));assert.equal(loader.handles(pathToFileURL(file).href),true);}
   for(const file of ['../../game-server/src/registry.js','../../shared/session-revocation-listener.js','../../shared/session-revocation-listener.js'])assert.equal(loader.handles(new URL(file,import.meta.url).href),false);
 });

@@ -1,6 +1,8 @@
 # Docker Compose 部署：四个 Node 服务，集中配置，无需 .env
 
-本项目只部署 hall、match、client-web、game-server 四个容器，nginx、域名和证书由第三方平台维护。容器内使用 pm2-runtime，服务端运行编译后的 CJS；client-web 自动多进程，共用 4000。
+多实例配置、两个公开 WS 入口、Redis 租约和首次切换流程见 [game-server 多实例](game-server多实例.md)。当前四类服务共五个容器，其中 game-server-1/2 各为独立进程。
+
+本项目部署 hall、match、client-web、两个 game-server 实例；nginx、域名和证书由第三方平台维护。容器内使用 pm2-runtime，服务端运行编译后的 CJS；client-web 自动多进程，共用 4000。
 
 Docker 默认始终使用线上模式：NODE_ENV=production、GOGAME_ENV=prod、IS_DEV=0，生产配置的钱包模式为 online。镜像标签统一为 gogame-node:production，不使用开发内存钱包或 local 模式。
 
@@ -19,11 +21,12 @@ Docker 默认始终使用线上模式：NODE_ENV=production、GOGAME_ENV=prod、
 浏览器 → 第三方平台 nginx
            ├─ 大厅入口 → Docker主机:11042 → hall:11042
            ├─ 资源入口 → Docker主机:4000  → client-web:4000
-           ├─ WS入口   → Docker主机:11041 → game-server:11041
+           ├─ WS入口A  → Docker主机:11041 → game-server-1:11041
+           ├─ WS入口B  → Docker主机:11142 → game-server-2:11041
            └─ 管理入口 → Docker主机:11040 → match:11040
 
-hall → game-server:11041、match:11040（Docker 内部网络）
-match → game-server:11041（Docker 内部网络）
+hall → game-server-1/2:11041、match:11040（Docker 内部网络）
+match → 全场协调，不同比赛桌分配到 game-server-1/2:11041
 Node → 既有 data-center、lottery、Redis
 ```
 
@@ -103,7 +106,7 @@ const common = {
 
 IP 为示例，按真实后端修改。data-center 凭证必须匹配后端；Redis 无密码时填空字符串。lottery 也支持既有 nodes/agents 路由对象。现有后端协议、数据库表、代理和房间配置必须已部署，不能用前端可打开代替资金接口联调。
 
-后端在 Docker 宿主机时可用 host.docker.internal:端口；后端要监听容器可达网卡。容器内的 127.0.0.1 指自己，不能访问其他容器或宿主机。Docker 模式下内部 gameAddress/matchAddress 已自动使用 game-server:11041、match:11040，通常不用修改。
+后端在 Docker 宿主机时可用 host.docker.internal:端口；后端要监听容器可达网卡。容器内的 127.0.0.1 指自己，不能访问其他容器或宿主机。Docker 模式下内部 gameAddress/matchAddress 已自动使用 game-server-1:11041、match:11040，通常不用修改。
 
 ### 第三方平台公开地址
 
@@ -136,6 +139,15 @@ services['client-web'].client_web_workers 可直接填 4 或 'auto'（auto 最�
 
 ## 5. 启动
 
+### game-server 按桌分配
+
+Compose 默认启动两个实例：`game-server-1` 对应 slot 0、宿主机端口 11041；`game-server-2` 对应 slot 1、宿主机端口 11142。两个容器内部监听都为 11041。第三方平台应把两个不同的公开 WS 地址分别转到这两个宿主机端口；集中配置默认对应公开端口 8445/8446。
+
+普通棋牌房间池（roomType 19/24/25/26/27/28/30/31/32）使用 Redis 动态目录和全局原子 roomIndex 高水位。同桌玩家和重连拿到原桌主地址，新桌在可接收实例间分配。单场比赛可跨实例分桌，match 全场统一检查点和时钟；百人游戏按代理固定实例，不同代理可在不同实例，同代理同游戏同玩法只有一个房间。两个实例的 /hundred 路径都要由平台转发到各自后端，hall 返回真实的代理辅助地址，不再全指向第一实例。
+
+首次从旧单实例/固定槽位版切换需维护排空；切换后支持在线发现新增实例及排空缩容。普通游戏异常只记录详细日志、不恢复牌局；比赛异常作废并原路全额退款。增容、排空 API、Redis 数据生命周期和迁桌细节见 [game-server 多实例](game-server多实例.md)。配套 `compose.scale-out.yaml` 可在线增加第三实例，原 hall/match 无需重启；新增 WS 入口仍由第三方平台配置。
+
+
 完成挂载目录和集中配置后，在源仓库根目录执行：
 
 ```sh
@@ -146,16 +158,18 @@ docker compose logs -f --tail=100 hall
 
 不需要复制或加载环境配置文件。game-server 健康后启动 match，hall 等待这两项，client-web 独立启动。容器内 pm2-runtime 前台托管应用，不需要 pm2 save/startup。unhealthy 标记本身不自动重建容器。
 
-首次部署需检查已有进程是否占用映射端口。当前环境没有 Docker CLI/Daemon，不能代替实际部署机的 config/build/up 验证。
+首次部署需检查已有进程是否占用映射端口。已使用临时 Compose v2.32.4 验证默认及增容配置，当前环境没有 Docker daemon，仍需在实际部署机验证 build/up。
 
 ## 6. 验证和第三方对接
 
 ```sh
-docker compose logs --tail=100 game-server
+docker compose logs --tail=100 game-server-1 game-server-2
 docker compose logs --tail=100 match
 docker compose logs --tail=100 client-web
 docker compose exec hall node /usr/local/lib/gogame-healthcheck.cjs hall
-docker compose exec game-server node /usr/local/lib/gogame-healthcheck.cjs game-server
+docker compose exec game-server-1 node /usr/local/lib/gogame-healthcheck.cjs game-server
+
+docker compose exec hall node /usr/local/lib/gogame-validate.cjs /Server
 
 curl -fsS http://127.0.0.1:11042/health
 curl -fsS http://127.0.0.1:11040/health

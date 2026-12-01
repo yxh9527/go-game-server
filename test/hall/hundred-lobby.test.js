@@ -8,6 +8,7 @@ import { createRegistry, findConfig } from '../../game-server/src/registry.js';
 import { loadGames, gameOf } from '../../game-server/src/games/catalog.js';
 import { hundredLobbySnapshot, listHundredLobbyRooms } from '../../game-server/src/core/hundred-lobby.js';
 import { seedRooms } from '../../cache/rpc/seed.js';
+import {canonicalHundredRows} from '../../shared/game-server-routing.js';
 
 test('hundred lobby snapshots cover every game without creating rooms or leaking future results', async () => {
   const games = await loadGames('hundred-lobby-unit');
@@ -15,7 +16,7 @@ test('hundred lobby snapshots cover every game without creating rooms or leaking
   const runtime = { configs: rows, registry: createRegistry() };
   const select = type => gameOf(games, type);
   const cold = listHundredLobbyRooms(runtime, select, 1);
-  assert.equal(cold.length, rows.length);
+  assert.equal(cold.length, canonicalHundredRows(rows).length);
   assert.equal(runtime.registry.tables.size, 0);
   for (const row of cold) {
     assert.equal(row.gameStatus, 0);

@@ -1,11 +1,14 @@
 // Both native multi-bet panels share one socket, but own separate customData contexts.
+import {canonicalHundredRows,canonicalHundredRoom,hundredMode,assertHundredAgentOwner} from '../../../shared/game-server-routing.js';
 // Keep the selected single table independent from those cross-game subscriptions.
 export function configuredHundredRooms(runtime, game, session,checkConfig=()=>{}) {
-  return (runtime.configs || []).filter(row => Number(row.state ?? 1) === 1
+  if(game.kind==='hundred')assertHundredAgentOwner(runtime,session.agentId);
+  return canonicalHundredRows(runtime.configs || [],runtime.registry.tables.values(),session.agentId).filter(row => Number(row.state ?? 1) === 1
     && game.roomTypes.includes(Number(row.room_type))).map(row => {
     checkConfig(row);
     const id = Number(row.game_room_config_id) * 10000 + Number(row.room_index || 0);
-    let table = runtime.registry.getTable(id, session.agentId, game.id);
+    let table = runtime.registry.listAgentGameRooms(session.agentId,game.id).find(table=>table.kind==='hundred'
+      &&Number(table.roomType)===Number(row.room_type)&&hundredMode(table)===hundredMode(row))||runtime.registry.getTable(id, session.agentId, game.id);
     if (!table) {
       table = game.createTable(id, Number(row.room_type), row);
       runtime.registry.setTable(id, table, session.agentId, game.id);
@@ -63,7 +66,12 @@ export function createHundredSubscriptions(runtime, gameOf, ioFor,checkConfig) {
     const game = gameOf(Number(request.roomType));
     if (!game || !(game.kind === 'hundred' || game.multiRoomSnapshot)) return [];
     const ids = Array.isArray(request.roomIds) ? new Set(request.roomIds.map(Number)) : null;
-    return configuredHundredRooms(runtime, game, session,checkConfig).filter(t => !ids || ids.has(Number(t.roomId)));
+    const canonicalIds=ids&&new Set([...ids].map(id=>{
+      const row=(runtime.configs||[]).find(row=>Number(row.room_type)===Number(request.roomType)&&Number(row.game_room_config_id)*10000+Number(row.room_index||0)===id);
+      const canonical=row&&canonicalHundredRoom(runtime.configs,row,runtime.registry.tables.values(),session.agentId);
+      return canonical?Number(canonical.game_room_config_id)*10000+Number(canonical.room_index||0):id;
+    }));
+    return configuredHundredRooms(runtime, game, session,checkConfig).filter(t => !canonicalIds || canonicalIds.has(Number(t.roomId)));
   }
   return {
     rooms,

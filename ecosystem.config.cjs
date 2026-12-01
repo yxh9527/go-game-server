@@ -1,19 +1,24 @@
 const path = require('node:path');
 
-// 四个服务的唯一默认配置入口；不再读取各服务目录的 config.yaml。
+// 四个服务的唯一默认配置入口；Docker 默认运行两个 game-server 实例。
 // 项目使用 ESM，PM2 配置必须使用 .cjs 后缀。
 const root = __dirname;
 // 生产构建会将此值改为 false，移除 PM2 开发环境入口。
 const developmentEnabled = true;
 // Compose 设置此开关，内部地址自动使用容器服务名；不影响现有宿主机部署。
 const docker = process.env.GOGAME_DOCKER === '1';
-const gameAddress = docker ? 'game-server:11041' : '127.0.0.1:11041';
+const gameAddress = docker ? 'game-server-1:11041' : '127.0.0.1:11041';
 const matchAddress = docker ? 'match:11040' : '127.0.0.1:11040';
 
 // 公共内部依赖。填写主机:端口，不带 http:// 或 ws://。
 // Docker 部署直接编辑挂载文件的这些字段即可，不需要 .env。
 // process.env 是可选的外部覆盖；不使用时修改 || 右侧的配置值。
 const common = {
+  // Docker 开启 Redis 动态实例目录；新实例注册后 hall/match 自动发现，无需重排旧桌。
+  game_server_directory: docker,
+  // 百人实例按可信代理固定分配；同代理全部百人玩法共用该实例。
+  // 从上一版固定槽位迁移时，原分片总数。保留它以避开以前预留的 roomIndex。
+  game_server_legacy_index_count: 2,
   data_center: process.env.GOGAME_DATA_CENTER_ADDRESS || (docker ? 'host.docker.internal:50051' : '127.0.0.1:50051'),
   // 可直接填写，也可通过 GOGAME_DATA_CENTER_TOKEN 环境变量提供；不要提交真实凭证。
   data_center_token: process.env.GOGAME_DATA_CENTER_TOKEN || '',
@@ -35,7 +40,7 @@ const publicProduction = {
   hall_url: process.env.GOGAME_PUBLIC_HALL_URL || 'https://game.example.com',
   // 不带版本目录，大厅自动拼接；nginx 转发到 client-web:4000。
   client_url: process.env.GOGAME_PUBLIC_CLIENT_URL || 'https://game.example.com:8444',
-  // nginx 转发到 game-server:11041，/hundred 区分第二条连接。
+  // 第一个 game-server 实例的公开入口；第二实例使用相邻端口 8446。
   game_ws_url: process.env.GOGAME_PUBLIC_GAME_WS_URL || 'wss://game.example.com:8445',
   hundred_ws_url: process.env.GOGAME_PUBLIC_HUNDRED_WS_URL || 'wss://game.example.com:8445/hundred',
 };
@@ -47,12 +52,37 @@ const publicDevelopment = {
   hundred_ws_url: 'ws://172.21.211.216:11041/hundred',
 };
 
+function withPort(value, port) {
+  const url = new URL(value);
+  url.port = String(port);
+  return url.toString();
+}
+
+// Docker 默认两个实例；在线新增实例通过 Redis 目录发现，旧桌归属保持不变。
+// 第三方平台公开 WS 8445/8446 分别转发到本方宿主机 11041/11142。
+// 可直接改为 3；也可由 compose.scale-out.yaml 仅给第三实例传入 3，无需 .env。
+const gameServerCount = docker ? Number(process.env.GOGAME_GAME_SERVER_COUNT || 2) : 1;
+if(!Number.isSafeInteger(gameServerCount)||gameServerCount<1||gameServerCount>64)throw new Error('game-server count must be 1..64');
+function gameServers(development) {
+  const publicConfig = development ? publicDevelopment : publicProduction;
+  const basePort = Number(new URL(publicConfig.game_ws_url).port || (development ? 11041 : 8445));
+  return Array.from({ length: gameServerCount }, (_, slot) => ({
+    id: `game-server-${slot + 1}`,
+    slot,
+    address: docker ? `game-server-${slot + 1}:11041` : gameAddress,
+    public_ws_url: slot === 0 ? publicConfig.game_ws_url : withPort(publicConfig.game_ws_url, basePort + slot),
+    // 每实例都提供百人连接；hall 按代理固定归属返回对应辅助入口。
+    public_hundred_ws_url:slot===0?publicConfig.hundred_ws_url:withPort(publicConfig.hundred_ws_url,basePort+slot),
+  }));
+}
+const configuredGameServers = gameServers(false);
+
 const services = {
   hall: {
     // 同机 nginx 可改为 127.0.0.1；跨机器代理需监听可达的内网地址。
     server_ip: '0.0.0.0', server_port: 11042,
     // 服务间连接；hall 与 game-server/match 跨机器时改成对应内网 IP。
-    game_server: gameAddress,
+    game_server: configuredGameServers[0].address,
     hundred_server: gameAddress,
     match_server: matchAddress,
   },
@@ -77,7 +107,7 @@ const services = {
     server_ip: '0.0.0.0', server_port: 11040,
     // 原 match 配置保留项；Node 业务不使用它直连 ES，查询仍经 data-center。
     elastic: { hosts: ['http://172.21.211.214:9200'], username: 'elastic', password: '000000' },
-    game_server: gameAddress,
+    game_server: configuredGameServers[0].address,
     match_control_secret: matchControlSecret,
     // 独立的管理凭证，不是玩家 userToken。生产启用前必须填写。
     admin_token: process.env.GOGAME_ADMIN_TOKEN || '',
@@ -87,9 +117,16 @@ const services = {
   },
 };
 
-function configuration(service, development) {
+function configuration(service, development, gameServerNode = null) {
   return {
     ...common, ...services[service],
+    game_servers: gameServers(development),
+    ...(service === 'game-server' && gameServerNode ? {
+      game_server_instance_id: gameServerNode.id,
+      game_server_instance_slot: gameServerNode.slot,
+      game_server_instance_count: gameServers(development).length,
+      game_server_public_ws_url: gameServerNode.public_ws_url,
+    } : {}),
     env: development ? 'dev' : 'prod',
     wallet: development ? { mode: 'local', local_balance: 1000000 } : { mode: 'online' },
     // hall 与 client-web 使用同一组 public，避免两份地址不一致。
@@ -98,19 +135,21 @@ function configuration(service, development) {
   };
 }
 
-function environment(service, development) {
+function environment(service, development, gameServerNode = null) {
+  const selectedNode=gameServerNode&&gameServers(development).find(node=>node.id===gameServerNode.id);
+  const config = configuration(service, development, selectedNode);
   return {
     NODE_ENV: development ? 'development' : 'production',
     GOGAME_ENV: development ? 'dev' : 'prod',
     IS_DEV: development ? '1' : '0',
     // PM2 将完整配置快照传给对应服务；client-web worker 继承同一快照。
-    GOGAME_SERVICE_CONFIG: JSON.stringify(configuration(service, development)),
+    GOGAME_SERVICE_CONFIG: JSON.stringify(config),
   };
 }
 
-module.exports = {
-  apps: ['game-server', 'match', 'client-web', 'hall'].map(service => ({
-    name: `gogame-${service}`,
+function app(service, name = service, gameServerNode = null) {
+  return {
+    name: `gogame-${name}`,
     cwd: root,
     script: path.join(root, service, 'src', 'boot.js'),
     interpreter: process.execPath,
@@ -126,7 +165,14 @@ module.exports = {
     // client-web drains requests for up to 10s; allow cluster cleanup to finish.
     kill_timeout: 15000,
     time: true,
-    env: environment(service, false),
-    ...(developmentEnabled ? { env_development: environment(service, true) } : {}),
-  })),
+    env: environment(service, false, gameServerNode),
+    ...(developmentEnabled ? { env_development: environment(service, true, gameServerNode) } : {}),
+  };
+}
+
+module.exports = {
+  apps: [
+    ...configuredGameServers.map(node => app('game-server', node.id, node)),
+    app('match'), app('client-web'), app('hall'),
+  ],
 };

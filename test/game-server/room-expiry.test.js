@@ -105,7 +105,9 @@ test("expired starting room does not deal, and refund persistence retries withou
   await handler.tick();
   assert.equal(registry.getTable(table.roomId, 1, "holdem"), null);
   assert.deepEqual(credits, [[1, 500]]);
-  assert.equal(errors.length, 1);
+  const records=errors.map(row=>JSON.parse(row[0]));
+  assert.equal(records.filter(record=>record.event==='room-expiry-cash-out-failed').length,1);
+  assert.equal(records.filter(record=>record.event==='game-room-exception-detail'&&record.room.roomId===table.roomId).length,1);
 });
 
 test("hot update preserves the creation deadline and clears old empty-room retirement flags", async () => {

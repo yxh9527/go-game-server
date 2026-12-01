@@ -6,7 +6,7 @@ import * as decode from '../../hall/src/decode.js';
 import {collectibleHallRoomFiles,collectibleModuleFiles} from '../../shared/hot-entry-factory.js';
 
 test('hall room replacement keeps row identity, table visibility and entry settings',async()=>{
-  assert.equal(collectibleHallRoomFiles.length,4);assert.equal(collectibleModuleFiles.length,242);
+  assert.equal(collectibleHallRoomFiles.length,4);assert.equal(collectibleModuleFiles.length, 244);
   const f=hallRoomFixture(),row=hallRoomRow(),hidden={...row,game_room_config_id:1902,force_show_card:1};
   const before=structuredClone([row,hidden]);
   try{

@@ -199,9 +199,9 @@ test("op 38 applies common counts to every game without waking or allocating roo
   };
   for (const type of gameTypes) {
     const list = await query(type);
-    assert.equal(list.length, 3);
+    assert.equal(list.length, type===1002?1:3);
     assert.ok(list.every(item => Number.isSafeInteger(item.totalPeople) && item.totalPeople > 0 && item.totalPeople <= 100));
-    assert.ok(list[0].totalPeople > list[1].totalPeople && list[1].totalPeople > list[2].totalPeople);
+    if(list.length===3)assert.ok(list[0].totalPeople > list[1].totalPeople && list[1].totalPeople > list[2].totalPeople);
     assert.ok(list.every(item => item.unchangedField === "ok"));
   }
   assert.equal(gameServerRequests, 0, "population decoration needs no HTTP request");

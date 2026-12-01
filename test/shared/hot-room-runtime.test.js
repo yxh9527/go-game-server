@@ -10,7 +10,7 @@ import {collectibleRoomRuntimeFiles,collectibleModuleFiles,createCollectibleEntr
 const deferred=()=>{let resolve;const promise=new Promise(done=>{resolve=done;});return {promise,resolve};};
 
 test('nine room runtime modules use factories while registry, session control and tournament owners stay outside',()=>{
-  assert.equal(collectibleRoomRuntimeFiles.length,9);assert.equal(collectibleModuleFiles.length,242);assert.equal(new Set(collectibleModuleFiles).size,242);
+  assert.equal(collectibleRoomRuntimeFiles.length,9);assert.equal(collectibleModuleFiles.length, 244);assert.equal(new Set(collectibleModuleFiles).size, 244);
   const loader=createCollectibleEntryLoader();for(const file of collectibleRoomRuntimeFiles){assert.ok(fs.existsSync(file));assert.equal(loader.handles(pathToFileURL(file).href),true);}
   for(const file of ['../../game-server/src/registry.js','../../shared/session-revocation-listener.js','../../shared/session-revocation-listener.js'])assert.equal(loader.handles(new URL(file,import.meta.url).href),false);
 });
@@ -48,7 +48,7 @@ test('replacement subscription controllers preserve contexts, selected table and
   const f=roomRuntimeFixture();try{
     f.write(0);const old=await f.load('core/hundred-subscriptions.js',0),registry=createRegistry(),events=[];
     const game={id:'hundred',kind:'hundred',roomTypes:[50],createTable(roomId,roomType,cfg){return {roomId,roomType,cfg,gameId:'hundred',kind:'hundred',visitors:new Map()};},enter(table,session){table.visitors.set(session.userId,session);},onLeave({table,session}){table.visitors.delete(session.userId);events.push(table.roomId);}};
-    const configs=[0,1].map(room_index=>({state:1,room_type:50,game_room_config_id:50,room_index})),runtime={registry,configs},io=()=>({broadcast(){}}),session={agentId:7,userId:42};
+    const configs=[0,1].map(room_index=>({state:1,room_type:50,game_room_config_id:50,room_index,play_mode:room_index+1})),runtime={registry,configs},io=()=>({broadcast(){}}),session={agentId:7,userId:42};
     const a=old.createHundredSubscriptions(runtime,()=>game,io),rooms=a.rooms(session,{roomType:50});a.select(session,rooms[0]);a.register(session,{roomType:50,roomIds:[rooms[1].roomId],customData:2});
     const original=session.hundredSubscriptions,entry=original.get(rooms[1].roomId);f.write(1);const next=await f.load('core/hundred-subscriptions.js',1),b=next.createHundredSubscriptions(runtime,()=>game,io);
     assert.equal(b.target(session,rooms[1].roomId,50),rooms[1]);assert.equal(b.context(session,rooms[1]),2);assert.equal(session.hundredSubscriptions,original);assert.equal(original.get(rooms[1].roomId),entry);

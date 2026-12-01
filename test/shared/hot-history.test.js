@@ -7,7 +7,7 @@ import {historyFixture} from '../fixtures/hot-history.mjs';
 import {createCollectibleEntryLoader,collectibleHistoryFiles,collectibleModuleFiles} from '../../shared/hot-entry-factory.js';
 
 test('reviewed history modules retain runtime state ownership and exclude resident financial transports',()=>{
-  assert.equal(collectibleHistoryFiles.length,11);assert.equal(collectibleModuleFiles.length,242);assert.equal(new Set(collectibleModuleFiles).size,242);
+  assert.equal(collectibleHistoryFiles.length,11);assert.equal(collectibleModuleFiles.length, 244);assert.equal(new Set(collectibleModuleFiles).size, 244);
   const loader=createCollectibleEntryLoader();for(const file of collectibleHistoryFiles){assert.ok(fs.existsSync(file));assert.equal(loader.handles(pathToFileURL(file).href),true);}
   for(const file of ['../../shared/rpc/env.js','../../shared/session-revocation-listener.js','../../game-server/src/registry.js'])assert.equal(loader.handles(new URL(file,import.meta.url).href),false);
 });

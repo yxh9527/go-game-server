@@ -131,6 +131,8 @@ export const collectibleHallRoomFiles=Object.freeze([
 export const collectibleHallRequestFiles=Object.freeze([
   'match-client.js','fair-code.js','smart-bet.js',
 ].map(file=>path.join(root,'hall/src',file)));
+// Pure placement/config helpers; room and instance ownership stay on runtimes.
+export const collectibleRoutingFiles=Object.freeze([path.join(root,'shared/game-server-routing.js')]);
 // Markup/response adapters retain data only on their mounted application.
 // Asset version lookup is separate from the native client HTTP entry.
 export const collectibleHallWebFiles=Object.freeze([
@@ -178,6 +180,7 @@ export const collectibleMatchServiceFiles=Object.freeze([
     'admin-scope.js','admin-match.js','termination-request.js','services/match.js',
     'services/meta.js','constants.js','errors.js','envelope.js'].map(file=>'match/src/'+file),
   'shared/tournament-payment.js',
+  'match/src/distributed-tables.js',
 ].map(file=>path.join(root,file)));
 // Remaining data/configuration and stateless compatibility helpers.
 export const collectibleRemainingBusinessFiles=Object.freeze([
@@ -220,7 +223,7 @@ export const collectibleRemainingBusinessFiles=Object.freeze([
   "shared/rpc/types/rpcTypes.js",
   "hall/src/room-status-view.js"
 ].map(file=>path.join(root,file)));
-export const collectibleModuleFiles=Object.freeze([...collectibleEntryFiles,...collectibleDependencyFiles,...collectibleGameEntryFiles,...collectibleGameClassFiles,...collectibleGameBaseFiles,...collectibleGameEngineFiles,...collectibleGameHelperFiles,...collectibleHistoryFiles,...collectibleRuleFiles,...collectibleCoreHelperFiles,...collectibleTicketFiles,...collectibleFinanceHelperFiles,...collectibleFinanceControllerFiles,...collectibleWalletFacadeFiles,...collectibleRoomRuntimeFiles,...collectiblePlayerServiceFiles,...collectibleHallCenterFiles,...collectibleHallRoomFiles,...collectibleHallRequestFiles,...collectibleHallWebFiles,...collectibleRpcAccessFiles,...collectibleHundredControlFiles,...collectibleSessionFiles,...collectibleClientResponseFiles,...collectibleRemainingBusinessFiles,...collectibleTournamentFiles,...collectibleMatchServiceFiles]);
+export const collectibleModuleFiles=Object.freeze([...collectibleEntryFiles,...collectibleDependencyFiles,...collectibleGameEntryFiles,...collectibleGameClassFiles,...collectibleGameBaseFiles,...collectibleGameEngineFiles,...collectibleGameHelperFiles,...collectibleHistoryFiles,...collectibleRuleFiles,...collectibleCoreHelperFiles,...collectibleTicketFiles,...collectibleFinanceHelperFiles,...collectibleFinanceControllerFiles,...collectibleWalletFacadeFiles,...collectibleRoomRuntimeFiles,...collectiblePlayerServiceFiles,...collectibleHallCenterFiles,...collectibleHallRoomFiles,...collectibleHallRequestFiles,...collectibleHallWebFiles,...collectibleRpcAccessFiles,...collectibleHundredControlFiles,...collectibleSessionFiles,...collectibleClientResponseFiles,...collectibleRemainingBusinessFiles,...collectibleTournamentFiles,...collectibleMatchServiceFiles,...collectibleRoutingFiles]);
 const nativeImport=(location,options)=>import(location,options);
 function walk(node,visit){
   if(!node||typeof node!=='object')return;

@@ -8,7 +8,9 @@ const ecosystem = createRequire(import.meta.url)('../../ecosystem.config.cjs');
 
 test('all four services read the central config in direct and PM2 startup modes', () => {
   for (const service of ['hall', 'match', 'client-web', 'game-server']) {
-    const app = ecosystem.apps.find(app => app.name === `gogame-${service}`);
+    const app = ecosystem.apps.find(app => app.name === `gogame-${service}`)
+      || ecosystem.apps.find(app => app.name === `gogame-${service}-1`);
+    assert.ok(app,`Missing ecosystem entry for ${service}`);
     const development = loadServiceConfig(service, { argv: [], environment: {} });
     const production = loadServiceConfig(service, { argv: [], environment: { GOGAME_ENV: 'prod', IS_DEV: '0' } });
     assert.equal(development.env, 'dev');

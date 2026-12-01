@@ -36,11 +36,17 @@ test("actual production bundle loads without test/cache and never falls back to 
     assert.ok(manifest.files.every(isProductionPath));
     assert.equal(manifest.files.some(file => file.startsWith("cache/") || file.startsWith("test/")), false);
     assert.ok(manifest.files.includes('ecosystem.config.cjs'));
+    const previousDockerMode=process.env.GOGAME_DOCKER;
+    process.env.GOGAME_DOCKER='1';
     const ecosystem = createRequire(import.meta.url)(path.join(outputDir, 'ecosystem.config.cjs'));
-    assert.deepEqual(ecosystem.apps.map(app => app.name), ['gogame-game-server', 'gogame-match', 'gogame-client-web', 'gogame-hall']);
+    if(previousDockerMode===undefined)delete process.env.GOGAME_DOCKER;else process.env.GOGAME_DOCKER=previousDockerMode;
+    const names=ecosystem.apps.map(app=>app.name);
+    assert.deepEqual(names.filter(name=>name.startsWith('gogame-game-server-')), ['gogame-game-server-1', 'gogame-game-server-2']);
+    assert.deepEqual(names.filter(name=>!name.startsWith('gogame-game-server-')), ['gogame-match', 'gogame-client-web', 'gogame-hall']);
     for (const app of ecosystem.apps) {
       assert.equal(app.cwd, outputDir, 'PM2 must run the deployed bundle, not the source checkout');
-      assert.equal(app.script, path.join(outputDir, app.name.slice('gogame-'.length), 'src/boot.cjs'));
+      const service=app.name.startsWith('gogame-game-server-')?'game-server':app.name.slice('gogame-'.length);
+      assert.equal(app.script, path.join(outputDir, service, 'src/boot.cjs'));
       await fs.access(app.script);
       assert.equal(app.exec_mode, 'fork');
       assert.equal(app.instances, 1);
@@ -55,7 +61,9 @@ test("actual production bundle loads without test/cache and never falls back to 
     assert.equal(manifest.serverFormat, 'commonjs-async-factory');
     assert.equal(manifest.files.some(file => !file.startsWith('static/') && /\.m?js$/.test(file)), false);
     for (const service of ["hall", "client-web", "game-server", "match"]) {
-      const config = JSON.parse(ecosystem.apps.find(app => app.name === `gogame-${service}`).env.GOGAME_SERVICE_CONFIG);
+      const app=ecosystem.apps.find(item=>item.name===`gogame-${service}`)
+        ||(service==='game-server'?ecosystem.apps.find(item=>item.name==='gogame-game-server-1'):null);
+      const config = JSON.parse(app.env.GOGAME_SERVICE_CONFIG);
       assert.equal(config.env, "prod");
       if(service==='game-server'){
         assert.equal(config.finance.provider,'lottery');

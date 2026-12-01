@@ -13,7 +13,7 @@ async function controller(f,x,revision){
 }
 
 test('eight tournament modules use factories while runtime, transport timer and session owners stay resident',()=>{
-  assert.equal(collectibleTournamentFiles.length,8);assert.equal(collectibleModuleFiles.length,242);assert.equal(new Set(collectibleModuleFiles).size,242);
+  assert.equal(collectibleTournamentFiles.length,8);assert.equal(collectibleModuleFiles.length, 244);assert.equal(new Set(collectibleModuleFiles).size, 244);
   const loader=createCollectibleEntryLoader();for(const file of collectibleTournamentFiles){assert.ok(fs.existsSync(file));assert.equal(loader.handles(pathToFileURL(file).href),true);}
   for(const file of ['../../shared/tournament-dedup-timer.js','../../game-server/src/registry.js','../../shared/session-revocation-listener.js'])assert.equal(loader.handles(new URL(file,import.meta.url).href),false);
 });

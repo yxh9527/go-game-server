@@ -6,8 +6,8 @@ import {spawnSync} from 'node:child_process';
 import {createCollectibleEntryLoader,collectibleGameHelperFiles,collectibleModuleFiles} from '../../shared/hot-entry-factory.js';
 
 test('reviewed helper whitelist includes 26 card, rule and strategy modules without resident financial state',()=>{
-  assert.equal(collectibleGameHelperFiles.length,26);assert.equal(collectibleModuleFiles.length,242);
-  assert.equal(new Set(collectibleModuleFiles).size,242);const loader=createCollectibleEntryLoader();
+  assert.equal(collectibleGameHelperFiles.length,26);assert.equal(collectibleModuleFiles.length, 244);
+  assert.equal(new Set(collectibleModuleFiles).size, 244);const loader=createCollectibleEntryLoader();
   for(const file of collectibleGameHelperFiles){assert.ok(fs.existsSync(file));assert.equal(loader.handles(pathToFileURL(file).href),true);}
   for(const file of ['../../shared/rpc/index.js','../../shared/session-revocation-listener.js','../../shared/rpc/env.js'])assert.equal(loader.handles(new URL(file,import.meta.url).href),false);
 });

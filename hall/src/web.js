@@ -3,10 +3,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import { clientVersion, browserEndpoints, browserSocketDomain } from "../../shared/client-version.js";
+import { gameServerForRoom, normalizeGameServers, publicGameServerDomain as instanceDomain, selectGameServer } from '../../shared/game-server-routing.js';
 import { env } from "../../shared/rpc/env.js";
 import { rel } from "./rel.js";
 
 export { clientVersion };
+export function publicGameServerDomain(node,hundred=false){return instanceDomain(node,hundred);}
 
 const version = new URL(import.meta.url).searchParams.get("v") || "0";
 const roomListRefresh = await rel(import.meta.url, "./room-list-refresh.js", version);
@@ -43,6 +45,21 @@ export function publicHundredWsHost(req, config, env) {
     return domain.replace(/^www\./, "hundred.");
   }
   return config.hundred_server || config.game_server || "";
+}
+
+export function publicGameServerForRoom(config, room) {
+  return publicGameServerDomain(gameServerForRoom(config, room));
+}
+
+export function publicGameServerForMatch(config, agentId, matchId,instanceId='') {
+  return publicGameServerDomain(gameServerNodeForMatch(config,agentId,matchId,instanceId));
+}
+
+export function gameServerNodeForMatch(config,agentId,matchId,instanceId='') {
+  const nodes=normalizeGameServers(config);
+  const owner=instanceId?nodes.find(node=>node.id===instanceId):selectGameServer({game_servers:nodes},`tournament:${Number(agentId)||0}:${Number(matchId)}`);
+  if(!owner)throw Object.assign(new Error('Tournament owner instance is not configured'),{status:503});
+  return owner;
 }
 
 function hallTemplate() {

@@ -12,6 +12,7 @@ export async function createApp(runtime) {
     await refreshDataAccess(runtime);
   }
   const {loadGameRoutes,resolveRoomGameRoute}=await rel(import.meta.url,'../../shared/rpc/game-routes.js',v);
+  const {gameServerForRoom,normalizeGameServers,POOLED_ROOM_TYPES,discoverGameServers,isHundredRoomType,hundredGameServerForAgent}=await rel(import.meta.url,'../../shared/game-server-routing.js',v);
   const financeRoutes=await loadGameRoutes(runtime);
   if (runtime.env === "dev") {
     const localConfigs = await rel(import.meta.url, "../../cache/rpc/room-configs.js", v);
@@ -87,6 +88,31 @@ export async function createApp(runtime) {
         rooms: runtime.roomStore.list().length,
       },
     });
+  });
+
+  app.post('/api/internal/v1/game-room-route',async(req,res)=>{
+    res.set('Cache-Control','no-store');
+    try{
+      const body=req.body||{},uid=Number(body.userId),matchId=Number(body.mttId),roomId=Number(body.roomId);
+      const token=body.token||body.userToken,gateway=runtime.gateway||runtime.rpc?.gateway;
+      if(!token||![uid,matchId,roomId].every(n=>Number.isSafeInteger(n)&&n>0))throw Object.assign(new Error('缺少有效的登录或房间信息'),{status:400});
+      const auth=await gateway.authenticate(token,uid);
+      if(!auth.success||Number(auth.userId)!==uid)throw Object.assign(new Error('登录凭证无效'),{status:401});
+      const profile=await gateway.getLoginData(uid);
+      // Refresh through match authority for transfers; regular hall lists still
+      // read only their resident snapshot. Never accept a caller-supplied host.
+      await matchRequest(runtime,{championshipsConfigId:matchId,userId:uid,token});
+      const match=runtime.matchStore.getMatch(matchId),player=runtime.matchStore.getPlayer(matchId,uid);
+      const table=runtime.matchStore.getTables(matchId).find(row=>Number(row.room_id)===roomId);
+      if(!match||Number(match.agent_id)!==Number(profile.agentId)||![2,3].includes(Number(match.state))||!table
+        ||body.isOb!==true&&Number(player?.room_id)!==roomId)throw Object.assign(new Error('目标比赛桌不在当前授权范围'),{status:403});
+      const nodes=await discoverGameServers(runtime),node=nodes.find(item=>item.id===table.gameServerId);
+      if(!node)throw Object.assign(new Error('目标比赛实例不可用'),{status:503});
+      const domain=web.publicGameServerDomain(node);
+      const auxiliary=await hundredGameServerForAgent(runtime,profile.agentId);
+      res.json({msgCode:200,errMsg:null,data:{roomId,roomType:101,mttId:matchId,domain,shield:domain,
+        public_ws_url:node.public_ws_url,hundredDomain:web.publicGameServerDomain(auxiliary,true)}});
+    }catch(error){res.json({msgCode:error.status||error.code||503,errMsg:error.message,data:null});}
   });
 
   async function handleDo(req, res) {
@@ -212,6 +238,15 @@ export async function createApp(runtime) {
     }
   }
 
+  function matchDomain(row,userId){
+    if(row.game_server_instance_id==='distributed'){
+      const player=runtime.matchStore.getPlayer(row.id,userId),tables=runtime.matchStore.getTables(row.id);
+      const table=tables.find(item=>Number(item.room_id)===Number(player?.room_id))||tables[0];
+      return table?.domain||null;
+    }
+    return runtime.config.public?.game_ws_url?web.publicGameServerForMatch(runtime.config,row.agent_id||(runtime.env==='dev'?1:0),row.id,row.game_server_instance_id):null;
+  }
+
   function listMatches(params, userId) {
     return runtime.matchStore.listMatches()
       .filter(row=>Number(row.agent_id||(runtime.env==='dev'?1:0))===params._matchAgent)
@@ -224,7 +259,7 @@ export async function createApp(runtime) {
         award: runtime.matchStore.getAward(row.award_id),
         blinds: runtime.matchStore.getBlinds(row.blinds_id),
         gameServer: runtime.config.game_server,
-        publicGameServer: runtime.config.public?.game_ws_url ? web.publicWsHost(null, runtime.config, runtime.env) : null,
+        publicGameServer: matchDomain(row,userId),
       }));
   }
 
@@ -241,7 +276,7 @@ export async function createApp(runtime) {
       award: runtime.matchStore.getAward(row.award_id),
       blinds: runtime.matchStore.getBlinds(row.blinds_id),
       gameServer: runtime.config.game_server,
-      publicGameServer: runtime.config.public?.game_ws_url ? web.publicWsHost(null, runtime.config, runtime.env) : null,
+      publicGameServer: matchDomain(row,userId),
     });
   }
 
@@ -276,7 +311,8 @@ export async function createApp(runtime) {
       }),
       maintenanceInfoMsg: "{\"endDate\":\"\",\"isWhite\":false,\"itemList\":[]}",
       privateRoomOpen: false,
-      hundredDomain: web.publicHundredWsHost(null, runtime.config, runtime.env) || null,
+      hundredDomain: hundredRooms[0]?.hundredDomain||(runtime.config.game_servers?.[0]?.public_hundred_ws_url
+        ? web.publicGameServerDomain(runtime.config.game_servers[0],true) : web.publicHundredWsHost(null, runtime.config, runtime.env) || null),
       hundredShield: null,
       classifications: null,
     }];
@@ -293,18 +329,33 @@ export async function createApp(runtime) {
     if (!row) throw new Error('No ordinary room is configured for this hundred-game host');
     if(row!==selected)resolveRoomGameRoute(financeRoutes,row);
     if (Number(row.room_type) === 19) assertHoldemPlayable(row);
-    const domain = web.publicWsHost(req, runtime.config, runtime.env);
-    const payload = rooms.enterRoomPayload(row, openHundredGame ? {} : params, {
-      ...runtime.config,
-      game_server: domain,
-      hundred_server: web.publicHundredWsHost(req, runtime.config, runtime.env),
-    });
-    if (openHundredGame) payload.openHundredGame = true;
-    if ([19, 24, 25, 32].includes(Number(row.room_type))) {
-      const allocation = await roomPool.requestRoomPool(runtime, params, "allocate", {
+    let allocation = null;
+    const multi=runtime.config.game_server_directory||runtime.config.game_servers?.length>1;
+    const hundredOwner=multi?await roomPool.requestRoomPool(runtime,params,'hundred-owner'):null;
+    if ((multi?POOLED_ROOM_TYPES:[19,24,25,32]).includes(Number(row.room_type))) {
+      allocation = await roomPool.requestRoomPool(runtime, params, "allocate", {
         gameRoomConfigId: Number(row.game_room_config_id), roomType: Number(row.room_type),
         roomIndex: openHundredGame ? row.room_index ?? 0 : params.roomIndex ?? row.room_index ?? 0,
+        ...(multi&&params.roomId?{reconnectRoomId:Number(params.roomId)}:{}),
       });
+    }
+    const roomId = allocation?.roomId || rooms.assignRoomId(row);
+    const gameServerNodes=await discoverGameServers(runtime);
+    const owner = isHundredRoomType(row.room_type)&&hundredOwner?hundredOwner:allocation?.gameServerId
+      ? gameServerNodes.find(node => node.id === allocation.gameServerId)
+      : Number(row.room_type) === 101 && params.championshipsConfigId
+        ? web.gameServerNodeForMatch(runtime.config,row.agent_id,params.championshipsConfigId)
+        : gameServerForRoom(runtime.config,{roomId,roomType:row.room_type,gameId:row.game_id});
+    const payload = rooms.enterRoomPayload(row, openHundredGame ? {} : params, {
+      ...runtime.config,
+      game_server: owner?.public_ws_url ? web.publicGameServerDomain(owner) : web.publicWsHost(req, runtime.config, runtime.env),
+      hundred_server: hundredOwner?.public_hundred_ws_url?web.publicGameServerDomain(hundredOwner,true)
+        :owner?.public_hundred_ws_url ? web.publicGameServerDomain(owner,true) : web.publicHundredWsHost(req, runtime.config, runtime.env),
+    });
+    payload.roomId = roomId;
+    if(multi)payload.shield=payload.domain;
+    if (openHundredGame) payload.openHundredGame = true;
+    if (allocation) {
       return { ...payload, roomId: allocation.roomId, roomType: allocation.roomType,
         roomIndex: allocation.roomIndex, gameRoomConfigId: allocation.gameRoomConfigId,
         playMode: allocation.playMode };

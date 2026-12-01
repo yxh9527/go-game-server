@@ -27,19 +27,21 @@ function fixture(mode = 0) {
   return { game, table, ctx, io, wallet, session, messages, credits };
 }
 
-test('Baccarat catalog has all fifty native rooms and exact VIP index addressing', () => {
+test('Baccarat exposes one canonical room per mode and resolves valid legacy catalog entries to that room', () => {
   const rooms = createRoomLogic(decode), rows = seedRooms();
   const bjl = rooms.filterRooms(rows, { gameType: 1002 });
-  assert.equal(bjl.length, 50);
+  assert.equal(rows.filter(row=>row.room_type===58).length,50,'original catalog remains available for validating legacy IDs');
+  assert.equal(bjl.length, 5);
   for (let mode = 0; mode <= 4; mode++) {
     const list = bjl.filter(r => r.play_mode === mode);
-    assert.equal(list.length, 10);
+    assert.equal(list.length, 1);
     for (const row of list) {
       assert.equal(rooms.findRoom(rows, { roomType: 58, playMode: mode, roomIndex: row.room_index }), row);
       assert.equal(JSON.parse(row.payload).hundredGame, 1);
     }
   }
-  assert.equal(new Set(bjl.map(r => rooms.assignRoomId(r))).size, 50);
+  for(const row of rows.filter(row=>row.room_type===58))assert.equal(rooms.findRoom(rows,{roomType:58,gameRoomConfigId:row.game_room_config_id,playMode:row.play_mode,roomIndex:row.room_index}),bjl.find(canonical=>canonical.play_mode===row.play_mode));
+  assert.equal(new Set(bjl.map(r => rooms.assignRoomId(r))).size, 5);
   assert.equal(rooms.findRoom(rows, { roomType: 58, playMode: 4, roomIndex: 11 }), null);
   assert.throws(() => fixture(5), /Unsupported/);
 });

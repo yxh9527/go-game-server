@@ -299,6 +299,27 @@ test("returning to the hall retires pending work and permits another entry", () 
   assert.ok(page.loaded.length > initialLoaded, "new entry has its own gameLoaded notifications");
 });
 
+test('returning WebHallOb retires an unconsumed startup cache before its native take can reopen the old game',()=>{
+  const page=browser({early:true});
+  page.open(700000,19);page.advance(200);
+  assert.equal(page.opens.length,1);
+  assert.equal(page.window.__webHallEarly.peek().openGame.value.joinRoom.roomId,700000,'fallback delivery leaves the original native startup cache pending');
+  page.setScene('gameHoldem');page.advance(200);
+  page.setScene('webHallOb');
+  // Native start may run before the next 200ms dev bridge poll.
+  const cached=page.window.__webHallEarly.take();assert.equal(cached.openGame,null);
+  page.advance(200);assert.equal(page.opens.length,1,'old Holdem must not log in again after exit');
+  page.open(61010026,61);page.advance(200);
+  assert.deepEqual(page.opens.map(value=>value.joinRoom.roomId),[700000,61010026]);
+});
+
+test('a fresh scratch request arriving immediately after return remains deliverable before the startup cache is taken',()=>{
+  const page=browser({early:true});page.open(700000,19);page.advance(200);
+  page.setScene('gameHoldem');page.advance(200);page.setScene('webHallOb');
+  page.open(63010026,63);
+  const cached=page.window.__webHallEarly.take();assert.equal(cached.openGame.value.joinRoom.roomId,63010026);
+});
+
 test("old asynchronous scene loads cannot run after exit or a subsequent entry", () => {
   const page = browser();
   let complete;

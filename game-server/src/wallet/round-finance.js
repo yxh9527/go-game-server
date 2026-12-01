@@ -35,21 +35,25 @@ export function createRoundFinance(common,{routes,clock=Date.now}={}){
   }
   const routeOf=s=>({roundId:s.roundId,agent:s.agent,gameId:s.route.number,level:s.level});
   async function invoke(s,method,request){
-    try{return await common.finance(method,request,s.agent);}
+    s.lastOperation={method,requestId:request.requestId||request.settlementId||request.betId||request.reservationId||'',roundId:s.roundId,at:clock(),state:'pending',attempts:1};
+    try{const response=await common.finance(method,request,s.agent);s.lastOperation.state='responded';return response;}
     catch(error){
+      s.lastOperation={...s.lastOperation,state:'failed',code:error.code||'',uncertain:Boolean(isUncertain(error))};
       if(!isUncertain(error))throw error;
       // Query before an identical retry. Never invent a second bet/settlement
       // ID after a timeout. The backend owns persistence and deduplication.
       let snapshot;
       try{snapshot=await common.finance('getRoundFinanceState',{roundId:s.roundId},s.agent);}
-      catch(queryError){throw Object.assign(fail('Financial outcome could not be confirmed','FINANCE_CONFIRMATION_REQUIRED'),{cause:queryError,uncertain:true});}
+      catch(queryError){s.lastOperation.state='confirmation-failed';throw Object.assign(fail('Financial outcome could not be confirmed','FINANCE_CONFIRMATION_REQUIRED'),{cause:queryError,uncertain:true});}
+      s.lastOperation.authoritativeState=snapshot?.state||'';
       if(!snapshot||![0,10].includes(snapshot.code))throw Object.assign(fail('Financial state query failed','FINANCE_CONFIRMATION_REQUIRED'),{uncertain:true});
       if(method==='renewReservation'&&snapshot.code===0&&snapshot.state==='EXPIRED')throw fail('Reservation expired','FINANCE_RESERVATION_EXPIRED');
       // Immutable request is retried once only after the authoritative query.
       // Even a completed settlement is retried with its original ID to obtain
       // original item results, rather than infer balances from a later read.
-      try{return await common.finance(method,request,s.agent);}
-      catch(retryError){throw Object.assign(fail('Financial outcome requires confirmation','FINANCE_CONFIRMATION_REQUIRED'),{cause:retryError,uncertain:true});}
+      s.lastOperation.attempts=2;
+      try{const response=await common.finance(method,request,s.agent);s.lastOperation.state='responded-after-confirmation';return response;}
+      catch(retryError){s.lastOperation.state='confirmation-required';s.lastOperation.code=retryError.code||'';throw Object.assign(fail('Financial outcome requires confirmation','FINANCE_CONFIRMATION_REQUIRED'),{cause:retryError,uncertain:true});}
     }
   }
   function check(response){if(!response||response.code!==0)throw fail(response?.reason||'Financial business request rejected');return response;}

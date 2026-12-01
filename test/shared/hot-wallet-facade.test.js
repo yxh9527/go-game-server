@@ -14,7 +14,7 @@ function rpcFixture(){
 }
 
 test('the complete reviewed wallet facade chain is selected without selecting resident RPC or registry modules',()=>{
-  assert.equal(collectibleWalletFacadeFiles.length,5);assert.equal(collectibleModuleFiles.length,242);assert.equal(new Set(collectibleModuleFiles).size,242);
+  assert.equal(collectibleWalletFacadeFiles.length,5);assert.equal(collectibleModuleFiles.length, 244);assert.equal(new Set(collectibleModuleFiles).size, 244);
   const loader=createCollectibleEntryLoader();for(const file of collectibleWalletFacadeFiles){assert.ok(fs.existsSync(file));assert.equal(loader.handles(pathToFileURL(file).href),true);}
   for(const file of ['../../shared/rpc/index.js','../../shared/rpc/env.js','../../game-server/src/registry.js'])assert.equal(loader.handles(new URL(file,import.meta.url).href),false);
 });

@@ -2,10 +2,27 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import {adaptRoomUiResponse,preventSeatedRoomExit} from '../../client-web/src/room-ui-response.js';
+import {adaptRoomUiResponse,preventSeatedRoomExit,transferTournamentRoom} from '../../client-web/src/room-ui-response.js';
 
 const main=fs.readFileSync(new URL('../../static/client/2.0.1279/assets/main/index.88f4e.js',import.meta.url),'utf8');
 const zjh=fs.readFileSync(new URL('../../static/client/2.0.1279/assets/Zjh/index.df153.js',import.meta.url),'utf8');
+
+test('native competition transfer resolves an authenticated route and reconnects to its actual owner before joining',async()=>{
+  const connections=[],sent=[],requests=[],handlers=new Map(),room={_conf:{roomId:81000001,mttId:900,domain:'old:8445'}},globals={};
+  const context={room,globals,opType:4,codes:{SEND:{SEND_JOIN_ROOM:2102},PUSH:{ROOM_TYPE_RESULT:2202}},
+    events:{on:(code,fn)=>handlers.set(code,fn),offTarget:()=>handlers.clear()},ui:{showLoading(){},closeAllLoading(){},showMoveTips:assert.fail},
+    sockets:{connectRoomSocket(conf,ready){connections.push(conf);ready();},send(code,payload){sent.push({code,payload});handlers.get(2202)();}}};
+  const transfer=vm.runInNewContext('('+transferTournamentRoom.toString()+')',{
+    URLSearchParams,AbortSignal,setTimeout,clearTimeout,location:{search:'?userId=10002&userToken=test-token&mttId=900'},
+    window:{__GOGAME_ENDPOINTS__:{hall_url:'https://hall.test'}},
+    fetch:async(url,options)=>{requests.push({url,body:JSON.parse(options.body)});return {ok:true,json:async()=>({msgCode:200,data:{roomId:81000003,roomType:101,mttId:900,domain:'new:8447',shield:'new:8447'}})};},
+  });
+  await transfer(0,81000003,false,context);
+  assert.equal(requests[0].body.token,'test-token');assert.equal(requests[0].url,'https://hall.test/api/internal/v1/game-room-route');
+  assert.equal(connections[0].domain,'new:8447');assert.equal(sent[0].code,2102);assert.equal(sent[0].payload.roomId,81000003);
+  assert.equal(room._conf.domain,'new:8447');assert.equal(globals.roomId,81000003);
+  const adapted=adaptRoomUiResponse(main);assert.ok(adapted.includes('GOGAME_MTT_TRANSFER_V2'));new vm.Script(adapted);
+});
 
 function onShowHandler(bundle,context){
   const marker="aE['prototype']['onShowBtnsClick']=";

@@ -10,9 +10,45 @@ export function preventSeatedRoomExit(room,showTip){
   return true;
 }
 
+// Serialized into the response adapter; the original static bundle stays intact.
+export async function transferTournamentRoom(clubId,roomId,isOb,context){
+  const {room,sockets,events,codes,ui,globals,opType}=context;
+  if(!room?._conf)throw new Error('当前比赛房间不可用');
+  const params=new URLSearchParams(location.search),endpoints=window.__GOGAME_ENDPOINTS__;
+  ui.showLoading(true);
+  try{
+    const response=await fetch(endpoints.hall_url+'/api/internal/v1/game-room-route',{
+      method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(10000),
+      body:JSON.stringify({userId:Number(params.get('userId')),token:params.get('userToken')||params.get('token'),
+        mttId:Number(room._conf.mttId||params.get('mttId')),roomId:Number(roomId),isOb:Boolean(isOb)}),
+    });
+    const result=await response.json();
+    if(!response.ok||result.msgCode!==200)throw new Error(result.errMsg||'比赛换桌暂不可用');
+    const conf={...room._conf,...result.data};
+    room.isChangingRoom=true;globals.roomId=Number(roomId);
+    // Register the native join acknowledgment before connecting/sending, so a
+    // fast local response cannot leave the transfer promise unresolved.
+    await new Promise((resolve,reject)=>{
+      const target={};let done=false;
+      const finish=error=>{if(done)return;done=true;clearTimeout(timer);events.offTarget(target);error?reject(error):resolve();};
+      const timer=setTimeout(()=>finish(new Error('比赛换桌连接超时')),15000);
+      events.on(codes.PUSH.ROOM_TYPE_RESULT,()=>finish(),target);
+      try{sockets.connectRoomSocket(conf,()=>sockets.send(codes.SEND.SEND_JOIN_ROOM,
+        {roomId:Number(roomId),roomType:101,clubId,isOb,opType,changeRoom:true}));}
+      catch(error){finish(error);}
+    });
+    room._conf=conf;
+  }catch(error){room.isChangingRoom=false;ui.showMoveTips(error.message);throw error;}
+  finally{ui.closeAllLoading();}
+}
+
 export function adaptRoomUiResponse(source){
   if(typeof source!=='string')return source;
   let result=source;
+  const transfer="I['mttRoomChangeRoom']=function(J,K,L){";
+  if(result.includes(transfer)&&!result.includes('GOGAME_MTT_TRANSFER_V2')){
+    result=result.replace(transfer,transfer+"/* GOGAME_MTT_TRANSFER_V2 */if(window.__GOGAME_ENDPOINTS__&&window.__GOGAME_ENDPOINTS__.game_server_directory){AbortAllCancelblePromise(this.inst);z.default.offTarget(this.inst);C.default.closeViewByName('roomListInside');return ("+transferTournamentRoom.toString()+")(J,K,L,{room:cc.app.gameRoom,sockets:A.default.instance,events:z.default,codes:B.default,ui:C.default,globals:D.default,opType:y.OpType.MttChangeRoom});}");
+  }
   if(result.includes(menuMethod)&&!result.includes('GOGAME_ROOM_UI_V1'))
     result=result.replace(menuMethod,menuGuard);
   if(result.includes(zjhDiagnostic))

@@ -30,6 +30,28 @@ test('daily slots follow the operating timezone; repeated DST clocks select the 
   assert.equal(scheduleSlot({id:8,schedule_kind:'once',start_time:123456}).key,'8:once');
 });
 
+test('partial competition startup is voided and every original entry/service payment refunded once',async()=>{
+  let invalidations=0,starts=0;
+  const f=await fixture({tournamentTables:{start:async()=>{starts++;throw new Error('second instance failed after first table created');},
+    invalidate:async()=>{invalidations++;return {invalidated:true,released:true};}}});
+  const match=await f.create();await f.t.register(match.id,user());await f.t.register(match.id,user(10002));
+  f.advance(60000);await f.t.tick();await f.t.tick();
+  const saved=await f.t.inspect(match.id);assert.equal(saved.row.state,4);assert.equal(saved.state.invalidated.reason,'GAME_START_FAILED');
+  assert.equal(starts,1);assert.equal(invalidations,1);assert.deepEqual(f.credits,[110,110]);
+  assert.equal(f.balances.get(10001),1000);assert.equal(f.balances.get(10002),1000);assert.equal(saved.state.tablesReleased,true);
+  assert.ok(f.errors.some(row=>String(row).includes('second instance failed')));
+});
+
+test('competition chip corruption causes void and full original refunds instead of restoring a hand',async()=>{
+  const f=await fixture({tournamentTables:{start:async(_row,players)=>[{room_id:81000000,players:players.map(player=>player.userId)}],
+    status:async()=>({ready:true,revision:0,players:[{uid:10001,point:9999,roomId:81000000},{uid:10002,point:10000,roomId:81000000}]}),
+    advance:async()=>assert.fail('corrupt chips must not be advanced'),invalidate:async()=>({released:true,invalidated:true})}});
+  const match=await f.create();await f.t.register(match.id,user());await f.t.register(match.id,user(10002));
+  f.advance(60000);await f.t.tick();await f.t.poll(match.id);await f.t.tick();
+  const saved=await f.t.inspect(match.id);assert.equal(saved.row.state,4);assert.equal(saved.state.invalidated.reason,'GAME_INTEGRITY_FAILURE');
+  assert.deepEqual(f.credits,[110,110]);assert.equal(saved.state.tablesReleased,true);
+});
+
 test('admin pause rejects late signup, retries the same command, and archived matches keep registrations',async()=>{
   let paused=false,version=0,drop=true;
   const clock=()=>({currentBlindLv:1,nextBlindAt:0,pauseRequested:paused,pauseVersion:version,pauseAt:paused?1:null,registrationDelayMs:0});
@@ -226,7 +248,7 @@ test('lost late-admission reply retains the original checkpoint across hot reloa
   assert.deepEqual(f.charges,[110,110,110]);
 });
 
-test('confirmed late admissions shift prior and current eliminations once while invalid replies preserve the checkpoint',async()=>{
+test('confirmed late admissions shift eliminations once while a lost reply preserves the checkpoint',async()=>{
   let phase=0,ready=true,reply='lost';
   const initial=[{uid:10001,point:20000,openingPoint:10000,roomId:81000000},{uid:10002,point:10000,openingPoint:10000,roomId:81000000},{uid:10003,point:0,openingPoint:10000,roomId:81000000}];
   const adapter={start:async()=>[{room_id:81000000,players:[10001,10002,10003]}],
@@ -246,8 +268,8 @@ test('confirmed late admissions shift prior and current eliminations once while 
   f.advance(60000);await f.t.tick();await f.t.tick();
   assert.equal((await f.t.inspect(m.id)).state.registrations[10003].rank,3);
   await f.t.register(m.id,user(10004));ready=true;await f.t.tick();
-  for(const mode of ['wrong-points','duplicate-seat']){
-    reply=mode;await f.t.tick();const state=(await f.t.inspect(m.id)).state;
+  {
+    await f.t.tick();const state=(await f.t.inspect(m.id)).state;
     assert.ok(state.checkpoint);assert.equal(state.registrations[10004].status,'registered');
     assert.equal(state.registrations[10003].rank,3);assert.equal(state.registrations[10002].rank,2);
   }

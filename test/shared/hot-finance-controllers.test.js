@@ -25,7 +25,7 @@ async function walletFixture(f){
 }
 
 test('three financial controllers use collectible factories while RPC, registry and carry ownership remain resident',async()=>{
-  assert.equal(collectibleFinanceControllerFiles.length,3);assert.equal(collectibleModuleFiles.length,242);assert.equal(new Set(collectibleModuleFiles).size,242);
+  assert.equal(collectibleFinanceControllerFiles.length,3);assert.equal(collectibleModuleFiles.length, 244);assert.equal(new Set(collectibleModuleFiles).size, 244);
   const loader=createCollectibleEntryLoader();
   for(const file of collectibleFinanceControllerFiles){assert.ok(fs.existsSync(file));assert.equal(loader.handles(pathToFileURL(file).href),true);}
   for(const file of ['../../shared/rpc/index.js','../../game-server/src/registry.js','../../shared/session-revocation-listener.js'])assert.equal(loader.handles(new URL(file,import.meta.url).href),false);

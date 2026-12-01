@@ -7,6 +7,7 @@ const {canAddHundredBettor}=await rel(import.meta.url,'../../../shared/cash-limi
 const {wagerFinance}=await rel(import.meta.url,'./hundred-finance.js',version);
 const { GameBase } = await rel(import.meta.url, './GameBase.js', version);
 const robots = await rel(import.meta.url, './robot.js', version);
+const {configuredHundredRooms}=await rel(import.meta.url,'./hundred-subscriptions.js',version);
 
 export class HundredGame extends GameBase {
   createTable(roomId, roomType, roomRow) {
@@ -83,13 +84,7 @@ export class HundredGame extends GameBase {
   }
 
   ensureSiblingRooms(ctx) {
-    const roomType = ctx.table.roomType;
-    for (const cfg of ctx.runtime.configs.filter((row) => Number(row.room_type) === Number(roomType))) {
-      const roomId = Number(cfg.game_room_config_id) * 10000 + Number(cfg.room_index || 0);
-      if (!ctx.runtime.registry.getTable(roomId)) {
-        ctx.runtime.registry.setTable(roomId, this.createTable(roomId, roomType, cfg));
-      }
-    }
+    return configuredHundredRooms(ctx.runtime,this,ctx.session);
   }
 
   placeBet(ctx, body, responseId = PUSH.BET_RESPONSE) {
@@ -171,8 +166,7 @@ export class HundredGame extends GameBase {
 
   onMessage(ctx, msgid, payload) {
     if (msgid === SEND.GR_GET_ALL_ROOMS_REQ) {
-      this.ensureSiblingRooms(ctx);
-      ctx.send(PUSH.GR_GET_ALL_ROOMS_RES, ctx.runtime.registry.listByRoomType(ctx.table.roomType).map((item) => this.siblingRoomPayload(item)));
+      ctx.send(PUSH.GR_GET_ALL_ROOMS_RES, this.ensureSiblingRooms(ctx).map((item) => this.siblingRoomPayload(item)));
       return true;
     }
     if (msgid === SEND.ENTER) {

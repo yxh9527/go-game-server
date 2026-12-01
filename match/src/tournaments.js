@@ -24,6 +24,7 @@ export async function createTournaments(runtime, matches) {
   const failureTimeout=Number(runtime.config?.tournament_failure_timeout_ms??60000);
   if(!Number.isSafeInteger(failureTimeout)||failureTimeout<1000||failureTimeout>3600000)throw new Error('Invalid tournament failure timeout');
   const fail = (status,message) => Object.assign(new Error(message),{status});
+  const integrityFailure=message=>Object.assign(fail(503,message),{reason:'MATCH_INTEGRITY_FAILURE'});
   const active = e => e.status === 'registered' || e.status === 'playing';
   const amount = (value,name) => {
     const n = Number(value ?? 0);
@@ -234,16 +235,29 @@ export async function createTournaments(runtime, matches) {
         for(const e of Object.values(state.registrations))if(['registered','pending'].includes(e.status))e.status='refund_pending';
       } else {
         if(!runtime.tournamentTables?.start)throw fail(503,'比赛牌桌调度尚未就绪');
-        const tables=await runtime.tournamentTables.start(row,players,state.frozenBlinds);
-        if(!Array.isArray(tables)||!tables.length)throw fail(503,'比赛分桌未完成');
+        let tables;
+        try{
+          tables=await runtime.tournamentTables.start(row,players,state.frozenBlinds);
+          if(!Array.isArray(tables)||!tables.length||players.some(e=>tables.filter(t=>t.players?.includes(e.userId)).length!==1))throw fail(503,'比赛分桌未完成');
+        }catch(error){
+          // The authority transaction persists the void decision before any
+          // cleanup/refund. A partially created competition is never restarted.
+          row.state=2;voidRunningMatch(row,state,'GAME_START_FAILED',error.message);
+          runtime.log.error('tournament start failed; void and refund',JSON.stringify({matchId:row.id,agentId:row.agent_id,message:error.message,stack:error.stack}));
+          return;
+        }
         state.tables=tables;
         if(tables.processId)state.gameServerProcessId=tables.processId;
+        if(tables.gameServerId)state.gameServerInstanceId=tables.gameServerId;
         for(const e of players){const t=tables.find(t=>t.players?.includes(e.userId));if(!t)throw fail(503,'玩家未分桌');e.roomId=t.room_id;e.status='playing';}
         row.state=2;state.startedAt=now();
       }
       notify(row,state);
     });
     await drain(id);
+    const row=await runtime.store.getMatch(Number(id));
+    if(Number(row.state)===4)await closeInvalidTables(id);
+    if(Number(row.state)===2&&runtime.tournamentTables?.release)await runtime.tournamentTables.release(row);
   }
   async function saveSchedule(id,body) {
     const row={agent_id:amount(body.agent_id,'agent_id'),schedule_kind:body.schedule_kind,timezone:body.timezone||'Asia/Shanghai',
@@ -283,10 +297,11 @@ export async function createTournaments(runtime, matches) {
   }
   async function syncPause(id){
     const command=await withMatch(id,(row,state)=>Number(row.state)===2&&state.manualPause&&state.manualPause.ackVersion!==state.manualPause.version
-      ?{row,version:state.manualPause.version,paused:state.manualPause.paused}:null);
+      ?{row,version:state.manualPause.version,paused:state.manualPause.paused,gameServerInstanceId:state.gameServerInstanceId}:null);
     if(!command)return;
     if(!runtime.tournamentTables?.pause)throw fail(503,'游戏服尚不支持人工暂停');
-    const result=await runtime.tournamentTables.pause(command.row,{paused:command.paused,pauseVersion:command.version});
+    const result=await tableRequest(id,'pause',command.row,{paused:command.paused,pauseVersion:command.version});
+    if(!result)return;
     if(!result?.clock||result.clock.pauseVersion!==command.version||Boolean(result.clock.pauseRequested)!==command.paused)throw fail(503,'游戏服暂停回执不匹配');
     await withMatch(id,(row,state)=>{
       if(Number(row.state)!==2||state.manualPause?.version!==command.version)return;
@@ -329,9 +344,14 @@ export async function createTournaments(runtime, matches) {
     }return rows;
   }
   async function poll(id) {
+    try{return await pollChecked(id);}
+    catch(error){if(error.reason!=='MATCH_INTEGRITY_FAILURE')throw error;await invalidate(id,'GAME_INTEGRITY_FAILURE',error);}
+  }
+  async function pollChecked(id) {
     if(!runtime.tournamentTables?.status||!runtime.tournamentTables?.advance)return;
     const current=await withMatch(id,(r,s)=>Number(r.state)===2?{checkpoint:s.checkpoint||null,paused:Boolean(s.manualPause?.paused)}:null);
     if(!current)return;
+    if(!current.checkpoint&&runtime.tournamentTables?.release){const row=await runtime.store.getMatch(Number(id));if(await tableRequest(id,'release',row)===null)return;}
     if(current.paused){
       const row=await runtime.store.getMatch(Number(id)),result=await tableRequest(id,'status',row);
       if(result?.clock)await withMatch(id,(r,s)=>{if(Number(r.state)===2&&s.manualPause?.paused){s.clock=result.clock;notify(r,s);}});
@@ -354,8 +374,8 @@ export async function createTournaments(runtime, matches) {
         if(s.checkpoint)return s.checkpoint;
         const playing=Object.values(s.registrations).filter(e=>e.status==='playing');
         const ids=new Set(result.players.map(p=>p.uid));
-        if(result.players.length!==playing.length||ids.size!==result.players.length||playing.some(e=>!ids.has(e.userId))||result.players.some(p=>!Number.isSafeInteger(p.point)||p.point<0))throw fail(503,'比赛结算名单或积分无效');
-        if(playing.reduce((n,e)=>n+e.points,0)!==result.players.reduce((n,p)=>n+p.point,0))throw fail(503,'比赛积分不守恒，暂停推进');
+        if(result.players.length!==playing.length||ids.size!==result.players.length||playing.some(e=>!ids.has(e.userId))||result.players.some(p=>!Number.isSafeInteger(p.point)||p.point<0))throw integrityFailure('比赛结算名单或积分无效');
+        if(playing.reduce((n,e)=>n+e.points,0)!==result.players.reduce((n,p)=>n+p.point,0))throw integrityFailure('比赛积分不守恒，暂停推进');
         const bust=tournamentEliminationOrder(result.players.filter(p=>p.point===0));
         for(const [index,p] of bust.entries()){
           const e=s.registrations[p.uid];e.status='eliminated';e.points=0;e.rank=playing.length-index;
@@ -378,18 +398,18 @@ export async function createTournaments(runtime, matches) {
       for(const admission of checkpoint.admissions||[])expected.set(admission.uid,admission.point);
       if(!Array.isArray(result.players)||result.players.length!==expected.size||new Set(result.players.map(p=>p.uid)).size!==expected.size
         ||result.players.some(p=>!expected.has(p.uid)||!Number.isSafeInteger(p.point)||p.point!==expected.get(p.uid)||!Number.isSafeInteger(p.roomId)||p.roomId<=0)
-        ||Boolean(result.finished)!==(expected.size<=1&&!result.waitingForReentry))throw fail(503,'比赛分桌确认名单或积分不一致，暂停推进');
-      if(!Array.isArray(result.tables)||new Set(result.tables.map(t=>t.room_id)).size!==result.tables.length)throw fail(503,'比赛分桌确认房间无效');
+        ||Boolean(result.finished)!==(expected.size<=1&&!result.waitingForReentry))throw integrityFailure('比赛分桌确认名单或积分不一致，暂停推进');
+      if(!Array.isArray(result.tables)||new Set(result.tables.map(t=>t.room_id)).size!==result.tables.length)throw integrityFailure('比赛分桌确认房间无效');
       const assigned=new Map();
       for(const table of result.tables){
-        if(!Number.isSafeInteger(table.room_id)||table.room_id<=0||!Array.isArray(table.players))throw fail(503,'比赛分桌确认房间无效');
-        for(const uid of table.players){if(assigned.has(uid)||!expected.has(uid))throw fail(503,'比赛分桌玩家重复或未知');assigned.set(uid,table.room_id);}
+        if(!Number.isSafeInteger(table.room_id)||table.room_id<=0||!Array.isArray(table.players))throw integrityFailure('比赛分桌确认房间无效');
+        for(const uid of table.players){if(assigned.has(uid)||!expected.has(uid))throw integrityFailure('比赛分桌玩家重复或未知');assigned.set(uid,table.room_id);}
       }
-      if(assigned.size!==expected.size||result.players.some(p=>assigned.get(p.uid)!==p.roomId))throw fail(503,'比赛分桌房号与名单不一致');
+      if(assigned.size!==expected.size||result.players.some(p=>assigned.get(p.uid)!==p.roomId))throw integrityFailure('比赛分桌房号与名单不一致');
       s.tables=result.tables;
       for(const admission of checkpoint.admissions||[]){
         const e=s.registrations[admission.uid],payment=paymentEntry(s,admission.uid,admission.key),p=result.players.find(p=>p.uid===admission.uid);
-        if(!e||!payment||payment.status!=='registered'||!p||payment.reentry&&e.status!=='eliminated')throw fail(503,'比赛入桌凭证不匹配');
+        if(!e||!payment||payment.status!=='registered'||!p||payment.reentry&&e.status!=='eliminated')throw integrityFailure('比赛入桌凭证不匹配');
         if(payment.reentry){payment.status='admitted';payment.admittedAt=now();}
         e.status='playing';e.points=admission.point;e.roomId=p.roomId;e.admittedAt=now();
       }
@@ -411,6 +431,7 @@ export async function createTournaments(runtime, matches) {
       delete s.checkpoint;notify(r,s);
     });
     await flush(id);
+    if(runtime.tournamentTables?.release)await tableRequest(id,'release',row);
     await drain(id);
   }
   function voidRunningMatch(row,state,reason,message,termination){
@@ -449,22 +470,23 @@ export async function createTournaments(runtime, matches) {
   }
   async function invalidate(id,reason,error){
     const changed=await withMatch(id,(row,state)=>voidRunningMatch(row,state,reason,error?.message));
-    if(changed){await flush(id);await closeInvalidTables(id);await drain(id);}
+    if(changed){runtime.log.error('tournament void; original payments will be refunded',JSON.stringify({matchId:id,reason,message:error?.message,stack:error?.stack}));await flush(id);await closeInvalidTables(id);await drain(id);}
     return changed;
   }
   async function closeInvalidTables(id){
-    const row=await withMatch(id,(row,state)=>state.invalidated&&!state.tablesReleased?structuredClone(row):null);
-    if(!row||!runtime.tournamentTables?.invalidate)return;
+    const saved=await withMatch(id,(row,state)=>state.invalidated&&!state.tablesReleased?{row:structuredClone(row),gameServerInstanceId:state.gameServerInstanceId}:null);
+    if(!saved||!runtime.tournamentTables?.invalidate)return;
     try{
-      const response=await runtime.tournamentTables.invalidate(row);
+      const response=await runtime.tournamentTables.invalidate(saved.row,saved.gameServerInstanceId);
       if(response?.invalidated===true&&response.released===true)await withMatch(id,(row,state)=>{if(state.invalidated){state.tablesReleased=true;notify(row,state);}});
     }catch(error){runtime.log.error('invalid tournament table cleanup pending',id,error.message);}
   }
   async function tableRequest(id,operation,row,...args){
     let result;
-    try{result=await runtime.tournamentTables[operation](row,...args);}
+    const owner=await withMatch(id,(_row,state)=>state.gameServerInstanceId||'');
+    try{result=await runtime.tournamentTables[operation](row,...args,owner);}
     catch(error){
-      if(error.reason==='MATCH_STATE_LOST'){await invalidate(id,'GAME_STATE_LOST',error);return null;}
+      if(['MATCH_STATE_LOST','MATCH_INTEGRITY_FAILURE'].includes(error.reason)){await invalidate(id,error.reason==='MATCH_STATE_LOST'?'GAME_STATE_LOST':'GAME_INTEGRITY_FAILURE',error);return null;}
       if([503,504].includes(Number(error.status))){
         const expired=await withMatch(id,(r,s)=>{
           if(Number(r.state)!==2||s.invalidated)return false;
@@ -476,8 +498,13 @@ export async function createTournaments(runtime, matches) {
       }
       throw error;
     }
+    if(operation==='release'){
+      await withMatch(id,(_r,s)=>{delete s.gameServerFailure;});return {};
+    }
     const status=await withMatch(id,(r,s)=>{
       if(Number(r.state)!==2||s.invalidated)return 'closed';
+      if(result.gameServerId&&s.gameServerInstanceId&&result.gameServerId!==s.gameServerInstanceId)return 'changed';
+      if(result.gameServerId)s.gameServerInstanceId=result.gameServerId;
       if(result.processId&&s.gameServerProcessId&&result.processId!==s.gameServerProcessId)return 'changed';
       if(result.processId)s.gameServerProcessId=result.processId;
       delete s.gameServerFailure;return 'ok';
@@ -522,16 +549,16 @@ export async function createTournaments(runtime, matches) {
       return !state.awardsPending&&(!state.awardsNotified||state.awardsDeliveryVersion!==2);
     });
     if(ready&&runtime.tournamentTables?.awards){
-      const data=await withMatch(id,(row,s)=>({row,results:Object.values(s.registrations).filter(participant).map(e=>({uid:e.userId,rank:e.rank,
+      const data=await withMatch(id,(row,s)=>({row,gameServerInstanceId:s.gameServerInstanceId,results:Object.values(s.registrations).filter(participant).map(e=>({uid:e.userId,rank:e.rank,
         award:s.prizes.filter(p=>p.plan.userId===e.userId&&p.plan.kind==='money').reduce((n,p)=>n+p.plan.amount,0),
         ticketNum:s.prizes.filter(p=>p.plan.userId===e.userId&&p.plan.kind==='ticket').reduce((n,p)=>n+p.plan.amount,0),
       }))}));
-      await runtime.tournamentTables.awards(data.row,data.results);
+      await runtime.tournamentTables.awards(data.row,data.results,data.gameServerInstanceId);
       await withMatch(id,(_r,s)=>{s.awardsNotified=true;s.awardsDeliveryVersion=2;});
     }
-    const cleanupRow=await withMatch(id,(row,state)=>state.awardsNotified&&!state.awardsPending&&!state.tablesReleased?structuredClone(row):null);
+    const cleanupRow=await withMatch(id,(row,state)=>state.awardsNotified&&!state.awardsPending&&!state.tablesReleased?{row:structuredClone(row),gameServerInstanceId:state.gameServerInstanceId}:null);
     if(cleanupRow&&runtime.tournamentTables?.cleanup){
-      const result=await runtime.tournamentTables.cleanup(cleanupRow);
+      const result=await runtime.tournamentTables.cleanup(cleanupRow.row,cleanupRow.gameServerInstanceId);
       if(result?.released===true)await withMatch(id,(row,state)=>{
         if(state.awardsPending||!state.awardsNotified)return;
         state.tablesReleased=true;state.tables=[];notify(row,state);
@@ -560,7 +587,10 @@ export async function createTournaments(runtime, matches) {
         await withMatch(row.id,(r,s)=>{
           if(!s.lastBroadcastAt||now()-s.lastBroadcastAt>=30000){s.lastBroadcastAt=now();notify(r,s);}
         });await flush(row.id);
-      }catch(error){runtime.log.error('tournament tick failed',row.id,error.message);}
+      }catch(error){
+        if(error.reason==='MATCH_INTEGRITY_FAILURE')await invalidate(row.id,'GAME_INTEGRITY_FAILURE',error);
+        else runtime.log.error('tournament tick failed',row.id,error.message,error.stack);
+      }
     }
   }
   async function history(user,query){

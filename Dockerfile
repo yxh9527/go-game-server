@@ -47,6 +47,7 @@ COPY --from=builder --chown=gogame:gogame /build/dist/production/ ./
 RUN npm ci --omit=dev && chown -R gogame:gogame /Server
 COPY --chown=gogame:gogame docker/healthcheck.cjs /usr/local/lib/gogame-healthcheck.cjs
 COPY --chown=gogame:gogame docker/export-production.cjs /usr/local/lib/gogame-export.cjs
+COPY --chown=gogame:gogame docker/validate-deployment.cjs /usr/local/lib/gogame-validate.cjs
 ENV NODE_ENV=production GOGAME_ENV=prod IS_DEV=0 GOGAME_DOCKER=1
 USER gogame
 # Compose selects exactly one application per Node container with --only.

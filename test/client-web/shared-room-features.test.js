@@ -61,6 +61,7 @@ test("original Bairen socket selector and unsubscribe complete for ordinary room
     const helper = {};
     Object.defineProperty(helper, "roomSocket", { get: method(multyBet,
       "Object['defineProperty'](P,'roomSocket',{'get':", ",'enumerable':", {
+        URL,
         G: { default: { canKiwi: false } }, E: { default: { instance: { connectRoomData } } },
         C: { default: { ins: primary } }, D: { default: { ins: secondary } },
         A: { default: { getUrlDomain: (url) => url.replace(/^wss?:\/\//, "").replace(/\/$/, "") } },

@@ -1,6 +1,7 @@
 import { rel } from "./rel.js";
 const v = new URL(import.meta.url).searchParams.get('v') || '0';
 const { holdemRoomSettings, holdemRoomKey } = await rel(import.meta.url, '../../shared/holdem-room.js', v);
+const {canonicalHundredRows,canonicalHundredRoom,isHundredRoomType}=await rel(import.meta.url,'../../shared/game-server-routing.js',v);
 
 export function createRoomLogic(decode) {
   const { num, truthy } = decode;
@@ -19,7 +20,7 @@ export function createRoomLogic(decode) {
     const forceShowCard = params.forceShowCard === undefined || params.forceShowCard === ""
       ? undefined
       : truthy(params.forceShowCard);
-    return (rows || []).filter((row) => {
+    return canonicalHundredRows(rows || []).filter((row) => {
       if (num(row.state, 1) !== 1) {
         return false;
       }
@@ -96,7 +97,8 @@ export function createRoomLogic(decode) {
       return { row, score };
     }).filter((item) => item.score > 0);
     scored.sort((a, b) => b.score - a.score);
-    return scored[0]?.row || null;
+    const result=scored[0]?.row;
+    return result&&isHundredRoomType(result.room_type)?canonicalHundredRoom(rows,result):result||null;
   }
 
   function assignRoomId(row) {

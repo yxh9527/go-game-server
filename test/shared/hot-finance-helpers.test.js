@@ -8,7 +8,7 @@ import {collectibleFinanceHelperFiles,collectibleModuleFiles,createCollectibleEn
 import {scoreToMoney as originalScore,moneyToScore as originalMoney} from '../../game-server/src/wallet/round-finance.js';
 
 test('pure finance helpers remain selected alongside controllers while resident ownership and RPC stay separate',()=>{
-  assert.equal(collectibleFinanceHelperFiles.length,3);assert.equal(collectibleModuleFiles.length,242);assert.equal(new Set(collectibleModuleFiles).size,242);
+  assert.equal(collectibleFinanceHelperFiles.length,3);assert.equal(collectibleModuleFiles.length, 244);assert.equal(new Set(collectibleModuleFiles).size, 244);
   const loader=createCollectibleEntryLoader();for(const file of collectibleFinanceHelperFiles){assert.ok(fs.existsSync(file));assert.equal(loader.handles(pathToFileURL(file).href),true);}
   for(const file of ['../../game-server/src/registry.js','../../shared/session-revocation-listener.js','../../shared/rpc/index.js'])assert.equal(loader.handles(new URL(file,import.meta.url).href),false);
 });

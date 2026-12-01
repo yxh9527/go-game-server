@@ -64,8 +64,8 @@ assert.equal(typeof (await fromFactory('game-server/src/core/hundred-lobby.js'))
 // Cover every selected module, including lazy config and compatibility paths.
 const {collectibleModuleFiles}=await fromBundle('shared/hot-entry-factory.js');
 for(const file of collectibleModuleFiles)await fromFactory(path.relative(root,file));
-assert.equal(collectibleHotStats().activeEntries,242);
-assert.equal(collectibleHotStats().compiledEntries,242);
+assert.equal(collectibleHotStats().activeEntries, 244);
+assert.equal(collectibleHotStats().compiledEntries, 244);
 assert.equal(collectibleHotStats().compileFailures,0);
 for (const [app, url] of [[hall, "/21/0?userId=1&userToken=smoke&openId=1&v=2.0.1279"],
   [hall, "/api/internal/v1/do?op=38&gameType=1004"], [createClientApp(), "/2.0.1279/"]]) {
