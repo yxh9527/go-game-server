@@ -8,3 +8,7 @@ dist
 **/.git
 .tmp*
 **/*.log
+.env
+.env.*
+/static.zip
+/runtime/

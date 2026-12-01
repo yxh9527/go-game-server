@@ -3,14 +3,16 @@ import fs from "node:fs";
 import path from "node:path";
 import http from "node:http";
 import { pathToFileURL } from "node:url";
+import { createRequire } from 'node:module';
 
 const root = path.resolve(process.argv[2]);
-const fromBundle = file => import(pathToFileURL(path.join(root, file)).href);
+const cjs = createRequire(import.meta.url)(path.join(root, 'shared/cjs-runtime.cjs'));
+const fromBundle = file => cjs.importHotModule(pathToFileURL(path.join(root, file.replace(/\.js$/, '.cjs'))).href);
 assert.equal(fs.existsSync(path.join(root, "test")), false);
 assert.equal(fs.existsSync(path.join(root, "cache")), false);
 const { env, loadEnv, RpcAdapter } = await fromBundle("shared/rpc/index.js");
 const {importHotModule,collectibleHotStats}=await fromBundle('shared/hot-import.js');
-const fromFactory=file=>importHotModule(pathToFileURL(path.join(root,file)).href,'production-smoke');
+const fromFactory=file=>importHotModule(pathToFileURL(path.join(root,file.replace(/\.js$/, '.cjs'))).href,'production-smoke');
 assert.equal(env.isDev, false, "production is set before the first business-module import");
 loadEnv({ env: "dev" });
 assert.equal(env.isDev, false, "production launcher overrides a stale dev YAML");

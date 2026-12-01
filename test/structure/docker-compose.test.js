@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import yaml from 'js-yaml';
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const compose = yaml.load(fs.readFileSync(path.join(root, 'compose.yaml'), 'utf8'));
+const { exportProduction } = createRequire(import.meta.url)('../../docker/export-production.cjs');
+
+test('first-time mount export preserves compiled files and refuses to overwrite an existing deployment', async t => {
+  const directory = fs.mkdtempSync(path.join(root, '.tmp-compose-export-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const source = path.join(directory, 'image'), destination = path.join(directory, 'mounted');
+  fs.mkdirSync(source);fs.mkdirSync(destination);
+  fs.writeFileSync(path.join(source, 'build-manifest.json'), JSON.stringify({
+    generator: 'gogame-build-prod', serverFormat: 'commonjs-async-factory',
+  }));
+  for (const name of ['hall', 'match', 'client-web', 'game-server', 'shared', 'static', 'node_modules']) {
+    fs.mkdirSync(path.join(source, name));
+    fs.writeFileSync(path.join(source, name, 'preserve.txt'), name);
+  }
+  fs.writeFileSync(path.join(source, 'ecosystem.config.cjs'), 'module.exports={apps:[]};');
+  await exportProduction(source, destination);
+  assert.equal(fs.existsSync(path.join(destination, 'node_modules')), false, 'host export must not replace Linux image dependencies');
+  assert.equal(fs.readFileSync(path.join(destination, 'shared/preserve.txt'), 'utf8'), 'shared');
+  const config = path.join(destination, 'ecosystem.config.cjs');
+  fs.writeFileSync(config, 'preserve-live-config');
+  await assert.rejects(exportProduction(source, destination), /must be empty/);
+  assert.equal(fs.readFileSync(config, 'utf8'), 'preserve-live-config');
+});
+
+test('Compose publishes four backends for the external platform and selects one PM2 application per container', () => {
+  assert.deepEqual(Object.keys(compose.services).sort(), ['client-web', 'game-server', 'hall', 'match']);
+  const ports = { hall: 11042, match: 11040, 'client-web': 4000, 'game-server': 11041 };
+  for (const service of ['hall', 'match', 'client-web', 'game-server']) {
+    const app = compose.services[service];
+    assert.equal(app.ports.length, 1);
+    assert.ok(app.ports[0].endsWith(':' + ports[service]));
+    assert.equal(app.ports[0], `0.0.0.0:${ports[service]}:${ports[service]}`);
+    assert.deepEqual(app.command, ['start', 'ecosystem.config.cjs', '--only', `gogame-${service}`]);
+    assert.equal(app.environment.GOGAME_DOCKER, '1');
+    assert.equal(app.environment.IS_DEV, '0');
+    assert.equal(app.init, true);
+    assert.equal(app.stop_grace_period, '25s');
+    assert.deepEqual(app.healthcheck.test, ['CMD', 'node', '/usr/local/lib/gogame-healthcheck.cjs', service]);
+    assert.equal(app.image, compose.services.hall.image);
+    const targets = app.volumes.map(volume => volume.target).sort();
+    assert.deepEqual(targets, ['/Server/client-web', '/Server/ecosystem.config.cjs', '/Server/game-server', '/Server/hall', '/Server/match', '/Server/shared', '/Server/static']);
+    assert.ok(!targets.includes('/Server') && !targets.includes('/Server/node_modules'), 'host mounts must not hide installed dependencies');
+    for (const volume of app.volumes) {
+      assert.ok(volume.source.startsWith('/opt/gogame/production/'));
+      assert.equal(volume.read_only, true);
+      assert.equal(volume.bind.create_host_path, false, 'missing config must fail instead of creating an empty directory');
+    }
+  }
+  assert.equal(compose.services.match.depends_on['game-server'].condition, 'service_healthy');
+  const env = compose.services.hall.environment;
+  assert.deepEqual(env, { GOGAME_DOCKER: '1', NODE_ENV: 'production', GOGAME_ENV: 'prod', IS_DEV: '0' }, 'Compose must not override the mounted business configuration');
+  assert.ok(!fs.readFileSync(path.join(root, 'compose.yaml'), 'utf8').includes('${'), 'Compose must run without .env interpolation');
+  assert.ok(!JSON.stringify(compose).includes('NGINX_CONFIG'));
+});
+
+test('central ecosystem resolves container DNS separately from browser addresses', () => {
+  const result = spawnSync(process.execPath, ['-e', `
+    const config=require('./ecosystem.config.cjs');
+    process.stdout.write(JSON.stringify(Object.fromEntries(config.apps.map(app=>[app.name,JSON.parse(app.env.GOGAME_SERVICE_CONFIG)]))));
+  `], {
+    cwd: root, encoding: 'utf8', windowsHide: true,
+    env: {
+      ...process.env,
+      GOGAME_DOCKER: '1',
+      GOGAME_DATA_CENTER_ADDRESS: 'backend.example:50051',
+      GOGAME_DATA_CENTER_TOKEN: 'test-storage-token',
+      GOGAME_REDIS_ADDRESS: 'redis.example:6379',
+      GOGAME_REDIS_USER: 'test-user', GOGAME_REDIS_PASSWORD: 'test-password',
+      GOGAME_MATCH_CONTROL_SECRET: 'test-control-secret',
+      GOGAME_ADMIN_TOKEN: 'test-admin-token',
+      GOGAME_PUBLIC_HALL_URL: 'http://172.21.211.219:10031',
+      GOGAME_PUBLIC_CLIENT_URL: 'http://172.21.211.219:10032',
+      GOGAME_PUBLIC_GAME_WS_URL: 'ws://172.21.211.219:10033',
+      GOGAME_PUBLIC_HUNDRED_WS_URL: 'ws://172.21.211.219:10033/hundred',
+      GOGAME_CLIENT_WORKERS: '2',
+    },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const configs = JSON.parse(result.stdout);
+  const hall = configs['gogame-hall'], client = configs['gogame-client-web'], match = configs['gogame-match'];
+  assert.equal(hall.game_server, 'game-server:11041');
+  assert.equal(hall.match_server, 'match:11040');
+  assert.equal(match.game_server, hall.game_server);
+  assert.equal(client.client_web_workers, 2);
+  assert.deepEqual(hall.public, client.public);
+  assert.equal(client.public.hall_url, 'http://172.21.211.219:10031');
+  assert.equal(client.public.game_ws_url, 'ws://172.21.211.219:10033');
+  for (const config of Object.values(configs)) {
+    assert.equal(config.data_center, 'backend.example:50051');
+    assert.equal(config.redis.host[0], 'redis.example:6379');
+    assert.equal(config.server_ip, '0.0.0.0');
+    assert.equal(config.env, 'prod');
+    assert.equal(config.wallet.mode, 'online');
+  }
+  assert.equal(match.match_control_secret, configs['gogame-game-server'].match_control_secret);
+});

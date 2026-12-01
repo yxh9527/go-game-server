@@ -40,7 +40,7 @@ test("actual production bundle loads without test/cache and never falls back to 
     assert.deepEqual(ecosystem.apps.map(app => app.name), ['gogame-game-server', 'gogame-match', 'gogame-client-web', 'gogame-hall']);
     for (const app of ecosystem.apps) {
       assert.equal(app.cwd, outputDir, 'PM2 must run the deployed bundle, not the source checkout');
-      assert.equal(app.script, path.join(outputDir, app.name.slice('gogame-'.length), 'src/boot.js'));
+      assert.equal(app.script, path.join(outputDir, app.name.slice('gogame-'.length), 'src/boot.cjs'));
       await fs.access(app.script);
       assert.equal(app.exec_mode, 'fork');
       assert.equal(app.instances, 1);
@@ -52,6 +52,8 @@ test("actual production bundle loads without test/cache and never falls back to 
       assert.ok(app.kill_timeout >= 12000, 'allow client-web cluster to drain before force kill');
     }
     assert.equal(manifest.files.some(file => file.endsWith('config.yaml')), false);
+    assert.equal(manifest.serverFormat, 'commonjs-async-factory');
+    assert.equal(manifest.files.some(file => !file.startsWith('static/') && /\.m?js$/.test(file)), false);
     for (const service of ["hall", "client-web", "game-server", "match"]) {
       const config = JSON.parse(ecosystem.apps.find(app => app.name === `gogame-${service}`).env.GOGAME_SERVICE_CONFIG);
       assert.equal(config.env, "prod");
@@ -79,6 +81,12 @@ test("actual production bundle loads without test/cache and never falls back to 
       env: { ...process.env, NODE_ENV: "production", GOGAME_ENV: "prod", IS_DEV: "0" }, windowsHide: true,
     });
     assert.equal(result.status, 0, result.stdout + result.stderr);
+    const cluster = spawnSync(process.execPath, [path.join(root, 'test/fixtures/cjs-cluster-smoke.cjs'), outputDir], {
+      cwd: outputDir, encoding: 'utf8', timeout: 40000,
+      env: { ...process.env, NODE_ENV: 'production', GOGAME_ENV: 'prod', IS_DEV: '0' }, windowsHide: true,
+    });
+    assert.equal(cluster.status, 0, cluster.stdout + cluster.stderr);
+    assert.match(cluster.stdout, /PASS_CJS_CLUSTER/);
   } finally {
     // This exact path is a disposable build created by this test.
     await fs.rm(outputDir, { recursive: true, force: true });

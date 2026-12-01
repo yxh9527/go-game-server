@@ -4,6 +4,9 @@ logs/
 .DS_Store
 .tmp*
 dist/
+/runtime/
+.env
+.env.*
 
 # Keep local Node development sources; ignore generated cache artifacts.
 /cache/*

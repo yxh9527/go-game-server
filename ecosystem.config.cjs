@@ -5,27 +5,39 @@ const path = require('node:path');
 const root = __dirname;
 // 生产构建会将此值改为 false，移除 PM2 开发环境入口。
 const developmentEnabled = true;
+// Compose 设置此开关，内部地址自动使用容器服务名；不影响现有宿主机部署。
+const docker = process.env.GOGAME_DOCKER === '1';
+const gameAddress = docker ? 'game-server:11041' : '127.0.0.1:11041';
+const matchAddress = docker ? 'match:11040' : '127.0.0.1:11040';
 
 // 公共内部依赖。填写主机:端口，不带 http:// 或 ws://。
+// Docker 部署直接编辑挂载文件的这些字段即可，不需要 .env。
+// process.env 是可选的外部覆盖；不使用时修改 || 右侧的配置值。
 const common = {
-  data_center: '127.0.0.1:50051',
+  data_center: process.env.GOGAME_DATA_CENTER_ADDRESS || (docker ? 'host.docker.internal:50051' : '127.0.0.1:50051'),
   // 可直接填写，也可通过 GOGAME_DATA_CENTER_TOKEN 环境变量提供；不要提交真实凭证。
   data_center_token: process.env.GOGAME_DATA_CENTER_TOKEN || '',
-  redis: { host: ['172.21.211.214:6379'], user: '', pwd: '' },
+  redis: {
+    host: [process.env.GOGAME_REDIS_ADDRESS || '172.21.211.214:6379'],
+    user: process.env.GOGAME_REDIS_USER || '',
+    pwd: process.env.GOGAME_REDIS_PASSWORD || '',
+  },
   // 生产权威资金 gRPC 地址；支持原有 lottery.nodes/agents 映射。
   lottery: process.env.GOGAME_LOTTERY_ADDRESS || '',
   log: '',
 };
+// 比赛服务与游戏服务共用一份密钥，直接填右侧空字符串即可。
+const matchControlSecret = process.env.GOGAME_MATCH_CONTROL_SECRET || '';
 
 // 浏览器使用的对外地址：最外层 nginx 的地址，不是 Node 内部监听端口。
 const publicProduction = {
   // 不带 /21/0 和查询参数。
-  hall_url: 'https://game.example.com',
+  hall_url: process.env.GOGAME_PUBLIC_HALL_URL || 'https://game.example.com',
   // 不带版本目录，大厅自动拼接；nginx 转发到 client-web:4000。
-  client_url: 'https://game.example.com:8444',
+  client_url: process.env.GOGAME_PUBLIC_CLIENT_URL || 'https://game.example.com:8444',
   // nginx 转发到 game-server:11041，/hundred 区分第二条连接。
-  game_ws_url: 'wss://game.example.com:8445',
-  hundred_ws_url: 'wss://game.example.com:8445/hundred',
+  game_ws_url: process.env.GOGAME_PUBLIC_GAME_WS_URL || 'wss://game.example.com:8445',
+  hundred_ws_url: process.env.GOGAME_PUBLIC_HUNDRED_WS_URL || 'wss://game.example.com:8445/hundred',
 };
 // npm run dev / PM2 --env development 使用；生产不要使用开发凭证。
 const publicDevelopment = {
@@ -40,21 +52,21 @@ const services = {
     // 同机 nginx 可改为 127.0.0.1；跨机器代理需监听可达的内网地址。
     server_ip: '0.0.0.0', server_port: 11042,
     // 服务间连接；hall 与 game-server/match 跨机器时改成对应内网 IP。
-    game_server: '127.0.0.1:11041',
-    hundred_server: '127.0.0.1:11041',
-    match_server: '127.0.0.1:11040',
+    game_server: gameAddress,
+    hundred_server: gameAddress,
+    match_server: matchAddress,
   },
   'client-web': {
     server_ip: '0.0.0.0',
     // 多个 worker 共用该端口；nginx 只需一个 upstream。
     client_web_port: 4000,
     // auto 按 CPU 数选择，最多 4 个；也可填 1～64，1 为单进程。
-    client_web_workers: 'auto',
+    client_web_workers: process.env.GOGAME_CLIENT_WORKERS ? Number(process.env.GOGAME_CLIENT_WORKERS) : 'auto',
   },
   'game-server': {
     server_ip: '0.0.0.0', server_port: 11041,
     // 与 match 的密钥必须相同；也可以在两处填写同一随机密钥。
-    match_control_secret: process.env.GOGAME_MATCH_CONTROL_SECRET || '',
+    match_control_secret: matchControlSecret,
     finance: {
       provider: 'lottery',
       // 全部现金玩法必须覆盖，刮刮乐使用原票务接口。
@@ -65,8 +77,8 @@ const services = {
     server_ip: '0.0.0.0', server_port: 11040,
     // 原 match 配置保留项；Node 业务不使用它直连 ES，查询仍经 data-center。
     elastic: { hosts: ['http://172.21.211.214:9200'], username: 'elastic', password: '000000' },
-    game_server: '127.0.0.1:11041',
-    match_control_secret: process.env.GOGAME_MATCH_CONTROL_SECRET || '',
+    game_server: gameAddress,
+    match_control_secret: matchControlSecret,
     // 独立的管理凭证，不是玩家 userToken。生产启用前必须填写。
     admin_token: process.env.GOGAME_ADMIN_TOKEN || '',
     // 可添加 { agent_id: 真实代理ID, token: '独立代理凭证' }，各凭证必须唯一。
