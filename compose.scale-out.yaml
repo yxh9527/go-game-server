@@ -10,3 +10,4 @@ services:
       GOGAME_GAME_SERVER_COUNT: "3"
     ports: !override
       - "0.0.0.0:11143:11041"
+ 

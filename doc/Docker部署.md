@@ -1,5 +1,7 @@
 # Docker Compose 部署：四个 Node 服务，集中配置，无需 .env
 
+需要从零照着执行时，使用 [Docker 完整部署示例：单 IP 双实例](Docker完整部署示例-单IP双实例.md)，含实际端口表、挂载目录、镜像导出、集中配置、PM2 启动及验证命令。
+
 多实例配置、两个公开 WS 入口、Redis 租约和首次切换流程见 [game-server 多实例](game-server多实例.md)。当前四类服务共五个容器，其中 game-server-1/2 各为独立进程。
 
 本项目部署 hall、match、client-web、两个 game-server 实例；nginx、域名和证书由第三方平台维护。容器内使用 pm2-runtime，服务端运行编译后的 CJS；client-web 自动多进程，共用 4000。
