@@ -1,13 +1,12 @@
-# Used with: docker compose -f compose.yaml -f compose.scale-out.yaml up -d game-server-3
+# Used with: docker compose -f compose.yaml -f compose.scale-out.yaml up -d --no-deps game-server-5
 # Existing hall/match/game containers discover the registry entry without restart.
 services:
-  game-server-3:
+  game-server-5:
     extends:
       file: compose.yaml
-      service: game-server-2
-    command: ["start", "ecosystem.config.cjs", "--only", "gogame-game-server-3"]
+      service: game-server-4
+    command: ["start", "ecosystem.config.cjs", "--only", "gogame-game-server-5"]
     environment:
-      GOGAME_GAME_SERVER_COUNT: "3"
+      GOGAME_GAME_SERVER_COUNT: "5"
     ports: !override
-      - "0.0.0.0:11143:11041"
- 
+      - "0.0.0.0:11145:11041"

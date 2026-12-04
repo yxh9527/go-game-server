@@ -8,7 +8,7 @@ import type {
 type ServiceName = DeploymentService;
 const path: typeof import("node:path") = require("node:path");
 
-// 四个服务的唯一默认配置入口；Docker 默认运行两个 game-server 实例。
+// 四种服务的唯一默认配置入口；Docker 默认运行四个 game-server 实例。
 // 项目使用 ESM，PM2 配置必须使用 .cjs 后缀。
 const root = __dirname;
 // 生产构建会将此值改为 false，移除 PM2 开发环境入口。
@@ -50,7 +50,7 @@ const publicProduction: PublicEndpoints = {
   hall_url: process.env.GOGAME_PUBLIC_HALL_URL || "https://game.example.com",
   // 不带版本目录，大厅自动拼接；nginx 转发到 client-web:4000。
   client_url: process.env.GOGAME_PUBLIC_CLIENT_URL || "https://game.example.com:8444",
-  // 第一个 game-server 实例的公开入口；第二实例使用相邻端口 8446。
+  // 第一个 game-server 实例的公开入口；其余实例顺序使用相邻端口。
   game_ws_url: process.env.GOGAME_PUBLIC_GAME_WS_URL || "wss://game.example.com:8445",
   hundred_ws_url: process.env.GOGAME_PUBLIC_HUNDRED_WS_URL || "wss://game.example.com:8445/hundred",
 };
@@ -68,10 +68,10 @@ function withPort(value: string, port: number): string {
   return url.toString();
 }
 
-// Docker 默认两个实例；在线新增实例通过 Redis 目录发现，旧桌归属保持不变。
-// 第三方平台公开 WS 8445/8446 分别转发到本方宿主机 11041/11142。
-// 可直接改为 3；也可由 compose.scale-out.yaml 仅给第三实例传入 3，无需 .env。
-const gameServerCount = docker ? Number(process.env.GOGAME_GAME_SERVER_COUNT || 2) : 1;
+// Docker 默认四个实例；在线新增实例通过 Redis 目录发现，旧桌归属保持不变。
+// 第三方平台公开 WS 8445–8448 分别转发到宿主机 11041、11142、11143、11144。
+// compose.scale-out.yaml 仅为第五实例传入 5，无需改动现有容器。
+const gameServerCount = docker ? Number(process.env.GOGAME_GAME_SERVER_COUNT || 4) : 1;
 if (!Number.isSafeInteger(gameServerCount) || gameServerCount < 1 || gameServerCount > 64)
   throw new Error("game-server count must be 1..64");
 function gameServers(development: boolean): GameServerNode[] {

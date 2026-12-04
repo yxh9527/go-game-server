@@ -71,7 +71,12 @@ test("actual production bundle loads without test/cache and never falls back to 
     const names = ecosystem.apps.map((app) => app.name);
     assert.deepEqual(
       names.filter((name) => name.startsWith("gogame-game-server-")),
-      ["gogame-game-server-1", "gogame-game-server-2"],
+      [
+        "gogame-game-server-1",
+        "gogame-game-server-2",
+        "gogame-game-server-3",
+        "gogame-game-server-4",
+      ],
     );
     assert.deepEqual(
       names.filter((name) => !name.startsWith("gogame-game-server-")),

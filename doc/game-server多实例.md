@@ -1,6 +1,6 @@
 # game-server 多实例部署与运维
 
-Docker 默认启动两个 game-server。普通棋牌按桌承载，单场比赛也可以把不同桌放到不同实例。百人游戏按代理固定分配实例，不同代理可以在不同实例；同一代理、同一游戏、同一玩法只有一个房间。
+Docker 默认启动四个 game-server。普通棋牌按桌承载，单场比赛也可以把不同桌放到不同实例。百人游戏按代理固定分配实例，不同代理可以在不同实例。同一代理、同一游戏、同一玩法只有一个房间。
 
 ## 1. 归属与异常边界
 
@@ -21,7 +21,8 @@ Docker 默认启动两个 game-server。普通棋牌按桌承载，单场比赛�
 ```text
 第三方 nginx / WSS :8445 → Docker 主机 :11041 → game-server-1:11041
 第三方 nginx / WSS :8446 → Docker 主机 :11142 → game-server-2:11041
-可选新增 WSS      :8447 → Docker 主机 :11143 → game-server-3:11041
+第三方 nginx / WSS :8447 → Docker 主机 :11143 → game-server-3:11041
+第三方 nginx / WSS :8448 → Docker 主机 :11144 → game-server-4:11041
 代理 A 的百人 /hundred                     → A 的固定实例
 代理 B 的百人 /hundred                     → B 的固定实例（可以与 A 不同）
 ```
@@ -35,7 +36,7 @@ Docker 默认启动两个 game-server。普通棋牌按桌承载，单场比赛�
 | common.game_server_directory | Docker 默认 true，使用共享 Redis 动态目录；false 保留旧固定槽位模式 |
 | 每节点 public_hundred_ws_url | 该节点百人辅助连接入口；默认与本节点公开游戏端口相同，路径 /hundred；所有节点都需配置转发 |
 | common.game_server_legacy_index_count | 上版固定槽位数量，默认 2；只用于避开历史预留房号，按实际旧部署填写 |
-| gameServerCount | 默认 Docker 2；可直接改数量；新增第三实例也可仅由配套 Compose 文件传入 3 |
+| gameServerCount | 默认 Docker 4，Compose 显式传入 4。配套扩容文件仅给第五实例传入 5 |
 | gameServers() | 每个实例唯一 id、slot、内网地址、公开 WS 地址；默认公开端口依次递增 |
 | matchControlSecret | 所有比赛调度节点共用的服务间签名密钥 |
 | services.match.tournament_failure_timeout_ms | 可选，持续不可达观察时间，默认 60000；允许 1000～3600000 |
@@ -51,22 +52,28 @@ Docker 默认启动两个 game-server。普通棋牌按桌承载，单场比赛�
 
 构建、挂载、PM2 启动见 [Docker部署](Docker部署.md)。镜像与挂载包使用相同 Node.js 24.14.1 编译、运行，业务使用 `.cjs`。
 
-## 4. 在线增加第三实例
+## 4. 在线增容
 
-先让平台配置第三个固定入口 `wss://你的域名:8447 → Docker主机:11143`，并保留 WebSocket 升级。然后在部署源码目录执行：
+已有两个实例且已使用 Redis 动态目录时，先配置第三、第四个公开入口，再用当前 Compose 文件仅启动新增实例：
+
+```sh
+docker compose up -d --no-build --no-deps --wait --wait-timeout 180 game-server-3 game-server-4
+```
+
+从四个增到五个时，平台先配置第五个入口 `wss://你的域名:8449 → Docker主机:11145`，并保留 WebSocket 升级。然后执行：
 
 ```sh
 docker compose -f compose.yaml -f compose.scale-out.yaml config
-docker compose -f compose.yaml -f compose.scale-out.yaml up -d --no-build --no-deps game-server-3
-docker compose -f compose.yaml -f compose.scale-out.yaml logs --tail=100 game-server-3
+docker compose -f compose.yaml -f compose.scale-out.yaml up -d --no-build --no-deps game-server-5
+docker compose -f compose.yaml -f compose.scale-out.yaml logs --tail=100 game-server-5
 ```
 
-配套文件复用第二实例的镜像、只读挂载、健康检查与网络，覆盖进程名称、宿主机端口和该容器的实例数量。`ports: !override` 需要 Docker Compose 2.24.4 或更新版本，参见 [官方合并说明](https://docs.docker.com/reference/compose-file/merge/#replace-value)。不是业务 `.env` 文件。已有服务不需要重启；健康注册后可接收新普通桌，在后续比赛检查点也可接收比赛桌。
+配套文件复用第四实例的镜像、只读挂载、健康检查与网络，覆盖应用名称、宿主机端口和该容器的实例数量。`ports: !override` 需要 Docker Compose 2.24.4 或更新版本，参见 [官方合并说明](https://docs.docker.com/reference/compose-file/merge/#replace-value)。新实例健康注册后可接收新普通桌，在后续比赛检查点也可接收比赛桌。
 
 启动后用平台管理凭证查看目录：
 
 ```sh
-curl -fsS -H "X-Admin-Token: $ADMIN_TOKEN" https://你的管理入口/admin/v1/game-servers
+curl -fsS -H "X-Admin-Token: $ADMIN_TOKEN" http://127.0.0.1:11040/internal/v1/management/game-servers
 ```
 
 `ADMIN_TOKEN` 是本次 shell 中的示例变量，也可直接换成真实独立管理凭证；不要使用玩家 token。原有管理认证和平台权限隔离继续有效。
@@ -79,7 +86,7 @@ curl -fsS -H "X-Admin-Token: $ADMIN_TOKEN" https://你的管理入口/admin/v1/g
 curl -fsS -X POST -H "X-Admin-Token: $ADMIN_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"draining":true}' \
-  https://你的管理入口/admin/v1/game-servers/game-server-2/drain
+  http://127.0.0.1:11040/internal/v1/management/game-servers/game-server-2/drain
 ```
 
 排空命令存入 Redis，最多一个续租周期（默认 8 秒）被游戏进程读取；hall 读取目录后停止给它分配新桌。进程重启也不会自动清除排空标记。

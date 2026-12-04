@@ -1,10 +1,10 @@
 # Docker Compose 部署：四个 Node 服务，集中配置，无需 .env
 
-需要从零照着执行时，使用 [Docker 完整部署示例：单 IP 双实例](Docker完整部署示例-单IP双实例.md)，含实际端口表、挂载目录、镜像导出、集中配置、PM2 启动及验证命令。
+第一次部署可以按 [线上 Docker 配置 Demo](线上Docker配置Demo.md) 配置镜像、端口、网关和生产凭证。
 
-多实例配置、两个公开 WS 入口、Redis 租约和首次切换流程见 [game-server 多实例](game-server多实例.md)。当前四类服务共五个容器，其中 game-server-1/2 各为独立进程。
+多实例配置、公开 WS 入口、Redis 租约和首次切换流程见 [game-server 多实例](game-server多实例.md)。当前四类服务共七个容器，四个 game-server 容器各运行一个游戏进程。
 
-本项目部署 hall、match、client-web、两个 game-server 实例；nginx、域名和证书由第三方平台维护。容器内使用 pm2-runtime，服务端运行编译后的 CJS；client-web 自动多进程，共用 4000。
+本项目部署 hall、match、client-web 和四个 game-server 实例。nginx、域名和证书由第三方平台维护。容器内使用 pm2-runtime，服务端运行编译后的 CJS。client-web 自动多进程，共用 4000。
 
 Docker 默认始终使用线上模式：NODE_ENV=production、GOGAME_ENV=prod、IS_DEV=0，生产配置的钱包模式为 online。镜像标签统一为 gogame-node:production，不使用开发内存钱包或 local 模式。
 
@@ -25,16 +25,18 @@ Docker 默认始终使用线上模式：NODE_ENV=production、GOGAME_ENV=prod、
            ├─ 资源入口 → Docker主机:4000  → client-web:4000
            ├─ WS入口A  → Docker主机:11041 → game-server-1:11041
            ├─ WS入口B  → Docker主机:11142 → game-server-2:11041
-           └─ 管理入口 → Docker主机:11040 → match:11040
+           ├─ WS入口C  → Docker主机:11143 → game-server-3:11041
+           └─ WS入口D  → Docker主机:11144 → game-server-4:11041
 
-hall → game-server-1/2:11041、match:11040（Docker 内部网络）
-match → 全场协调，不同比赛桌分配到 game-server-1/2:11041
+hall → game-server-1～4:11041、match:11040（Docker 内部网络）
+match → 全场协调，不同比赛桌分配到 game-server-1～4:11041
+web-api → Docker 主机内网:11040 → match:11040
 Node → 既有 data-center、lottery、Redis
 ```
 
 默认端口写在 Compose 各服务 ports，例如 `0.0.0.0:11042:11042`。第一个地址是宿主机绑定网卡，中间是宿主机端口，最后是容器内部端口。可将 0.0.0.0 改为平台可达的内网网卡，或修改宿主机端口避免占用。不要随意改最后的内部端口，否则需同步服务配置、内部连接和健康检查。
 
-第三方平台只需获取本方 Docker 主机可达 IP 和四个后端端口。平台公开域名/端口与后端端口独立，不必一致。
+第三方平台需要 Docker 主机可达 IP、大厅与资源端口、四个 WS 映射端口。平台公开域名和端口与后端端口独立。
 
 ## 2. 实际挂载目录
 
@@ -143,11 +145,11 @@ services['client-web'].client_web_workers 可直接填 4 或 'auto'（auto 最�
 
 ### game-server 按桌分配
 
-Compose 默认启动两个实例：`game-server-1` 对应 slot 0、宿主机端口 11041；`game-server-2` 对应 slot 1、宿主机端口 11142。两个容器内部监听都为 11041。第三方平台应把两个不同的公开 WS 地址分别转到这两个宿主机端口；集中配置默认对应公开端口 8445/8446。
+Compose 默认启动 `game-server-1` 到 `game-server-4`，宿主机端口依次为 11041、11142、11143、11144。容器内部都监听 11041。平台将四个公开 WS 地址分别转到这四个宿主机端口。集中配置默认对应公开端口 8445～8448。
 
-普通棋牌房间池（roomType 19/24/25/26/27/28/30/31/32）使用 Redis 动态目录和全局原子 roomIndex 高水位。同桌玩家和重连拿到原桌主地址，新桌在可接收实例间分配。单场比赛可跨实例分桌，match 全场统一检查点和时钟；百人游戏按代理固定实例，不同代理可在不同实例，同代理同游戏同玩法只有一个房间。两个实例的 /hundred 路径都要由平台转发到各自后端，hall 返回真实的代理辅助地址，不再全指向第一实例。
+普通棋牌房间池（roomType 19/24/25/26/27/28/30/31/32）使用 Redis 动态目录和全局原子 roomIndex 高水位。同桌玩家和重连拿到原桌主地址，新桌在可接收实例间分配。单场比赛可跨实例分桌，match 全场统一检查点和时钟。百人游戏按代理固定实例，同代理同游戏同玩法只有一个房间。四个实例的 /hundred 路径都由平台转发到各自后端。
 
-首次从旧单实例/固定槽位版切换需维护排空；切换后支持在线发现新增实例及排空缩容。普通游戏异常只记录详细日志、不恢复牌局；比赛异常作废并原路全额退款。增容、排空 API、Redis 数据生命周期和迁桌细节见 [game-server 多实例](game-server多实例.md)。配套 `compose.scale-out.yaml` 可在线增加第三实例，原 hall/match 无需重启；新增 WS 入口仍由第三方平台配置。
+首次从旧单实例或固定槽位版切换需维护排空。切换后支持在线增容及排空缩容。增容、排空 API、Redis 数据生命周期和迁桌细节见 [game-server 多实例](game-server多实例.md)。配套 `compose.scale-out.yaml` 可在线增加第五实例，新增 WS 入口仍由第三方平台配置。
 
 
 完成挂载目录和集中配置后，在源仓库根目录执行：
@@ -165,7 +167,7 @@ docker compose logs -f --tail=100 hall
 ## 6. 验证和第三方对接
 
 ```sh
-docker compose logs --tail=100 game-server-1 game-server-2
+docker compose logs --tail=100 game-server-1 game-server-2 game-server-3 game-server-4
 docker compose logs --tail=100 match
 docker compose logs --tail=100 client-web
 docker compose exec hall node /usr/local/lib/gogame-healthcheck.cjs hall
@@ -176,10 +178,13 @@ docker compose exec hall node /usr/local/lib/gogame-validate.cjs /Server
 curl -fsS http://127.0.0.1:11042/health
 curl -fsS http://127.0.0.1:11040/health
 curl -fsS http://127.0.0.1:11041/
+curl -fsS http://127.0.0.1:11142/
+curl -fsS http://127.0.0.1:11143/
+curl -fsS http://127.0.0.1:11144/
 curl -I http://127.0.0.1:4000/2.0.1279/
 ```
 
-修改了绑定网卡/宿主机端口时同步替换检查地址。平台需能访问本方映射端口，并分别转发 hall 页面/API、client-web 资源、game-server WebSocket 和 match 管理接口。不需要公开 match 内部 tournament 路由。
+修改了绑定网卡或宿主机端口时同步替换检查地址。平台转发 hall 页面和 API、client-web 资源与 game-server WebSocket。比赛管理走现有 web-api 网关，match 操作接口只在内网访问。
 
 通过真实 open-api 登录链接检查 iframe、API、两条 WS 101 握手；再验证余额、下注结算、历史、报名退赛、比赛调度及管理代理隔离。不能用 dev 凭证登录 prod，HTTP 健康也不代表真实业务验收通过。
 

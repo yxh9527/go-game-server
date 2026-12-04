@@ -76,6 +76,13 @@ async function main(): Promise<void> {
       if (node.ready && node.token === (await redis.get("gogame:game-server-instance:" + node.id)))
         active.push(node);
     if (!active.length) throw Error("no live game-server directory members");
+    const activeIds = new Set(active.map((node) => node.id));
+    const missing = settings.game_servers?.filter(({ id }) => !activeIds.has(id)) ?? [];
+    if (missing.length)
+      throw Error(
+        "configured game servers missing from live directory: " +
+          missing.map(({ id }) => id).join(", "),
+      );
     for (const node of active) {
       for (const [name, url] of [
         [node.id, node.public_ws_url],

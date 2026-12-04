@@ -1,6 +1,6 @@
-# Docker 完整部署示例：单 IP、两个游戏实例
+# Docker 完整部署示例：单 IP、四个游戏实例
 
-以当前源码为准。Linux 宿主机、第三方平台 nginx、五个 Node 容器；镜像 Ubuntu 24.04，构建和运行都用 Node.js 24.14.1，容器内 pm2-runtime 启动 CJS。无需宿主机安装 Node/PM2，无需 .env。
+以当前源码为准。Linux 宿主机、第三方平台 nginx、七个 Node 容器。镜像使用 Ubuntu 24.04 和 Node.js 24.14.1，容器内 pm2-runtime 启动 CJS。无需宿主机安装 Node/PM2，无需 .env。
 
 ## 1. 示例地址
 
@@ -29,9 +29,11 @@
 | ws://172.21.211.219:10033/hundred | http://172.21.211.216:11041/hundred | game-server-1 百人辅助连接 |
 | ws://172.21.211.219:10034/ | http://172.21.211.216:11142/ | game-server-2 主连接 |
 | ws://172.21.211.219:10034/hundred | http://172.21.211.216:11142/hundred | game-server-2 百人辅助连接 |
+| ws://172.21.211.219:10035/ 和 /hundred | http://172.21.211.216:11143/ 和 /hundred | game-server-3 |
+| ws://172.21.211.219:10036/ 和 /hundred | http://172.21.211.216:11144/ 和 /hundred | game-server-4 |
 | http://172.21.211.219:10039/health | http://172.21.211.216:11040/health | match 健康检查 |
 
-平台保持 WebSocket Upgrade、Connection 和长连接，公开端口 10033/10034 各自固定一个实例，不能随机负载均衡。两个端口的 /hundred 都要可用，不能全部转发到实例 1。match 的 `/internal/v1/tournament` 只供 Docker 内部 hall 调用，无需对外发布。
+平台保持 WebSocket Upgrade、Connection 和长连接，公开端口 10033～10036 各自固定一个实例。四个端口的 /hundred 都转发到对应实例。match 的 `/internal/v1/tournament` 只供内网 hall 调用。
 
 平台 IP 与 Docker 宿主机也可以是同一台；此时只需把转发目标 IP 换成同一地址，不改业务结构。跨机器时平台访问的是宿主机端口，不是 Docker 服务名。
 
@@ -46,7 +48,7 @@ docker compose version
 docker compose config --quiet
 ```
 
-Docker Engine 必须已运行；使用 Compose V2，第三实例扩容文件的 `!override` 要求 Compose 2.24.4 或更新版本，参见 [Docker 官方合并说明](https://docs.docker.com/reference/compose-file/merge/#replace-value)。
+Docker Engine 必须已运行。使用 Compose V2，第五实例扩容文件的 `!override` 要求 Compose 2.24.4 或更新版本，参见 [Docker 官方合并说明](https://docs.docker.com/reference/compose-file/merge/#replace-value)。
 
 默认 [compose.yaml](../compose.yaml) 已对应本例的后端端口和七项挂载，路径相同则不需要改它。
 
@@ -57,7 +59,7 @@ cd /opt/gogame/source
 docker compose build hall
 ```
 
-五个容器共用 `gogame-node:production` 镜像，构建一次即可。Dockerfile 内自动安装依赖并执行生产编译；不用在宿主机额外运行 npm install 或 npm run build:prod。
+七个容器共用 `gogame-node:production` 镜像，构建一次即可。Dockerfile 内自动安装依赖并执行生产编译。
 
 首次导出到空目录：
 
@@ -103,7 +105,7 @@ sudo vi /opt/gogame/production/ecosystem.config.cjs
 
 ```js
 const common = {
-  // 共享 Redis 动态目录，支持发现第二/第三实例。
+  // 共享 Redis 动态目录，支持发现其他实例。
   game_server_directory: docker,
   // 上一版固定槽位数；首次新部署保留 2 即可，不清理房号高水位。
   game_server_legacy_index_count: 2,
@@ -138,21 +140,23 @@ const publicProduction = {
   hall_url: 'http://172.21.211.219:10031',
   // 公开资源根地址，不带 /2.0.1279/，客户端自动拼接版本。
   client_url: 'http://172.21.211.219:10032',
-  // 第一实例主连接，第二实例自动使用相邻公开端口 10034。
+  // 第一实例主连接，其余实例自动使用 10034～10036。
   game_ws_url: 'ws://172.21.211.219:10033',
-  // 第一实例辅助连接，第二实例自动使用 10034/hundred。
+  // 第一实例辅助连接，其余实例对应各自端口的 /hundred。
   hundred_ws_url: 'ws://172.21.211.219:10033/hundred',
 };
 ```
 
-默认 gameServerCount 在 Docker 中是 2，不用修改。生成的内部、公开地址如下：
+默认 gameServerCount 在 Docker 中是 4。生成的内部、公开地址如下：
 
 | 实例 | Docker 内网 | 浏览器主连接 | 浏览器辅助连接 |
 | --- | --- | --- | --- |
 | game-server-1 | game-server-1:11041 | ws://172.21.211.219:10033 | ws://172.21.211.219:10033/hundred |
 | game-server-2 | game-server-2:11041 | ws://172.21.211.219:10034 | ws://172.21.211.219:10034/hundred |
+| game-server-3 | game-server-3:11041 | ws://172.21.211.219:10035 | ws://172.21.211.219:10035/hundred |
+| game-server-4 | game-server-4:11041 | ws://172.21.211.219:10036 | ws://172.21.211.219:10036/hundred |
 
-两个容器内部都监听 11041，不冲突，因为网络命名空间各自独立。宿主机发布端口分别是 11041、11142，公开端口分别是 10033、10034。
+四个游戏容器内部都监听 11041。宿主机发布端口分别是 11041、11142、11143、11144，公开端口为 10033～10036。
 
 ### 比赛密钥、管理凭证和 worker
 
@@ -199,7 +203,7 @@ docker run --rm --entrypoint node \
   -e 'const c=require("/Server/ecosystem.config.cjs"); for(const a of c.apps){const x=JSON.parse(a.env.GOGAME_SERVICE_CONFIG); console.log(a.name, a.script, x.env, x.wallet.mode);}'
 ```
 
-预期列出五个 app，全部 prod/online，入口全部是 `/Server/…/src/boot.cjs`。此命令只解析配置，不打印凭证、不启动业务、不连接后端。
+预期列出七个 app，全部 prod/online，入口全部是 `/Server/…/src/boot.cjs`。此命令只解析配置。
 
 ## 6. 挂载在哪里设置
 
@@ -217,17 +221,17 @@ docker run --rm --entrypoint node \
 
 挂载全部只读，容器读宿主机发布内容；运行所需 node_modules 使用镜像里的 `/Server/node_modules`。改部署目录时同步修改这七个 source 和导出命令，不把整个空目录覆盖 `/Server`。
 
-## 7. 一次启动五个容器
+## 7. 一次启动七个容器
 
 ```bash
 cd /opt/gogame/source
 docker compose config --quiet
 docker compose up -d --no-build --wait --wait-timeout 180
 docker compose ps
-docker compose logs --tail=100 game-server-1 game-server-2 match client-web hall
+docker compose logs --tail=100 game-server-1 game-server-2 game-server-3 game-server-4 match client-web hall
 ```
 
-五个容器为 game-server-1、game-server-2、match、client-web、hall。Compose 按已配置的 service_healthy 依赖启动：游戏服健康后启动 match，hall 等待游戏服和 match；client-web 独立启动。此行为依据 [Docker 健康依赖说明](https://docs.docker.com/compose/how-tos/startup-order/)。
+四个游戏服健康后启动 match，hall 等待游戏服和 match，client-web 独立启动。此行为依据 [Docker 健康依赖说明](https://docs.docker.com/compose/how-tos/startup-order/)。
 
 各容器的 command 已用 `--only` 选定一个 PM2 app；ENTRYPOINT 是 pm2-runtime。不要在容器内再执行一次 pm2 start，也不用 pm2 save/startup。
 
@@ -242,10 +246,14 @@ curl -fsS http://127.0.0.1:11042/health
 curl -fsS http://127.0.0.1:11040/health
 curl -fsS http://127.0.0.1:11041/
 curl -fsS http://127.0.0.1:11142/
+curl -fsS http://127.0.0.1:11143/
+curl -fsS http://127.0.0.1:11144/
 curl -I http://127.0.0.1:4000/2.0.1279/
 
 docker compose exec game-server-1 pm2 list
 docker compose exec game-server-2 pm2 list
+docker compose exec game-server-3 pm2 list
+docker compose exec game-server-4 pm2 list
 ```
 
 JSON 健康响应应该显示 env=prod。再核对平台公开入口：
@@ -258,7 +266,7 @@ curl -I http://172.21.211.219:10032/2.0.1279/
 docker compose exec hall node /usr/local/lib/gogame-validate.cjs /Server
 ```
 
-最后的只读检查验证公开 hall、资源、Redis 在线目录、两个实例主 WS 和百人 WS 心跳。不会发送玩家登录、下注、购票或退款。
+最后的只读检查验证公开 hall、资源、Redis 在线目录、四个实例主 WS 和百人 WS 心跳。
 
 浏览器入口：
 
@@ -280,13 +288,13 @@ unset ADMIN_TOKEN
 
 这里是一次 shell 输入，不依赖 .env。
 
-## 9. 后续增加第三实例
+## 9. 后续增加第五实例
 
-先让平台增加第三实例的固定入口 10035：
+先让平台增加第五实例的固定入口 10037：
 
 ```text
-ws://172.21.211.219:10035/        → 172.21.211.216:11143/
-ws://172.21.211.219:10035/hundred → 172.21.211.216:11143/hundred
+ws://172.21.211.219:10037/        → 172.21.211.216:11145/
+ws://172.21.211.219:10037/hundred → 172.21.211.216:11145/hundred
 ```
 
 然后执行：
@@ -294,8 +302,8 @@ ws://172.21.211.219:10035/hundred → 172.21.211.216:11143/hundred
 ```bash
 cd /opt/gogame/source
 docker compose -f compose.yaml -f compose.scale-out.yaml config --quiet
-docker compose -f compose.yaml -f compose.scale-out.yaml up -d --no-build --no-deps game-server-3
-docker compose -f compose.yaml -f compose.scale-out.yaml logs --tail=100 game-server-3
+docker compose -f compose.yaml -f compose.scale-out.yaml up -d --no-build --no-deps game-server-5
+docker compose -f compose.yaml -f compose.scale-out.yaml logs --tail=100 game-server-5
 ```
 
 新实例健康后，原 hall/match 自动发现它，不需要重启旧实例。已有普通桌、已绑定百人代理不因扩容重分配。百人同代理同玩法仍只有一个房间。
@@ -315,7 +323,7 @@ const publicProduction = {
 };
 ```
 
-第二游戏实例自动使用 8446，第三使用 8447。只有一个域名，不需要每服务申请一个域名。平台终止 HTTPS/WSS，容器内部仍是 HTTP/WS。
+四个游戏实例自动使用 8445～8448，共用同一域名。平台终止 HTTPS/WSS，容器内部使用 HTTP/WS。
 
 公开地址和服务配置是启动快照；已经有玩家在线时，按维护流程更换相关配置，不能靠刷新浏览器让旧进程自动读取新配置。
 

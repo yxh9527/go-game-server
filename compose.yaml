@@ -55,6 +55,7 @@ x-node: &node
       bind: { create_host_path: false }
   environment:
     GOGAME_DOCKER: "1"
+    GOGAME_GAME_SERVER_COUNT: "4"
     NODE_ENV: production
     GOGAME_ENV: prod
     IS_DEV: "0"
@@ -91,6 +92,26 @@ services:
       <<: *health
       test: ["CMD", "node", "/usr/local/lib/gogame-healthcheck.cjs", "game-server"]
 
+  game-server-3:
+    <<: *node
+    command: ["start", "ecosystem.config.cjs", "--only", "gogame-game-server-3"]
+    expose: ["11041"]
+    ports:
+      - "0.0.0.0:11143:11041"
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "/usr/local/lib/gogame-healthcheck.cjs", "game-server"]
+
+  game-server-4:
+    <<: *node
+    command: ["start", "ecosystem.config.cjs", "--only", "gogame-game-server-4"]
+    expose: ["11041"]
+    ports:
+      - "0.0.0.0:11144:11041"
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "/usr/local/lib/gogame-healthcheck.cjs", "game-server"]
+
   match:
     <<: *node
     command: ["start", "ecosystem.config.cjs", "--only", "gogame-match"]
@@ -101,6 +122,10 @@ services:
       game-server-1:
         condition: service_healthy
       game-server-2:
+        condition: service_healthy
+      game-server-3:
+        condition: service_healthy
+      game-server-4:
         condition: service_healthy
     healthcheck:
       <<: *health
@@ -126,6 +151,10 @@ services:
       game-server-1:
         condition: service_healthy
       game-server-2:
+        condition: service_healthy
+      game-server-3:
+        condition: service_healthy
+      game-server-4:
         condition: service_healthy
       match:
         condition: service_healthy

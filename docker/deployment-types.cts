@@ -1,4 +1,4 @@
-import type { PublicEndpoints, RedisSettings } from "../shared/types.ts";
+import type { GameServerNode, PublicEndpoints, RedisSettings } from "../shared/types.ts";
 
 export type DeploymentService = "hall" | "match" | "game-server" | "client-web";
 export interface DeploymentHealthBody {
@@ -44,6 +44,7 @@ export interface DeploymentConfigurationView {
 export interface DeploymentSettings {
   public?: PublicEndpoints;
   redis?: RedisSettings;
+  game_servers?: readonly Pick<GameServerNode, "id">[];
 }
 export interface DeploymentInstanceSummary {
   id: string;

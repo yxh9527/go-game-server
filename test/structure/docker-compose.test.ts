@@ -51,11 +51,13 @@ test("first-time mount export preserves compiled files and refuses to overwrite 
   assert.equal(fs.readFileSync(config, "utf8"), "preserve-live-config");
 });
 
-test("Compose publishes four backends and two owned game-server shards", () => {
+test("Compose publishes four independent game-server instances with the shared backends", () => {
   assert.deepEqual(Object.keys(compose.services).sort(), [
     "client-web",
     "game-server-1",
     "game-server-2",
+    "game-server-3",
+    "game-server-4",
     "hall",
     "match",
   ]);
@@ -65,8 +67,10 @@ test("Compose publishes four backends and two owned game-server shards", () => {
     "client-web": 4000,
     "game-server-1": "0.0.0.0:11041:11041",
     "game-server-2": "0.0.0.0:11142:11041",
+    "game-server-3": "0.0.0.0:11143:11041",
+    "game-server-4": "0.0.0.0:11144:11041",
   };
-  for (const service of ["hall", "match", "client-web", "game-server-1", "game-server-2"]) {
+  for (const service of Object.keys(ports)) {
     const app = compose.services[service];
     assert.equal(app.ports.length, 1);
     if (service.startsWith("game-server-")) assert.equal(app.ports[0], ports[service]);
@@ -107,20 +111,27 @@ test("Compose publishes four backends and two owned game-server shards", () => {
       );
     }
   }
-  for (const name of ["game-server-1", "game-server-2"])
+  for (const name of ["game-server-1", "game-server-2", "game-server-3", "game-server-4"]) {
     assert.equal(compose.services.match.depends_on[name].condition, "service_healthy");
-  assert.equal(compose.services["game-server-1"].expose[0], "11041");
-  assert.equal(compose.services["game-server-2"].expose[0], "11041");
+    assert.equal(compose.services.hall.depends_on[name].condition, "service_healthy");
+    assert.equal(compose.services[name].expose[0], "11041");
+  }
   const env = compose.services.hall.environment;
   assert.deepEqual(
     env,
-    { GOGAME_DOCKER: "1", NODE_ENV: "production", GOGAME_ENV: "prod", IS_DEV: "0" },
+    {
+      GOGAME_DOCKER: "1",
+      GOGAME_GAME_SERVER_COUNT: "4",
+      NODE_ENV: "production",
+      GOGAME_ENV: "prod",
+      IS_DEV: "0",
+    },
     "Compose only selects the container topology; business settings stay mounted",
   );
   assert.deepEqual(
     compose.services.match.depends_on["game-server-1"] &&
       Object.keys(compose.services.match.depends_on).sort(),
-    ["game-server-1", "game-server-2"],
+    ["game-server-1", "game-server-2", "game-server-3", "game-server-4"],
   );
   assert.ok(
     !fs.readFileSync(path.join(root, "compose.yaml"), "utf8").includes("${"),
@@ -174,13 +185,18 @@ test("central ecosystem resolves container DNS separately from browser addresses
     [
       ["game-server-1", 0, "game-server-1:11041"],
       ["game-server-2", 1, "game-server-2:11041"],
+      ["game-server-3", 2, "game-server-3:11041"],
+      ["game-server-4", 3, "game-server-4:11041"],
     ],
   );
-  assert.equal(configs["gogame-game-server-1"].game_server_instance_slot, 0);
-  assert.equal(configs["gogame-game-server-2"].game_server_instance_slot, 1);
-  assert.equal(configs["gogame-game-server-1"].game_server_instance_count, 2);
-  assert.equal(hall.game_servers[0].public_hundred_ws_url, "ws://172.21.211.219:10033/hundred");
-  assert.equal(hall.game_servers[1].public_hundred_ws_url, "ws://172.21.211.219:10034/hundred");
+  for (const [slot, node] of hall.game_servers.entries()) {
+    const server = configs["gogame-" + node.id];
+    assert.equal(server.game_server_instance_slot, slot);
+    assert.equal(server.game_server_instance_count, 4);
+    assert.equal(new URL(node.public_ws_url).port, String(10033 + slot));
+    assert.equal(node.public_hundred_ws_url, `ws://172.21.211.219:${10033 + slot}/hundred`);
+  }
+  assert.equal(hall.game_server_legacy_index_count, 2);
   assert.equal(client.client_web_workers, 2);
   assert.deepEqual(hall.public, client.public);
   assert.equal(client.public.hall_url, "http://172.21.211.219:10031");

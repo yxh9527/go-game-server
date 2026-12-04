@@ -52,12 +52,14 @@ test("deployment CLI validates real HTTP/Redis/WS routes, detects redirects and 
   const address = "127.0.0.1:" + (server.address() as import("node:net").AddressInfo).port,
     node = {
       id: "primary",
+      slot: 0,
       address,
       public_ws_url: "ws://" + address,
       public_hundred_ws_url: "ws://" + address + "/hundred",
     };
   const settings = {
     game_server_primary_id: "primary",
+    game_servers: [node, { ...node, id: "fourth", slot: 3 }],
     public: { hall_url: "http://" + address, client_url: "http://" + address },
     redis: { host: ["127.0.0.1:" + redis.options.port] },
     data_center_token: "private-storage-secret",
@@ -66,6 +68,12 @@ test("deployment CLI validates real HTTP/Redis/WS routes, detects redirects and 
   await createGameServerDirectory(redis as any, settings).register(node as any, "private-owner", {
     ready: true,
   });
+  await redis.set("gogame:game-server-instance:fourth", "private-fourth-owner");
+  await createGameServerDirectory(redis as any, settings).register(
+    settings.game_servers[1] as any,
+    "private-fourth-owner",
+    { ready: true },
+  );
   await fs.writeFile(path.join(temporary, "package.json"), "{}");
   await fs.writeFile(
     path.join(temporary, "ecosystem.config.cjs"),
@@ -97,9 +105,17 @@ test("deployment CLI validates real HTTP/Redis/WS routes, detects redirects and 
   const good = await run();
   assert.equal(good.code, 0);
   assert.equal(good.report.passed, true);
-  assert.equal(good.report.checks.filter((check) => check.name.startsWith("public WS")).length, 2);
+  assert.equal(good.report.checks.filter((check) => check.name.startsWith("public WS")).length, 4);
   assert.ok(!good.output.includes("private-"));
   assert.ok(frames.every((frame) => frame.msgid === 1001 && frame.payload === null));
+  await redis.del("gogame:game-server-instance:fourth");
+  const missing = await run();
+  assert.equal(missing.code, 1);
+  assert.equal(missing.report.passed, false);
+  assert.match(
+    missing.report.checks.find((check) => check.name === "Redis live membership").error,
+    /fourth/,
+  );
   redirect = true;
   const bad = await run();
   assert.equal(bad.code, 1);
