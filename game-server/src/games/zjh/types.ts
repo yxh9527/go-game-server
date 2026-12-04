@@ -1,10 +1,10 @@
-import type { GameContext, TableContext } from "../../core/game-types.ts";
-import type { SeatDisplayMember, UserInfo } from "../../core/member.ts";
-import type { roomRules } from "./config.ts";
-import type { zjhConf } from "./engine.ts";
-import type { extraRoomInfo } from "./engine.ts";
-import type { SeatCreationState } from "../../core/room-types.ts";
-import type { SeatRoomInfo } from "../../core/seat-protocol-types.ts";
+import type { GameContext, TableContext } from "../../core/game-types";
+import type { SeatDisplayMember, UserInfo } from "../../core/member";
+import type { roomRules } from "./config";
+import type { zjhConf } from "./engine";
+import type { extraRoomInfo } from "./engine";
+import type { SeatCreationState } from "../../core/room-types";
+import type { SeatRoomInfo } from "../../core/seat-protocol-types";
 
 export type ZjhRoomRules = ReturnType<typeof roomRules>;
 export type ZjhConfiguration = ReturnType<typeof zjhConf>;

@@ -2,9 +2,9 @@ import type {
   PanelStatistics,
   PanelStatisticsRecord,
   PlayerNote,
-} from "../../../shared/player-panel-types.ts";
-import type { RoomPanelTable, PanelParticipant } from "./player-panel-types.ts";
-import type { RoomPerson, RoomPlayerStats } from "./room-types.ts";
+} from "../../../shared/player-panel-types";
+import type { RoomPanelTable, PanelParticipant } from "./player-panel-types";
+import type { RoomPerson, RoomPlayerStats } from "./room-types";
 
 export interface PanelScope {
   agentId: number;

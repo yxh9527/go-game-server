@@ -1,8 +1,8 @@
-import type { GameRuntime, RoomState } from "../../shared/types.ts";
-import type { MessageSession, MessageSocket } from "./message-processing-types.ts";
-import type { DepartureTable, DepartureGame, DepartureSession } from "./room-departure-types.ts";
-import type { CatalogGame } from "./games/catalog-types.ts";
-import type { GameContext } from "./core/game-types.ts";
+import type { GameRuntime, RoomState } from "../../shared/types";
+import type { MessageSession, MessageSocket } from "./message-processing-types";
+import type { DepartureTable, DepartureGame, DepartureSession } from "./room-departure-types";
+import type { CatalogGame } from "./games/catalog-types";
+import type { GameContext } from "./core/game-types";
 
 export interface RoomEntrySession extends MessageSession {
   roomHydrating?: boolean;
@@ -30,15 +30,15 @@ export interface RoomEntryRuntime {
 export interface RoomEntryContext {
   runtime: GameRuntime;
   SEND: Pick<
-    typeof import("./messages.ts").SEND,
+    typeof import("./messages").SEND,
     "LOGIN_ROOM" | "SEND_JOIN_ROOM" | "SEND_LEVEL_OUT"
   >;
   PUSH: Pick<
-    typeof import("./messages.ts").PUSH,
+    typeof import("./messages").PUSH,
     "ROOM_DISSMISS" | "DZPK_PUSH_BLOCKCHAIN_NOTIFY" | "USER_LOGIN_KICKOUT"
   >;
   sessions: Pick<
-    ReturnType<typeof import("./session-control.ts").createSessionControl>,
+    ReturnType<typeof import("./session-control").createSessionControl>,
     "promote" | "updateRoom"
   >;
   gameOf(roomType: number): RoomEntryGame | null | undefined;
@@ -48,14 +48,14 @@ export interface RoomEntryContext {
     table: RoomEntryTable,
     body?: unknown,
   ): GameContext<RoomState>;
-  lifecycle: Pick<typeof import("./core/room-lifecycle.ts"), "isExpired">;
-  fair: Pick<typeof import("./core/fair-code.ts"), "currentFairCode">;
-  cashWallet: Pick<ReturnType<typeof import("./wallet/index.ts").walletOf>, "checkCashEntry">;
+  lifecycle: Pick<typeof import("./core/room-lifecycle"), "isExpired">;
+  fair: Pick<typeof import("./core/fair-code"), "currentFairCode">;
+  cashWallet: Pick<ReturnType<typeof import("./wallet/index").walletOf>, "checkCashEntry">;
   playerPanel: Pick<
-    Awaited<ReturnType<typeof import("./core/player-panel.ts").createPlayerPanel>>,
+    Awaited<ReturnType<typeof import("./core/player-panel").createPlayerPanel>>,
     "syncRoomBots"
   >;
-  pool: Pick<ReturnType<typeof import("./core/room-pool.ts").createRoomPool>, "expand">;
+  pool: Pick<ReturnType<typeof import("./core/room-pool").createRoomPool>, "expand">;
   ensureTable(roomId: number, roomType: number, agentId?: number): RoomState | null;
   expireRoom(table: RoomState): Promise<unknown>;
   finishPendingJoin(session: DepartureSession): Promise<unknown>;

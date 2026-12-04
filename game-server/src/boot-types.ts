@@ -6,11 +6,11 @@ import type {
   ServiceConfig,
   Environment,
   GameSocket,
-} from "../../shared/types.ts";
-import type { RpcAdapter } from "../../shared/rpc/index.ts";
-import type { RpcWallet } from "./wallet/types.ts";
-import type { ResidentTickState } from "../../shared/resident-tick.ts";
-import type { FaultRoom } from "../../shared/game-server-routing-types.ts";
+} from "../../shared/types";
+import type { RpcAdapter } from "../../shared/rpc/index";
+import type { RpcWallet } from "./wallet/types";
+import type { ResidentTickState } from "../../shared/resident-tick";
+import type { FaultRoom } from "../../shared/game-server-routing-types";
 
 /** The dispatcher internals remain a separate migration boundary. */
 export interface GameBootHandler {
@@ -32,7 +32,6 @@ export interface GameBootRuntime extends GameRuntime {
   config: ServiceConfig;
   env: Environment;
   log: Console;
-  hotVersion: string | number;
   registry: GameRegistry;
   configs: RoomConfig[];
   rpc: RpcAdapter;

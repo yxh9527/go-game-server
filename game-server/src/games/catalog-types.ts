@@ -5,10 +5,9 @@ import type {
   RoomState,
   RoomMember,
   PlayerSession,
-} from "../../../shared/types.ts";
-import type { GameContext, TableContext, GameTask } from "../core/game-types.ts";
-import type { SeatFundingOptions } from "../core/seat-funding-types.ts";
-import type { SeatCapacityPolicy } from "../core/seat-config-types.ts";
+} from "../../../shared/types";
+import type { GameContext, TableContext, GameTask } from "../core/game-types";
+import type { SeatFundingOptions } from "../core/seat-funding-types";
 
 /** The cross-game registry still owns legacy RoomState objects. This contract
  * names the shared dispatcher hooks; each concrete game keeps its own table. */
@@ -45,7 +44,6 @@ export interface CatalogGame {
   afterRound?(ctx: TableContext<RoomState>): void | Promise<unknown>;
   canExitRoom?(table: RoomState, session: PlayerSession): boolean;
   beforeLeave?(ctx: GameContext<RoomState>): void | Promise<unknown>;
-  roomPolicy?(table: RoomState): SeatCapacityPolicy;
   multiRoomSnapshot?(table: RoomState, session: PlayerSession): unknown;
   enterSnapshot?(table: RoomState, session: PlayerSession): unknown;
   siblingRoomPayload?(table: RoomState): unknown;
@@ -96,7 +94,4 @@ export type CatalogEntry = CatalogSeatGame | CatalogHundredGame | CatalogSlotsGa
 export interface GameCatalog {
   list: CatalogEntry[];
   byRoomType: Map<number, CatalogEntry>;
-}
-export interface CatalogModule {
-  default: CatalogEntry;
 }

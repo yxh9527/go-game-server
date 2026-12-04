@@ -1,22 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
-import { createRoomLogin, createSessionControl } from "../../game-server/src/session-control.ts";
+import { createRoomLogin, createSessionControl } from "../../game-server/src/session-control";
 import type {
   RoomLoginRuntime,
   RoomLoginContext,
   RoomLoginSession,
-} from "../../game-server/src/room-login-types.ts";
+} from "../../game-server/src/room-login-types";
 import type {
   ControlRuntime,
   ControlSocket,
   ControlSession,
-} from "../../game-server/src/session-control-types.ts";
-import type { GameRuntime } from "../../shared/types.ts";
-import { findConfig } from "../../game-server/src/registry.ts";
-import { PUSH } from "../../game-server/src/messages.ts";
-import * as routing from "../../shared/game-server-routing.ts";
-import { historyFixture } from "../fixtures/hot-history.mts";
+} from "../../game-server/src/session-control-types";
+import type { GameRuntime } from "../../shared/types";
+import { findConfig } from "../../game-server/src/registry";
+import { PUSH } from "../../game-server/src/messages";
+import * as routing from "../../shared/game-server-routing";
+import * as sessionControlModule from "../../game-server/src/session-control";
 
 function deferred() {
   let resolve!: () => void;
@@ -256,10 +255,7 @@ test("directory room admission, tournament exception and auxiliary owner checks 
 test("actual login replacement shares pending work and session ordering rejects an older late login", async () => {
   const f = fixture(),
     gate = deferred(),
-    entered = deferred(),
-    hot = historyFixture([
-      fileURLToPath(new URL("../../game-server/src/session-control.ts", import.meta.url)),
-    ]);
+    entered = deferred();
   let reads = 0;
   f.owner.gateway!.getLoginData = async () => {
     reads++;
@@ -273,18 +269,15 @@ test("actual login replacement shares pending work and session ordering rejects 
     return true;
   };
   try {
-    hot.write(0);
-    const old = (await hot.load(0, 0)) as typeof import("../../game-server/src/session-control.ts"),
+    const old = (sessionControlModule) as typeof import("../../game-server/src/session-control"),
       before = old.createRoomLogin(f.context),
       slow = f.socket(),
       pending = before.login(slow, { ...request, userToken: "slow" });
     await entered.promise;
     const state = f.owner.sessionControl,
       task = f.sessions.socketState(slow).loginTask;
-    hot.write(1);
-    const next = (await hot.load(0, 1)) as typeof old,
+    const next = sessionControlModule,
       after = next.createRoomLogin(f.context);
-    assert.notEqual(old.createRoomLogin, next.createRoomLogin);
     assert.equal(after.login(slow, request), task);
     assert.equal(reads, 0);
     const current = f.socket();
@@ -309,6 +302,5 @@ test("actual login replacement shares pending work and session ordering rejects 
     assert.equal(f.frames.length, prior);
   } finally {
     gate.resolve();
-    hot.close();
   }
 });

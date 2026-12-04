@@ -1,5 +1,5 @@
-import type { TournamentClock } from "../../shared/tournament-blinds-types.ts";
-import type { HallMatchPlayerRow, HallMatchTableRow, HallMetadataRow } from "./store-types.ts";
+import type { TournamentClock } from "../../shared/tournament-blinds-types";
+import type { HallMatchPlayerRow, HallMatchTableRow, HallMetadataRow } from "./store-types";
 
 /** Configuration list elements retain original wire values until the existing conversions. */
 export interface HallDisplayPrizeItem extends Record<string, unknown> {

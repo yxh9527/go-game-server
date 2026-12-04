@@ -2,17 +2,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import WebSocket from "ws";
-import { distributedGames } from "../fixtures/distributed-games.ts";
+import { distributedGames } from "../fixtures/distributed-games";
 import {
   hundredGameServerForAgent,
   canonicalHundredRows,
   HUNDRED_ROOM_TYPES,
   hundredMode,
-} from "../../shared/game-server-routing.ts";
-import { requestRoomPool } from "../../hall/src/room-pool.ts";
-import { createApp } from "../../hall/src/create-app.ts";
-import { SEND, PUSH } from "../../game-server/src/messages.ts";
-import { decodeFrame } from "../../game-server/src/codec.ts";
+} from "../../shared/game-server-routing";
+import { requestRoomPool } from "../../hall/src/room-pool";
+import { createApp } from "../../hall/src/create-app";
+import { SEND, PUSH } from "../../game-server/src/messages";
+import { decodeFrame } from "../../game-server/src/codec";
 
 test("agents pin to different nodes while each agent/game/mode shares exactly one live result, room list and auxiliary endpoint", async (t) => {
   const f = await distributedGames(t);
@@ -29,7 +29,6 @@ test("agents pin to different nodes while each agent/game/mode shares exactly on
   for (const game of f.games) game.runtime.gateway.getLoginData = profile;
   const hallRuntime = {
     env: "dev",
-    hotVersion: "agent-hundred-hall",
     config: {
       ...f.runtime.config,
       game_server: f.nodes[0].address,
@@ -165,7 +164,6 @@ test("agents pin to different nodes while each agent/game/mode shares exactly on
     assert.deepEqual(snapA.ways, snapB.ways);
     assert.deepEqual(snapA.showdownPokers, snapB.showdownPokers);
     const original = main;
-    await game.reload();
     assert.equal(game.runtime.registry.getTable(main.roomId, agent, "baccarat"), original);
     const legacy = game.runtime.configs.find(
       (row) =>

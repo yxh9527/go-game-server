@@ -6,7 +6,7 @@ import {
   gameServerSlot,
   normalizeGameServers,
   selectGameServer,
-} from "../../shared/game-server-routing.ts";
+} from "../../shared/game-server-routing";
 
 const nodes = [
   {

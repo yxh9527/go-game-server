@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compare3, evaluate3 } from "../../../../game-server/src/games/zjh/hand.ts";
+import { compare3, evaluate3 } from "../../../../game-server/src/games/zjh/hand";
 
 test("baozi beats straight flush", () => {
   const baozi = evaluate3([0, 13, 26]);

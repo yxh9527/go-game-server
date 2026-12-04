@@ -8,54 +8,20 @@ import type {
   NiuniuHistoryRequest,
   NiuniuHistoryAdapter,
   NiuniuHistoryPayload,
-} from "./types.ts";
-import type { GameSend } from "../../core/game-types.ts";
-import { shuffle } from "../holdem/cards.ts";
-import { rel } from "../../rel.ts";
-import { env } from "../../../../shared/rpc/env.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { beforeWagerDeadline } = await rel<typeof import("../../core/wager.ts")>(
-  import.meta.url,
-  "../../core/wager.ts",
-  v,
-);
-const { PUSH: MSG } = await rel<typeof import("./messages.ts")>(
-  import.meta.url,
-  "./messages.ts",
-  v,
-);
-const { PUSH } = await rel<typeof import("../../messages.ts")>(
-  import.meta.url,
-  "../../messages.ts",
-  v,
-);
-const { evaluate, compareHands, logicalCards, rank } = await rel<typeof import("./hand.ts")>(
-  import.meta.url,
-  "./hand.ts",
-  v,
-);
-const robot = await rel<typeof import("./robot.ts")>(import.meta.url, "./robot.ts", v);
-const features = await rel<typeof import("../../core/room-features.ts")>(
-  import.meta.url,
-  "../../core/room-features.ts",
-  v,
-);
-const fair = await rel<typeof import("../../core/fair-code.ts")>(
-  import.meta.url,
-  "../../core/fair-code.ts",
-  v,
-);
-const { userInfoOf, publicSeat } = await rel<typeof import("../../core/member.ts")>(
-  import.meta.url,
-  "../../core/member.ts",
-  v,
-);
+} from "./types";
+import type { GameSend } from "../../core/game-types";
+import { shuffle } from "../holdem/cards";
+import { env } from "../../../../shared/rpc/env";
+const { beforeWagerDeadline } = await import("../../core/wager");
+const { PUSH: MSG } = await import("./messages");
+const { PUSH } = await import("../../messages");
+const { evaluate, compareHands, logicalCards, rank } = await import("./hand");
+const robot = await import("./robot");
+const features = await import("../../core/room-features");
+const fair = await import("../../core/fair-code");
+const { userInfoOf, publicSeat } = await import("../../core/member");
 const history = env.isDev
-  ? await rel<NiuniuHistoryAdapter>(
-      import.meta.url,
-      "../../../../cache/game-server/niuniu-history.ts",
-      v,
-    )
+  ? ((await import("../../../../cache/game-server/niuniu-history")) as unknown as NiuniuHistoryAdapter)
   : null;
 
 const rules = (table: NiuniuTable) => table.hand?.rules || table.roomRules;

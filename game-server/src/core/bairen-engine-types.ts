@@ -1,15 +1,15 @@
-import type { RoomState } from "../../../shared/types.ts";
+import type { RoomState } from "../../../shared/types";
 import type {
   BairenTable,
   BairenSettings,
   BairenSession,
   BairenRules,
   BairenWays,
-} from "./bairen-entry-types.ts";
-import type { HundredBet } from "./hundred-types.ts";
-import type { TableIO } from "./game-types.ts";
-import type { CardPayoutReportOptions } from "./hundred-card-payout-types.ts";
-import type { WalletSession } from "../wallet/types.ts";
+} from "./bairen-entry-types";
+import type { HundredBet } from "./hundred-types";
+import type { TableIO } from "./game-types";
+import type { CardPayoutReportOptions } from "./hundred-card-payout-types";
+import type { WalletSession } from "../wallet/types";
 
 export interface BairenPhases {
   IDLE: number;

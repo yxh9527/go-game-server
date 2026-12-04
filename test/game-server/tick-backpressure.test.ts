@@ -1,12 +1,12 @@
-import type { GameRuntime } from "../../shared/types.ts";
+import type { GameRuntime } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { createHandler } from "../../game-server/src/create-handler.ts";
-import { createRegistry } from "../../game-server/src/registry.ts";
-import { createGameSessionStore } from "../../shared/rpc/game-session-store.ts";
+import { createHandler } from "../../game-server/src/create-handler";
+import { createRegistry } from "../../game-server/src/registry";
+import { createGameSessionStore } from "../../shared/rpc/game-session-store";
 
-test("slow monetary ticks coalesce across intervals/hot updates and renew sessions only at the outer level", async () => {
+test("slow monetary ticks coalesce across intervals and renew sessions only at the outer level", async () => {
   const registry = createRegistry(),
     context = new AsyncLocalStorage();
   let release,
@@ -33,7 +33,6 @@ test("slow monetary ticks coalesce across intervals/hot updates and renew sessio
     );
   const runtime: GameRuntime = {
     env: "dev",
-    hotVersion: "tick-pressure",
     registry,
     configs: [],
     findConfig: () => null,
@@ -49,12 +48,10 @@ test("slow monetary ticks coalesce across intervals/hot updates and renew sessio
     },
     log: { info() {}, error() {} },
   };
-  let handler = await createHandler(runtime);
+  const handler = await createHandler(runtime);
   const first = handler.tick();
   for (let i = 0; i < 100; i++) assert.equal(handler.tick(), first);
   assert.equal(runs, 10, "later timer events must not enqueue another round of table transactions");
-  runtime.hotVersion += "-next";
-  handler = await createHandler(runtime);
   assert.equal(handler.tick(), first);
   const outerRenewals = renewals;
   release();

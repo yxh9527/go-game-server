@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import test from "node:test";
-import { createApp } from "../../hall/src/create-app.ts";
+import { createApp } from "../../hall/src/create-app";
 
 test("dev op 46 loads a matching Holdem detail from game-server memory", async () => {
   const detail = { exploitsInfoMsgs: [{ gameInningId: "700001_4" }] };
@@ -19,7 +19,6 @@ test("dev op 46 loads a matching Holdem detail from game-server memory", async (
   );
   const app = await createApp({
     env: "dev",
-    hotVersion: 1,
     config: {
       server_port: 11042,
       game_server: "127.0.0.1:0",

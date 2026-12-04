@@ -1,29 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../../fixtures/hot-history.mts";
 import type {
   CardPayoutSession,
   CardPayoutTable,
   CardPayoutIO,
   CardPayoutAdapter,
   CardPayoutResult,
-} from "../../../game-server/src/core/hundred-card-payout-types.ts";
-import type { ResolvedWallet } from "../../../game-server/src/wallet/types.ts";
-import { walletOf } from "../../../game-server/src/wallet/index.ts";
-import { createRoundFinance } from "../../../game-server/src/wallet/round-finance.ts";
-import { createGameRouteIndex } from "../../../shared/rpc/game-routes.ts";
+} from "../../../game-server/src/core/hundred-card-payout-types";
+import type { ResolvedWallet } from "../../../game-server/src/wallet/types";
+import { walletOf } from "../../../game-server/src/wallet/index";
+import { createRoundFinance } from "../../../game-server/src/wallet/round-finance";
+import { createGameRouteIndex } from "../../../shared/rpc/game-routes";
+import * as hundredCardPayoutModule from "../../../game-server/src/core/hundred-card-payout";
+import * as hundredFinanceModule from "../../../game-server/src/core/hundred-finance";
 
-function fixture() {
-  return historyFixture(
-    ["hundred-card-payout", "hundred-finance"].map((name) =>
-      fileURLToPath(new URL("../../../game-server/src/core/" + name + ".ts", import.meta.url)),
-    ),
-  );
-}
 
 test("typed shared payout retains earlier progress across a later rejection, pays disconnected players and isolates robots after replacement", async () => {
-  const runtime = fixture();
   const human = { userId: 17, wallet: 900 },
     offline = { userId: 18, wallet: 900 },
     robot = { userId: 90000001, wallet: 900, bot: true };
@@ -83,12 +75,8 @@ test("typed shared payout retains earlier progress across a later rejection, pay
     },
     bankerAreas: [[1], [2]],
   };
-  try {
-    runtime.write(0);
-    const old = (await runtime.load(
-      0,
-      0,
-    )) as typeof import("../../../game-server/src/core/hundred-card-payout.ts");
+  {
+    const old = (hundredCardPayoutModule) as typeof import("../../../game-server/src/core/hundred-card-payout");
     await assert.rejects(old.settleCardBets(io, table, adapter)!, /payout rejected/);
     const settled = result.settlements,
       first = settled!.get(17),
@@ -103,8 +91,7 @@ test("typed shared payout retains earlier progress across a later rejection, pay
     assert.deepEqual(credits, [17, 18]);
     assert.deepEqual(sent, [17, 17, 17]);
     assert.equal(records, 0);
-    runtime.write(1);
-    const next = (await runtime.load(0, 1)) as typeof old;
+    const next = hundredCardPayoutModule;
     const task = next.settleCardBets(io, table, adapter)!;
     assert.equal(old.settleCardBets(io, table, adapter), task);
     await task;
@@ -125,13 +112,10 @@ test("typed shared payout retains earlier progress across a later rejection, pay
     await old.settleCardBets(io, table, adapter);
     assert.equal(records, 1);
     assert.deepEqual(credits, [17, 18, 18]);
-  } finally {
-    runtime.close();
   }
 });
 
 test("typed financial metadata preserves original round identity, wager keys and original controller choice across replacement", async () => {
-  const runtime = fixture();
   const routes = createGameRouteIndex([
     {
       gameType: 1002,
@@ -162,12 +146,8 @@ test("typed financial metadata preserves original round identity, wager keys and
     { areaId: 2, total: 200 },
   ];
   const wallet: ResolvedWallet = walletOf({ wallet: { lottery: controller } });
-  try {
-    runtime.write(0);
-    const old = (await runtime.load(
-      1,
-      0,
-    )) as typeof import("../../../game-server/src/core/hundred-finance.ts");
+  {
+    const old = (hundredFinanceModule) as typeof import("../../../game-server/src/core/hundred-finance");
     const round = old.financeRound(table),
       metadata = old.wagerFinance(wallet, table, wagers, 2, "attempt-7");
     assert.equal(metadata?.finance?.round, round);
@@ -177,8 +157,7 @@ test("typed financial metadata preserves original round identity, wager keys and
       { areaId: "smart:attempt-7:2", amount: 400 },
     ]);
     const identity = controller.identity(table, round);
-    runtime.write(1);
-    const next = (await runtime.load(1, 1)) as typeof old;
+    const next = hundredFinanceModule;
     assert.equal(next.financeRound(table), round);
     assert.equal(next.creditFinance(wallet, table, "payout").finance?.round, round);
     assert.deepEqual(controller.identity(table, next.financeRound(table)), identity);
@@ -200,7 +179,5 @@ test("typed financial metadata preserves original round identity, wager keys and
     table.inning++;
     assert.notEqual(next.financeRound(table), round);
     assert.equal(round.inning, 3);
-  } finally {
-    runtime.close();
   }
 });

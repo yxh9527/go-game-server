@@ -1,6 +1,6 @@
-import type { PlayerSession } from "../../../../shared/types.ts";
-import type { TableIO } from "../../core/game-types.ts";
-import type { HundredBet } from "../../core/hundred-types.ts";
+import type { PlayerSession } from "../../../../shared/types";
+import type { TableIO } from "../../core/game-types";
+import type { HundredBet } from "../../core/hundred-types";
 import type {
   DragonTigerTable,
   DragonTigerSettings,
@@ -8,46 +8,16 @@ import type {
   DragonTigerResult,
   DragonTigerRoadEntry,
   DragonTigerPayoutAdapter,
-} from "./types.ts";
-import { rel } from "../../rel.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { PUSH } = await rel<typeof import("../../messages.ts")>(
-  import.meta.url,
-  "../../messages.ts",
-  v,
-);
-const { makeDeck, shuffle } = await rel<typeof import("../holdem/cards.ts")>(
-  import.meta.url,
-  "../holdem/cards.ts",
-  v,
-);
-const { default: gameConfig }: { default: DragonTigerSettings } = await rel<
-  typeof import("./config.ts")
->(import.meta.url, "./config.ts", v);
-const { areaIds, point, winningAreas, netScore } = await rel<typeof import("./rules.ts")>(
-  import.meta.url,
-  "./rules.ts",
-  v,
-);
-const pricing = await rel<typeof import("./odds.ts")>(import.meta.url, "./odds.ts", v);
-const owner = await rel<typeof import("../../core/hundred-table-owner.ts")>(
-  import.meta.url,
-  "../../core/hundred-table-owner.ts",
-  v,
-);
-const bankers = await rel<typeof import("../../core/hundred-banker.ts")>(
-  import.meta.url,
-  "../../core/hundred-banker.ts",
-  v,
-);
-const history = await rel<typeof import("../../core/hundred-card-history.ts")>(
-  import.meta.url,
-  "../../core/hundred-card-history.ts",
-  v,
-);
-const { settleCardBets, reserveCardBets } = await rel<
-  typeof import("../../core/hundred-card-payout.ts")
->(import.meta.url, "../../core/hundred-card-payout.ts", v);
+} from "./types";
+const { PUSH } = await import("../../messages");
+const { makeDeck, shuffle } = await import("../holdem/cards");
+const { default: gameConfig }: { default: DragonTigerSettings } = await import("./config");
+const { areaIds, point, winningAreas, netScore } = await import("./rules");
+const pricing = await import("./odds");
+const owner = await import("../../core/hundred-table-owner");
+const bankers = await import("../../core/hundred-banker");
+const history = await import("../../core/hundred-card-history");
+const { settleCardBets, reserveCardBets } = await import("../../core/hundred-card-payout");
 
 export function makeShoe(decks = 1) {
   if (decks !== 1) throw new Error("Dragon-tiger uses exactly one 52-card deck");
@@ -226,23 +196,6 @@ export function phasesFor(rawTable: DragonTigerTable) {
     { state: 8, cycle: 80, seconds: config.shuffleSeconds, skip: !needsShuffle(table) },
     { state: 0, cycle: 8, seconds: 1 },
   ];
-}
-export function migrateTable(rawTable: DragonTigerTable, config: DragonTigerSettings = gameConfig) {
-  const table = rawTable;
-  table.playMode ??= Number(table.cfg?.play_mode || 0);
-  table.playerSessions ||= new Map();
-  table.visitors ||= new Set();
-  if (
-    table.hundredPhaseIndex != null &&
-    !table.hundredCycleTask &&
-    !(table.state === 6 && table.lastResult && !table.lastResult.settled)
-  ) {
-    const phases = phasesFor(table);
-    if (phases[table.hundredPhaseIndex]?.state !== table.state) {
-      const index = phases.findIndex((phase) => phase.state === table.state);
-      if (index >= 0) table.hundredPhaseIndex = index;
-    }
-  }
 }
 export function applyCycle(io: TableIO, rawTable: DragonTigerTable, cycle: number) {
   const table = rawTable;

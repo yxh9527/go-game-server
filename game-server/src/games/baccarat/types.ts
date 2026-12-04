@@ -1,18 +1,18 @@
-import type { RoomConfig, PlayerSession } from "../../../../shared/types.ts";
+import type { RoomConfig, PlayerSession } from "../../../../shared/types";
 import type {
   CardShoeSettings,
   CardShoeTable,
   CardShoeFields,
   CardShoePrices,
   CardShoeSnapshot,
-} from "../../core/card-shoe-types.ts";
-import type { HundredBet } from "../../core/hundred-types.ts";
-import type { TableIO } from "../../core/game-types.ts";
+} from "../../core/card-shoe-types";
+import type { HundredBet } from "../../core/hundred-types";
+import type { TableIO } from "../../core/game-types";
 import type {
   HundredBankerHand,
   HundredBankerResult,
   HundredBankerState,
-} from "../../core/hundred-banker-types.ts";
+} from "../../core/hundred-banker-types";
 
 export interface BaccaratSettings extends CardShoeSettings {
   [field: string]: unknown;
@@ -85,9 +85,6 @@ export interface BaccaratTable
   baccaratFlying?: boolean;
   hundredBankers?: HundredBankerState;
 }
-/** The legacy standalone factory precedes migration/visitor binding. The main
- * CardShoeGame factory supplies those additional resident fields separately. */
-export type BaccaratSeed = Omit<BaccaratTable, "playMode" | "playerSessions" | "visitors">;
 export interface BaccaratExposed {
   other: number;
   banker: number;
@@ -100,6 +97,6 @@ export interface BaccaratPayoutAdapter {
   ): BaccaratPayment;
   resultPayload(table: BaccaratTable, result: BaccaratResult): Record<string, unknown>;
   snapshot(table: BaccaratTable, session: PlayerSession): CardShoeSnapshot;
-  record: typeof import("../../core/hundred-card-history.ts").record;
+  record: typeof import("../../core/hundred-card-history").record;
   bankerAreas: number[][];
 }

@@ -1,4 +1,4 @@
-import type { RoomConfig } from "../../../../shared/types.ts";
+import type { RoomConfig } from "../../../../shared/types";
 import type {
   HoldemGameContext,
   HoldemTableContext,
@@ -6,41 +6,17 @@ import type {
   HoldemMessage,
   HoldemBlindExports,
   HoldemRoomInfo,
-} from "./entry-types.ts";
-import type { HoldemSeat } from "./types.ts";
-import { rel } from "../../rel.ts";
-import config from "./config.ts";
+} from "./entry-types";
+import type { HoldemSeat } from "./types";
+import config from "./config";
 
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { SEND, PUSH } = await rel<typeof import("../../messages.ts")>(
-  import.meta.url,
-  "../../messages.ts",
-  v,
-);
-const { SeatGame } = await rel<typeof import("../../core/SeatGame.ts")>(
-  import.meta.url,
-  "../../core/SeatGame.ts",
-  v,
-);
-const engine = await rel<typeof import("./engine.ts")>(import.meta.url, "./engine.ts", v);
-const { holdemRoomSettings, assertHoldemPlayable } = await rel<
-  typeof import("../../../../shared/holdem-room.ts")
->(import.meta.url, "../../../../shared/holdem-room.ts", v);
-const { initializeCritical } = await rel<typeof import("./critical.ts")>(
-  import.meta.url,
-  "./critical.ts",
-  v,
-);
-const { blindAt, tournamentRestSeconds } = await rel<HoldemBlindExports>(
-  import.meta.url,
-  "../../core/tournament-blinds.ts",
-  v,
-);
-const { queryHoldemReplay } = await rel<typeof import("../../../../shared/holdem-replay-store.ts")>(
-  import.meta.url,
-  "../../../../shared/holdem-replay-store.ts",
-  v,
-);
+const { SEND, PUSH } = await import("../../messages");
+const { SeatGame } = await import("../../core/SeatGame");
+const engine = await import("./engine");
+const { holdemRoomSettings, assertHoldemPlayable } = await import("../../../../shared/holdem-room");
+const { initializeCritical } = await import("./critical");
+const { blindAt, tournamentRestSeconds } = ((await import("../../core/tournament-blinds")) as unknown as HoldemBlindExports);
+const { queryHoldemReplay } = await import("../../../../shared/holdem-replay-store");
 
 export class HoldemGame extends SeatGame<HoldemEntryTable> {
   declare config: typeof config;

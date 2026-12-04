@@ -1,26 +1,15 @@
 import type {
   RoomPanelTable,
   PanelResult,
-  PanelSnapshotOptions,
   RoomPanelHand,
   PanelHandRecord,
   PanelDisplayPlayer,
   NativePanelRow,
   PanelEnd,
   PanelParticipant,
-} from "./player-panel-types.ts";
-import { rel } from "../rel.ts";
-const version = new URL(import.meta.url).searchParams.get("v") || "0";
-const { userInfoOf } = await rel<typeof import("./member.ts")>(
-  import.meta.url,
-  "./member.ts",
-  version,
-);
-const { parseList, publicPlayerHand } = await rel<typeof import("../../../shared/player-panel.ts")>(
-  import.meta.url,
-  "../../../shared/player-panel.ts",
-  version,
-);
+} from "./player-panel-types";
+const { userInfoOf } = await import("./member");
+const { parseList, publicPlayerHand } = await import("../../../shared/player-panel");
 export const panelRoomNames: Readonly<Partial<Record<number, string>>> = {
   19: "dzpk",
   24: "qznn",
@@ -87,14 +76,9 @@ const resultList = (value: unknown): PanelResult[] => parseList(value) as PanelR
 
 function snapshot(
   table: RoomPanelTable,
+  inning: number,
   results: readonly PanelResult[],
-  {
-    inning = table.currentInning,
-    endedAt = Date.now(),
-    board = table.hand?.board,
-    publicResult,
-    profiles = [],
-  }: PanelSnapshotOptions = {},
+  publicResult: unknown,
 ): RoomPanelHand {
   const participants: readonly PanelParticipant[] =
     table.hand?.statsPlayers || table.hand?.participants || table.hand?.players || [];
@@ -109,10 +93,7 @@ function snapshot(
         participant?.member ||
         participant ||
         table.members?.find((m) => Number(m.uid) === Number(p.uid));
-      const info =
-        profiles.find((m) => Number(m.uid) === Number(p.uid)) ||
-        p.userInfo ||
-        userInfoOf(member || p);
+      const info = p.userInfo || userInfoOf(member || p);
       const cards = parseList(p.showCards);
       return {
         ...pick(p, playerFields),
@@ -137,10 +118,10 @@ function snapshot(
     roomId: Number(table.roomId),
     roomType: Number(table.roomType),
     playMode: Number(table.playMode) || 0,
-    inning: Number(inning),
-    endedAt: Number(endedAt) || 0,
+    inning,
+    endedAt: Date.now(),
     players,
-    commonCards: parseList(board).slice(0, 5),
+    commonCards: parseList(table.hand?.board).slice(0, 5),
     end: pick(publicResult, endFields),
     dealerResults:
       Number(table.roomType) === 31
@@ -149,9 +130,8 @@ function snapshot(
   };
 }
 
-// These are actual settled results, shared by all robots in this room. They
-// belong to its lifetime and survive business reloads on the resident object.
-// They never enter user-center persistence, funds, or synthetic profile data.
+// These settled results belong to the room; they never enter user-center
+// persistence, funds, or synthetic profile data.
 export function recordRoomPlayerHand(
   table: RoomPanelTable,
   results: readonly PanelResult[],
@@ -167,30 +147,12 @@ export function recordRoomPlayerHand(
   )
     return;
   const records = (table.playerPanelHands ||= new Map<number, RoomPanelHand>());
-  if (!records.has(inning)) records.set(inning, snapshot(table, results, { publicResult }));
+  if (!records.has(inning)) records.set(inning, snapshot(table, inning, results, publicResult));
 }
 
 export function roomPlayerPanelRecords(table: RoomPanelTable, targetId: unknown) {
-  const records = (table.playerPanelHands ||= new Map<number, RoomPanelHand>());
-  // Recover already-completed resident hands after hot update as well. Never
-  // use the current hand or another room, and never invent missing timestamps.
-  for (const row of [...(table.history || []), ...(table.mahjongHistory || [])]) {
-    const inning = Number(row.currentInningNum ?? row.inning);
-    if (!Number.isSafeInteger(inning) || inning <= 0 || records.has(inning)) continue;
-    const results = resultList(row.firstGameList || row.players || row.result?.resultList);
-    if (!results.length) continue;
-    records.set(
-      inning,
-      snapshot({ ...table, hand: null, members: [] }, results, {
-        inning,
-        endedAt: Number(row.innerEndTime ?? row.createdAt ?? row.time) || 0,
-        board: row.commonCards || results[0]?.commonPoker,
-        publicResult: row.result,
-        profiles: row.profiles,
-      }),
-    );
-  }
-  return [...records.values()].flatMap((record) => {
+  if (!table.playerPanelHands) return [];
+  return [...table.playerPanelHands.values()].flatMap((record) => {
     const own = record.players.find((p) => p.uid === Number(targetId));
     return own
       ? [{ ...record, userId: Number(targetId), net: own.score, effectiveBet: own.xiaZhuData || 0 }]

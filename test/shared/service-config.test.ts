@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRequire } from "node:module";
-import { loadServiceConfig } from "../../shared/rpc/env.ts";
-import { validateProductionFinance } from "../../shared/finance-policy.ts";
+import { loadServiceConfig } from "../../shared/rpc/env";
+import { validateProductionFinance } from "../../shared/finance-policy";
 
 const ecosystem = createRequire(import.meta.url)("../../ecosystem.config.cjs");
 

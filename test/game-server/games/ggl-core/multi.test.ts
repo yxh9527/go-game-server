@@ -1,15 +1,15 @@
-import type { GameRuntime } from "../../../../shared/types.ts";
+import type { GameRuntime } from "../../../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHandler } from "../../../../game-server/src/create-handler.ts";
-import { createRegistry, findConfig } from "../../../../game-server/src/registry.ts";
-import { encodeFrame, decodeFrame } from "../../../../game-server/src/codec.ts";
-import { seedRooms } from "../../../../cache/rpc/seed.ts";
-import { LocalWallet } from "../../../../cache/wallet/LocalWallet.ts";
-import type { FaultWallet } from "../../../fixtures/fault-wallet.ts";
-import { createScratchTickets } from "../../../../cache/game-server/scratch-tickets.ts";
-import { scratchRequest } from "../../../../game-server/src/games/ggl-core/engine.ts";
-import { ERROR } from "../../../../game-server/src/games/ggl-core/rules.ts";
+import { createHandler } from "../../../../game-server/src/create-handler";
+import { createRegistry, findConfig } from "../../../../game-server/src/registry";
+import { encodeFrame, decodeFrame } from "../../../../game-server/src/codec";
+import { seedRooms } from "../../../../cache/rpc/seed";
+import { LocalWallet } from "../../../../cache/wallet/LocalWallet";
+import type { FaultWallet } from "../../../fixtures/fault-wallet";
+import { createScratchTickets } from "../../../../cache/game-server/scratch-tickets";
+import { scratchRequest } from "../../../../game-server/src/games/ggl-core/engine";
+import { ERROR } from "../../../../game-server/src/games/ggl-core/rules";
 
 const mask = (n) => [...Array(n).fill(1), ...Array(20 - n).fill(8)];
 async function fixture(wins = 2) {
@@ -24,11 +24,10 @@ async function fixture(wins = 2) {
     configs,
     wallet,
     findConfig,
-    hotVersion: "scratch-multi-1",
     log: { info() {}, error() {} },
     scratchTickets: createScratchTickets({ resident, draw: () => mask(wins) }),
   };
-  let handler = await createHandler(runtime);
+  const handler = await createHandler(runtime);
   const ws = {
     readyState: 1,
     send(frame) {
@@ -81,10 +80,6 @@ async function fixture(wins = 2) {
     buy,
     get handler() {
       return handler;
-    },
-    async reload() {
-      runtime.hotVersion = "scratch-multi-2";
-      handler = await createHandler(runtime);
     },
   };
 }
@@ -196,13 +191,12 @@ test("agent isolation, maintenance and the hundred-bet route cannot bypass scrat
   assert.equal(f.session.wallet, 100000);
 });
 
-test("multiple subscription contexts survive hot reload without losing main hundred selection", async () => {
+test("multiple subscription contexts do not lose main hundred selection", async () => {
   const f = await fixture(0);
   await f.send(6105, { roomType: 50, playMode: 1 });
   const mainId = (f.session as any).hundredRoomId;
   const [room] = await f.register(1);
   await f.register(2);
-  await f.reload();
   await f.send(6124, { customData: 1, mulRoomTypeList: [{ roomType: 61 }, { roomType: 63 }] });
   await f.buy(room);
   assert.equal(f.last(6231).code, 0);
@@ -254,7 +248,7 @@ test("accepted ticket completes after socket close and pending failed prize reco
     runtime: g.runtime,
     table: pendingTable,
     session: g.session,
-  } as unknown as import("../../../../game-server/src/games/ggl-core/engine-types.ts").ScratchEngineContext;
+  } as unknown as import("../../../../game-server/src/games/ggl-core/engine-types").ScratchEngineContext;
   const state = await scratchRequest(pendingCtx, "state");
   const pendingTickets = state.pendingTickets as { serialFull: string }[];
   assert.equal(pendingTickets.length, 1);

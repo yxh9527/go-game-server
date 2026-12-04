@@ -6,14 +6,10 @@ import type {
   WalletRpc,
   RpcWallet,
   RpcServiceModule,
-} from "./types.ts";
-import { WalletAdapter } from "./WalletAdapter.ts";
-import { createRpcWallet } from "./rpcWallet.ts";
-// This module owns a singleton. Use its unversioned namespace even when no
-// hot resolver has been installed yet, and read the live binding on each call.
-const services: RpcServiceModule = await import(
-  new URL("../../../shared/rpc/index.ts", import.meta.url).href
-);
+} from "./types";
+import { WalletAdapter } from "./WalletAdapter";
+import { createRpcWallet } from "./rpcWallet";
+const services: RpcServiceModule = await import("../../../shared/rpc/index");
 
 export class OnlineWallet extends WalletAdapter {
   declare rpc: WalletRpc | undefined;

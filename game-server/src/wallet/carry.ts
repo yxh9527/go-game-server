@@ -8,9 +8,9 @@ import type {
   CarryRecord,
   CarryEntry,
   CarryStore,
-} from "./types.ts";
+} from "./types";
 import { randomUUID } from "node:crypto";
-import { walletOperation, isPromiseLike } from "./operations.ts";
+import { walletOperation, isPromiseLike } from "./operations";
 
 export const CARRY_TTL_MS = 300_000;
 export const CARRY_RENEW_MS = 60_000;

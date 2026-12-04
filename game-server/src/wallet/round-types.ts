@@ -2,9 +2,9 @@ import type {
   FinanceGameRoute,
   FinanceRouteIndex,
   FinanceRoomConfig,
-} from "../../../shared/rpc/game-routes.ts";
-import type { FinanceOperation, FinancePhase } from "../../../shared/types.ts";
-import type { WalletSession } from "./types.ts";
+} from "../../../shared/rpc/game-routes";
+import type { FinanceOperation, FinancePhase } from "../../../shared/types";
+import type { WalletSession } from "./types";
 
 export interface FinanceTable {
   agentId?: number;

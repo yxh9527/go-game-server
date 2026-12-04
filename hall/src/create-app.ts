@@ -7,33 +7,17 @@ import type {
   HallHttpHandler,
   HallHttpWork,
   HallHttpError,
-  HallDevelopmentConfigs,
-  HallDevelopmentRecords,
-} from "./http-types.ts";
-import type { HallMatchRow } from "./store-types.ts";
-import type { HallPoolRoom } from "./room-pool-types.ts";
-import type { RoomRouteRequest } from "../../shared/game-server-routing-types.ts";
-import type { GameRuntime } from "../../shared/types.ts";
-import type { HallWebRuntime } from "./web-types.ts";
+} from "./http-types";
+import type { HallMatchRow } from "./store-types";
+import type { HallPoolRoom } from "./room-pool-types";
+import type { RoomRouteRequest } from "../../shared/game-server-routing-types";
+import type { GameRuntime } from "../../shared/types";
+import type { HallWebRuntime } from "./web-types";
 import express from "express";
-import { rel } from "../../shared/hot-import.ts";
-import { installHotResolver } from "../../shared/hot-loader.ts";
-import { installHotSourcePins } from "../../shared/hot-source-pins.ts";
-installHotResolver();
-installHotSourcePins();
 
 export async function createApp(rawRuntime: GameRuntime) {
   const runtime = rawRuntime as unknown as HallHttpRuntime;
-  const v = runtime.hotVersion as string | number;
-  if (runtime.env === "prod") {
-    const { refreshDataAccess } = await rel<
-      typeof import("../../shared/rpc/adapters/rpcAdapter.ts")
-    >(import.meta.url, "../../shared/rpc/adapters/rpcAdapter.ts", v);
-    await refreshDataAccess(runtime as GameRuntime);
-  }
-  const { loadGameRoutes, resolveRoomGameRoute } = await rel<
-    typeof import("../../shared/rpc/game-routes.ts")
-  >(import.meta.url, "../../shared/rpc/game-routes.ts", v);
+  const { loadGameRoutes, resolveRoomGameRoute } = await import("../../shared/rpc/game-routes");
   const {
     gameServerForRoom,
     normalizeGameServers,
@@ -41,57 +25,17 @@ export async function createApp(rawRuntime: GameRuntime) {
     discoverGameServers,
     isHundredRoomType,
     hundredGameServerForAgent,
-  } = await rel<typeof import("../../shared/game-server-routing.ts")>(
-    import.meta.url,
-    "../../shared/game-server-routing.ts",
-    v,
-  );
+  } = await import("../../shared/game-server-routing");
   const financeRoutes = await loadGameRoutes(runtime as GameRuntime);
-  if (runtime.env === "dev") {
-    const localConfigs = await rel<HallDevelopmentConfigs>(
-      import.meta.url,
-      "../../cache/rpc/room-configs.ts",
-      v,
-    );
-    await localConfigs.refreshRoomConfigs(runtime as GameRuntime);
-  }
-  const decode = await rel<typeof import("./decode.ts")>(import.meta.url, "./decode.ts", v);
-  const toClient = await rel<typeof import("./to-client.ts")>(import.meta.url, "./to-client.ts", v);
-  const roomMod = await rel<typeof import("./rooms.ts")>(import.meta.url, "./rooms.ts", v);
-  const web = await rel<typeof import("./web.ts")>(import.meta.url, "./web.ts", v);
-  const fairCode = await rel<typeof import("./fair-code.ts")>(import.meta.url, "./fair-code.ts", v);
-  const smartBet = await rel<typeof import("./smart-bet.ts")>(import.meta.url, "./smart-bet.ts", v);
-  const userCenter = await rel<typeof import("./user-center.ts")>(
-    import.meta.url,
-    "./user-center.ts",
-    v,
-  );
-  const { matchRequest } = await rel<typeof import("./match-client.ts")>(
-    import.meta.url,
-    "./match-client.ts",
-    v,
-  );
-  if (!runtime.matchStore.supportsTournamentSnapshots || !runtime.matchStore.getPlayers) {
-    // Existing listeners retain this object; upgrade methods in place on hot reload.
-    const { createMatchStore } = await rel<typeof import("./store.ts")>(
-        import.meta.url,
-        "./store.ts",
-        v,
-      ),
-      next = createMatchStore();
-    const rows = runtime.matchStore.listMatches();
-    next.replaceMatches(rows);
-    next.replaceTables(rows.flatMap((r) => runtime.matchStore.getTables(r.id)));
-    next.replacePlayers((await runtime.rpc?.lobby?.listMatchPlayers?.()) || []);
-    Object.assign(runtime.matchStore, next);
-  }
-  const { attachMatchMetadata } = await rel<typeof import("./store.ts")>(
-    import.meta.url,
-    "./store.ts",
-    v,
-  );
-  attachMatchMetadata(runtime.matchStore);
-  // Load through the RPC boundary once per business reload, never per player request.
+  const decode = await import("./decode");
+  const toClient = await import("./to-client");
+  const roomMod = await import("./rooms");
+  const web = await import("./web");
+  const fairCode = await import("./fair-code");
+  const smartBet = await import("./smart-bet");
+  const userCenter = await import("./user-center");
+  const { matchRequest } = await import("./match-client");
+  // Load tournament metadata once during app creation, not per player request.
   for (const [kind, method] of [
     ["awards", "listAwards"],
     ["blinds", "listBlinds"],
@@ -103,22 +47,14 @@ export async function createApp(rawRuntime: GameRuntime) {
       runtime.log.error("load tournament metadata failed", kind, (error as HallHttpError).message);
     }
   }
-  const roomPool = await rel<typeof import("./room-pool.ts")>(import.meta.url, "./room-pool.ts", v);
-  const populationMod = await rel<typeof import("./room-population.ts")>(
-    import.meta.url,
-    "./room-population.ts",
-    v,
-  );
-  const { assertHoldemPlayable } = await rel<typeof import("../../shared/holdem-room.ts")>(
-    import.meta.url,
-    "../../shared/holdem-room.ts",
-    v,
-  );
-  const population = await populationMod.createRoomPopulation(runtime.config.room_population, v);
+  const roomPool = await import("./room-pool");
+  const populationMod = await import("./room-population");
+  const { assertHoldemPlayable } = await import("../../shared/holdem-room");
+  const population = await populationMod.createRoomPopulation(runtime.config.room_population);
   const rooms = roomMod.createRoomLogic(decode);
   const localRecords =
     runtime.env === "dev"
-      ? await rel<HallDevelopmentRecords>(import.meta.url, "../../cache/hall/record-detail.ts", v)
+      ? await import("../../cache/hall/record-detail")
       : null;
 
   const app = express();
@@ -144,11 +80,7 @@ export async function createApp(rawRuntime: GameRuntime) {
     next();
   });
   app.use(express.json({ limit: "1mb" }));
-  const { smartBetPage } = await rel<typeof import("./smart-bet-page.ts")>(
-    import.meta.url,
-    "./smart-bet-page.ts",
-    v,
-  );
+  const { smartBetPage } = await import("./smart-bet-page");
   app.get("/smart-bet", (_req: HallHttpRequest, res: HallHttpResponse) =>
     res.set("Cache-Control", "no-store").type("html").send(smartBetPage),
   );
@@ -176,7 +108,6 @@ export async function createApp(rawRuntime: GameRuntime) {
       data: {
         service: "hall",
         env: runtime.env,
-        hotVersion: v,
         matches: runtime.matchStore.listMatches().length,
         rooms: runtime.roomStore.list().length,
       },
@@ -361,9 +292,7 @@ export async function createApp(rawRuntime: GameRuntime) {
         if (!auth.success || Number(auth.userId) !== userId)
           throw Object.assign(new Error("登录凭证无效"), { status: 401 });
         const profile = await gateway!.getLoginData!(userId);
-        const { queryGameHistoryDetail } = await rel<
-          typeof import("../../shared/game-history-detail.ts")
-        >(import.meta.url, "../../shared/game-history-detail.ts", v);
+        const { queryGameHistoryDetail } = await import("../../shared/game-history-detail");
         const data = await queryGameHistoryDetail(
           runtime,
           {

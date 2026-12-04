@@ -9,17 +9,11 @@ import type {
   ReplayList,
   ReplayInningPlayer,
   ReplayDetail,
-} from "./holdem-replay-types.ts";
-import { OP } from "../game-server/src/games/holdem/op.ts";
-import { evaluate7 } from "../game-server/src/games/holdem/cards.ts";
-import { REPLAY_GAME_STATE } from "../game-server/src/games/holdem/replay-state.ts";
-import { rel } from "../game-server/src/rel.ts";
-const version = new URL(import.meta.url).searchParams.get("v") || "0";
-const { userInfoOf } = await rel<typeof import("../game-server/src/core/member.ts")>(
-  import.meta.url,
-  "../game-server/src/core/member.ts",
-  version,
-);
+} from "./holdem-replay-types";
+import { OP } from "../game-server/src/games/holdem/op";
+import { evaluate7 } from "../game-server/src/games/holdem/cards";
+import { REPLAY_GAME_STATE } from "../game-server/src/games/holdem/replay-state";
+const { userInfoOf } = await import("../game-server/src/core/member");
 
 // Cards already follow the stored replay schema; this checks visibility only.
 function hasVisibleHoleCards(cards: StoredReplayPlayer["showCards"]): cards is number[] {

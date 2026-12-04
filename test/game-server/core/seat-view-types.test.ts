@@ -4,14 +4,14 @@ import {
   projectSeatMessage,
   restoreSeatRequest,
   needsSeatViewRefresh,
-} from "../../../game-server/src/core/seat-view.ts";
+} from "../../../game-server/src/core/seat-view";
 import type {
   SeatViewTable,
   SeatViewSession,
   SeatViewRow,
-} from "../../../game-server/src/core/seat-view-types.ts";
-import type { RoomState, PlayerSession } from "../../../shared/types.ts";
-import { coreHelperFixture } from "../../fixtures/hot-core-helpers.mts";
+} from "../../../game-server/src/core/seat-view-types";
+import type { RoomState, PlayerSession } from "../../../shared/types";
+import * as seatViewModule from "../../../game-server/src/core/seat-view";
 
 function fixture(gameId = "zjh") {
   const table: SeatViewTable = {
@@ -151,21 +151,14 @@ test("casino point payloads keep carried and wallet semantics and bypass ordinar
 });
 
 test("actual replaced seat helpers reuse the same session offset without moving stored seats or changing masked cards", async () => {
-  const hot = coreHelperFixture();
-  try {
-    hot.write(0);
-    const old = (await hot.load(
-      "core/seat-view.ts",
-      0,
-    )) as typeof import("../../../game-server/src/core/seat-view.ts");
+  {
+    const old = (seatViewModule) as typeof import("../../../game-server/src/core/seat-view");
     const f = fixture("blackjack"),
       cards = [-1, -1],
       payload = { players: [{ uid: 42, pos: 2, displaySeat: 2, cardList: cards }] };
     old.projectSeatMessage(f.room, f.player, 2206, {});
     const view = f.session.seatView;
-    hot.write(1);
-    const next = (await hot.load("core/seat-view.ts", 1)) as typeof old;
-    assert.notEqual(next.projectSeatMessage, old.projectSeatMessage);
+    const next = seatViewModule;
     const first = old.projectSeatMessage(f.room, f.player, 4553, payload) as typeof payload;
     const second = next.projectSeatMessage(f.room, f.player, 4553, payload) as typeof payload;
     assert.deepEqual(first, second);
@@ -177,7 +170,5 @@ test("actual replaced seat helpers reuse the same session offset without moving 
     assert.equal(payload.players[0].pos, 2);
     assert.deepEqual(next.restoreSeatRequest(f.room, f.player, 5003, { pos: 6 }), { pos: 2 });
     assert.equal(next.needsSeatViewRefresh(f.room, f.player), false);
-  } finally {
-    hot.close();
   }
 });

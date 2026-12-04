@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { beginHand, tickPlaying } from "../../../../game-server/src/games/zjh/engine.ts";
-import { ZJH_OP } from "../../../../game-server/src/games/zjh/messages.ts";
-import { ZjhGame } from "../../../../game-server/src/games/zjh/ZjhGame.ts";
+import { beginHand, tickPlaying } from "../../../../game-server/src/games/zjh/engine";
+import { ZJH_OP } from "../../../../game-server/src/games/zjh/messages";
+import { ZjhGame } from "../../../../game-server/src/games/zjh/ZjhGame";
 
 function mockIo() {
   const messages = [];

@@ -1,9 +1,9 @@
-import type { SeatDisplayMember, UserInfo } from "./member.ts";
-import type { WalletSession } from "../wallet/types.ts";
-import type { GameTable } from "../../../shared/types.ts";
-import type { PartialSeatPayout, RoundSeatPayout } from "./seat-admission-types.ts";
-import type { GameTableSeed } from "./game-types.ts";
-import type { SeatTickTable } from "./seat-tick-types.ts";
+import type { SeatDisplayMember, UserInfo } from "./member";
+import type { WalletSession } from "../wallet/types";
+import type { GameTable } from "../../../shared/types";
+import type { PartialSeatPayout, RoundSeatPayout } from "./seat-admission-types";
+import type { GameTableSeed } from "./game-types";
+import type { SeatTickTable } from "./seat-tick-types";
 
 export interface RoomPerson extends SeatDisplayMember {
   bot?: boolean;
@@ -49,7 +49,6 @@ export interface RoomLifecycle {
   expiresAt?: number;
   closing?: boolean;
   retired?: boolean;
-  retireWhenHandEnds?: boolean;
   phase?: string;
   startAt?: number;
   currentInning?: number;

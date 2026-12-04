@@ -5,10 +5,10 @@ import type {
   GameDefinition,
   RoomPoolSelection,
   PlayerCredentials,
-} from "../../shared/types.ts";
-import { GameBase } from "../../game-server/src/core/GameBase.ts";
-import { ZjhGame } from "../../game-server/src/games/zjh/ZjhGame.ts";
-import { hundredMode, canonicalHundredRows } from "../../shared/game-server-routing.ts";
+} from "../../shared/types";
+import { GameBase } from "../../game-server/src/core/GameBase";
+import { ZjhGame } from "../../game-server/src/games/zjh/ZjhGame";
+import { hundredMode, canonicalHundredRows } from "../../shared/game-server-routing";
 
 test("configuration and credential contracts preserve unknown extensions without permitting unchecked property use", () => {
   const marker = { enabled: true },

@@ -3,8 +3,8 @@ import fs from "node:fs";
 import http from "node:http";
 import test from "node:test";
 import vm from "node:vm";
-import { adaptRoomListRefresh } from "../../hall/src/room-list-refresh.ts";
-import { createApp } from "../../hall/src/create-app.ts";
+import { adaptRoomListRefresh } from "../../hall/src/room-list-refresh";
+import { createApp } from "../../hall/src/create-app";
 
 const bundle = "434-da255fd00b51666b.js";
 const source = fs.readFileSync(
@@ -213,7 +213,6 @@ test("existing hidden-page, pending-request and unmount guards remain effective"
 test("hall serves the adapted bundle without changing the static source file", async (t) => {
   const app = await createApp({
     env: "prod",
-    hotVersion: "room-refresh-http",
     config: {},
     log: console,
     matchStore: { listMatches: () => [] },

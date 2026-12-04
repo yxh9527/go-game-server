@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createRegistry } from "../../game-server/src/registry.ts";
+import { createRegistry } from "../../game-server/src/registry";
 
 test("room registry isolates identical room ids by agent and indexes by game", () => {
   const registry = createRegistry();

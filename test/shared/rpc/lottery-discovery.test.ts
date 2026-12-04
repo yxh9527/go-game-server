@@ -4,10 +4,10 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import * as grpc from "@grpc/grpc-js";
 import { loadSync } from "@grpc/proto-loader";
-import { env, loadEnv } from "../../../shared/rpc/env.ts";
-import { prodDeps, setProdDeps } from "../../../shared/rpc/implementations/prod/prodDeps.ts";
-import { closeLotteryClients, getLotteryClient } from "../../../shared/rpc/utils/lotteryGrpc.ts";
-import { temporaryRedis } from "../../fixtures/temporary-redis.ts";
+import { env, loadEnv } from "../../../shared/rpc/env";
+import { prodDeps, setProdDeps } from "../../../shared/rpc/implementations/prod/prodDeps";
+import { closeLotteryClients, getLotteryClient } from "../../../shared/rpc/utils/lotteryGrpc";
+import { temporaryRedis } from "../../fixtures/temporary-redis";
 
 test("lottery discovers its Redis write owner and refuses ambiguous registrations", async (t) => {
   const redis = await temporaryRedis(t);

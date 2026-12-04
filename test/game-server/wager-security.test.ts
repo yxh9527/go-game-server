@@ -1,30 +1,24 @@
-import type { PlayerSession } from "../../shared/types.ts";
+import type { PlayerSession } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadGames } from "../../game-server/src/games/catalog.ts";
-import { seedRooms } from "../../cache/rpc/seed.ts";
-import { createWallet } from "../../game-server/src/wallet/index.ts";
-import { createRegistry } from "../../game-server/src/registry.ts";
-import { SEND } from "../../game-server/src/messages.ts";
-const { scoreAmount, validWager, checkedTotal } = await importHotModule(
-  new URL("../../game-server/src/core/wager.ts", import.meta.url).href,
-  "core-helper-selected-test/game-server/wager-security.test.ts",
-);
-import { importHotModule } from "../../shared/hot-import.ts";
-import { OP } from "../../game-server/src/games/holdem/op.ts";
-import { ZJH_OP } from "../../game-server/src/games/zjh/messages.ts";
-import { transfer } from "../../game-server/src/games/mahjong/scoring.ts";
-import { MAX_HUNDRED_BETTORS } from "../../shared/cash-limits.ts";
-const [holdem, zjh, sgay, niuniu, blackjack, { comparison }] = await Promise.all(
-  ["holdem", "zjh", "sgay", "niuniu", "blackjack", "sss"].map((game) =>
-    importHotModule(
-      new URL("../../game-server/src/games/" + game + "/engine.ts", import.meta.url).href,
-      "wager-security-engines",
-    ),
-  ),
-);
+import { loadGames } from "../../game-server/src/games/catalog";
+import { seedRooms } from "../../cache/rpc/seed";
+import { createWallet } from "../../game-server/src/wallet/index";
+import { createRegistry } from "../../game-server/src/registry";
+import { SEND } from "../../game-server/src/messages";
+import { scoreAmount, validWager, checkedTotal } from "../../game-server/src/core/wager";
+import { OP } from "../../game-server/src/games/holdem/op";
+import { ZJH_OP } from "../../game-server/src/games/zjh/messages";
+import { transfer } from "../../game-server/src/games/mahjong/scoring";
+import { MAX_HUNDRED_BETTORS } from "../../shared/cash-limits";
+import * as holdem from "../../game-server/src/games/holdem/engine";
+import * as zjh from "../../game-server/src/games/zjh/engine";
+import * as sgay from "../../game-server/src/games/sgay/engine";
+import * as niuniu from "../../game-server/src/games/niuniu/engine";
+import * as blackjack from "../../game-server/src/games/blackjack/engine";
+import { comparison } from "../../game-server/src/games/sss/engine";
 
-const games = await loadGames("all-wager-security"),
+const games = await loadGames(),
   rows = seedRooms();
 const invalid = [
   -1,
@@ -213,12 +207,24 @@ test("holdem invalid and unaffordable raises never clamp into a real bet", async
     big_blind: 20,
     carry_min: 500,
   });
-  table.members = [
+  const participants = [
     { uid: 1, pos: 0, point: 1000, streetBet: 20, totalBet: 20, hole: [0, 1] },
     { uid: 2, pos: 1, point: 1000, streetBet: 20, totalBet: 20, hole: [2, 3] },
-  ];
+  ].map((seat) => ({ ...seat, openingPoint: 1020, lastOperation: 0, folded: false, allIn: false }));
+  table.members = participants;
   table.phase = "playing";
   table.hand = {
+    startTime: Date.now(),
+    deck: [],
+    deckPos: 0,
+    lastRaiseUid: 0,
+    smallBlindId: 1,
+    bigBlindId: 2,
+    bankerId: 1,
+    underTheGunUid: 1,
+    replayActions: [],
+    replayEvents: [],
+    deadline: Date.now() + 60_000,
     currentBet: 20,
     minRaise: 20,
     pot: 40,
@@ -226,7 +232,7 @@ test("holdem invalid and unaffordable raises never clamp into a real bet", async
     street: "BET_FLOP",
     board: [4, 5, 6],
     acted: new Set(),
-    participants: table.members,
+    participants,
   };
   const io = { broadcast() {}, sendUser() {}, forEachPlayer() {} };
   for (const amount of [
@@ -448,16 +454,31 @@ test("mahjong money is server-derived and transfers reject invalid amounts or ca
 
 test("sss server-computed settlement caps losses to opening chips", () => {
   covered.add("sss");
-  const p = (uid, value) => ({
+  const pile = (value: number) => ({
+    typeId: 0, key: [0, value], water: 1, assigned: [], flush: false,
+    cards: [], resolved: [], color: 0, type: "HIGH_CARD", typeName: "高牌",
+  });
+  const p = (uid: number, value: number) => ({
     uid,
     openingPoint: 3,
     result: {
       isWater: false,
       hasSpecialType: false,
       hasHorseCard: false,
-      frontHand: { key: [0, value], water: 1 },
-      middleHand: { key: [0, value], water: 1 },
-      backHand: { key: [0, value], water: 1 },
+      specialType: null,
+      frontHand: pile(value),
+      middleHand: pile(value),
+      backHand: pile(value),
+      frontResolved: [],
+      middleResolved: [],
+      backResolved: [],
+      horseCardIndex: -1,
+      horseCardPosition: 0,
+      horseCardPositionIndex: -1,
+      isScoop: false,
+      isScooped: false,
+      totalWater: 0,
+      specialWater: 0,
     },
   });
   const players = [p(1, 14), p(2, 13), p(3, 12), p(4, 11)],

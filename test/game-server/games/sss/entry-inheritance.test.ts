@@ -1,27 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import type { SssGameContext } from "../../../../game-server/src/games/sss/types.ts";
-import { createWallet } from "../../../../game-server/src/wallet/index.ts";
-import { SEND as COMMON_SEND } from "../../../../game-server/src/messages.ts";
-import { SEND } from "../../../../game-server/src/games/sss/messages.ts";
-import { historyFixture } from "../../../fixtures/hot-history.mts";
+import type { SssGameContext } from "../../../../game-server/src/games/sss/types";
+import { createWallet } from "../../../../game-server/src/wallet/index";
+import { SEND as COMMON_SEND } from "../../../../game-server/src/messages";
+import { SEND } from "../../../../game-server/src/games/sss/messages";
+import * as SssGameModule from "../../../../game-server/src/games/sss/SssGame";
 
 test("typed sss inheritance preserves submitted piles and carry owners until the original comparison animation ends", async (t) => {
   let now = 1800000000000;
   t.mock.method(Date, "now", () => now);
-  const runtime = historyFixture(
-    ["games/sss/SssGame.ts", "core/SeatGame.ts", "core/GameBase.ts"].map((file) =>
-      fileURLToPath(new URL("../../../../game-server/src/" + file, import.meta.url)),
-    ),
-  );
   const wallet = createWallet({ mode: "local", local_balance: 0 });
-  try {
-    runtime.write(0);
-    const old = (await runtime.load(
-      "sss/SssGame.ts",
-      0,
-    )) as typeof import("../../../../game-server/src/games/sss/SssGame.ts");
+  {
+    const old = (SssGameModule) as typeof import("../../../../game-server/src/games/sss/SssGame");
     const game = new old.SssGame(),
       table = game.createTable(700000, 27, { ante: 10, carry_min: 1000 });
     const sessions = [
@@ -66,8 +56,7 @@ test("typed sss inheritance preserves submitted piles and carry owners until the
     const front = players[0].front,
       result = players[0].result;
     const tokens = sessions.map((session) => wallet.carryRecord(session)!.token);
-    runtime.write(1);
-    const next = (await runtime.load("sss/SssGame.ts", 1)) as typeof old;
+    const next = SssGameModule;
     const replacement = new next.SssGame();
     assert.equal(replacement.roomInfo(table).sss.ante, 10);
     assert.equal(table.hand, hand);
@@ -121,7 +110,5 @@ test("typed sss inheritance preserves submitted piles and carry owners until the
       balances.reduce((sum, balance) => sum + balance, 0),
       200000,
     );
-  } finally {
-    runtime.close();
   }
 });

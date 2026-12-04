@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adminBrowser } from "../fixtures/admin-browser.ts";
-import type { AdminResponse } from "../fixtures/legacy-match-ui/admin-client-types.ts";
+import { adminBrowser } from "../fixtures/admin-browser";
+import type { AdminResponse } from "../fixtures/legacy-match-ui/admin-client-types";
 
 const response = (data: unknown = []): AdminResponse => ({
   ok: true,

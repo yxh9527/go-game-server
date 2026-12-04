@@ -1,15 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import * as funding from "../../../game-server/src/core/seat-admission.ts";
+import * as funding from "../../../game-server/src/core/seat-admission";
 import type {
   SeatFundingContext,
   SeatFundingGame,
   SeatFundingSession,
   SeatFundingTable,
-} from "../../../game-server/src/core/seat-funding-types.ts";
-import { createWallet } from "../../../game-server/src/wallet/index.ts";
-import { PUSH } from "../../../game-server/src/messages.ts";
-import { roomRuntimeFixture } from "../../fixtures/hot-room-runtime.mts";
+} from "../../../game-server/src/core/seat-funding-types";
+import { createWallet } from "../../../game-server/src/wallet/index";
+import { PUSH } from "../../../game-server/src/messages";
 
 function fixture() {
   const session: SeatFundingSession = { userId: 42, agentId: 7, wallet: 200 };
@@ -67,17 +66,14 @@ function fixture() {
 }
 
 test("replacement funding code retains the original chair deadline and never funds a timed-out stale panel", async () => {
-  const f = fixture(),
-    runtime = roomRuntimeFixture();
-  try {
-    runtime.write(0);
-    const old = (await runtime.load("core/seat-admission.ts", 0)) as typeof funding;
+  const f = fixture();
+  {
+    const old = funding;
     old.onSitDown(f.game, f.ctx);
     const member = f.table.members[0],
       deadline = member.carryDeadline!;
     assert.ok(deadline > Date.now());
-    runtime.write(1);
-    const next = (await runtime.load("core/seat-admission.ts", 1)) as typeof funding;
+    const next = funding;
     next.onSitDown(f.game, f.ctx);
     assert.equal(f.table.members[0], member);
     assert.equal(member.carryDeadline, deadline);
@@ -93,14 +89,11 @@ test("replacement funding code retains the original chair deadline and never fun
     assert.equal(f.wallet.carryRecord(f.session), null);
     assert.equal(f.session.wallet, 200);
     assert.deepEqual(f.counts(), { starts: 0, seated: 0 });
-  } finally {
-    runtime.close();
   }
 });
 
 test("funding rejects invalid or unaffordable amounts before reserving and preserves a confirmed seat across replacement", async () => {
-  const f = fixture(),
-    runtime = roomRuntimeFixture();
+  const f = fixture();
   funding.onSitDown(f.game, f.ctx);
   const member = f.table.members[0],
     deadline = member.carryDeadline!;
@@ -127,9 +120,8 @@ test("funding rejects invalid or unaffordable amounts before reserving and prese
   assert.equal(member.carryDeadline, undefined);
   assert.equal(f.session.wallet, 200, "a carry reserves balance rather than debiting it twice");
   assert.deepEqual(f.counts(), { starts: 1, seated: 1 });
-  try {
-    runtime.write(1);
-    const next = (await runtime.load("core/seat-admission.ts", 1)) as typeof funding;
+  {
+    const next = funding;
     assert.equal(next.sit(f.game, f.table, f.session, f.ctx, { buyIn: 100 }), member);
     assert.equal(f.wallet.carryRecord(f.session)!.token, reservation.token);
     assert.equal(member.point, 125);
@@ -139,7 +131,5 @@ test("funding rejects invalid or unaffordable amounts before reserving and prese
     assert.equal(panel.accountBalance, 75);
     assert.equal(panel.leftTime, 0);
     assert.deepEqual(f.counts(), { starts: 1, seated: 1 });
-  } finally {
-    runtime.close();
   }
 });

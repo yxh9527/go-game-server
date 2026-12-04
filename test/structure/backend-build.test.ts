@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const source = fileURLToPath(
-  new URL("../../scripts/build-backend-integration.mts", import.meta.url),
+  new URL("../../scripts/build-backend-integration.ts", import.meta.url),
 );
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 function fixture(t) {
@@ -20,7 +20,7 @@ function fixture(t) {
     fs.mkdirSync(path.join(staged, name), { recursive: true });
   fs.mkdirSync(path.join(target, "app"), { recursive: true });
   fs.mkdirSync(path.join(project, "scripts"));
-  fs.copyFileSync(source, path.join(project, "scripts/build-backend-integration.mts"));
+  fs.copyFileSync(source, path.join(project, "scripts/build-backend-integration.ts"));
   fs.writeFileSync(path.join(target, "app/removed.go"), "retired source");
   fs.writeFileSync(path.join(target, "app/unrelated.go"), "keep user file");
   const snapshot = {
@@ -40,7 +40,7 @@ function fixture(t) {
   const run = () =>
     spawnSync(
       process.execPath,
-      [path.join(project, "scripts/build-backend-integration.mts"), target],
+      [path.join(project, "scripts/build-backend-integration.ts"), target],
       { encoding: "utf8", windowsHide: true },
     );
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

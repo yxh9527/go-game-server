@@ -3,19 +3,13 @@ import type {
   ScratchHistoryRuntime,
   ScratchHistoryQuery,
   ScratchHistoryTable,
-} from "../../../../game-server/src/games/ggl-core/history-types.ts";
-import { importHotModule } from "../../../../shared/hot-import.ts";
+} from "../../../../game-server/src/games/ggl-core/history-types";
 import test from "node:test";
 import assert from "node:assert/strict";
-const { list } = await importHotModule<
-  typeof import("../../../../game-server/src/games/ggl-core/history.ts")
->(
-  new URL("../../../../game-server/src/games/ggl-core/history.ts", import.meta.url).href,
-  "history-selected-test/game-server/games/ggl-core/history.test.ts",
-);
-import { createRpcScratchTickets } from "../../../../game-server/src/games/ggl-core/rpc-tickets.ts";
-import { createGameRouteIndex } from "../../../../shared/rpc/game-routes.ts";
-import config from "../../../../game-server/src/games/ggl-mjhl/config.ts";
+import { list } from "../../../../game-server/src/games/ggl-core/history";
+import { createRpcScratchTickets } from "../../../../game-server/src/games/ggl-core/rpc-tickets";
+import { createGameRouteIndex } from "../../../../shared/rpc/game-routes";
+import config from "../../../../game-server/src/games/ggl-mjhl/config";
 
 function fixture() {
   let now = 0;
@@ -209,7 +203,7 @@ test("production ticket adapter reads ES history without calling the lottery his
   );
   // This history-only fixture intentionally omits purchase/wallet dependencies.
   const rows = await tickets.history(
-    f.ctx as unknown as import("../../../../game-server/src/games/ggl-core/engine-types.ts").ScratchEngineContext,
+    f.ctx as unknown as import("../../../../game-server/src/games/ggl-core/engine-types").ScratchEngineContext,
   );
   assert.equal(rows.length, 1);
   assert.equal(f.queries.length, 1);

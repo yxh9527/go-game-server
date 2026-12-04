@@ -1,6 +1,6 @@
-import type { AdminFieldData } from "./admin-field-types.ts";
-import type { AdminRefreshTicket } from "./admin-client-types.ts";
-import type { AdminUiWork } from "./admin-ui-types.ts";
+import type { AdminFieldData } from "./admin-field-types";
+import type { AdminRefreshTicket } from "./admin-client-types";
+import type { AdminUiWork } from "./admin-ui-types";
 
 export interface AdminListStatus extends Record<string, unknown> {
   archived?: unknown;

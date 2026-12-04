@@ -1,4 +1,4 @@
-import type { GameRuntime } from "../../shared/types.ts";
+import type { GameRuntime } from "../../shared/types";
 import type {
   MatchOrchestrationRepository,
   MatchOrchestrationRow,
@@ -8,18 +8,18 @@ import type {
   MatchSaveScheduleContext,
   MatchTickContext,
   MatchScheduleInput,
-} from "./orchestration-types.ts";
-import type { MatchAwardContext } from "./award-types.ts";
-import type { MatchCheckpointContext } from "./checkpoint-types.ts";
-import type { MatchManagementContext, MatchManagementActor } from "./management-types.ts";
+} from "./orchestration-types";
+import type { MatchAwardContext } from "./award-types";
+import type { MatchCheckpointContext } from "./checkpoint-types";
+import type { MatchManagementContext, MatchManagementActor } from "./management-types";
 import type {
   MatchLifecycleRow,
   MatchLifecycleState,
   MatchLifecycleRuntime,
   MatchLifecycleResponse,
   MatchTableOperation,
-} from "./lifecycle-types.ts";
-import type { TournamentTermination } from "../../shared/tournament-projection-types.ts";
+} from "./lifecycle-types";
+import type { TournamentTermination } from "../../shared/tournament-projection-types";
 import type {
   MatchRegistrationUser,
   MatchPaymentEntry,
@@ -27,37 +27,29 @@ import type {
   MatchRegistrationState,
   MatchRegistrationTransaction,
   MatchPaymentAuthority,
-  DevelopmentRegistrationPayments,
-} from "./registration-types.ts";
+} from "./registration-types";
 import type {
   MatchMainRuntime,
   MatchIdentifyInput,
   MatchHistoryInput,
-} from "./tournament-service-types.ts";
+} from "./tournament-service-types";
 import type {
   UserCenterSource,
   UserCenterMatchRow,
   TournamentDisplayState,
   UserCenterQuery,
-} from "../../shared/user-center-types.ts";
-import type { MatchLifecycleError } from "./lifecycle-types.ts";
-import type { DevelopmentTournamentExports } from "../../shared/rpc/types/tournament-store-types.ts";
-import { rel } from "./rel.ts";
+} from "../../shared/user-center-types";
+import type { MatchLifecycleError } from "./lifecycle-types";
 
 export async function createTournaments(
   rawRuntime: GameRuntime,
   matches: Pick<
-    Awaited<ReturnType<typeof import("./services/match.ts").createMatchService>>,
+    Awaited<ReturnType<typeof import("./services/match").createMatchService>>,
     "prepare"
   >,
 ) {
   const runtime = rawRuntime as unknown as MatchMainRuntime;
-  const version = runtime.hotVersion as string | number;
-  const { tournamentStore } = await rel<typeof import("../../shared/rpc/tournaments.ts")>(
-    import.meta.url,
-    "../../shared/rpc/tournaments.ts",
-    version,
-  );
+  const { tournamentStore } = await import("../../shared/rpc/tournaments");
   const {
     scheduleSlot,
     notifyTournament,
@@ -65,38 +57,18 @@ export async function createTournaments(
     flushTournamentOutbox,
     saveTournamentSchedule,
     tickTournaments,
-  } = await rel<typeof import("./schedule.ts")>(import.meta.url, "./schedule.ts", version);
-  const { tournamentSnapshot, isTournamentParticipant: participant } = await rel<
-    typeof import("../../shared/tournament-snapshot.ts")
-  >(import.meta.url, "../../shared/tournament-snapshot.ts", version);
+  } = await import("./schedule");
+  const { tournamentSnapshot, isTournamentParticipant: participant } = await import("../../shared/tournament-snapshot");
   const repo = tournamentStore(rawRuntime) as unknown as MatchOrchestrationRepository;
   if (runtime.env === "dev") {
-    const { createDevTournamentStore } = await rel<DevelopmentTournamentExports>(
-      import.meta.url,
-      "../../cache/match/store.ts",
-      version,
-    );
+    const { createDevTournamentStore } = await import("../../cache/match/store");
     Object.assign(repo, createDevTournamentStore(rawRuntime));
   }
-  const { userCenterMatch } = await rel<typeof import("../../shared/user-center-matches.ts")>(
-    import.meta.url,
-    "../../shared/user-center-matches.ts",
-    version,
-  );
-  const { lateRegistrationOpen, registrationOpen } = await rel<
-    typeof import("../../shared/tournament-registration.ts")
-  >(import.meta.url, "../../shared/tournament-registration.ts", version);
-  const { verifyTournamentCharge, tournamentPaymentMode } = await rel<
-    typeof import("../../shared/tournament-payment.ts")
-  >(import.meta.url, "../../shared/tournament-payment.ts", version);
-  const { terminationRequest } = await rel<typeof import("./termination-request.ts")>(
-    import.meta.url,
-    "./termination-request.ts",
-    version,
-  );
-  const { tournamentEliminationOrder, validateTournamentFinalRanks } = await rel<
-    typeof import("../../shared/tournament-ranking.ts")
-  >(import.meta.url, "../../shared/tournament-ranking.ts", version);
+  const { userCenterMatch } = await import("../../shared/user-center-matches");
+  const { lateRegistrationOpen, registrationOpen } = await import("../../shared/tournament-registration");
+  const { verifyTournamentCharge, tournamentPaymentMode } = await import("../../shared/tournament-payment");
+  const { terminationRequest } = await import("./termination-request");
+  const { tournamentEliminationOrder, validateTournamentFinalRanks } = await import("../../shared/tournament-ranking");
   const {
     adminMatch,
     cancelTournament,
@@ -106,18 +78,12 @@ export async function createTournaments(
     archiveTournament,
     removeTournamentDraft,
     terminateTournament,
-  } = await rel<typeof import("./admin-match.ts")>(import.meta.url, "./admin-match.ts", version);
+  } = await import("./admin-match");
   const local =
     runtime.env === "dev"
-      ? await rel<DevelopmentRegistrationPayments>(
-          import.meta.url,
-          "../../cache/match/payments.ts",
-          version,
-        )
+      ? await import("../../cache/match/payments")
       : null;
-  const { createMatchPayments, processRegistrationPayment, processTournamentAwards } = await rel<
-    typeof import("./payments.ts")
-  >(import.meta.url, "./payments.ts", version);
+  const { createMatchPayments, processRegistrationPayment, processTournamentAwards } = await import("./payments");
   const {
     processTournamentCheckpoint,
     startTournament,
@@ -125,14 +91,14 @@ export async function createTournaments(
     invalidateTournament,
     closeInvalidTournamentTables,
     requestTournamentTable,
-  } = await rel<typeof import("./tables.ts")>(import.meta.url, "./tables.ts", version);
+  } = await import("./tables");
   const payments: MatchPaymentAuthority | undefined =
     runtime.matchPayments ||
     local?.createDevMatchPayments(rawRuntime) ||
     (runtime.rpc?.common?.matchPayment
       ? createMatchPayments(
           runtime.rpc
-            .common as import("../../shared/tournament-payment-types.ts").TournamentPaymentAuthority,
+            .common as import("../../shared/tournament-payment-types").TournamentPaymentAuthority,
         )
       : undefined);
   const now = () => (runtime.clock ? runtime.clock() : Date.now());

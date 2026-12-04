@@ -2,18 +2,18 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import test from "node:test";
 import { WebSocketServer } from "ws";
-import { createApp } from "../../hall/src/create-app.ts";
-import { createHandler } from "../../game-server/src/create-handler.ts";
-import { createRegistry } from "../../game-server/src/registry.ts";
+import { createApp } from "../../hall/src/create-app";
+import { createHandler } from "../../game-server/src/create-handler";
+import { createRegistry } from "../../game-server/src/registry";
 import {
   createTexasTable,
   beginHand,
   onTexasAction,
-} from "../../game-server/src/games/holdem/engine.ts";
-import { OP } from "../../game-server/src/games/holdem/op.ts";
-import { encodeFrame, decodeFrame } from "../../game-server/src/codec.ts";
-import { SEND, PUSH } from "../../game-server/src/messages.ts";
-import { createGameSessionStore } from "../../shared/rpc/game-session-store.ts";
+} from "../../game-server/src/games/holdem/engine";
+import { OP } from "../../game-server/src/games/holdem/op";
+import { encodeFrame, decodeFrame } from "../../game-server/src/codec";
+import { SEND, PUSH } from "../../game-server/src/messages";
+import { createGameSessionStore } from "../../shared/rpc/game-session-store";
 
 test("op29 uses authenticated shared proof query without joining, charging or standing a player", async (t) => {
   const registry = createRegistry();
@@ -32,7 +32,6 @@ test("op29 uses authenticated shared proof query without joining, charging or st
   const gameSessions = createGameSessionStore({ instanceId: "fair-query-regression" });
   const handler = await createHandler({
     env: "dev",
-    hotVersion: "fair-http-test",
     registry,
     configs: [],
     findConfig: () => null,
@@ -86,7 +85,6 @@ test("op29 uses authenticated shared proof query without joining, charging or st
   );
   const app = await createApp({
     env: "dev",
-    hotVersion: "fair-http-test",
     config: {
       game_server: "127.0.0.1:" + (gameServer.address() as import("node:net").AddressInfo).port,
     },

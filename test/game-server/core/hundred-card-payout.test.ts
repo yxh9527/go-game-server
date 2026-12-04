@@ -1,10 +1,11 @@
 import type {
   CardPayoutSession,
   CardPayoutTable,
-} from "../../../game-server/src/core/hundred-card-payout-types.ts";
+} from "../../../game-server/src/core/hundred-card-payout-types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { settleCardBets } from "../../../game-server/src/core/hundred-card-payout.ts";
+import { settleCardBets } from "../../../game-server/src/core/hundred-card-payout";
+import * as hundredCardPayoutModule from "../../../game-server/src/core/hundred-card-payout";
 
 function fixture() {
   const session: CardPayoutSession = { userId: 17, agentId: 3, wallet: 900 };
@@ -44,7 +45,7 @@ function fixture() {
   return { session, table, io, adapter, records: () => records };
 }
 
-test("concurrent card payouts share a resident task across module versions", async () => {
+test("concurrent card payouts share a resident task", async () => {
   const f = fixture();
   let release,
     started,
@@ -64,12 +65,7 @@ test("concurrent card payouts share a resident task across module versions", asy
   };
   const first = settleCardBets(f.io, f.table, f.adapter);
   await began;
-  const next = await import(
-    new URL(
-      "../../../game-server/src/core/hundred-card-payout.ts?v=payout-concurrency",
-      import.meta.url,
-    ).href
-  );
+  const next = hundredCardPayoutModule;
   const second = next.settleCardBets(f.io, f.table, f.adapter);
   assert.equal(first, second);
   release();
@@ -93,12 +89,7 @@ test("a failed save after credit retries the save without repeating card winning
     if (++saves === 1) throw new Error("save unavailable");
   };
   await assert.rejects(settleCardBets(f.io, f.table, f.adapter), /save unavailable/);
-  const next = await import(
-    new URL(
-      "../../../game-server/src/core/hundred-card-payout.ts?v=payout-save-retry",
-      import.meta.url,
-    ).href
-  );
+  const next = hundredCardPayoutModule;
   await next.settleCardBets(f.io, f.table, f.adapter);
   assert.equal(credits, 1);
   assert.equal(saves, 2);

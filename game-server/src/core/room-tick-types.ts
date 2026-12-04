@@ -1,9 +1,9 @@
-import type { GameRuntime, RoomState } from "../../../shared/types.ts";
-import type { RoomLifecycle } from "./room-types.ts";
-import type { DepartureSession, DepartureGame, DepartureTable } from "../room-departure-types.ts";
-import type { ControlSocket } from "../session-control-types.ts";
-import type { CatalogGame } from "../games/catalog-types.ts";
-import type { TableIO } from "./game-types.ts";
+import type { GameRuntime, RoomState } from "../../../shared/types";
+import type { RoomLifecycle } from "./room-types";
+import type { DepartureSession, DepartureGame, DepartureTable } from "../room-departure-types";
+import type { ControlSocket } from "../session-control-types";
+import type { CatalogGame } from "../games/catalog-types";
+import type { TableIO } from "./game-types";
 
 export interface TickTable extends RoomLifecycle, DepartureTable {
   roomId: number;
@@ -41,13 +41,13 @@ export interface TickRuntime {
 export interface RoomTickContext {
   runtime: GameRuntime;
   tournament: Pick<
-    Awaited<ReturnType<typeof import("./tournament.ts").createTournamentControl>>,
+    Awaited<ReturnType<typeof import("./tournament").createTournamentControl>>,
     "tick"
   >;
-  userCenter: Pick<ReturnType<typeof import("./user-center.ts").installUserCenter>, "flush">;
-  smartBet: Pick<ReturnType<typeof import("./smart-bet.ts").createSmartBet>, "flush" | "tick">;
+  userCenter: Pick<ReturnType<typeof import("./user-center").installUserCenter>, "flush">;
+  smartBet: Pick<ReturnType<typeof import("./smart-bet").createSmartBet>, "flush" | "tick">;
   sessions: Pick<
-    ReturnType<typeof import("../session-control.ts").createSessionControl>,
+    ReturnType<typeof import("../session-control").createSessionControl>,
     "renewAll"
   >;
   leaveTaskStatus: WeakMap<Promise<unknown>, { settled: boolean }>;
@@ -60,14 +60,14 @@ export interface RoomTickContext {
   ): Promise<unknown>;
   gameOf(roomType: number): TickGame | null | undefined;
   tableIo(table: RoomState): TableIO;
-  lifecycle: Pick<typeof import("./room-lifecycle.ts"), "isExpired">;
-  fair: Pick<typeof import("./fair-code.ts"), "flushFairProof">;
-  cashWallet: Pick<ReturnType<typeof import("../wallet/index.ts").walletOf>, "guardCashTable">;
+  lifecycle: Pick<typeof import("./room-lifecycle"), "isExpired">;
+  fair: Pick<typeof import("./fair-code"), "flushFairProof">;
+  cashWallet: Pick<ReturnType<typeof import("../wallet/index").walletOf>, "guardCashTable">;
   playerPanel: Pick<
-    Awaited<ReturnType<typeof import("./player-panel.ts").createPlayerPanel>>,
+    Awaited<ReturnType<typeof import("./player-panel").createPlayerPanel>>,
     "syncRoomBots"
   >;
   expireRoom(table: RoomState): Promise<unknown>;
-  pool: Pick<ReturnType<typeof import("./room-pool.ts").createRoomPool>, "expand">;
-  logGameServerFault: typeof import("../../../shared/game-server-routing.ts").logGameServerFault;
+  pool: Pick<ReturnType<typeof import("./room-pool").createRoomPool>, "expand">;
+  logGameServerFault: typeof import("../../../shared/game-server-routing").logGameServerFault;
 }

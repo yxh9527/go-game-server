@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RpcAdapter } from "../../../shared/rpc/adapters/rpcAdapter.ts";
-import { env, loadEnv } from "../../../shared/rpc/env.ts";
-import { BusRpcDev } from "../../../cache/rpc/busRpcDev.ts";
-import { CommonRpcDev } from "../../../cache/rpc/commonRpcDev.ts";
-import { GatewayRpcDev } from "../../../cache/rpc/gatewayRpcDev.ts";
-import { LobbyRpcDev } from "../../../cache/rpc/lobbyRpcDev.ts";
+import { RpcAdapter } from "../../../shared/rpc/adapters/rpcAdapter";
+import { env, loadEnv } from "../../../shared/rpc/env";
+import { BusRpcDev } from "../../../cache/rpc/busRpcDev";
+import { CommonRpcDev } from "../../../cache/rpc/commonRpcDev";
+import { GatewayRpcDev } from "../../../cache/rpc/gatewayRpcDev";
+import { LobbyRpcDev } from "../../../cache/rpc/lobbyRpcDev";
 
 test("RpcAdapter selects Dev implementations when env.isDev", () => {
   loadEnv({ env: "dev" });

@@ -1,11 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { fileURLToPath } from "node:url";
 import { parse } from "acorn";
-import { historyFixture } from "../fixtures/hot-history.mts";
-import type { HallDevLoading, HallDevMessage } from "../../cache/hall/browser-types.ts";
-import { HALL_DEV_PATCH, installHallDevelopmentPatch } from "../../cache/hall/dev-patch.ts";
+import type { HallDevLoading, HallDevMessage } from "../../cache/hall/browser-types";
+import { HALL_DEV_PATCH, installHallDevelopmentPatch } from "../../cache/hall/dev-patch";
 
 interface PageMessage {
   source: unknown;
@@ -181,43 +179,21 @@ test("typed hall serialization preserves loading receiver/result, malformed inpu
   assert.equal(f.frame.style.getPropertyValue("pointer-events"), "none");
 });
 
-test("replacing the actual typed hall patch keeps each existing page state and loading hook separate", async () => {
-  const hot = historyFixture([
-    fileURLToPath(new URL("../../cache/hall/dev-patch.ts", import.meta.url)),
-  ]);
-  try {
-    hot.write(0);
-    const old = (await hot.load(0, 0)) as typeof import("../../cache/hall/dev-patch.ts"),
-      first = page(old.HALL_DEV_PATCH);
-    first.tick();
-    const hook = first.host.$loading,
-      oldSource = old.HALL_DEV_PATCH;
-    const source = hot.sources[0] as (typeof hot.sources)[number] & { source: string },
-      anchor = "[GOGAME-HALL] gameLoaded overlay off";
-    assert.ok(source.source.includes(anchor));
-    source.source = source.source.replace(anchor, anchor + " replacement");
-    hot.write(1);
-    const next = (await hot.load(0, 1)) as typeof old,
-      second = page(next.HALL_DEV_PATCH);
-    second.tick();
-    assert.notEqual(next.installHallDevelopmentPatch, old.installHallDevelopmentPatch);
-    assert.equal(old.HALL_DEV_PATCH, oldSource);
-    assert.equal(first.host.$loading, hook);
-    assert.equal(first.dispatch({ type: "gameLoaded" }), true);
-    assert.equal(first.holder.style.getPropertyValue("visibility"), "visible");
-    assert.equal(second.holder.style.getPropertyValue("visibility"), "");
-    assert.ok(first.logs.some((line) => line === anchor));
-    assert.ok(first.logs.every((line) => !line.includes("replacement")));
-    assert.equal(second.dispatch({ type: "gameLoaded" }), true);
-    assert.ok(second.logs.some((line) => line === anchor + " replacement"));
-    assert.equal(first.dispatch({ type: "gameBack" }), true);
-    assert.equal(first.holder.style.getPropertyValue("visibility"), "hidden");
-    assert.equal(second.holder.style.getPropertyValue("visibility"), "visible");
-    second.observe();
-    assert.equal(second.dispatch({ type: "gameBack" }), true);
-    assert.equal(second.dispatch({ type: "gameBack" }), true);
-    assert.equal(first.host.$loading, hook);
-  } finally {
-    hot.close();
-  }
+test("two pages running the hall patch keep independent loading and visibility state", () => {
+  const first = page(HALL_DEV_PATCH), second = page(HALL_DEV_PATCH);
+  first.tick();
+  const hook = first.host.$loading;
+  second.tick();
+  assert.equal(first.host.$loading, hook);
+  assert.equal(first.dispatch({ type: "gameLoaded" }), true);
+  assert.equal(first.holder.style.getPropertyValue("visibility"), "visible");
+  assert.equal(second.holder.style.getPropertyValue("visibility"), "");
+  assert.equal(second.dispatch({ type: "gameLoaded" }), true);
+  assert.equal(first.dispatch({ type: "gameBack" }), true);
+  assert.equal(first.holder.style.getPropertyValue("visibility"), "hidden");
+  assert.equal(second.holder.style.getPropertyValue("visibility"), "visible");
+  second.observe();
+  assert.equal(second.dispatch({ type: "gameBack" }), true);
+  assert.equal(second.dispatch({ type: "gameBack" }), true);
+  assert.equal(first.host.$loading, hook);
 });

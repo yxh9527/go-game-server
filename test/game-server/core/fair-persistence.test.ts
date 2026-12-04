@@ -1,18 +1,7 @@
-import type { RoomState } from "../../../shared/types.ts";
-import { importHotModule } from "../../../shared/hot-import.ts";
+import type { RoomState } from "../../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-const {
-  beginFairHand,
-  finishFairHand,
-  flushFairProof,
-  deliverAfterFairProof,
-  restoreFairProof,
-  fairCodeDetail,
-} = await importHotModule(
-  new URL("../../../game-server/src/core/fair-code.ts", import.meta.url).href,
-  "room-runtime-regression",
-);
+import { beginFairHand, finishFairHand, flushFairProof, deliverAfterFairProof, restoreFairProof, fairCodeDetail } from "../../../game-server/src/core/fair-code";
 
 test("formal proof is saved before releasing packets, retries the same commitment, and masks private cards after restoring", async () => {
   const table: RoomState = {

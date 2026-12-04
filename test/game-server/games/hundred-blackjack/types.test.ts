@@ -1,35 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../../../fixtures/hot-history.mts";
-import type { TableIO } from "../../../../game-server/src/core/game-types.ts";
-import type { BairenEngineIO } from "../../../../game-server/src/core/bairen-engine-types.ts";
-import type { BairenSession } from "../../../../game-server/src/core/bairen-entry-types.ts";
-import { visibleCards, betNet } from "../../../../game-server/src/games/hundred-blackjack/hand.ts";
+import type { TableIO } from "../../../../game-server/src/core/game-types";
+import type { BairenEngineIO } from "../../../../game-server/src/core/bairen-engine-types";
+import type { BairenSession } from "../../../../game-server/src/core/bairen-entry-types";
+import { visibleCards, betNet } from "../../../../game-server/src/games/hundred-blackjack/hand";
+import { HundredBlackjackGame } from "../../../../game-server/src/games/hundred-blackjack/HundredBlackjackGame";
+import * as BairenGameModule from "../../../../game-server/src/core/BairenGame";
+import * as handModule from "../../../../game-server/src/games/hundred-blackjack/hand";
 
-function fixture() {
-  return historyFixture(
-    [
-      "core/HundredGame",
-      "core/BairenGame",
-      "core/bairen-engine",
-      "games/hundred-blackjack/config",
-      "games/hundred-blackjack/hand",
-      "games/hundred-blackjack/engine",
-      "games/hundred-blackjack/HundredBlackjackGame",
-      "games/hundred-blackjack/index",
-    ].map((name) =>
-      fileURLToPath(new URL("../../../../game-server/src/" + name + ".ts", import.meta.url)),
-    ),
-  );
-}
 
-test("typed hundred blackjack retains the original shoe, supply animation and paid-player ledger through replacement", async (t) => {
+test("typed hundred blackjack retains the original shoe, supply animation and paid-player ledger", async (t) => {
   let now = 1800000000000;
   t.mock.method(Date, "now", () => now);
   t.mock.method(Math, "random", () => 0.42);
-  const hot = fixture(),
-    first: BairenSession = { userId: 42, wallet: 100000 },
+  const first: BairenSession = { userId: 42, wallet: 100000 },
     second: BairenSession = { userId: 43, wallet: 100000 };
   let release!: () => void,
     started!: () => void,
@@ -68,15 +52,8 @@ test("typed hundred blackjack retains the original shoe, supply animation and pa
     },
   };
   try {
-    hot.write(0);
-    const { default: game } = (await hot.load(
-      7,
-      0,
-    )) as typeof import("../../../../game-server/src/games/hundred-blackjack/index.ts");
-    const { BairenGame } = (await hot.load(
-      1,
-      0,
-    )) as typeof import("../../../../game-server/src/core/BairenGame.ts");
+    const game = new HundredBlackjackGame();
+    const { BairenGame } = (BairenGameModule) as typeof import("../../../../game-server/src/core/BairenGame");
     assert.equal(game.createTable, BairenGame.prototype.createTable);
     const table = game.createTable(700000, 60, {
       play_mode: 0,
@@ -117,15 +94,10 @@ test("typed hundred blackjack retains the original shoe, supply animation and pa
     const settlements = hand.settlements!,
       receipt = settlements.get(42),
       road = table.ways[2].ways;
-    hot.write(1);
-    const { default: next } = (await hot.load(
-      7,
-      1,
-    )) as typeof import("../../../../game-server/src/games/hundred-blackjack/index.ts");
-    next.config = { ...next.config, betSeconds: 1 };
+    game.config = { ...game.config, betSeconds: 1 };
     table.rules.cutIndex = 8;
     table.rules.betAreaOdds = { 1: 999 };
-    assert.equal(next.tick(ctx), task);
+    assert.equal(game.tick(ctx), task);
     assert.equal(table.blackjackShoe, shoe);
     assert.equal(shoe.cursor, cursor);
     assert.equal(table.hand, hand);
@@ -142,7 +114,7 @@ test("typed hundred blackjack retains the original shoe, supply animation and pa
     assert.equal(hand.settling, false);
     assert.equal(hand.settled, undefined);
     reject = false;
-    await next.tick(ctx);
+    await game.tick(ctx);
     assert.equal(hand.settlements!.get(42), receipt);
     assert.deepEqual(paid, [42, 43, 43]);
     assert.equal(first.wallet, 100000 + expected);
@@ -156,25 +128,23 @@ test("typed hundred blackjack retains the original shoe, supply animation and pa
     assert.equal(await game.engine.settleRound(ctx), false);
     assert.equal(paid.length, 3);
     now = table.phaseEndsAt + 1;
-    await next.tick(ctx);
+    await game.tick(ctx);
     now = table.phaseEndsAt + 1;
-    await next.tick(ctx);
+    await game.tick(ctx);
     assert.equal(table.hand, null);
     now++;
-    await next.tick(ctx);
+    await game.tick(ctx);
     assert.equal(table.blackjackShoe, shoe);
     assert.equal(table.hand!.shoeStart, cursor);
   } finally {
     release();
-    hot.close();
   }
 });
 
-test("typed hundred blackjack preserves a cut-card shuffle deadline across wrapper replacement", async (t) => {
+test("typed hundred blackjack preserves a cut-card shuffle deadline", async (t) => {
   let now = 1800000000000;
   t.mock.method(Date, "now", () => now);
-  const hot = fixture(),
-    broadcasts: number[] = [];
+  const broadcasts: number[] = [];
   const io: TableIO & BairenEngineIO = {
     broadcast(id) {
       broadcasts.push(id);
@@ -183,16 +153,9 @@ test("typed hundred blackjack preserves a cut-card shuffle deadline across wrapp
     sendUser() {},
     forEachPlayer() {},
   };
-  try {
-    hot.write(0);
-    const { default: game } = (await hot.load(
-      7,
-      0,
-    )) as typeof import("../../../../game-server/src/games/hundred-blackjack/index.ts");
-    const hand = (await hot.load(
-      4,
-      0,
-    )) as typeof import("../../../../game-server/src/games/hundred-blackjack/hand.ts");
+  {
+    const game = new HundredBlackjackGame();
+    const hand = (handModule) as typeof import("../../../../game-server/src/games/hundred-blackjack/hand");
     const table = game.createTable(700000, 60, {
       play_mode: 0,
       robot_behavior: { enabled: false },
@@ -208,24 +171,17 @@ test("typed hundred blackjack preserves a cut-card shuffle deadline across wrapp
       events = broadcasts.length;
     assert.notEqual(shoe, oldShoe);
     assert.equal(deadline, now + 3000);
-    hot.write(1);
-    const { default: next } = (await hot.load(
-      7,
-      1,
-    )) as typeof import("../../../../game-server/src/games/hundred-blackjack/index.ts");
     now += 1000;
-    next.tick(ctx);
+    game.tick(ctx);
     assert.equal(table.state, 8);
     assert.equal(table.hand, null);
     assert.equal(table.blackjackShoe, shoe);
     assert.equal(table.phaseEndsAt, deadline);
     assert.equal(broadcasts.length, events);
     now = deadline + 1;
-    next.tick(ctx);
+    game.tick(ctx);
     assert.equal(table.state, 1);
     assert.equal(table.blackjackShoe, shoe);
     assert.equal(table.hand!.shoeStart, 0);
-  } finally {
-    hot.close();
   }
 });

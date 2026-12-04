@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 import test from "node:test";
-import { CLIENT_DEV_PATCH } from "../../cache/client-web/dev-patch.ts";
+import { CLIENT_DEV_PATCH } from "../../cache/client-web/dev-patch";
 
 // Run the injected adapter with a real message/cache lifecycle and a virtual
 // clock, so a long idle hall and callbacks from earlier entries are exercised.

@@ -4,20 +4,20 @@ import type {
   GameServerNode,
   RedisCommands,
   ServiceConfig,
-} from "../../shared/types.ts";
+} from "../../shared/types";
 import { randomUUID, createHash } from "node:crypto";
 import {
   discoverGameServers,
   createGameServerDirectory,
   publicGameServerDomain,
-} from "../../shared/game-server-routing.ts";
+} from "../../shared/game-server-routing";
 import {
   normalizeTournamentLevels,
   updateTournamentClock,
   blindAt,
   resumeTournamentClock,
-} from "../../shared/tournament-blinds.ts";
-import { lateRegistrationOpen } from "../../shared/tournament-registration.ts";
+} from "../../shared/tournament-blinds";
+import { lateRegistrationOpen } from "../../shared/tournament-registration";
 import type {
   DistributedAdmission,
   DistributedCheckpoint,
@@ -36,7 +36,7 @@ import type {
   DistributedTournamentTablesService,
   TournamentBlindLevel,
   TournamentTableRow,
-} from "./table-service-types.ts";
+} from "./table-service-types";
 
 const failure = (message: string, status = 503, reason?: unknown) =>
   Object.assign(new Error(message), { status, reason });

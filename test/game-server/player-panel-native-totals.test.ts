@@ -1,15 +1,8 @@
-import type { GameRuntime, RoomState, PlayerSession } from "../../shared/types.ts";
-import { importHotModule } from "../../shared/hot-import.ts";
+import type { GameRuntime, RoomState, PlayerSession } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-const { createPlayerPanel } = await importHotModule(
-  new URL("../../game-server/src/core/player-panel.ts", import.meta.url).href,
-  "player-service-regression",
-);
-const { playerPanelPersistedRecords } = await importHotModule(
-  new URL("../../shared/player-panel.ts", import.meta.url).href,
-  "player-service-regression",
-);
+import { createPlayerPanel } from "../../game-server/src/core/player-panel";
+import { playerPanelPersistedRecords } from "../../shared/player-panel";
 
 const types = [24, 25, 26, 27, 28, 30, 31, 32];
 function fixture(roomType) {

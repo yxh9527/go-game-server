@@ -1,7 +1,7 @@
-import { getDataCenterClient } from "../../utils/dataCenterGrpc.ts";
-import { getGogameStorageClient } from "../../utils/gogameStorageGrpc.ts";
-import { playerPanelPersistedRecords } from "../../../player-panel.ts";
-import type { AuthResult, LoginProfile, GatewayRpcService } from "../../types/rpcTypes.ts";
+import { getDataCenterClient } from "../../utils/dataCenterGrpc";
+import { getGogameStorageClient } from "../../utils/gogameStorageGrpc";
+import { playerPanelPersistedRecords } from "../../../player-panel";
+import type { AuthResult, LoginProfile, GatewayRpcService } from "../../types/rpcTypes";
 import type {
   GatewayEnvelope,
   GatewayAuthResponse,
@@ -13,7 +13,7 @@ import type {
   GatewayDetailResponse,
   GatewayReportRecord,
   GatewayReportReceipt,
-} from "../../types/gateway-prod-types.ts";
+} from "../../types/gateway-prod-types";
 
 function check<T extends GatewayEnvelope>(response: T | null | undefined): T {
   if (!response || !Number.isInteger(response.code))

@@ -4,10 +4,10 @@ import type {
   RoomConfig,
   GameKind,
   Score,
-} from "../../../shared/types.ts";
-import { PUSH } from "../messages.ts";
-import type { GameContext, TableContext, GameTask, GameTableSeed } from "./game-types.ts";
-import type { WireValue } from "../../../shared/wire-value.ts";
+} from "../../../shared/types";
+import { PUSH } from "../messages";
+import type { GameContext, TableContext, GameTask, GameTableSeed } from "./game-types";
+import type { WireValue } from "../../../shared/wire-value";
 
 export class GameBase<TTable extends object = GameTable> {
   declare config: GameDefinition;

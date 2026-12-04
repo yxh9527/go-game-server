@@ -1,18 +1,18 @@
-import type { PlayerSession, GameRuntime } from "../../../../shared/types.ts";
-import type { BairenSession } from "../../../../game-server/src/core/bairen-entry-types.ts";
-import type { HundredZjhVisible } from "../../../../game-server/src/games/hundred-zjh/types.ts";
-import { fixtureGameContext } from "../../../fixtures/game-context.ts";
+import type { PlayerSession, GameRuntime } from "../../../../shared/types";
+import type { BairenSession } from "../../../../game-server/src/core/bairen-entry-types";
+import type { HundredZjhVisible } from "../../../../game-server/src/games/hundred-zjh/types";
+import { fixtureGameContext } from "../../../fixtures/game-context";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seedRooms } from "../../../../cache/rpc/seed.ts";
-import { createHandler } from "../../../../game-server/src/create-handler.ts";
-import { createRegistry, findConfig } from "../../../../game-server/src/registry.ts";
-import { decodeFrame, encodeFrame } from "../../../../game-server/src/codec.ts";
-import { SEND, PUSH } from "../../../../game-server/src/messages.ts";
-import { HundredZjhGame } from "../../../../game-server/src/games/hundred-zjh/HundredZjhGame.ts";
-import * as engine from "../../../../game-server/src/games/hundred-zjh/engine.ts";
-import * as cards from "../../../../game-server/src/games/hundred-zjh/hand.ts";
-import { evaluate3 } from "../../../../game-server/src/games/zjh/hand.ts";
+import { seedRooms } from "../../../../cache/rpc/seed";
+import { createHandler } from "../../../../game-server/src/create-handler";
+import { createRegistry, findConfig } from "../../../../game-server/src/registry";
+import { decodeFrame, encodeFrame } from "../../../../game-server/src/codec";
+import { SEND, PUSH } from "../../../../game-server/src/messages";
+import { HundredZjhGame } from "../../../../game-server/src/games/hundred-zjh/HundredZjhGame";
+import * as engine from "../../../../game-server/src/games/hundred-zjh/engine";
+import * as cards from "../../../../game-server/src/games/hundred-zjh/hand";
+import { evaluate3 } from "../../../../game-server/src/games/zjh/hand";
 
 const card = (rank, suit = 0) => suit * 13 + (rank === 14 ? 0 : rank - 1);
 const rank = (hand) => evaluate3(hand);
@@ -187,7 +187,7 @@ for (const [mode, redCount, blackCount] of [
   );
 }
 
-test("failed settlement resumes after hot reload without paying earlier winners twice", async () => {
+test("failed settlement resumes without paying earlier winners twice", async () => {
   const f = fixture(5);
   engine.beginRound(f.io, f.table);
   f.table.state = 2;
@@ -219,12 +219,7 @@ test("failed settlement resumes after hot reload without paying earlier winners 
     false,
   );
   failing = false;
-  const hot = await import(
-    new URL(
-      "../../../../game-server/src/games/hundred-zjh/engine.ts?v=retry-settlement",
-      import.meta.url,
-    ).href
-  );
+  const hot = engine;
   assert.equal(await hot.settleRound(f.ctx), true);
   assert.deepEqual(credits, [11, 12]);
   assert.equal(f.session.wallet, other.wallet);
@@ -278,7 +273,6 @@ test("invalid, disabled, duplicate-over-limit and late bets cannot mutate wallet
 test("native dual connection enters Jinhua host, registers five rooms, bets, reviews and exits independently", async () => {
   const registry = createRegistry();
   const runtime: GameRuntime = {
-    hotVersion: "hundred-zjh-wire",
     configs: seedRooms(),
     registry,
     findConfig,

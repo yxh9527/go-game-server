@@ -1,19 +1,12 @@
-import type { RoomConfig, RoomState } from "../../../shared/types.ts";
-import { importHotModule } from "../../../shared/hot-import.ts";
+import type { RoomConfig, RoomState } from "../../../shared/types";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createRegistry } from "../../../game-server/src/registry.ts";
-import { HoldemGame } from "../../../game-server/src/games/holdem/HoldemGame.ts";
-import { ZjhGame } from "../../../game-server/src/games/zjh/ZjhGame.ts";
-const { createRoomPool } = await importHotModule(
-  new URL("../../../game-server/src/core/room-pool.ts", import.meta.url).href,
-  "room-runtime-regression",
-);
-const { ROOM_LIFETIME_MS, capacitySnapshot, expansionCount, initializeLifetime, isExpired } =
-  await importHotModule(
-    new URL("../../../game-server/src/core/room-lifecycle.ts", import.meta.url).href,
-    "room-runtime-regression",
-  );
+import { createRegistry } from "../../../game-server/src/registry";
+import { HoldemGame } from "../../../game-server/src/games/holdem/HoldemGame";
+import { ZjhGame } from "../../../game-server/src/games/zjh/ZjhGame";
+import * as roomPoolModule from "../../../game-server/src/core/room-pool";
+import { createRoomPool } from "../../../game-server/src/core/room-pool";
+import { ROOM_LIFETIME_MS, capacitySnapshot, expansionCount, initializeLifetime, isExpired } from "../../../game-server/src/core/room-lifecycle";
 
 function fixture() {
   const registry = createRegistry();
@@ -31,19 +24,14 @@ function fixture() {
   return { registry, game, pool, cfg, fill };
 }
 
-test("room clocks survive emptiness, legacy retirement flags and hot reload", async () => {
-  const table: RoomState = { createdAt: 1000, retireWhenHandEnds: true, retired: true };
+test("room lifetime remains anchored to creation in an empty room", () => {
+  const table: RoomState = { createdAt: 1000 };
   initializeLifetime(table, 5000);
   assert.equal(table.expiresAt, 1000 + ROOM_LIFETIME_MS);
-  assert.equal(table.retired, undefined);
-  assert.equal(table.retireWhenHandEnds, undefined);
   assert.equal(isExpired(table, table.expiresAt - 1), false);
-  const reloaded = await import(
-    new URL("../../../game-server/src/core/room-lifecycle.ts?v=clock-test", import.meta.url).href
-  );
-  reloaded.initializeLifetime(table, 9000);
+  initializeLifetime(table, 9000);
   assert.equal(table.createdAt, 1000);
-  assert.equal(reloaded.isExpired(table, table.expiresAt), true);
+  assert.equal(isExpired(table, table.expiresAt), true);
 });
 
 test("80 percent means full rooms, not the percentage of occupied chairs", () => {
@@ -116,9 +104,7 @@ test("allocation reuses standby rooms and never revives an expired room identity
   assert.equal(pool.allocate(1, cfg, 0, 2000).roomId, reserve.roomId);
   registry.removeTable(table.roomId, 1, "holdem");
   registry.removeTable(reserve.roomId, 1, "holdem");
-  const reloaded = await import(
-    new URL("../../../game-server/src/core/room-pool.ts?v=sequence-test", import.meta.url).href
-  );
+  const reloaded = roomPoolModule;
   const next = reloaded.createRoomPool({ registry }, () => game).allocate(1, cfg, 0, 3000);
   assert.equal(next.roomId, 700002);
   assert.equal(next.expiresAt, 3000 + ROOM_LIFETIME_MS);

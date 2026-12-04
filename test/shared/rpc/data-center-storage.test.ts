@@ -1,4 +1,4 @@
-import type { GameRuntime, ServiceConfig } from "../../../shared/types.ts";
+import type { GameRuntime, ServiceConfig } from "../../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as grpc from "@grpc/grpc-js";
@@ -6,15 +6,15 @@ import * as loader from "@grpc/proto-loader";
 import { fileURLToPath } from "node:url";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { loadEnv } from "../../../shared/rpc/env.ts";
-import { RpcAdapter, refreshDataAccess } from "../../../shared/rpc/adapters/rpcAdapter.ts";
-import { createDataCenterStore } from "../../../shared/rpc/implementations/prod/dataCenterStore.ts";
+import { loadEnv, loadServiceConfig } from "../../../shared/rpc/env";
+import { RpcAdapter } from "../../../shared/rpc/adapters/rpcAdapter";
+import { createDataCenterStore } from "../../../shared/rpc/implementations/prod/dataCenterStore";
 import {
   getGogameStorageClient,
   closeGogameStorageClient,
-} from "../../../shared/rpc/utils/gogameStorageGrpc.ts";
-import { createTournaments } from "../../../match/src/tournaments.ts";
-import { useDataCenterRegistration } from "../../fixtures/data-center-registry.ts";
+} from "../../../shared/rpc/utils/gogameStorageGrpc";
+import { createTournaments } from "../../../match/src/tournaments";
+import { useDataCenterRegistration } from "../../fixtures/data-center-registry";
 
 async function fixture(t) {
   const definition = loader.loadSync(
@@ -428,7 +428,6 @@ test("production tournaments automatically wire payment authority outside stream
   );
   const runtime: GameRuntime = {
     env: "prod",
-    hotVersion: "match-payments-rpc",
     config: f.config as any,
     store: f.store,
     rpc,
@@ -446,27 +445,6 @@ test("production tournaments automatically wire payment authority outside stream
     f.calls.filter((c) => c.operation === "matchPayment").map((c) => c.payload.operation),
     ["charge", "refund"],
   );
-});
-
-test("hot reload upgrades existing adapter objects without losing resident references", async (t) => {
-  const f = await fixture(t),
-    rpc = new RpcAdapter(),
-    lobby = rpc.lobby,
-    common = rpc.common;
-  lobby.store = {
-    listRooms() {
-      assert.fail("old direct database store must be replaced");
-    },
-  };
-  common.persistScore = () => assert.fail("old direct score writer must be replaced");
-  rpc.gateway.getUserCenter = () => assert.fail("old gateway reader must be replaced");
-  delete rpc.gateway.getScratchHistory;
-  await refreshDataAccess({ env: "prod", hotVersion: "storage-hot-test", rpc });
-  assert.equal(rpc.lobby, lobby);
-  assert.equal(rpc.common, common);
-  assert.equal(typeof rpc.gateway.getScratchHistory, "function");
-  assert.deepEqual(await lobby.listRooms(), [{ room_type: 19 }]);
-  assert.equal((await lobby.getMatch(9)).id, 9);
 });
 
 test("callback cancellation and failed commit never report successful persistence; lost acknowledgments stay uncertain", async (t) => {
@@ -526,7 +504,6 @@ test("Node production trees contain no MySQL driver, SQL statements or MySQL con
   }
   const pkg = JSON.parse(await fs.readFile(path.join(root, "package.json"), "utf8"));
   assert.equal(pkg.dependencies.mysql2, undefined);
-  const { loadServiceConfig } = await import("../../../shared/rpc/env.ts");
   for (const service of ["hall", "game-server", "match"])
     assert.equal(loadServiceConfig(service).mysql, undefined);
 });

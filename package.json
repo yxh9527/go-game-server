@@ -9,28 +9,29 @@
     "match"
   ],
   "scripts": {
-    "dev": "node cache/dev.ts",
-    "hall": "node hall/src/boot.ts",
-    "client-web": "node client-web/src/boot.ts",
-    "game-server": "node game-server/src/boot.ts",
-    "match": "node match/src/boot.ts",
-    "test": "node test/run.ts",
-    "build:prod": "npm run typecheck && node scripts/build-prod.ts",
-    "prod:hall": "node scripts/prod.ts hall",
-    "prod:game-server": "node scripts/prod.ts game-server",
-    "prod:match": "node scripts/prod.ts match",
-    "prod:client-web": "node scripts/prod.ts client-web",
+    "dev": "node --import tsx cache/dev.ts",
+    "hall": "node --import tsx hall/src/boot.ts",
+    "client-web": "node --import tsx client-web/src/boot.ts",
+    "game-server": "node --import tsx game-server/src/boot.ts",
+    "match": "node --import tsx match/src/boot.ts",
+    "test": "node --import tsx test/run.ts",
+    "build:prod": "npm run typecheck && node --import tsx scripts/build-prod.ts",
+    "prod:hall": "node --import tsx scripts/prod.ts hall",
+    "prod:game-server": "node --import tsx scripts/prod.ts game-server",
+    "prod:match": "node --import tsx scripts/prod.ts match",
+    "prod:client-web": "node --import tsx scripts/prod.ts client-web",
     "typecheck": "tsc --noEmit && npm run typecheck:core",
     "check": "npm run typecheck && npm test",
     "typecheck:core": "tsc -p tsconfig.strict-core.json --noEmit",
-    "audit:types": "node scripts/audit-types.ts",
-    "format": "prettier --write \"{hall,client-web,game-server,match,shared,cache,scripts,docker,test}/**/*.{ts,mts,cts}\" \"tools/*.{ts,mts,cts}\" ecosystem.config.cts",
-    "format:check": "prettier --check \"{hall,client-web,game-server,match,shared,cache,scripts,docker,test}/**/*.{ts,mts,cts}\" \"tools/*.{ts,mts,cts}\" ecosystem.config.cts"
+    "audit:types": "node --import tsx scripts/audit-types.ts",
+    "format": "prettier --write \"{hall,client-web,game-server,match,shared,cache,scripts,docker,test}/**/*.ts\" \"tools/*.ts\" ecosystem.config.ts",
+    "format:check": "prettier --check \"{hall,client-web,game-server,match,shared,cache,scripts,docker,test}/**/*.ts\" \"tools/*.ts\" ecosystem.config.ts"
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.14.6",
     "@grpc/proto-loader": "^0.8.1",
     "acorn": "8.15.0",
+    "chokidar": "^6.0.0",
     "express": "^4.21.2",
     "ioredis": "^5.8.1",
     "js-yaml": "^4.1.0",
@@ -46,6 +47,7 @@
     "@types/node": "24.19.4",
     "@types/ws": "8.18.2",
     "prettier": "3.10.2",
+    "tsx": "^4.23.15",
     "typescript": "5.9.3"
   }
 }

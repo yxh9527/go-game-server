@@ -1,8 +1,8 @@
-import { addUserGold, getUserGold, initUserGold } from "./sharedState.ts";
+import { addUserGold, getUserGold, initUserGold } from "./sharedState";
 import type {
   DevelopmentWalletCommon,
   WalletBalanceResult,
-} from "../../game-server/src/wallet/types.ts";
+} from "../../game-server/src/wallet/types";
 
 export class CommonRpcDev implements DevelopmentWalletCommon {
   async getBalance(userId: number): Promise<number> {

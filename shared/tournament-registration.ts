@@ -2,7 +2,7 @@ import type {
   TournamentRegistrationRow,
   TournamentRegistrationClock,
   TournamentRegistrationEntry,
-} from "./tournament-blinds-types.ts";
+} from "./tournament-blinds-types";
 export function lateRegistrationOpen(
   row: TournamentRegistrationRow,
   clock: TournamentRegistrationClock | undefined,

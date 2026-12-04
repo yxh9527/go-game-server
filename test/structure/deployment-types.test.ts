@@ -4,19 +4,19 @@ import http from "node:http";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import type { AddressInfo } from "node:net";
+import type * as ProductionExporter from "../../docker/export-production";
 import type {
   DeploymentService,
   DeploymentCheck,
   Pm2Application,
   Pm2Environment,
-  ProductionExporter,
-} from "../../docker/deployment-types.cts";
+} from "../../docker/deployment-types";
 
 test("deployment contracts constrain service names, PM2 ownership and serialized configuration", () => {
   const verify = (
     app: Pm2Application,
     environment: Pm2Environment,
-    exporter: ProductionExporter,
+    exporter: typeof ProductionExporter,
   ): void => {
     // @ts-expect-error The health helper receives a service name, not a shard name.
     const service: DeploymentService = "game-server-1";
@@ -50,7 +50,7 @@ test("real health CLI checks all four service responses and rejects stale, malfo
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
   const port = (server.address() as AddressInfo).port,
-    file = fileURLToPath(new URL("../../docker/healthcheck.cts", import.meta.url));
+    file = fileURLToPath(new URL("../../docker/healthcheck.ts", import.meta.url));
   const run = (service: string): Promise<{ code: number | null; stderr: string }> =>
     new Promise((resolve, reject) => {
       // Keep the production helper's fixed-port choices under assertion, then
@@ -88,7 +88,7 @@ test("real health CLI checks all four service responses and rejects stale, malfo
   for (const service of ["hall", "match", "game-server"] as const) {
     reply = {
       status: 200,
-      body: JSON.stringify({ code: 0, data: { service, env: "prod", hotVersion: "current" } }),
+      body: JSON.stringify({ code: 0, data: { service, env: "prod" } }),
     };
     const result = await run(service);
     assert.equal(result.code, 0, result.stderr);
@@ -104,14 +104,14 @@ test("real health CLI checks all four service responses and rejects stale, malfo
       status: 200,
       body: JSON.stringify({
         code: 0,
-        data: { service: "hall", env: "dev", hotVersion: "current" },
+        data: { service: "hall", env: "dev" },
       }),
       code: 1,
     },
     {
       service: "hall",
       status: 200,
-      body: JSON.stringify({ code: 0, data: { service: "hall", env: "prod" } }),
+      body: JSON.stringify({ code: 0, data: { service: "hall" } }),
       code: 1,
     },
     {
@@ -119,7 +119,7 @@ test("real health CLI checks all four service responses and rejects stale, malfo
       status: 200,
       body: JSON.stringify({
         code: 0,
-        data: { service: "match", env: "prod", hotVersion: "current" },
+        data: { service: "match", env: "prod" },
       }),
       code: 1,
     },

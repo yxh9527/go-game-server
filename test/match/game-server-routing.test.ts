@@ -1,10 +1,10 @@
-import type { GameRuntime } from "../../shared/types.ts";
+import type { GameRuntime } from "../../shared/types";
 import assert from "node:assert/strict";
 import test from "node:test";
 import WebSocket, { WebSocketServer } from "ws";
-import { createTournamentTables } from "../../match/src/tables.ts";
-import { verifyControl } from "../../shared/tournament-control.ts";
-import { selectGameServer } from "../../shared/game-server-routing.ts";
+import { createTournamentTables } from "../../match/src/tables";
+import { verifyControl } from "../../shared/tournament-control";
+import { selectGameServer } from "../../shared/game-server-routing";
 
 test("every control request for one competition is signed and routed to its fixed game-server owner", async (t) => {
   const servers = [],
@@ -43,7 +43,6 @@ test("every control request for one competition is signed and routed to its fixe
   );
   const runtime: GameRuntime = {
     env: "prod",
-    hotVersion: "route-test",
     config: { match_control_secret: secret, game_servers: nodes },
     store: {
       async listBlinds() {

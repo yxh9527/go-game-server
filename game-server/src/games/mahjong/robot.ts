@@ -1,20 +1,14 @@
-import type { MahjongFamily } from "./tiles.ts";
-import type { MahjongOption } from "./entry-types.ts";
+import type { MahjongFamily } from "./tiles";
+import type { MahjongOption } from "./entry-types";
 import type {
   MahjongRobotInput,
   MahjongRobotContext,
   MahjongRobotPlayerView,
   MahjongRobotTableView,
-} from "./engine-types.ts";
-import { rel } from "../../rel.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { counts, suit, rank } = await rel<typeof import("./tiles.ts")>(
-  import.meta.url,
-  "./tiles.ts",
-  v,
-);
-const { deckFor } = await rel<typeof import("./tiles.ts")>(import.meta.url, "./tiles.ts", v);
-const { evaluate } = await rel<typeof import("./hand.ts")>(import.meta.url, "./hand.ts", v);
+} from "./engine-types";
+const { counts, suit, rank } = await import("./tiles");
+const { deckFor } = await import("./tiles");
+const { evaluate } = await import("./hand");
 
 export function decisionContext(
   table: MahjongRobotTableView,

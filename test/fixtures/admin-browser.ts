@@ -1,11 +1,11 @@
 import vm from "node:vm";
-import { adminPage } from "./legacy-match-ui/admin-page.ts";
+import { adminPage } from "./legacy-match-ui/admin-page";
 import type {
   AdminRequestOptions,
   AdminResponse,
   AdminRequestsOptions,
-} from "./legacy-match-ui/admin-client-types.ts";
-import type { startAdminPage } from "./legacy-match-ui/admin-forms.ts";
+} from "./legacy-match-ui/admin-client-types";
+import type { startAdminPage } from "./legacy-match-ui/admin-forms";
 
 type Handler = (event: { preventDefault(): void }) => unknown;
 export class AdminBrowserElement {

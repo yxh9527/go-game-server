@@ -1,6 +1,5 @@
-import type { FSWatcher } from "node:fs";
-import type { HistoryRuntime } from "../../shared/history-types.ts";
-import type { UserCenterQuery, UserCenterResult } from "../../shared/user-center-types.ts";
+import type { HistoryRuntime } from "../../shared/history-types";
+import type { UserCenterQuery, UserCenterResult } from "../../shared/user-center-types";
 
 export interface HallCenterParams {
   userId?: unknown;
@@ -40,33 +39,10 @@ export interface HallCenterGateway {
   authenticate?(token: unknown, userId: number): Promise<{ success?: unknown; userId?: unknown }>;
   getLoginData(userId: number): Promise<HallCenterProfile | null | undefined>;
 }
-export interface ProjectionLogger {
-  error(...values: unknown[]): void;
-}
-export interface ProjectionWatchState {
-  watchFormat?: number;
-  watcher?: FSWatcher | null;
-  change?: number;
-  dirty: boolean;
-}
-export interface UserCenterProjectionState extends ProjectionWatchState {
-  version: string;
-  project: typeof import("../../shared/user-center.ts").projectUserCenter;
-  generation?: number;
-  reloadSerial?: number;
-  loading: Promise<void> | null;
-}
 export interface HallCenterRuntime extends HistoryRuntime {
   env?: string;
   config?: { match_server?: string };
-  log?: ProjectionLogger;
-  userCenterProjection?: UserCenterProjectionState;
-}
-export interface HallProjectionLoader {
-  importHotModule(
-    location: string,
-    version: string,
-  ): Promise<typeof import("../../shared/user-center.ts")>;
+  log?: { error(...values: unknown[]): void };
 }
 export interface HallCenterError {
   status?: number;

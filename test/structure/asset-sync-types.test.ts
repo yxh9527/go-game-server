@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import test from "node:test";
 import type {
   AssetFetcher,
@@ -10,10 +9,10 @@ import type {
   HallCardSyncOptions,
   UserCenterSyncReport,
   CocosBundleConfig,
-} from "../../scripts/asset-sync-types.ts";
-import { syncAssets, cliOptions, importFiles } from "../../scripts/sync-client-assets.ts";
-import { syncHallCardAssets } from "../../scripts/sync-hall-card-assets.ts";
-import { syncUserCenterAssets } from "../../scripts/sync-user-center-assets.ts";
+} from "../../scripts/asset-sync-types";
+import { syncAssets, cliOptions, importFiles } from "../../scripts/sync-client-assets";
+import { syncHallCardAssets } from "../../scripts/sync-hall-card-assets";
+import { syncUserCenterAssets } from "../../scripts/sync-user-center-assets";
 
 test("actual asset sync entry contracts constrain roots, transport bytes, progress and reports", () => {
   const verify = (
@@ -130,20 +129,6 @@ test("typed personal-center synchronization preserves valid originals and report
   const invalid = path.join(hall, "l01/img/fund-details/point_0.png");
   await fs.mkdir(path.dirname(invalid), { recursive: true });
   await fs.writeFile(invalid, "existing invalid image");
-  const source = await fs.readFile(
-    new URL("../../scripts/sync-user-center-assets.ts", import.meta.url),
-    "utf8",
-  );
-  const anchor = /const root\s*=\s*path\.join\(repository,\s*["']static\/hall["']\);/;
-  assert.match(source, anchor);
-  const isolated = path.join(root, "sync-user-center-assets.mts");
-  await fs.writeFile(
-    isolated,
-    source.replace(anchor, "const root = " + JSON.stringify(hall) + ";"),
-  );
-  const module = (await import(
-    pathToFileURL(isolated).href
-  )) as typeof import("../../scripts/sync-user-center-assets.ts");
   const png = Buffer.from(
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jB9kAAAAASUVORK5CYII=",
       "base64",
@@ -155,7 +140,7 @@ test("typed personal-center synchronization preserves valid originals and report
     requested.push(url.pathname);
     return new Response(png);
   });
-  const report = await module.syncUserCenterAssets({ source: "https://hall.example/" });
+  const report = await syncUserCenterAssets({ source: "https://hall.example/" }, hall);
   assert.equal(report.expected, 14);
   assert.equal(report.downloaded.length, 13);
   assert.equal(report.errors.length, 1);
@@ -165,7 +150,7 @@ test("typed personal-center synchronization preserves valid originals and report
   assert.ok(!requested.includes("/l01/img/fund-details/point_0.png"));
   assert.ok(!requested.includes("/l01/img/ignored.png"));
   const count = requested.length,
-    audited = await module.syncUserCenterAssets({ audit: true });
+    audited = await syncUserCenterAssets({ audit: true }, hall);
   assert.equal(requested.length, count);
   assert.equal(audited.existing, 13);
   assert.deepEqual(audited.downloaded, []);

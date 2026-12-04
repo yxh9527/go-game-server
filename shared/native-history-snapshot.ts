@@ -4,7 +4,7 @@ import type {
   NativeHistoryRow,
   NativeHistorySnapshot,
   NativeHistoryRecord,
-} from "./native-history-types.ts";
+} from "./native-history-types";
 
 const names: Readonly<Partial<Record<number, string>>> = {
   24: "qznn",

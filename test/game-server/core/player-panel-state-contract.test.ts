@@ -3,12 +3,12 @@ import test from "node:test";
 import type {
   RoomPanelTable,
   PanelResult,
-} from "../../../game-server/src/core/player-panel-types.ts";
+} from "../../../game-server/src/core/player-panel-types";
 import {
   recordRoomPlayerHand,
   roomPlayerPanelRecords,
   playerPanelHandRow,
-} from "../../../game-server/src/core/player-panel-records.ts";
+} from "../../../game-server/src/core/player-panel-records";
 
 test("a settled panel snapshot copies public game details and reveals private cards only to their owner", () => {
   const table: RoomPanelTable = {

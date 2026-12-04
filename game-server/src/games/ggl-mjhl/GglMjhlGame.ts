@@ -1,15 +1,5 @@
-import { rel } from "../../rel.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { GglGame } = await rel<typeof import("../ggl-core/GglGame.ts")>(
-  import.meta.url,
-  "../ggl-core/GglGame.ts",
-  v,
-);
-const { default: config } = await rel<typeof import("./config.ts")>(
-  import.meta.url,
-  "./config.ts",
-  v,
-);
+const { GglGame } = await import("../ggl-core/GglGame");
+const { default: config } = await import("./config");
 
 export class GglMjhlGame extends GglGame {
   constructor() {

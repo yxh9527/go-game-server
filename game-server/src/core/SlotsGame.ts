@@ -1,9 +1,9 @@
-import type { RoomConfig } from "../../../shared/types.ts";
-import type { GameContext } from "./game-types.ts";
-import type { RoomState, PlayerSession } from "../../../shared/types.ts";
-import type { SlotsSettings, SlotsTable } from "./slots-types.ts";
-import { SEND, PUSH } from "../messages.ts";
-import { GameBase } from "./GameBase.ts";
+import type { RoomConfig } from "../../../shared/types";
+import type { GameContext } from "./game-types";
+import type { RoomState, PlayerSession } from "../../../shared/types";
+import type { SlotsSettings, SlotsTable } from "./slots-types";
+import { SEND, PUSH } from "../messages";
+import { GameBase } from "./GameBase";
 
 export class SlotsGame<TTable extends SlotsTable = SlotsTable> extends GameBase<TTable> {
   declare config: SlotsSettings;

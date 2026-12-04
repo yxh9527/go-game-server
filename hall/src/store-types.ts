@@ -1,4 +1,4 @@
-import type { RoomConfig } from "../../shared/types.ts";
+import type { RoomConfig } from "../../shared/types";
 
 /** Original RPC/PubSub row values. Cache keys are converted, row fields are not. */
 export interface HallMatchRow extends Record<string, unknown> {
@@ -36,24 +36,10 @@ export interface HallMatchDelta extends HallMatchRow, HallMatchPlayerRow {
   players?: Iterable<HallMatchPlayerRow> | null;
   tables?: HallMatchTableRow[] | null;
 }
-export interface HallMetadataAccess {
+export interface HallMatchStore {
   replaceMetadata(rows: HallMetadataRows): void;
   getAward(id: unknown): HallMetadataRow | undefined;
   getBlinds(id: unknown): HallMetadataRow | undefined;
-}
-export interface HallMetadataState {
-  awards: Map<number, HallMetadataRow>;
-  blinds: Map<number, HallMetadataRow>;
-  apply?: ((raw: unknown) => unknown) | undefined;
-}
-export interface HallMetadataInput extends Partial<HallMetadataAccess> {
-  applyEnvelope?(raw: unknown): unknown;
-}
-export interface HallMetadataTarget extends HallMetadataInput {
-  [key: symbol]: HallMetadataState | undefined;
-}
-export interface HallMatchStoreCore {
-  supportsTournamentSnapshots: boolean;
   replaceMatches(rows: Iterable<HallMatchRow> | null | undefined): void;
   replacePlayers(rows: Iterable<HallMatchPlayerRow> | null | undefined): void;
   replaceTables(rows: Iterable<HallMatchTableRow> | null | undefined): void;
@@ -65,7 +51,6 @@ export interface HallMatchStoreCore {
   getTables(matchId: unknown): HallMatchTableRow[];
   applyEnvelope(raw: unknown): void;
 }
-export type HallMatchStore = HallMatchStoreCore & HallMetadataAccess;
 export interface HallRoomStore {
   replace(rows: RoomConfig[] | null | undefined): void;
   list(): RoomConfig[];

@@ -1,23 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../fixtures/hot-history.mts";
 import {
   createAdminNavigation,
   createAdminMatchEditor,
-} from "../fixtures/legacy-match-ui/admin-forms.ts";
-import { createAdminRequests } from "../fixtures/legacy-match-ui/admin-requests.ts";
-import { createAdminRefresh } from "../fixtures/legacy-match-ui/admin-refresh.ts";
+} from "../fixtures/legacy-match-ui/admin-forms";
+import { createAdminRequests } from "../fixtures/legacy-match-ui/admin-requests";
+import { createAdminRefresh } from "../fixtures/legacy-match-ui/admin-refresh";
 import type {
   AdminNavigationContext,
   AdminNavigationState,
   AdminNavigationElements,
-} from "../fixtures/legacy-match-ui/admin-navigation-types.ts";
+} from "../fixtures/legacy-match-ui/admin-navigation-types";
 import type {
   AdminRequestsOptions,
   AdminResponse,
-} from "../fixtures/legacy-match-ui/admin-client-types.ts";
+} from "../fixtures/legacy-match-ui/admin-client-types";
 
 function fixture() {
   const state: AdminNavigationState = {
@@ -202,11 +200,8 @@ test("tab and operation navigation retain original visibility, ticket invalidati
   void verify;
 });
 
-test("real navigation module replacement clears the original page owner and invalidates an old pending read without replaying mutations", async () => {
-  const hot = historyFixture([
-      fileURLToPath(new URL("../fixtures/legacy-match-ui/admin-forms.ts", import.meta.url)),
-    ]),
-    x = fixture();
+test("navigation clears the original page owner and invalidates an old pending read without replaying mutations", async () => {
+  const x = fixture();
   let identity = { token: "old", agent: "7" },
     navigation!: ReturnType<typeof createAdminNavigation>;
   const calls: { url: string; resolve(response: AdminResponse): void; signal: AbortSignal }[] = [],
@@ -220,17 +215,12 @@ test("real navigation module replacement clears the original page owner and inva
     };
   const client = createAdminRequests(options);
   try {
-    hot.write(0);
-    const old: typeof import("../fixtures/legacy-match-ui/admin-forms.ts") = await hot.load(0, 0);
-    navigation = old.createAdminNavigation(x.context);
+    navigation = createAdminNavigation(x.context);
     const read = client.request("/matches").catch((error: unknown) => error),
       mutation = client
         .request("/tickets/5/issue", "POST", { requestId: "original" })
         .catch((error: unknown) => error);
-    hot.write(1);
-    const next: typeof old = await hot.load(0, 1);
-    assert.notEqual(old.createAdminNavigation, next.createAdminNavigation);
-    navigation = next.createAdminNavigation(x.context);
+    navigation = createAdminNavigation(x.context);
     identity = { token: "new", agent: "8" };
     client.sync();
     assert.equal(x.state.matchId, 0);
@@ -246,7 +236,6 @@ test("real navigation module replacement clears the original page owner and inva
     assert.equal(client.stats().pendingReads, 0);
   } finally {
     client.dispose();
-    hot.close();
   }
 });
 

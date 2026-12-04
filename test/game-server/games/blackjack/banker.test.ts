@@ -1,12 +1,12 @@
-import { fixtureGameContext } from "../../../fixtures/game-context.ts";
+import { fixtureGameContext } from "../../../fixtures/game-context";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BlackjackGame } from "../../../../game-server/src/games/blackjack/BlackjackGame.ts";
-import * as banker from "../../../../game-server/src/games/blackjack/banker.ts";
-import * as engine from "../../../../game-server/src/games/blackjack/engine.ts";
-import { STATE, SEND } from "../../../../game-server/src/games/blackjack/messages.ts";
-import { makeShoe } from "../../../../game-server/src/games/blackjack/hand.ts";
-import { prepareClosure } from "../../../../game-server/src/core/room-lifecycle.ts";
+import { BlackjackGame } from "../../../../game-server/src/games/blackjack/BlackjackGame";
+import * as banker from "../../../../game-server/src/games/blackjack/banker";
+import * as engine from "../../../../game-server/src/games/blackjack/engine";
+import { STATE, SEND } from "../../../../game-server/src/games/blackjack/messages";
+import { makeShoe } from "../../../../game-server/src/games/blackjack/hand";
+import { prepareClosure } from "../../../../game-server/src/core/room-lifecycle";
 
 function fixture() {
   const game = new BlackjackGame(),
@@ -315,7 +315,7 @@ test("on-banker changes wait until boundary and cancellation retains current-han
   assert.equal(f.ctx(1).session.wallet, before + deposit);
 });
 
-test("failed deposit persistence and rejected/refailed cash-outs retain resident retry ledgers across hot reload", async () => {
+test("failed deposit persistence and repeated cash-out failures retain their retry ledgers", async () => {
   const f = fixture();
   let debits = 0,
     credits = 0,

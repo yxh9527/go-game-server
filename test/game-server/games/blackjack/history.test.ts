@@ -1,15 +1,15 @@
-import type { GameRuntime } from "../../../../shared/types.ts";
+import type { GameRuntime } from "../../../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
-import { BlackjackGame } from "../../../../game-server/src/games/blackjack/BlackjackGame.ts";
-import * as engine from "../../../../game-server/src/games/blackjack/engine.ts";
-import { makeShoe } from "../../../../game-server/src/games/blackjack/hand.ts";
-import { SEND } from "../../../../game-server/src/games/blackjack/messages.ts";
-import { createRegistry } from "../../../../game-server/src/registry.ts";
-import { installUserCenter } from "../../../../game-server/src/core/user-center.ts";
-import { queryNativeHistory } from "../../../../game-server/src/core/game-history.ts";
+import { BlackjackGame } from "../../../../game-server/src/games/blackjack/BlackjackGame";
+import * as engine from "../../../../game-server/src/games/blackjack/engine";
+import { makeShoe } from "../../../../game-server/src/games/blackjack/hand";
+import { SEND } from "../../../../game-server/src/games/blackjack/messages";
+import { createRegistry } from "../../../../game-server/src/registry";
+import { installUserCenter } from "../../../../game-server/src/core/user-center";
+import { queryNativeHistory } from "../../../../game-server/src/core/game-history";
 
 function settled(mode = 1, observe?: any) {
   const game = new BlackjackGame(),
@@ -137,7 +137,7 @@ test("casino replay renders all five original area numbers from settled seats, w
   assert.ok(saved[0].handResults[0].handCards.length >= 2);
 });
 
-test("hot reload restores legacy area only from the same hand; unrecoverable old seats stay explicitly unknown", () => {
+test("legacy area recovery only uses the same hand; unrecoverable old seats stay explicitly unknown", () => {
   const { table, io } = settled();
   const legacy = table.history[0].players.filter((p) => !p.banker);
   for (const p of legacy) {

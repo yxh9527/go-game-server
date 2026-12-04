@@ -1,11 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { importHotModule } from "../../shared/hot-import.ts";
-const { MATCH_STATE_DRAFT, MATCH_STATE_REGISTERING, isListedMatch, toClientMatch } =
-  await importHotModule(
-    new URL("../../hall/src/to-client.ts", import.meta.url).href,
-    "hall-client-loader-tests",
-  );
+import { MATCH_STATE_DRAFT, MATCH_STATE_REGISTERING, isListedMatch, toClientMatch } from "../../hall/src/to-client";
 
 test("draft matches stay out of hall list", () => {
   assert.equal(isListedMatch({ state: MATCH_STATE_DRAFT }), false);
@@ -27,7 +22,7 @@ test("client match keeps championshipName as json string", () => {
     },
     { gameServer: "127.0.0.1:11041" },
   );
-  assert.equal(typeof out.championshipName, "string");
+  assert.ok(typeof out.championshipName === "string");
   assert.equal(JSON.parse(out.championshipName)[0].championshipName, "德州每日免费赛");
   assert.equal(out.roomType, 101);
   assert.equal(out.forceShowCard, true);

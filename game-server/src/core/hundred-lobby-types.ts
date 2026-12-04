@@ -1,4 +1,4 @@
-import type { GameKind, RoomConfig, RoomState, PlayerSession } from "../../../shared/types.ts";
+import type { GameKind, RoomConfig, RoomState, PlayerSession } from "../../../shared/types";
 
 export interface HundredLobbyTable {
   roomId: number;

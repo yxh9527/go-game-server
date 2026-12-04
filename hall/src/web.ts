@@ -1,13 +1,12 @@
-import type { ServiceConfig } from "../../shared/types.ts";
-import type { RoomRouteRequest } from "../../shared/game-server-routing-types.ts";
+import type { ServiceConfig } from "../../shared/types";
+import type { RoomRouteRequest } from "../../shared/game-server-routing-types";
 import type { Application, NextFunction } from "express";
 import type {
   HallWebRuntime,
   HallWebHostRequest,
   HallWebRequest,
   HallWebResponse,
-  HallWebDevelopmentPatch,
-} from "./web-types.ts";
+} from "./web-types";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,15 +15,14 @@ import {
   clientVersion,
   browserEndpoints,
   browserSocketDomain,
-} from "../../shared/client-version.ts";
+} from "../../shared/client-version";
 import {
   gameServerForRoom,
   normalizeGameServers,
   publicGameServerDomain as instanceDomain,
   selectGameServer,
-} from "../../shared/game-server-routing.ts";
-import { env } from "../../shared/rpc/env.ts";
-import { rel } from "./rel.ts";
+} from "../../shared/game-server-routing";
+import { env } from "../../shared/rpc/env";
 
 export { clientVersion };
 export function publicGameServerDomain(
@@ -33,16 +31,9 @@ export function publicGameServerDomain(
 ): string {
   return instanceDomain(node, hundred);
 }
-
-const version = new URL(import.meta.url).searchParams.get("v") || "0";
-const roomListRefresh = await rel<typeof import("./room-list-refresh.ts")>(
-  import.meta.url,
-  "./room-list-refresh.ts",
-  version,
-);
+const roomListRefresh = await import("./room-list-refresh");
 export const HALL_DEV_PATCH = env.isDev
-  ? (await rel<HallWebDevelopmentPatch>(import.meta.url, "../../cache/hall/dev-patch.ts", version))
-      .HALL_DEV_PATCH
+  ? (await import("../../cache/hall/dev-patch")).HALL_DEV_PATCH
   : "";
 
 const here = path.dirname(fileURLToPath(import.meta.url));

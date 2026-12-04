@@ -39,7 +39,6 @@ export interface MatchMetaStore {
 }
 export interface MatchMetaRuntime {
   env?: string;
-  hotVersion?: string | number;
   store: MatchMetaStore;
   bus?: { publish(channel: string, message: string): Promise<unknown> };
   rpc?: { gateway?: { getLoginData(userId: number): Promise<{ agentId?: unknown } | null> } };

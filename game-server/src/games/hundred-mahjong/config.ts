@@ -3,8 +3,8 @@ import type {
   HundredMahjongRules,
   HundredMahjongRawRoom,
   HundredMahjongPayload,
-} from "./types.ts";
-import type { BairenSettings } from "../../core/bairen-entry-types.ts";
+} from "./types";
+import type { BairenSettings } from "../../core/bairen-entry-types";
 export default {
   id: "hundred-mahjong",
   name: "百人麻将",

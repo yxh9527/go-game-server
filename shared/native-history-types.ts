@@ -1,4 +1,4 @@
-import type { HistoryRuntime } from "./history-types.ts";
+import type { HistoryRuntime } from "./history-types";
 import type {
   BehaviorHandEvidence,
   BehaviorPlayerEvidence,
@@ -6,7 +6,7 @@ import type {
   SeatBehavior,
   ArrangementBehavior,
   DiscardBehavior,
-} from "./player-panel-types.ts";
+} from "./player-panel-types";
 
 /** Named fields are interpreted by this adapter; other game settlement fields
  * remain opaque and are copied using the existing stored schema. */

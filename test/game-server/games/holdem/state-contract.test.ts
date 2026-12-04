@@ -5,14 +5,14 @@ import {
   createTexasTable,
   onTexasAction,
   onHandCardReq,
-} from "../../../../game-server/src/games/holdem/engine.ts";
+} from "../../../../game-server/src/games/holdem/engine";
 import type {
   HoldemSeat,
   HoldemIO,
   HoldemPlayer,
-} from "../../../../game-server/src/games/holdem/types.ts";
-import { OP } from "../../../../game-server/src/games/holdem/op.ts";
-import { PUSH } from "../../../../game-server/src/messages.ts";
+} from "../../../../game-server/src/games/holdem/types";
+import { OP } from "../../../../game-server/src/games/holdem/op";
+import { PUSH } from "../../../../game-server/src/messages";
 
 test("typed round initialization retains original seat references and rejects invalid wager data before mutation", () => {
   const table = createTexasTable(700000, 19, { small_blind: 10, big_blind: 20, initial_bet: 0 });

@@ -1,4 +1,4 @@
-import { userInfoOf } from "../../game-server/src/core/member.ts";
+import { userInfoOf } from "../../game-server/src/core/member";
 import type {
   NiuniuTable,
   NiuniuHand,
@@ -6,7 +6,7 @@ import type {
   NiuniuHistoryPlayer,
   NiuniuHistoryRequest,
   NiuniuHistoryPayload,
-} from "../../game-server/src/games/niuniu/types.ts";
+} from "../../game-server/src/games/niuniu/types";
 
 export function record(
   table: NiuniuTable,

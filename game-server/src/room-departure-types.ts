@@ -1,8 +1,8 @@
-import type { GameKind, RoomState } from "../../shared/types.ts";
-import type { WalletSession } from "./wallet/types.ts";
-import type { ControlSocket } from "./session-control-types.ts";
-import type { CatalogGame } from "./games/catalog-types.ts";
-import type { GameContext } from "./core/game-types.ts";
+import type { GameKind, RoomState } from "../../shared/types";
+import type { WalletSession } from "./wallet/types";
+import type { ControlSocket } from "./session-control-types";
+import type { CatalogGame } from "./games/catalog-types";
+import type { GameContext } from "./core/game-types";
 
 export interface DepartureTable {
   roomId: number;
@@ -48,7 +48,7 @@ export type DepartureGame = Pick<
 >;
 export interface RoomDepartureContext {
   runtime: DepartureRuntime;
-  PUSH: Pick<typeof import("./messages.ts").PUSH, "USER_LEVEL_ROOM">;
+  PUSH: Pick<typeof import("./messages").PUSH, "USER_LEVEL_ROOM">;
   sessions: {
     updateRoom(session: DepartureSession, table: DepartureTable): unknown;
     release(session: DepartureSession): unknown;

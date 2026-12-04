@@ -1,5 +1,4 @@
-import { userInfoOf } from "../../game-server/src/core/member.ts";
-import { rel } from "../../game-server/src/rel.ts";
+import { userInfoOf } from "../../game-server/src/core/member";
 import type {
   BlackjackTable,
   BlackjackRound,
@@ -7,11 +6,8 @@ import type {
   BlackjackHistoryPlayer,
   BlackjackHistoryRequest,
   BlackjackHistoryPayload,
-} from "../../game-server/src/games/blackjack/types.ts";
-const version = new URL(import.meta.url).searchParams.get("v") || "0";
-const { displaySeat, isCasino } = await rel<
-  typeof import("../../game-server/src/games/blackjack/casino.ts")
->(import.meta.url, "../../game-server/src/games/blackjack/casino.ts", version);
+} from "../../game-server/src/games/blackjack/types";
+const { displaySeat, isCasino } = await import("../../game-server/src/games/blackjack/casino");
 export function record(
   table: BlackjackTable,
   hand: BlackjackRound,

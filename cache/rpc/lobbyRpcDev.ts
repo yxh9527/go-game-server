@@ -1,6 +1,6 @@
-import { createMemoryStore } from "./store.ts";
-import type { LobbyRpcService } from "../../shared/rpc/types/rpcTypes.ts";
-import type { StoreRowInput } from "../../shared/rpc/types/data-center-store-types.ts";
+import { createMemoryStore } from "./store";
+import type { LobbyRpcService } from "../../shared/rpc/types/rpcTypes";
+import type { StoreRowInput } from "../../shared/rpc/types/data-center-store-types";
 
 export class LobbyRpcDev implements LobbyRpcService {
   declare store: ReturnType<typeof createMemoryStore>;

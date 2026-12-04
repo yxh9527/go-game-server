@@ -1,18 +1,8 @@
-import type { NiuniuRoomRules } from "./types.ts";
-import type { NiuHand } from "./hand.ts";
-import type { CardOpponent, SampledDeal } from "../../core/robot-cards.ts";
-import { rel } from "../../rel.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { evaluate, compareHands } = await rel<typeof import("./hand.ts")>(
-  import.meta.url,
-  "./hand.ts",
-  v,
-);
-const { humanCards, sampleDeals } = await rel<typeof import("../../core/robot-cards.ts")>(
-  import.meta.url,
-  "../../core/robot-cards.ts",
-  v,
-);
+import type { NiuniuRoomRules } from "./types";
+import type { NiuHand } from "./hand";
+import type { CardOpponent, SampledDeal } from "../../core/robot-cards";
+const { evaluate, compareHands } = await import("./hand");
+const { humanCards, sampleDeals } = await import("../../core/robot-cards");
 interface DecisionHand {
   rules: NiuniuRoomRules;
   laiZi: number;

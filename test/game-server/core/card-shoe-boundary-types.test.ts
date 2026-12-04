@@ -4,27 +4,27 @@ import type {
   CardShoeEngine,
   CardShoeContext,
   CardShoeClockContext,
-} from "../../../game-server/src/core/card-shoe-types.ts";
-import type { CardShoeGame } from "../../../game-server/src/core/CardShoeGame.ts";
-import type { TableIO } from "../../../game-server/src/core/game-types.ts";
+} from "../../../game-server/src/core/card-shoe-types";
+import type { CardShoeGame } from "../../../game-server/src/core/CardShoeGame";
+import type { TableIO } from "../../../game-server/src/core/game-types";
 import type {
   BaccaratTable,
   BaccaratSettings,
-} from "../../../game-server/src/games/baccarat/types.ts";
+} from "../../../game-server/src/games/baccarat/types";
 import type {
   DragonTigerTable,
   DragonTigerSettings,
-} from "../../../game-server/src/games/dragon-tiger/types.ts";
-import { BaccaratGame } from "../../../game-server/src/games/baccarat/BaccaratGame.ts";
-import { DragonTigerGame } from "../../../game-server/src/games/dragon-tiger/DragonTigerGame.ts";
-import * as baccaratEngine from "../../../game-server/src/games/baccarat/engine.ts";
-import * as dragonTigerEngine from "../../../game-server/src/games/dragon-tiger/engine.ts";
+} from "../../../game-server/src/games/dragon-tiger/types";
+import { BaccaratGame } from "../../../game-server/src/games/baccarat/BaccaratGame";
+import { DragonTigerGame } from "../../../game-server/src/games/dragon-tiger/DragonTigerGame";
+import * as baccaratEngine from "../../../game-server/src/games/baccarat/engine";
+import * as dragonTigerEngine from "../../../game-server/src/games/dragon-tiger/engine";
 
 const io: TableIO = { broadcast() {}, sendUser() {}, send() {}, forEachPlayer() {} };
 
 test("shared card-shoe engine and context contracts preserve each concrete table rather than widening to RoomState", () => {
-  const baccarat: CardShoeEngine<BaccaratSettings, BaccaratTable> = baccaratEngine,
-    dragonTiger: CardShoeEngine<DragonTigerSettings, DragonTigerTable> = dragonTigerEngine;
+  const baccarat: CardShoeEngine<BaccaratTable> = baccaratEngine,
+    dragonTiger: CardShoeEngine<DragonTigerTable> = dragonTigerEngine;
   const verify = (
     baccaratTable: BaccaratTable,
     dragonTigerTable: DragonTigerTable,
@@ -52,7 +52,7 @@ test("shared card-shoe engine and context contracts preserve each concrete table
 test("typed baccarat shared entry passes its original resident table to preparation and price hooks without thawing the prepared hand", () => {
   const game: CardShoeGame<BaccaratTable, BaccaratSettings> = new BaccaratGame(),
     calls: { name: string; table: BaccaratTable }[] = [];
-  const engine: CardShoeEngine<BaccaratSettings, BaccaratTable> = {
+  const engine: CardShoeEngine<BaccaratTable> = {
     ...baccaratEngine,
     prepareHand(io, table) {
       calls.push({ name: "prepare", table });
@@ -94,7 +94,7 @@ test("typed dragon-tiger shared entry preserves its own frozen quote and shoe wh
   t.mock.method(Date, "now", () => 1800000000000);
   const game: CardShoeGame<DragonTigerTable, DragonTigerSettings> = new DragonTigerGame(),
     calls: DragonTigerTable[] = [];
-  const engine: CardShoeEngine<DragonTigerSettings, DragonTigerTable> = {
+  const engine: CardShoeEngine<DragonTigerTable> = {
     ...dragonTigerEngine,
     prepareHand(io, table) {
       calls.push(table);

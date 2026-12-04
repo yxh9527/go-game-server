@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import * as admission from "../../../game-server/src/core/seat-admission.ts";
+import * as admission from "../../../game-server/src/core/seat-admission";
 import type {
   SeatTickContext,
   SeatTickGame,
   SeatTickTable,
-} from "../../../game-server/src/core/seat-tick-types.ts";
-import { roomRuntimeFixture } from "../../fixtures/hot-room-runtime.mts";
+} from "../../../game-server/src/core/seat-tick-types";
 
 function fixture() {
   let starts = 0,
@@ -86,8 +85,7 @@ function fixture() {
 }
 
 test("cash tick preserves the original asynchronous hook and room references across replacement", async () => {
-  const f = fixture(),
-    runtime = roomRuntimeFixture();
+  const f = fixture();
   let release!: () => void;
   const hand = f.table.hand,
     members = f.table.members;
@@ -102,8 +100,7 @@ test("cash tick preserves the original asynchronous hook and room references acr
   };
   try {
     for (const revision of [0, 1]) {
-      runtime.write(revision);
-      const module = (await runtime.load("core/seat-admission.ts", revision)) as typeof admission;
+      const module = admission;
       assert.equal(module.tick(f.game, f.ctx), task);
     }
     assert.equal(f.table.members, members);
@@ -111,7 +108,6 @@ test("cash tick preserves the original asynchronous hook and room references acr
     await task;
   } finally {
     release();
-    runtime.close();
   }
 });
 

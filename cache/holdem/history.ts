@@ -1,20 +1,14 @@
-import { rel } from "../../game-server/src/rel.ts";
 import type {
   ReplayCaptureTable,
   DevelopmentReplayHand,
   ReplayCaptureResult,
   ReplayCaptureSeat,
-} from "../../shared/holdem-replay-store-types.ts";
-const version = new URL(import.meta.url).searchParams.get("v") || "0";
-const { userInfoOf } = await rel<typeof import("../../game-server/src/core/member.ts")>(
-  import.meta.url,
-  "../../game-server/src/core/member.ts",
-  version,
-);
+} from "../../shared/holdem-replay-store-types";
+const { userInfoOf } = await import("../../game-server/src/core/member");
 export {
   formatHoldemReplayList as texasHistoryPayload,
   formatHoldemReplayDetail as texasHistoryDetail,
-} from "../../shared/holdem-replay-format.ts";
+} from "../../shared/holdem-replay-format";
 
 export function recordHand(
   table: ReplayCaptureTable,

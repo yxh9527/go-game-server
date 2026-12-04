@@ -1,4 +1,4 @@
-import type { HallMatchRow, HallMetadataRow } from "./store-types.ts";
+import type { HallMatchRow, HallMetadataRow } from "./store-types";
 import type {
   HallDisplayPrize,
   HallDisplayBlind,
@@ -6,10 +6,10 @@ import type {
   HallMatchDisplayOptions,
   HallRoomDisplayRow,
   HallClientRoom,
-} from "./client-display-types.ts";
-import { asMs, num, truthy } from "./decode.ts";
-import { userInfoOf } from "../../game-server/src/core/member.ts";
-import { lateRegistrationOpen } from "../../shared/tournament-registration.ts";
+} from "./client-display-types";
+import { asMs, num, truthy } from "./decode";
+import { userInfoOf } from "../../game-server/src/core/member";
+import { lateRegistrationOpen } from "../../shared/tournament-registration";
 
 export const MATCH_STATE_DRAFT = 0;
 export const MATCH_STATE_REGISTERING = 1;

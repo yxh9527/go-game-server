@@ -1,4 +1,4 @@
-import type { TournamentChargePlan, TournamentChargeReceipt } from "./tournament-payment-types.ts";
+import type { TournamentChargePlan, TournamentChargeReceipt } from "./tournament-payment-types";
 
 const integer = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
 export function tournamentPaymentMode<T extends TournamentChargePlan>(

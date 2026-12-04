@@ -1,4 +1,4 @@
-import type { ServiceConfig, GameServerNode, RedisCommands, RoomMember, Logger } from "./types.ts";
+import type { ServiceConfig, GameServerNode, RedisCommands, RoomMember, Logger } from "./types";
 export interface DirectoryOptions {
   includeOffline?: boolean;
   includeDraining?: boolean;
@@ -16,7 +16,7 @@ export interface HandlerRoutingRuntime {
         agentId?: number;
         roomType?: number;
         playMode?: number;
-        cfg?: import("./types.ts").RoomConfig;
+        cfg?: import("./types").RoomConfig;
       }
     >;
   };

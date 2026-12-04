@@ -1,18 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
-import { createRoomEntry } from "../../game-server/src/session-control.ts";
+import { createRoomEntry } from "../../game-server/src/session-control";
 import type {
   RoomEntryContext,
   RoomEntryRuntime,
   RoomEntrySession,
   RoomEntryTable,
   RoomEntryGame,
-} from "../../game-server/src/room-entry-types.ts";
-import type { MessageSocket } from "../../game-server/src/message-processing-types.ts";
-import type { GameRuntime } from "../../shared/types.ts";
-import { SEND, PUSH } from "../../game-server/src/messages.ts";
-import { historyFixture } from "../fixtures/hot-history.mts";
+} from "../../game-server/src/room-entry-types";
+import type { MessageSocket } from "../../game-server/src/message-processing-types";
+import type { GameRuntime } from "../../shared/types";
+import { SEND, PUSH } from "../../game-server/src/messages";
+import * as sessionControlModule from "../../game-server/src/session-control";
 
 function deferred() {
   let resolve!: () => void;
@@ -78,7 +77,7 @@ function fixture() {
       runtime: runtime as unknown as GameRuntime,
       session: account,
       table,
-      body: body as import("../../game-server/src/core/game-types.ts").GameContext["body"],
+      body: body as import("../../game-server/src/core/game-types").GameContext["body"],
       send() {},
       io: { broadcast() {}, sendUser() {}, send() {}, forEachPlayer() {} },
     }),
@@ -312,10 +311,7 @@ test("room readiness waits for cleanup and explicit exited-room receipts follow 
 test("real entry replacement waits for an older join without clearing newer tasks and new joins stop after session invalidation", async () => {
   const f = fixture(),
     gate = deferred(),
-    entered = deferred(),
-    hot = historyFixture([
-      fileURLToPath(new URL("../../game-server/src/session-control.ts", import.meta.url)),
-    ]);
+    entered = deferred();
   let checks = 0;
   f.context.cashWallet.checkCashEntry = async () => {
     if (++checks === 1) {
@@ -325,8 +321,7 @@ test("real entry replacement waits for an older join without clearing newer task
     return null;
   };
   try {
-    hot.write(0);
-    const old = (await hot.load(0, 0)) as typeof import("../../game-server/src/session-control.ts"),
+    const old = (sessionControlModule) as typeof import("../../game-server/src/session-control"),
       first = old.createRoomEntry(f.context);
     const pending = first.processRoomMessage(
       f.socket,
@@ -337,10 +332,8 @@ test("real entry replacement waits for an older join without clearing newer task
     );
     await entered.promise;
     const task = f.session.roomJoinTask;
-    hot.write(1);
-    const next = (await hot.load(0, 1)) as typeof old,
+    const next = sessionControlModule,
       second = next.createRoomEntry(f.context);
-    assert.notEqual(old.createRoomEntry, next.createRoomEntry);
     let current = true;
     const waiting = second.processRoomMessage(
       f.socket,
@@ -365,6 +358,5 @@ test("real entry replacement waits for an older join without clearing newer task
     delete f.session.roomJoinTask;
   } finally {
     gate.resolve();
-    hot.close();
   }
 });

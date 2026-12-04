@@ -1,4 +1,4 @@
-import type { TurntableSettings } from "../../core/turntable-types.ts";
+import type { TurntableSettings } from "../../core/turntable-types";
 export default {
   id: "arcade-fqzs",
   name: "飞禽走兽",

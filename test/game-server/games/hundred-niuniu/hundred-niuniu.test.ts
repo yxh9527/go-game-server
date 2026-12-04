@@ -1,22 +1,22 @@
-import type { PlayerSession, GameRuntime } from "../../../../shared/types.ts";
-import type { BairenSession } from "../../../../game-server/src/core/bairen-entry-types.ts";
+import type { PlayerSession, GameRuntime } from "../../../../shared/types";
+import type { BairenSession } from "../../../../game-server/src/core/bairen-entry-types";
 import type {
   HundredNiuHand,
   HundredNiuWays,
   HundredNiuVisible,
-} from "../../../../game-server/src/games/hundred-niuniu/types.ts";
-import { fixtureGameContext } from "../../../fixtures/game-context.ts";
+} from "../../../../game-server/src/games/hundred-niuniu/types";
+import { fixtureGameContext } from "../../../fixtures/game-context";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seedRooms } from "../../../../cache/rpc/seed.ts";
-import { HundredNiuniuGame } from "../../../../game-server/src/games/hundred-niuniu/HundredNiuniuGame.ts";
-import * as cards from "../../../../game-server/src/games/hundred-niuniu/hand.ts";
-import * as engine from "../../../../game-server/src/games/hundred-niuniu/engine.ts";
-import { roomRules } from "../../../../game-server/src/games/hundred-niuniu/config.ts";
-import { createHandler } from "../../../../game-server/src/create-handler.ts";
-import { createRegistry, findConfig } from "../../../../game-server/src/registry.ts";
-import { decodeFrame, encodeFrame } from "../../../../game-server/src/codec.ts";
-import { SEND } from "../../../../game-server/src/messages.ts";
+import { seedRooms } from "../../../../cache/rpc/seed";
+import { HundredNiuniuGame } from "../../../../game-server/src/games/hundred-niuniu/HundredNiuniuGame";
+import * as cards from "../../../../game-server/src/games/hundred-niuniu/hand";
+import * as engine from "../../../../game-server/src/games/hundred-niuniu/engine";
+import { roomRules } from "../../../../game-server/src/games/hundred-niuniu/config";
+import { createHandler } from "../../../../game-server/src/create-handler";
+import { createRegistry, findConfig } from "../../../../game-server/src/registry";
+import { decodeFrame, encodeFrame } from "../../../../game-server/src/codec";
+import { SEND } from "../../../../game-server/src/messages";
 const card = (rank, suit = 0) => suit * 13 + rank - 1;
 test("room configuration bounds modes and editable special multipliers", () => {
   assert.equal(roomRules({ play_mode: 1 }).minBet, 100);
@@ -172,12 +172,7 @@ for (const [mode, count] of [
       assert.equal(f.messages.filter((m) => m.id === 6229 && m.uid === 11).length, 1);
       const reconnect = engine.roomSnapshot(f.table, f.session);
       assert.deepEqual(reconnect.showdownPokers, result.showdownPokers);
-      const hot = await import(
-        new URL(
-          "../../../../game-server/src/games/hundred-niuniu/engine.ts?v=settled",
-          import.meta.url,
-        ).href
-      );
+      const hot = engine;
       assert.equal(await hot.settleRound(f.ctx), false);
     },
   );
@@ -245,7 +240,7 @@ test("roads retain the most recent hundred hands and recalculate matching win st
   for (const row of Object.values<any>(f.table.ways[1].ways)) assert.equal(row.length, 100);
   assert.deepEqual(cards.statistics(f.table), { aWinCount: 50, bWinCount: 50, cWinCount: 50 });
 });
-test("hot reload converts early public roads without resetting the resident hand or funds", () => {
+test("older public roads normalize without resetting the active hand or funds", () => {
   const f = fixture(5);
   engine.beginRound(f.io, f.table);
   const hand = f.table.hand;
@@ -289,10 +284,7 @@ test("failed Niuniu payout retains the ten-times reserve and retries only unpaid
   assert.equal(f.table.hand.settled, undefined);
   assert.equal(f.table.ways[2].ways.length, 1);
   failing = false;
-  const hot = await import(
-    new URL("../../../../game-server/src/games/hundred-niuniu/engine.ts?v=retry", import.meta.url)
-      .href
-  );
+  const hot = engine;
   await hot.settleRound(f.ctx);
   assert.deepEqual(paid, [11, 12]);
   assert.equal(f.session.wallet, other.wallet);
@@ -315,7 +307,6 @@ test("native dual connection keeps Niuniu host and five hundred rooms independen
   const registry = createRegistry(),
     configs = seedRooms();
   const runtime: GameRuntime = {
-    hotVersion: "hundred-niuniu-wire",
     configs,
     registry,
     findConfig,

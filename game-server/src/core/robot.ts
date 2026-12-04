@@ -3,8 +3,8 @@ import type {
   SeatTickContext,
   SeatTickRobotContext,
   SeatTickRobotProfile,
-} from "./seat-tick-types.ts";
-import type { SeatFundingRequest, SeatFundingSession } from "./seat-funding-types.ts";
+} from "./seat-tick-types";
+import type { SeatFundingRequest, SeatFundingSession } from "./seat-funding-types";
 import type {
   HundredRobotGame,
   HundredRobotContext,
@@ -13,21 +13,11 @@ import type {
   HundredRobotOptions,
   HundredRobotBet,
   RobotCarryReply,
-} from "./robot-types.ts";
-import { applyCredit, applyDebit } from "../wallet/WalletAdapter.ts";
-import { rel } from "../rel.ts";
+} from "./robot-types";
+import { applyCredit, applyDebit } from "../wallet/WalletAdapter";
 
-const version = new URL(import.meta.url).searchParams.get("v") || "0";
-const { PUSH } = await rel<typeof import("../messages.ts")>(
-  import.meta.url,
-  "../messages.ts",
-  version,
-);
-const lifecycle = await rel<typeof import("./room-lifecycle.ts")>(
-  import.meta.url,
-  "./room-lifecycle.ts",
-  version,
-);
+const { PUSH } = await import("../messages");
+const lifecycle = await import("./room-lifecycle");
 
 // Simulated bankrolls never use the human RPC wallet. The same SeatGame
 // sit/carry/stand handlers still validate seats, amounts and record statistics.
@@ -57,7 +47,7 @@ type Widen<T> = {
   -readonly [K in keyof T]: T[K] extends number ? number : T[K] extends boolean ? boolean : T[K];
 };
 
-// Hundred profiles, bankrolls and deadlines survive business hot reloads.
+// Hundred profiles, bankrolls and deadlines belong to the room.
 export const hundredBehavior = Object.freeze({
   enabled: true,
   initialRobots: 6,
@@ -415,8 +405,8 @@ export function tickRoom(
       if (id === PUSH.JOIN_ROOM) io.broadcast(id, payload);
     },
   });
-  // Adopt resident bots after hot update without resetting chips or minting a
-  // new wallet. Observer point already represents carried-out simulated funds.
+  // See any bots seated by the game before the traffic scheduler runs.
+  // Observer points represent carried-out simulated funds.
   for (const person of [...table.members, ...table.observers]) {
     if (!person.bot || state.profiles.has(person.uid!)) continue;
     const inSeat = Boolean(seated(person.uid!));

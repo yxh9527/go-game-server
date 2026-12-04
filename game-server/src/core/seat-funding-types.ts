@@ -3,7 +3,7 @@ import type {
   SeatAdmissionTable,
   SeatCashMember,
   SeatCashSession,
-} from "./seat-admission-types.ts";
+} from "./seat-admission-types";
 
 /** Seating is reached only after the room connection authenticates a player. */
 export interface SeatFundingSession extends SeatCashSession {

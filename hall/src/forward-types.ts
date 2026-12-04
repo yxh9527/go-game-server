@@ -1,5 +1,5 @@
-import type { ServiceConfig } from "../../shared/types.ts";
-import type { HallPoolCredentials } from "./room-pool-types.ts";
+import type { ServiceConfig } from "../../shared/types";
+import type { HallPoolCredentials } from "./room-pool-types";
 
 export interface HallMatchParams extends HallPoolCredentials {
   championshipsConfigId?: unknown;

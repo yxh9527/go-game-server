@@ -1,32 +1,21 @@
-import type { GameRuntime } from "../../shared/types.ts";
-import { importHotModule } from "../../shared/hot-import.ts";
+import type { GameRuntime } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHandler } from "../../game-server/src/create-handler.ts";
-import { createRegistry, findConfig } from "../../game-server/src/registry.ts";
-import { seedRooms } from "../../cache/rpc/seed.ts";
-import { encodeFrame, decodeFrame } from "../../game-server/src/codec.ts";
-import { SEND, PUSH } from "../../game-server/src/messages.ts";
-const { signControl, verifyControl } = await importHotModule(
-  new URL("../../shared/tournament-control.ts", import.meta.url).href,
-  "tournament-regression",
-);
-import { devControlSecret } from "../../cache/match/control.ts";
-const { blindAt } = await importHotModule(
-  new URL("../../game-server/src/core/tournament-blinds.ts", import.meta.url).href,
-  "tournament-regression",
-);
-import { OP } from "../../game-server/src/games/holdem/op.ts";
-const { createTournamentControl } = await importHotModule(
-  new URL("../../game-server/src/core/tournament.ts", import.meta.url).href,
-  "tournament-regression",
-);
+import { createHandler } from "../../game-server/src/create-handler";
+import { createRegistry, findConfig } from "../../game-server/src/registry";
+import { seedRooms } from "../../cache/rpc/seed";
+import { encodeFrame, decodeFrame } from "../../game-server/src/codec";
+import { SEND, PUSH } from "../../game-server/src/messages";
+import { signControl, verifyControl } from "../../shared/tournament-control";
+import { devControlSecret } from "../../cache/match/control";
+import { blindAt } from "../../game-server/src/core/tournament-blinds";
+import { OP } from "../../game-server/src/games/holdem/op";
+import { createTournamentControl } from "../../game-server/src/core/tournament";
 
 async function fixture() {
   let moneyCalls = 0;
   const runtime: GameRuntime = {
     env: "dev",
-    hotVersion: "mtt-test",
     registry: createRegistry(),
     configs: seedRooms(),
     findConfig,
@@ -55,7 +44,7 @@ async function fixture() {
       },
     },
   };
-  let handler = await createHandler(runtime);
+  const handler = await createHandler(runtime);
   const peers = new Map();
   async function control(action, more: Record<string, any> = {}, signature?: any) {
     const responses = [],
@@ -104,10 +93,6 @@ async function fixture() {
     request,
     peers,
     moneyCalls: () => moneyCalls,
-    reload: async () => {
-      runtime.hotVersion = "mtt-reloaded";
-      handler = await createHandler(runtime);
-    },
     tick: () => handler.tick(),
   };
 }
@@ -122,9 +107,9 @@ test("tournament blinds advance in seconds and stop at the last configured level
   const config = {
     startedAt: 100000,
     levels: [
-      { min: 5, max: 10, bet: 0, interval: 60 },
-      { min: 10, max: 20, bet: 2, interval: 90 },
-      { min: 20, max: 40, bet: 4, interval: 0 },
+      { type: 1, min: 5, max: 10, bet: 0, interval: 60 },
+      { type: 1, min: 10, max: 20, bet: 2, interval: 90 },
+      { type: 1, min: 20, max: 40, bet: 4, interval: 0 },
     ],
   };
   assert.equal(blindAt(config, 159000).nextUpBlindTime, 1);
@@ -134,7 +119,7 @@ test("tournament blinds advance in seconds and stop at the last configured level
   assert.equal(blindAt(config, 250000).isStopIncrBlind, true);
 });
 
-test("manual pause waits for hand and animation, freezes clocks, and survives reload without replaying resume", async () => {
+test("manual pause waits for the hand and animation, freezes clocks, and resumes once", async () => {
   const f = await fixture(),
     started = Date.now();
   let at = started;
@@ -171,7 +156,6 @@ test("manual pause waits for hand and animation, freezes clocks, and survives re
   at += 180000;
   assert.equal((await f.control("status")).data.clock.nextBlindAt - pauseAt, remaining);
   assert.equal((await f.control("advance", { revision: 0 })).code, 409);
-  await f.reload();
   assert.equal((await f.control("status")).data.clock.pauseAt, pauseAt);
   response = await f.control("pause", { paused: false, pauseVersion: 2 });
   assert.equal(response.code, 200);
@@ -194,7 +178,7 @@ test("manual pause waits for hand and animation, freezes clocks, and survives re
   assert.equal(f.moneyCalls(), 0);
 });
 
-test("automatic pause retains previous blinds across reload and resumes at the next level once", async () => {
+test("automatic pause retains previous blinds and resumes at the next level once", async () => {
   const f = await fixture(),
     start = Date.now();
   let at = start;
@@ -226,7 +210,6 @@ test("automatic pause retains previous blinds across reload and resumes at the n
   result = (await f.control("status")).data;
   assert.equal(result.clock.pauseAt, at);
   assert.equal(result.ready, false);
-  await f.reload();
   at += 120000;
   assert.equal((await f.control("status")).data.clock.bigBlind, 10);
   result = (await f.control("pause", { paused: false, pauseVersion: 2 })).data;
@@ -242,7 +225,7 @@ test("automatic pause retains previous blinds across reload and resumes at the n
   );
   assert.equal((await f.control("status")).data.clock.autoPauseIndex, null);
 });
-test("native MTT joins use preassigned chips; carry/stand/exit never cash them out; reload retains hand", async () => {
+test("native MTT joins use preassigned chips and carry, stand, and exit never cash them out", async () => {
   const f = await fixture();
   const denied = await f.control("start", {}, "0".repeat(64));
   assert.equal(denied.code, 403);
@@ -274,7 +257,6 @@ test("native MTT joins use preassigned chips; carry/stand/exit never cash them o
   await f.tick();
   assert.ok(table.hand);
   const hand = table.hand;
-  await f.reload();
   assert.equal(table.hand, hand);
   await f.request(players[0], SEND.SEND_LEVEL_OUT);
   assert.equal(table.members.length, 2);
@@ -344,7 +326,7 @@ test("ten registered players split across two real tables and merge only at a co
   assert.equal(f.moneyCalls(), 0);
 });
 
-test("native tournament rest blocks the next hand, survives reload, and sends remaining seconds on rejoin", async () => {
+test("native tournament rest blocks the next hand, and sends remaining seconds on rejoin", async () => {
   const f = await fixture(),
     s = await f.start(2, {
       levels: [
@@ -366,7 +348,6 @@ test("native tournament rest blocks the next hand, survives reload, and sends re
   assert.equal((await f.control("status")).data.ready, false);
   const clock = table.mtt.clock,
     until = clock.restUntil;
-  await f.reload();
   assert.equal(table.mtt.clock, clock);
   assert.equal(clock.restUntil, until);
   await f.request(peer, SEND.LOGIN_ROOM);
@@ -410,7 +391,6 @@ test("finished tables reclaim only after complete award notification; repeated c
   const scheduled = await f.control("cleanup");
   assert.equal(scheduled.data.released, false);
   const deadline = scheduled.data.cleanupAt;
-  await f.reload();
   assert.equal((await f.control("cleanup")).data.cleanupAt, deadline);
   await f.request(peer, SEND.LOGIN_ROOM);
   assert.equal(
@@ -422,7 +402,7 @@ test("finished tables reclaim only after complete award notification; repeated c
   session.leaveTask = Promise.resolve();
   session.roomLeave = {
     table,
-  } as import("../../game-server/src/room-departure-types.ts").DepartureLedger;
+  } as import("../../game-server/src/room-departure-types").DepartureLedger;
   f.runtime.clock = () => deadline;
   await f.tick();
   assert.equal(f.runtime.registry.tables.size, 1, "in-flight departure postpones reclaim");
@@ -449,7 +429,7 @@ test("production rejects a terminal match start even after the short response ca
   const control = await createTournamentControl(
     runtime,
     () => assert.fail("terminal match cannot allocate a game"),
-    () => ({}),
+    () => assert.fail("terminal match cannot allocate game IO"),
   );
   const responses = [],
     ws = { readyState: 1, send: (raw) => responses.push(JSON.parse(String(raw))) };
@@ -477,7 +457,7 @@ test("voiding an in-flight distributed start prevents a stale authority reply fr
   const control = await createTournamentControl(
     runtime,
     () => assert.fail("late start must never allocate a game"),
-    () => ({}),
+    () => assert.fail("voided match cannot allocate game IO"),
   );
   const replies = [],
     ws = { readyState: 1, send: (raw) => replies.push(JSON.parse(String(raw))) };
@@ -522,7 +502,6 @@ test("signed invalidation aborts virtual tournament chips without settlement or 
   await f.tick();
   assert.ok(table.hand);
   const processId = (await f.control("status")).data.processId;
-  await f.reload();
   assert.equal((await f.control("status")).data.processId, processId);
   const response = await f.control("invalidate");
   assert.equal(response.code, 200);

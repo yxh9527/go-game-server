@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { OnlineWallet } from "../../../game-server/src/wallet/OnlineWallet.ts";
-import { createRpcWallet } from "../../../game-server/src/wallet/rpcWallet.ts";
-import { initRpc, closeRpc, loadEnv } from "../../../shared/rpc/index.ts";
-import { isPromiseLike } from "../../../game-server/src/wallet/operations.ts";
+import { OnlineWallet } from "../../../game-server/src/wallet/OnlineWallet";
+import { createRpcWallet } from "../../../game-server/src/wallet/rpcWallet";
+import { initRpc, closeRpc, loadEnv } from "../../../shared/rpc/index";
+import { isPromiseLike } from "../../../game-server/src/wallet/operations";
 import type {
   WalletSession,
   DevelopmentWalletCommon,
-} from "../../../game-server/src/wallet/types.ts";
+} from "../../../game-server/src/wallet/types";
 
 test("online facade reads the live resident RPC binding across initialization and close", async () => {
   await closeRpc();

@@ -4,18 +4,18 @@ import type {
   RoomLifecycle,
   RoomPerson,
   RoomStatsTable,
-} from "../../../game-server/src/core/room-types.ts";
+} from "../../../game-server/src/core/room-types";
 import {
   initializeLifetime,
   prepareClosure,
   ROOM_LIFETIME_MS,
-} from "../../../game-server/src/core/room-lifecycle.ts";
+} from "../../../game-server/src/core/room-lifecycle";
 import {
   beginHandStats,
   finishHandStats,
   initializeRoomStats,
   ranking,
-} from "../../../game-server/src/core/room-features.ts";
+} from "../../../game-server/src/core/room-features";
 
 test("closure keeps the original refund ledger after adoption and repeated close requests", () => {
   const table: RoomLifecycle = {

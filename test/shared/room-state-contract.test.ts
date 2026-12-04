@@ -1,10 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import type { RoomState, GameRuntime } from "../../shared/types.ts";
-import { prepareClosure } from "../../game-server/src/core/room-lifecycle.ts";
-import { initializeRoomStats, syncMembers } from "../../game-server/src/core/room-features.ts";
-import { createRegistry } from "../../game-server/src/registry.ts";
-import { createHandler } from "../../game-server/src/create-handler.ts";
+import type { RoomState } from "../../shared/types";
+import { prepareClosure } from "../../game-server/src/core/room-lifecycle";
+import { initializeRoomStats, syncMembers } from "../../game-server/src/core/room-features";
 
 function room() {
   const session = { userId: 42, agentId: 7, wallet: 1000 },
@@ -101,77 +99,4 @@ test("real closure and statistics helpers keep original progress objects without
   assert.equal(invalid.table.closure, undefined);
   assert.equal(invalid.table.closing, undefined);
   assert.equal(invalid.table.phase, "idle");
-});
-
-test("handler replacement preserves partial carry-out, round admission and closure progress on the same room", async () => {
-  const f = room(),
-    registry = createRegistry(),
-    stats = initializeRoomStats(f.table);
-  syncMembers(f.table);
-  const closure = prepareClosure(f.table, Date.now()),
-    payout = closure.payouts.get(42)!;
-  payout.session = f.session;
-  payout.credited = true;
-  f.table.partialCarryOut = {
-    member: f.member,
-    session: f.session,
-    amount: 25,
-    reserved: false,
-    credited: true,
-    persisted: false,
-  };
-  f.table.roundAdmission = {
-    inning: 1,
-    payouts: [
-      {
-        member: f.member,
-        session: f.session,
-        amount: 100,
-        credited: true,
-        persisted: false,
-        removed: false,
-      },
-    ],
-  };
-  const partial = f.table.partialCarryOut,
-    admission = f.table.roundAdmission,
-    player = stats.players.get(42);
-  registry.setTable(700000, f.table, 7, "holdem");
-  let writes = 0;
-  const runtime: GameRuntime = {
-    env: "dev",
-    hotVersion: "room-state-before",
-    registry,
-    configs: [],
-    findConfig: () => null,
-    wallet: {
-      async persist() {
-        writes++;
-      },
-    },
-    log: {
-      info() {},
-      warn() {},
-      error(...values: unknown[]) {
-        assert.fail(values.map(String).join(" "));
-      },
-    },
-  };
-  await createHandler(runtime);
-  runtime.hotVersion = "room-state-after";
-  await createHandler(runtime);
-  assert.equal(registry.getTable(700000, 7, "holdem"), f.table);
-  assert.equal(f.table.closure, closure);
-  assert.equal(closure.payouts.get(42), payout);
-  assert.equal(payout.credited, true);
-  assert.equal(payout.persisted, false);
-  assert.equal(f.table.partialCarryOut, partial);
-  assert.equal(f.table.roundAdmission, admission);
-  assert.equal(admission.payouts[0].member, f.member);
-  assert.equal(partial.session, f.session);
-  assert.equal(f.table.roomFeatures, stats);
-  assert.equal(stats.players.get(42), player);
-  assert.equal(writes, 0);
-  assert.equal(f.member.point, 100);
-  assert.equal(f.session.wallet, 1000);
 });

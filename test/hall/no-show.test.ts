@@ -1,10 +1,8 @@
-import type { RoomState, GameRuntime } from "../../shared/types.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { seedRooms } from "../../cache/rpc/seed.ts";
-import { refreshRoomConfigs } from "../../cache/rpc/room-configs.ts";
-import { createRoomLogic } from "../../hall/src/rooms.ts";
-import * as decode from "../../hall/src/decode.ts";
+import { seedRooms } from "../../cache/rpc/seed";
+import { createRoomLogic } from "../../hall/src/rooms";
+import * as decode from "../../hall/src/decode";
 
 const rooms = createRoomLogic(decode);
 test("no-show tiers have distinct keys and cannot select a forced-show or unsupported tier", () => {
@@ -32,39 +30,4 @@ test("no-show tiers have distinct keys and cannot select a forced-show or unsupp
     { gameRoomConfigId: 99999 },
   ])
     assert.equal(rooms.findRoom(rows, params), null);
-});
-
-test("dev seed adoption refreshes configs without replacing runtime tables or wallet", async (t) => {
-  const storedWallet = { value: 8765 };
-  const table: RoomState = {
-    roomId: 700000,
-    createdAt: 42,
-    hand: { pot: 100 },
-    history: [{ inning: 1 }],
-  };
-  const store = { listRooms: async () => [] };
-  const runtime: GameRuntime = {
-    rpc: { lobby: { store } },
-    configs: [],
-    wallet: storedWallet,
-    tables: [table],
-    roomStore: {
-      replace(rows) {
-        this.rows = rows;
-      },
-    },
-  };
-  await refreshRoomConfigs(runtime);
-  t.after(() => runtime.devRoomConfigWatcher.close());
-  const watcher = runtime.devRoomConfigWatcher;
-  await refreshRoomConfigs(runtime);
-  assert.equal(runtime.devRoomConfigWatcher, watcher);
-  assert.equal(runtime.configs.filter((r) => r.room_type === 19).length, 19);
-  assert.equal(runtime.roomStore.rows.length, (await store.listRooms()).length);
-  assert.equal(runtime.wallet, storedWallet);
-  assert.equal(runtime.tables[0], table);
-  assert.equal(table.createdAt, 42);
-  const rows = await store.listRooms();
-  rows[0].carry_min = -1;
-  assert.equal((await store.listRooms())[0].carry_min, 500);
 });

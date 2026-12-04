@@ -1,7 +1,7 @@
 import type {
   TournamentProjectionRow,
   TournamentProjectionState,
-} from "./tournament-projection-types.ts";
+} from "./tournament-projection-types";
 export const isTournamentParticipant = (e: { status?: unknown }): boolean =>
   (["registered", "playing", "eliminated", "winner"] as readonly unknown[]).includes(e.status);
 export function tournamentSnapshot<T extends TournamentProjectionRow>(

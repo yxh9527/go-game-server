@@ -1,16 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDataCenterStore } from "../../../shared/rpc/implementations/prod/dataCenterStore.ts";
-import { LobbyRpcProd } from "../../../shared/rpc/implementations/prod/lobbyRpcProd.ts";
-import { rpcAccessFixture } from "../../fixtures/hot-rpc-access.mts";
+import { createDataCenterStore } from "../../../shared/rpc/implementations/prod/dataCenterStore";
+import { LobbyRpcProd } from "../../../shared/rpc/implementations/prod/lobbyRpcProd";
 import type {
   DataCenterStoreClient,
   DataCenterStore,
-} from "../../../shared/rpc/types/data-center-store-types.ts";
+} from "../../../shared/rpc/types/data-center-store-types";
 import type {
   StorageMatchDocument,
   StorageMatchWork,
-} from "../../../shared/rpc/types/storage-transport-types.ts";
+} from "../../../shared/rpc/types/storage-transport-types";
 
 function fixture() {
   const calls: { operation: string; payload: unknown }[] = [],
@@ -171,9 +170,8 @@ test("every production lobby method forwards to its actual repository with the o
   assert.equal(f.calls.length, 25);
 });
 
-test("real repository and lobby replacement preserve an in-flight callback and route subsequent requests to the supplied client", async () => {
-  const hot = rpcAccessFixture(),
-    f = fixture();
+test("lobby reads continue while a repository transaction callback is pending", async () => {
+  const f = fixture();
   let release!: () => void, notify!: () => void;
   const gate = new Promise<void>((resolve) => {
       release = resolve;
@@ -182,13 +180,7 @@ test("real repository and lobby replacement preserve an in-flight callback and r
       notify = resolve;
     });
   try {
-    hot.write(0);
-    const old: typeof import("../../../shared/rpc/implementations/prod/dataCenterStore.ts") =
-      await hot.load("dataCenterStore.ts", 0);
-    const oldLobby: typeof import("../../../shared/rpc/implementations/prod/lobbyRpcProd.ts") =
-      await hot.load("lobbyRpcProd.ts", 0);
-    const first = old.createDataCenterStore(f.getClient),
-      lobby = new oldLobby.LobbyRpcProd();
+    const first = createDataCenterStore(f.getClient), lobby = new LobbyRpcProd();
     lobby.store = first;
     const answer = { saved: true };
     const pending = first.withMatch("9", async (document) => {
@@ -199,28 +191,17 @@ test("real repository and lobby replacement preserve an in-flight callback and r
       return answer;
     });
     await started;
-    hot.write(1);
-    const next: typeof old = await hot.load("dataCenterStore.ts", 1),
-      nextLobby: typeof oldLobby = await hot.load("lobbyRpcProd.ts", 1);
-    assert.notEqual(old.createDataCenterStore, next.createDataCenterStore);
-    assert.notEqual(oldLobby.LobbyRpcProd, nextLobby.LobbyRpcProd);
-    const current: DataCenterStore = next.createDataCenterStore(f.getClient),
-      newLobby = new nextLobby.LobbyRpcProd();
-    newLobby.store = current;
     assert.equal(await lobby.getMatch("9"), f.response);
-    assert.equal(await newLobby.getMatch("9"), f.response);
     assert.deepEqual(
       f.calls.map((call) => call.operation),
-      ["withMatch", "getMatch", "getMatch"],
+      ["withMatch", "getMatch"],
     );
     release();
     assert.equal(await pending, answer);
     assert.equal(f.document.row.state, 4);
     assert.equal(f.calls.filter((call) => call.operation === "withMatch").length, 1);
     assert.equal(lobby.store, first);
-    assert.equal(newLobby.store, current);
   } finally {
     release?.();
-    hot.close();
   }
 });

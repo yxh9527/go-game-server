@@ -1,31 +1,31 @@
-import { fixtureGameContext } from "../../../fixtures/game-context.ts";
-import type { PlayerSession, GameRuntime, RoomState } from "../../../../shared/types.ts";
-import type { SgayTable } from "../../../../game-server/src/games/sgay/types.ts";
+import { fixtureGameContext } from "../../../fixtures/game-context";
+import type { PlayerSession, GameRuntime, RoomState } from "../../../../shared/types";
+import type { SgayTable } from "../../../../game-server/src/games/sgay/types";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
-import { SgayGame } from "../../../../game-server/src/games/sgay/SgayGame.ts";
+import { SgayGame } from "../../../../game-server/src/games/sgay/SgayGame";
 import {
   evaluate,
   compareHands,
   cardTypeInfo,
-} from "../../../../game-server/src/games/sgay/hand.ts";
-import { payouts } from "../../../../game-server/src/games/sgay/scoring.ts";
-import * as engine from "../../../../game-server/src/games/sgay/engine.ts";
-import * as robot from "../../../../game-server/src/games/sgay/robot.ts";
-import { fairCodeDetail } from "../../../../game-server/src/core/fair-code.ts";
-import { ranking } from "../../../../game-server/src/core/room-features.ts";
+} from "../../../../game-server/src/games/sgay/hand";
+import { payouts } from "../../../../game-server/src/games/sgay/scoring";
+import * as engine from "../../../../game-server/src/games/sgay/engine";
+import * as robot from "../../../../game-server/src/games/sgay/robot";
+import { fairCodeDetail } from "../../../../game-server/src/core/fair-code";
+import { ranking } from "../../../../game-server/src/core/room-features";
 import {
   projectSeatMessage,
   restoreSeatRequest,
-} from "../../../../game-server/src/core/seat-view.ts";
-import { createHandler } from "../../../../game-server/src/create-handler.ts";
-import { createRegistry, findConfig } from "../../../../game-server/src/registry.ts";
-import { encodeFrame, decodeFrame } from "../../../../game-server/src/codec.ts";
-import { seedRooms } from "../../../../cache/rpc/seed.ts";
-import { createRoomLogic } from "../../../../hall/src/rooms.ts";
-import * as decode from "../../../../hall/src/decode.ts";
+} from "../../../../game-server/src/core/seat-view";
+import { createHandler } from "../../../../game-server/src/create-handler";
+import { createRegistry, findConfig } from "../../../../game-server/src/registry";
+import { encodeFrame, decodeFrame } from "../../../../game-server/src/codec";
+import { seedRooms } from "../../../../cache/rpc/seed";
+import { createRoomLogic } from "../../../../hall/src/rooms";
+import * as decode from "../../../../hall/src/decode";
 
 function fixture(deck?: any) {
   const game = new SgayGame(),
@@ -405,7 +405,6 @@ test("wire login stays observing, immediate seat reserves 12s, cancel/timeout an
     received = [];
   const runtime: GameRuntime = {
     env: "dev",
-    hotVersion: "sgay-integration",
     registry,
     configs: [row],
     findConfig,
@@ -438,7 +437,7 @@ test("wire login stays observing, immediate seat reserves 12s, cancel/timeout an
   await send(2102, { roomId: 32010000, roomType: 32 });
   // This integration fixture authenticated into the SgayGame-created table.
   const table = registry.getTable(32010000, 9, "sgay") as SgayTable &
-      import("../../../../shared/types.ts").RoomState,
+      import("../../../../shared/types").RoomState,
     session = registry.session(ws);
   assert.ok(table);
   assert.equal(table.members.length, 0);

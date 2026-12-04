@@ -1,22 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../../../fixtures/hot-history.mts";
-import { GglMjhlGame } from "../../../../game-server/src/games/ggl-mjhl/GglMjhlGame.ts";
-import { GglQueenGame } from "../../../../game-server/src/games/ggl-queen/GglQueenGame.ts";
+import { GglMjhlGame } from "../../../../game-server/src/games/ggl-mjhl/GglMjhlGame";
+import { GglQueenGame } from "../../../../game-server/src/games/ggl-queen/GglQueenGame";
 import type {
   ScratchHistoryReads,
   ScratchHistoryQuery,
   ScratchHistoryStoredRow,
-} from "../../../../game-server/src/games/ggl-core/history-types.ts";
+} from "../../../../game-server/src/games/ggl-core/history-types";
+import * as historyModule from "../../../../game-server/src/games/ggl-core/history";
 
-function fixture() {
-  return historyFixture([
-    fileURLToPath(
-      new URL("../../../../game-server/src/games/ggl-core/history.ts", import.meta.url),
-    ),
-  ]);
-}
 
 for (const Game of [GglMjhlGame, GglQueenGame])
   test(
@@ -26,8 +18,7 @@ for (const Game of [GglMjhlGame, GglQueenGame])
     async (t) => {
       let now = 1800000000000;
       t.mock.method(Date, "now", () => now);
-      const hot = fixture(),
-        game = new Game(),
+      const game = new Game(),
         table = game.createTable(700000, game.roomTypes[0], {});
       table.agentId = 7;
       const session = { agentId: 7, userId: 42, currency: "CNY" };
@@ -106,11 +97,7 @@ for (const Game of [GglMjhlGame, GglQueenGame])
       };
       const ctx = { table, session, runtime, financialGameId: 91000 + table.roomType };
       try {
-        hot.write(0);
-        const old = (await hot.load(
-          0,
-          0,
-        )) as typeof import("../../../../game-server/src/games/ggl-core/history.ts");
+        const old = (historyModule) as typeof import("../../../../game-server/src/games/ggl-core/history");
         const pending = old.list(ctx);
         await began;
         const state = runtime.scratchHistoryReads!,
@@ -118,8 +105,7 @@ for (const Game of [GglMjhlGame, GglQueenGame])
           key = [...map.keys()][0],
           task = map.get(key);
         assert.equal(map.size, 1);
-        hot.write(1);
-        const next = (await hot.load(0, 1)) as typeof old;
+        const next = historyModule;
         const followers = Array.from({ length: 10 }, () => next.list(ctx));
         assert.equal(runtime.scratchHistoryReads, state);
         assert.equal(state.pending, map);
@@ -155,14 +141,12 @@ for (const Game of [GglMjhlGame, GglQueenGame])
         assert.equal(queries.at(-1)!.userId, 100);
       } finally {
         release();
-        hot.close();
       }
     },
   );
 
 test("typed scratch history clears a failed original query after replacement and later requests can retry ES", async () => {
-  const hot = fixture(),
-    table = new GglMjhlGame().createTable(700000, 61, {});
+  const table = new GglMjhlGame().createTable(700000, 61, {});
   table.agentId = 7;
   let reject!: (error: Error) => void, started!: () => void;
   const gate = new Promise<{ records: unknown[] }>((_resolve, rejectQuery) => {
@@ -200,18 +184,13 @@ test("typed scratch history clears a failed original query after replacement and
     },
   };
   const ctx = { table, session: { agentId: 7, userId: 42, currency: "CNY" }, runtime };
-  try {
-    hot.write(0);
-    const old = (await hot.load(
-      0,
-      0,
-    )) as typeof import("../../../../game-server/src/games/ggl-core/history.ts");
+  {
+    const old = (historyModule) as typeof import("../../../../game-server/src/games/ggl-core/history");
     const pending = old.list(ctx);
     await began;
     const state = runtime.scratchHistoryReads!,
       map = state.pending;
-    hot.write(1);
-    const next = (await hot.load(0, 1)) as typeof old;
+    const next = historyModule;
     const follower = next.list(ctx),
       failures = Promise.all([
         assert.rejects(pending, /ES offline/),
@@ -227,7 +206,5 @@ test("typed scratch history clears a failed original query after replacement and
     assert.equal(reads, 2);
     assert.equal(writes, 1);
     assert.equal(map.size, 0);
-  } finally {
-    hot.close();
   }
 });

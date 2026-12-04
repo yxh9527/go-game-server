@@ -1,14 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { toClientMatch, toClientRoom } from "../../hall/src/to-client.ts";
+import { toClientMatch, toClientRoom } from "../../hall/src/to-client";
 import type {
   HallClientRoom,
   HallMatchDisplayOptions,
   HallDisplayPrize,
-} from "../../hall/src/client-display-types.ts";
-import type { HallMatchRow } from "../../hall/src/store-types.ts";
-import { historyFixture } from "../fixtures/hot-history.mts";
+} from "../../hall/src/client-display-types";
+import type { HallMatchRow } from "../../hall/src/store-types";
 
 test("client display contracts distinguish converted numbers from original names, payload flags and extension JSON", () => {
   const row: HallMatchRow = {
@@ -131,10 +129,7 @@ test("room payload fallback and invalid display configuration retain their origi
   assert.deepEqual(toClientMatch({ award_json: 0 })!.MTTRankPrices, []);
 });
 
-test("real display module replacement preserves older callers and renders current clock and room input without mutation", async () => {
-  const hot = historyFixture([
-    fileURLToPath(new URL("../../hall/src/to-client.ts", import.meta.url)),
-  ]);
+test("client projections render the current clock and room settings without mutating input", () => {
   const row = {
       id: 7,
       state: 2,
@@ -149,31 +144,16 @@ test("real display module replacement preserves older callers and renders curren
       big_blind: 10,
     },
     snapshot = structuredClone(row);
-  try {
-    hot.write(0);
-    const old: typeof import("../../hall/src/to-client.ts") = await hot.load(0, 0),
-      earlier = old.toClientMatch;
-    hot.write(1);
-    const next: typeof import("../../hall/src/to-client.ts") = await hot.load(0, 1);
-    assert.notEqual(earlier, next.toClientMatch);
-    for (const project of [earlier, next.toClientMatch]) {
-      const result = project(row)!;
-      assert.equal(result.rest, true);
-      assert.equal(result.startRestTime, Math.floor(row.tournament_clock.restUntil / 1000));
-      assert.equal(result.lateRegistrationOpen, true);
-      assert.equal(project({ ...row, state: 3 })!.rest, false);
-    }
-    const paused = { ...row, tournament_clock: { ...row.tournament_clock, pauseRequested: true } };
-    assert.equal(next.toClientMatch(paused)!.lateRegistrationOpen, false);
-    const room = { room_type: 19, payload: '{"gameRoomConfigId":"70","forceShowCard":0}' },
-      before = old.toClientRoom(room),
-      after = next.toClientRoom(room);
-    assert.ok(Number.isFinite(before.serverNow));
-    assert.ok(after.serverNow >= before.serverNow);
-    assert.deepEqual({ ...before, serverNow: 0 }, { ...after, serverNow: 0 });
-    assert.deepEqual(row, snapshot);
-    assert.equal(hot.loader.stats().pendingEntries, 0);
-  } finally {
-    hot.close();
-  }
+  const result = toClientMatch(row)!;
+  assert.equal(result.rest, true);
+  assert.equal(result.startRestTime, Math.floor(row.tournament_clock.restUntil / 1000));
+  assert.equal(result.lateRegistrationOpen, true);
+  assert.equal(toClientMatch({ ...row, state: 3 })!.rest, false);
+  const paused = { ...row, tournament_clock: { ...row.tournament_clock, pauseRequested: true } };
+  assert.equal(toClientMatch(paused)!.lateRegistrationOpen, false);
+  const room = { room_type: 19, payload: '{"gameRoomConfigId":"70","forceShowCard":0}' },
+    projected = toClientRoom(room);
+  assert.ok(Number.isFinite(projected.serverNow));
+  assert.equal(projected.gameRoomConfigId, 70);
+  assert.deepEqual(row, snapshot);
 });

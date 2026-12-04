@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adminMatch } from "../../match/src/admin-match.ts";
-import { lateRegistrationOpen } from "../../shared/tournament-registration.ts";
+import { adminMatch } from "../../match/src/admin-match";
+import { lateRegistrationOpen } from "../../shared/tournament-registration";
 
 test("admin late signup projection honors level, shifted deadline, and paused state", () => {
   const row = { state: 2, start_time: 100000, delay_register_time: 120, delay_register_level: 2 };

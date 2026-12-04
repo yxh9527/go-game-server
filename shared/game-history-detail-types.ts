@@ -1,4 +1,4 @@
-import type { NativeHistoryPlayer } from "./native-history-types.ts";
+import type { NativeHistoryPlayer } from "./native-history-types";
 export interface GameHistoryAccount {
   userId?: unknown;
   agentId?: unknown;

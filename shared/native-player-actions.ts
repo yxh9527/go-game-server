@@ -7,7 +7,7 @@ import type {
   SeatBehavior,
   ArrangementBehavior,
   DiscardBehavior,
-} from "./player-panel-types.ts";
+} from "./player-panel-types";
 const integer = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value);
 const whole = (value: unknown): value is number =>

@@ -1,12 +1,12 @@
-import type { UserCenterRecord, UserCenterDetail } from "../../../shared/user-center-types.ts";
+import type { UserCenterRecord, UserCenterDetail } from "../../../shared/user-center-types";
 import type {
   ReplayCaptureTable,
   ReplayCaptureHand,
   ReplayCaptureSeat,
   ReplayCaptureResult,
-} from "../../../shared/holdem-replay-store-types.ts";
-import type { StoredReplayAction } from "../../../shared/holdem-replay-types.ts";
-import type { RoomStats } from "./room-types.ts";
+} from "../../../shared/holdem-replay-store-types";
+import type { StoredReplayAction } from "../../../shared/holdem-replay-types";
+import type { RoomStats } from "./room-types";
 
 export interface ReportSession {
   userId?: number;

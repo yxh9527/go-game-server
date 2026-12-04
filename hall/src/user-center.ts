@@ -5,91 +5,17 @@ import type {
   HallCenterGateway,
   HallCenterError,
   TournamentHistoryResponse,
-  UserCenterProjectionState,
   HallCenterHistoryResponse,
   HallCenterProfileResponse,
-  HallProjectionLoader,
-} from "./user-center-types.ts";
-import type { HistoryKind } from "../../shared/history-types.ts";
-import type { UserCenterSource } from "../../shared/user-center-types.ts";
-import type { HallPoolRuntime } from "./room-pool-types.ts";
-import { rel } from "./rel.ts";
-import { nextProjectionGeneration, ensureProjectionWatch } from "./projection-watch.ts";
-// Load the same resident runtime by its canonical location. Its internals have
-// a separate migration boundary; this contract describes the projector load.
-const hotRuntimeLocation = "../../shared/hot-import.ts";
-const { importHotModule } = (await import(
-  new URL(hotRuntimeLocation, import.meta.url).href
-)) as HallProjectionLoader;
-const version = new URL(import.meta.url).searchParams.get("v") || "0";
-const generation = nextProjectionGeneration();
-const { requestRoomPool } = await rel<typeof import("./room-pool.ts")>(
-  import.meta.url,
-  "./room-pool.ts",
-  version,
-);
-const { projectUserCenter } = await rel<typeof import("../../shared/user-center.ts")>(
-  import.meta.url,
-  "../../shared/user-center.ts",
-  version,
-);
-const { userInfoOf } = await rel<typeof import("../../game-server/src/core/member.ts")>(
-  import.meta.url,
-  "../../game-server/src/core/member.ts",
-  version,
-);
-const { queryHistory } = await rel<typeof import("../../shared/history-query.ts")>(
-  import.meta.url,
-  "../../shared/history-query.ts",
-  version,
-);
+} from "./user-center-types";
+import type { HistoryKind } from "../../shared/history-types";
+import type { UserCenterSource } from "../../shared/user-center-types";
+import type { HallPoolRuntime } from "./room-pool-types";
+const { requestRoomPool } = await import("./room-pool");
+const { projectUserCenter } = await import("../../shared/user-center");
+const { userInfoOf } = await import("../../game-server/src/core/member");
+const { queryHistory } = await import("../../shared/history-query");
 
-async function currentProjection(runtime: HallCenterRuntime): Promise<typeof projectUserCenter> {
-  const state: UserCenterProjectionState = (runtime.userCenterProjection ||= {
-    version,
-    project: projectUserCenter,
-    dirty: false,
-    loading: null,
-  });
-  // Requests that began on an older handler may finish after its replacement.
-  // Only a newer module generation can adopt the runtime's current projector.
-  if (!Number.isSafeInteger(state.generation) || generation > state.generation!) {
-    state.generation = generation;
-    state.version = version;
-    state.project = projectUserCenter;
-  }
-  ensureProjectionWatch(new URL("../../shared/", import.meta.url), state, runtime.log);
-  while (state.dirty || state.loading) {
-    if (!state.loading) {
-      state.dirty = false;
-      const owner = state.generation,
-        change = state.change || 0;
-      state.reloadSerial = (state.reloadSerial || 0) + 1;
-      // File-change refresh intentionally resolves today's source. rel() is
-      // pinned to its original graph and must remain so for ordinary callers.
-      const task = importHotModule(
-        new URL("../../shared/user-center.ts", import.meta.url).href,
-        "user-center-projection-" + owner + "-" + state.reloadSerial,
-      )
-        .then((mod: typeof import("../../shared/user-center.ts")) => {
-          if (state.generation === owner && (state.change || 0) === change)
-            state.project = mod.projectUserCenter;
-        })
-        .catch((error: unknown) => {
-          if (state.generation === owner && (state.change || 0) === change) {
-            state.dirty = true;
-            throw error;
-          }
-        })
-        .finally(() => {
-          if (state.loading === task) state.loading = null;
-        });
-      state.loading = task;
-    }
-    await state.loading;
-  }
-  return state.project;
-}
 const failure = (code: number, message: string) => Object.assign(new Error(message), { code });
 const DAY = 86400000,
   OFFSET = 8 * 3600000;
@@ -225,10 +151,9 @@ export async function userCenterResponse(
                 Number(params.endDateDiff || 0) === 0,
             });
     if (!source || typeof source !== "object") throw failure(503, "User-center source unavailable");
-    const project = await currentProjection(runtime);
     // The transport validates the envelope. Scoped record fields still follow
     // the existing provider contract consumed by the shared projection.
-    const data = project(source as UserCenterSource, query);
+    const data = projectUserCenter(source as UserCenterSource, query);
     if (data === null) throw failure(404, "User-center record not found");
     return { msgCode: 200, errMsg: null, data };
   } catch (caught: unknown) {

@@ -1,5 +1,5 @@
-import type { RoomState } from "../../../shared/types.ts";
-import type { WalletSession } from "../wallet/types.ts";
+import type { RoomState } from "../../../shared/types";
+import type { WalletSession } from "../wallet/types";
 import type {
   TableOwnerTable,
   TableOwnerSettings,
@@ -9,7 +9,7 @@ import type {
   TableOwnerContext,
   TableOwnerTableContext,
   TableOwnerRequest,
-} from "./hundred-table-owner-types.ts";
+} from "./hundred-table-owner-types";
 const OWNER_MIN_BALANCE = 50000; // Original hall: balance >= 500 CNY, protocol cents.
 export const REQUESTS = [6129, 6130, 6131, 6132];
 const isVip = (table: TableOwnerTable) => Number(table.playMode ?? table.cfg?.play_mode) === 4;

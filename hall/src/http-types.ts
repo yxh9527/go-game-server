@@ -1,10 +1,10 @@
 import type { Request, Response, RequestHandler } from "express";
-import type { ServiceConfig, Environment } from "../../shared/types.ts";
-import type { HallMatchStore, HallMatchPlayerRow, HallMetadataRow } from "./store-types.ts";
-import type { HallRoomSelectors, HallSelectionRow } from "./room-selection-types.ts";
-import type { HallCenterParams } from "./user-center-types.ts";
-import type { HallMatchParams, HallSmartParams } from "./forward-types.ts";
-import type { HallPoolRuntime } from "./room-pool-types.ts";
+import type { ServiceConfig, Environment } from "../../shared/types";
+import type { HallMatchStore, HallMetadataRow } from "./store-types";
+import type { HallRoomSelectors, HallSelectionRow } from "./room-selection-types";
+import type { HallCenterParams } from "./user-center-types";
+import type { HallMatchParams, HallSmartParams } from "./forward-types";
+import type { HallPoolRuntime } from "./room-pool-types";
 
 export interface HallHttpParams
   extends HallRoomSelectors, HallCenterParams, HallMatchParams, HallSmartParams {
@@ -56,7 +56,6 @@ export interface HallHttpConfig extends ServiceConfig {
 }
 export interface HallHttpRuntime {
   env?: Environment;
-  hotVersion?: string | number;
   config: HallHttpConfig;
   matchStore: HallMatchStore;
   roomStore: { list(): HallSelectionRow[] };
@@ -75,7 +74,6 @@ export interface HallHttpRuntime {
       }): Promise<unknown>;
     };
     lobby: {
-      listMatchPlayers?(): Promise<HallMatchPlayerRow[]>;
       listAwards?(): Promise<HallMetadataRow[]>;
       listBlinds?(): Promise<HallMetadataRow[]>;
       listFinanceGames?(): Promise<unknown>;
@@ -84,9 +82,6 @@ export interface HallHttpRuntime {
   };
 }
 /** Development files are absent from production. These contracts are checked by tests. */
-export interface HallDevelopmentConfigs {
-  refreshRoomConfigs(runtime: import("../../shared/types.ts").GameRuntime): Promise<void>;
-}
 export interface HallDevelopmentRecordData extends Record<string, unknown> {
   exploitsInfoMsgs: unknown[];
 }

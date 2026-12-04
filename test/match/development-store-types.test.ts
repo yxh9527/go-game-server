@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { createMemoryStore } from "../../cache/rpc/store.ts";
-import { createDevTournamentStore } from "../../cache/match/store.ts";
-import { tournamentStore } from "../../shared/rpc/tournaments.ts";
-import { historyFixture } from "../fixtures/hot-history.mts";
-import type { GameRuntime } from "../../shared/types.ts";
-import type { DevelopmentTournamentMemory } from "../../cache/match/store-types.ts";
+import { createMemoryStore } from "../../cache/rpc/store";
+import { createDevTournamentStore } from "../../cache/match/store";
+import { tournamentStore } from "../../shared/rpc/tournaments";
+import type { GameRuntime } from "../../shared/types";
+import type { DevelopmentTournamentMemory } from "../../cache/match/store-types";
 
 function fixture() {
   const runtime: GameRuntime & { tournamentMemory?: DevelopmentTournamentMemory } = {
@@ -16,11 +14,8 @@ function fixture() {
   return { runtime, repo: createDevTournamentStore(runtime) };
 }
 
-test("real old and new development repositories keep the original queue and state while an accepted callback is pending", async () => {
-  const hot = historyFixture([
-      fileURLToPath(new URL("../../cache/match/store.ts", import.meta.url)),
-    ]),
-    f = fixture();
+test("independent development repositories keep the original queue and state while an accepted callback is pending", async () => {
+  const f = fixture();
   let release!: () => void,
     notify!: () => void,
     secondStarted = false;
@@ -31,9 +26,7 @@ test("real old and new development repositories keep the original queue and stat
       notify = resolve;
     });
   try {
-    hot.write(0);
-    const old: typeof import("../../cache/match/store.ts") = await hot.load(0, 0),
-      first = old.createDevTournamentStore(f.runtime);
+    const first = createDevTournamentStore(f.runtime);
     const row = await f.runtime.store.insertMatch({ state: 1 });
     const memory = f.runtime.tournamentMemory!,
       docs = memory.docs,
@@ -47,10 +40,7 @@ test("real old and new development repositories keep the original queue and stat
       return { original: true };
     });
     await started;
-    hot.write(1);
-    const next: typeof old = await hot.load(0, 1),
-      current = next.createDevTournamentStore(f.runtime);
-    assert.notEqual(old.createDevTournamentStore, next.createDevTournamentStore);
+    const current = createDevTournamentStore(f.runtime);
     const queued = current.withMatch(row.id, (document) => {
       secondStarted = true;
       assert.equal(document.row.state, 2);
@@ -74,7 +64,6 @@ test("real old and new development repositories keep the original queue and stat
     assert.equal(docs.get(row.id)!.outbox.length, 2);
   } finally {
     release?.();
-    hot.close();
   }
 });
 

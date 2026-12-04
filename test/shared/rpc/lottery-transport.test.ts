@@ -6,9 +6,9 @@ import { fileURLToPath } from "node:url";
 import {
   createLotteryTransport,
   resolveLotteryAddress,
-} from "../../../shared/rpc/utils/lotteryGrpc.ts";
-import { CommonRpcProd } from "../../../shared/rpc/implementations/prod/commonRpcProd.ts";
-import { createGameRouteIndex, bindRoundGameRoute } from "../../../shared/rpc/game-routes.ts";
+} from "../../../shared/rpc/utils/lotteryGrpc";
+import { CommonRpcProd } from "../../../shared/rpc/implementations/prod/commonRpcProd";
+import { createGameRouteIndex, bindRoundGameRoute } from "../../../shared/rpc/game-routes";
 
 test("finance RPC receives the mapped number over real gRPC, preserving decimal strings and business failures", async (t) => {
   const file = fileURLToPath(new URL("../../../shared/rpc/proto/lottery.proto", import.meta.url));

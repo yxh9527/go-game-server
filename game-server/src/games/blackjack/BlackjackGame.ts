@@ -7,39 +7,17 @@ import type {
   BlackjackCreatedTable,
   BlackjackCarryPanel,
   BlackjackPublicSeat,
-} from "./types.ts";
-import type { GameTask } from "../../core/game-types.ts";
-import type { RoomConfig, PlayerSession } from "../../../../shared/types.ts";
-import { rel } from "../../rel.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { SeatGame } = await rel<typeof import("../../core/SeatGame.ts")>(
-  import.meta.url,
-  "../../core/SeatGame.ts",
-  v,
-);
-const { default: config, roomRules } = await rel<typeof import("./config.ts")>(
-  import.meta.url,
-  "./config.ts",
-  v,
-);
-const { SEND, PUSH } = await rel<typeof import("./messages.ts")>(
-  import.meta.url,
-  "./messages.ts",
-  v,
-);
-const engine = await rel<typeof import("./engine.ts")>(import.meta.url, "./engine.ts", v);
-const { queryNativeHistory } = await rel<typeof import("../../core/game-history.ts")>(
-  import.meta.url,
-  "../../core/game-history.ts",
-  v,
-);
-const casino = await rel<typeof import("./casino.ts")>(import.meta.url, "./casino.ts", v);
-const banker = await rel<typeof import("./banker.ts")>(import.meta.url, "./banker.ts", v);
-const features = await rel<typeof import("../../core/room-features.ts")>(
-  import.meta.url,
-  "../../core/room-features.ts",
-  v,
-);
+} from "./types";
+import type { GameTask } from "../../core/game-types";
+import type { RoomConfig, PlayerSession } from "../../../../shared/types";
+const { SeatGame } = await import("../../core/SeatGame");
+const { default: config, roomRules } = await import("./config");
+const { SEND, PUSH } = await import("./messages");
+const engine = await import("./engine");
+const { queryNativeHistory } = await import("../../core/game-history");
+const casino = await import("./casino");
+const banker = await import("./banker");
+const features = await import("../../core/room-features");
 export class BlackjackGame extends SeatGame<BlackjackTable> {
   declare config: typeof config;
   // Keep the shared factory and describe its initialized concrete result.

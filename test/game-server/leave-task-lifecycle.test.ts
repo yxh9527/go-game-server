@@ -1,10 +1,10 @@
-import type { GameRuntime, PlayerSession } from "../../shared/types.ts";
+import type { GameRuntime, PlayerSession } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHandler } from "../../game-server/src/create-handler.ts";
-import { createRegistry } from "../../game-server/src/registry.ts";
-import { encodeFrame, decodeFrame } from "../../game-server/src/codec.ts";
-import { SEND } from "../../game-server/src/messages.ts";
+import { createHandler } from "../../game-server/src/create-handler";
+import { createRegistry } from "../../game-server/src/registry";
+import { encodeFrame, decodeFrame } from "../../game-server/src/codec";
+import { SEND } from "../../game-server/src/messages";
 
 async function fixture() {
   const registry = createRegistry(),
@@ -13,7 +13,6 @@ async function fixture() {
     calls = { credit: 0, persist: 0 };
   const runtime: GameRuntime = {
     env: "dev",
-    hotVersion: "leave-task-lifecycle",
     registry,
     configs: [],
     findConfig: () => null,
@@ -47,7 +46,7 @@ async function fixture() {
   registry.bind(ws, session);
   session.roomLeave = {
     table:
-      table as unknown as import("../../game-server/src/room-departure-types.ts").DepartureTable,
+      table as unknown as import("../../game-server/src/room-departure-types").DepartureTable,
     detached: true,
     credited: true,
     persisted: true,
@@ -158,7 +157,7 @@ test("disconnect reports an original leave failure, then can finish cleanup on a
   assert.equal(f.session.wallet, 1000);
 });
 
-test("handler replacement shares leave observation and the original credit operation object remains unchanged", async () => {
+test("repeated ticks observe one pending leave without changing its credit operation", async () => {
   const f = await fixture(),
     progress = f.session.roomLeave;
   let release,
@@ -176,19 +175,17 @@ test("handler replacement shares leave observation and the original credit opera
   });
   await f.handler.tick();
   const statuses = f.runtime.leaveTaskStatus;
-  f.runtime.hotVersion += "-next";
-  const next = await createHandler(f.runtime);
-  await next.tick();
+  await f.handler.tick();
   assert.equal(f.runtime.leaveTaskStatus, statuses);
   assert.equal(credits, 0);
   release();
   await new Promise<any>((resolve: (value?: any) => void) => setImmediate(resolve));
-  await next.tick();
+  await f.handler.tick();
   assert.equal(credits, 1);
   assert.equal(operation, progress);
   assert.equal(f.session.wallet, 1500);
   assert.equal(f.session.roomLeave, undefined);
-  await next.tick();
+  await f.handler.tick();
   assert.equal(credits, 1);
   assert.equal(f.session.wallet, 1500);
 });

@@ -5,9 +5,9 @@ import type {
   SeatRoomRow,
   SeatCapacityPolicy,
   SeatCreatedTable,
-} from "./seat-config-types.ts";
-import type { GameTask } from "./game-types.ts";
-import type { SeatTickGame, SeatTickTable, SeatTickContext } from "./seat-tick-types.ts";
+} from "./seat-config-types";
+import type { GameTask } from "./game-types";
+import type { SeatTickGame, SeatTickTable, SeatTickContext } from "./seat-tick-types";
 import type {
   SeatProtocolGame,
   SeatProtocolTable,
@@ -16,14 +16,14 @@ import type {
   SeatProtocolTableContext,
   SeatProtocolRequest,
   SeatRoomInfo,
-} from "./seat-protocol-types.ts";
+} from "./seat-protocol-types";
 import type {
   SeatDepartureGame,
   SeatDepartureContext,
   SeatDepartureTable,
   SeatDepartureSession,
   SeatHandParticipant,
-} from "./seat-departure-types.ts";
+} from "./seat-departure-types";
 import type {
   SeatFundingGame,
   SeatFundingTable,
@@ -33,12 +33,12 @@ import type {
   SeatFundingTableContext,
   SeatFundingMember,
   SeatCarryPanel,
-} from "./seat-funding-types.ts";
+} from "./seat-funding-types";
 import type {
   SeatAdmissionContext,
   SeatAdmissionGame,
   SeatCashSession,
-} from "./seat-admission-types.ts";
+} from "./seat-admission-types";
 import {
   credit,
   debit,
@@ -46,32 +46,14 @@ import {
   hasCarry,
   walletRejected,
   walletSucceeded,
-} from "../wallet/index.ts";
-import { rel } from "../rel.ts";
-const version = new URL(import.meta.url).searchParams.get("v") || "0";
-const { PUSH, SEND } = await rel<typeof import("../messages.ts")>(
-  import.meta.url,
-  "../messages.ts",
-  version,
-);
-const features = await rel<typeof import("./room-features.ts")>(
-  import.meta.url,
-  "./room-features.ts",
-  version,
-);
-const { carryLeftTime, memberListSeats } = await rel<typeof import("./member.ts")>(
-  import.meta.url,
-  "./member.ts",
-  version,
-);
+} from "../wallet/index";
+const { PUSH, SEND } = await import("../messages");
+const features = await import("./room-features");
+const { carryLeftTime, memberListSeats } = await import("./member");
 const INITIAL_CARRY_TIMEOUT_MS = 12_000;
-const lifecycle = await rel<typeof import("./room-lifecycle.ts")>(
-  import.meta.url,
-  "./room-lifecycle.ts",
-  version,
-);
+const lifecycle = await import("./room-lifecycle");
 
-const robot = await rel<typeof import("./robot.ts")>(import.meta.url, "./robot.ts", version);
+const robot = await import("./robot");
 
 export function flushPartialCarryOut(
   game: SeatAdmissionGame,
@@ -147,8 +129,7 @@ export function afterRound(
       table.admissionCheckedInning = inning;
       return;
     }
-    // Capture balances after payouts. The ledger survives hot reload and
-    // failed persistence, so a retry never pays the same chips twice.
+    // Capture balances after payouts so a failed persistence retry never pays twice.
     table.roundAdmission = {
       inning,
       payouts: players.map((member) => ({
@@ -283,8 +264,7 @@ export function sit(
     dealer: false,
     clubId: session.clubId || 0,
     bot: session.bot === true,
-    // Stored on the resident seat: reopening the panel or hot-loading a new
-    // game instance must not restart the initial buy-in window.
+    // Reopening the panel cannot restart the buy-in deadline stored on the seat.
     carryDeadline: buyIn > 0 ? 0 : Date.now() + INITIAL_CARRY_TIMEOUT_MS,
   };
   if (reserved && buyIn > 0 && !walletOf(host).reserveCarry(session, member, table, buyIn).ok)
@@ -411,8 +391,8 @@ export function onCarryScore(game: SeatFundingGame, ctx: SeatFundingContext): vo
   }
   const wasEmpty = member.point <= 0;
   const reserved = !session.bot && !(table.gameId === "blackjack" && table.playMode === 1);
-  // Hot adoption must not replace an already-debited legacy stack with a
-  // fresh reservation. Finish/leave that stack through its existing ledger.
+  // Do not replace already-debited chips with a fresh reservation.
+  // Finish or leave that stack through its existing ledger.
   if (reserved && member.point > 0 && !hasCarry(member)) {
     send(PUSH.CARRY_SCORE_RESULT, {
       uid: session.userId,

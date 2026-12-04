@@ -1,9 +1,3 @@
-import type { GameRuntime } from "../types.ts";
-import type {
-  SessionUpgradeContext,
-  SessionUpgradeRuntime,
-  SessionAdoptionExports,
-} from "./types/session-upgrade-types.ts";
 import type {
   LeaseSession,
   SessionInput,
@@ -14,13 +8,12 @@ import type {
   SessionClaimResult,
   SessionFlag,
   SessionRevocation,
-} from "./types/session-store-types.ts";
+} from "./types/session-store-types";
 import { EventEmitter } from "node:events";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 
 export const GAME_SESSION_CHANNEL = "gogame:game-session:v1";
-export const GAME_SESSION_STORE_VERSION = "native-sockets-6";
 export const GAME_SESSION_TTL_MS = 30000;
 export const GAME_SESSION_OPERATION_TTL_MS = 30000;
 const UNLOCK_SCRIPT =
@@ -104,7 +97,7 @@ return redis.error_reply('GAME_SESSION_ACTION')
 
 export function createInMemoryGameSessionBackend(): SessionBackend {
   return {
-    records: new Map<string, import("./types/session-store-types.ts").SessionRecord>(),
+    records: new Map<string, import("./types/session-store-types").SessionRecord>(),
     sequences: new Map<string, number>(),
     tails: new Map<string, Promise<void>>(),
     events: new EventEmitter(),
@@ -344,7 +337,6 @@ export function createGameSessionStore({
   return {
     instanceId,
     ttlMs,
-    coordinationVersion: GAME_SESSION_STORE_VERSION,
     memoryBackend: redis ? undefined : backend,
     subscribe(fn: (message: string) => void) {
       callbacks.add(fn);
@@ -411,32 +403,4 @@ export function createGameSessionStore({
       callbacks.clear();
     },
   };
-}
-
-export async function upgradeGameSessionStore({
-  runtime: rawRuntime,
-  rel,
-  metaUrl,
-  v,
-}: SessionUpgradeContext): Promise<void> {
-  const runtime = rawRuntime as unknown as SessionUpgradeRuntime;
-  const previous = runtime.bus!.gameSessions;
-  if (previous?.coordinationVersion !== GAME_SESSION_STORE_VERSION) {
-    const next = createGameSessionStore({
-      redis: runtime.env === "prod" ? runtime.bus!.redis : null,
-      backend: previous?.memoryBackend,
-      instanceId: previous?.instanceId || randomUUID(),
-      required: runtime.env === "prod",
-    });
-    if (previous && !previous.memoryBackend && runtime.env !== "prod") {
-      const { adoptGameSessions } = await rel<SessionAdoptionExports>(
-        metaUrl,
-        "../../cache/game-server/session-coordination.ts",
-        v,
-      );
-      await adoptGameSessions(rawRuntime, previous, next);
-    }
-    await previous?.close?.();
-    runtime.bus!.gameSessions = next;
-  }
 }

@@ -1,11 +1,10 @@
-import type { GameRuntime } from "./types.ts";
+import type { GameRuntime } from "./types";
 import { createHash } from "node:crypto";
-import { ensureTournamentDedupTimer } from "./tournament-dedup-timer.ts";
 import type {
   TournamentRequestPayload,
   TournamentDedupRuntime,
   TournamentDedupEntry,
-} from "./tournament-dedup-types.ts";
+} from "./tournament-dedup-types";
 
 export const TOURNAMENT_DEDUP_TTL_MS = 60 * 60 * 1000;
 export const TOURNAMENT_DEDUP_SWEEP_MS = 60 * 1000;
@@ -29,7 +28,10 @@ export function createTournamentIdempotency(rawRuntime: GameRuntime) {
     for (const [key, entry] of state.entries) if (entry.expiresAt <= at) state.entries.delete(key);
   }
   state.sweep = sweep;
-  ensureTournamentDedupTimer(state, TOURNAMENT_DEDUP_SWEEP_MS);
+  if (!state.timer) {
+    state.timer = setInterval(sweep, TOURNAMENT_DEDUP_SWEEP_MS);
+    state.timer.unref?.();
+  }
   sweep();
   async function run<T>(key: string, work: () => T | PromiseLike<T>): Promise<T> {
     const old = state.entries.get(key);

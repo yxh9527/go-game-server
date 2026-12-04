@@ -1,15 +1,15 @@
-import type { GameTask, GameSend } from "./game-types.ts";
+import type { GameTask, GameSend } from "./game-types";
 import type {
   SeatProtocolTable,
   SeatProtocolTableContext,
   SeatRoomInfo,
-} from "./seat-protocol-types.ts";
+} from "./seat-protocol-types";
 import type {
   SeatFundingMember,
   SeatFundingRequest,
   SeatFundingSession,
-} from "./seat-funding-types.ts";
-import type { RobotSession } from "./robot-types.ts";
+} from "./seat-funding-types";
+import type { RobotSession } from "./robot-types";
 
 export interface SeatTickRobotProfile {
   session: RobotSession;

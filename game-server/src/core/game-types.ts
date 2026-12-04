@@ -6,8 +6,8 @@ import type {
   RoomConfig,
   GameDefinition,
   GameKind,
-} from "../../../shared/types.ts";
-import type { WireValue } from "../../../shared/wire-value.ts";
+} from "../../../shared/types";
+import type { WireValue } from "../../../shared/wire-value";
 
 export type GameTask = void | boolean | Promise<unknown>;
 /** Only the metadata created by GameBase, before a concrete game adds state. */

@@ -1,4 +1,4 @@
-import type { ControlSocket, ControlSocketState } from "./session-control-types.ts";
+import type { ControlSocket, ControlSocketState } from "./session-control-types";
 
 export interface RequestDispatchRuntime {
   env?: string;
@@ -16,8 +16,8 @@ export interface RequestDispatchSessions {
 export interface RequestDispatchContext {
   runtime: RequestDispatchRuntime;
   sessions: RequestDispatchSessions;
-  codec: Pick<typeof import("./codec.ts"), "MAX_FRAME_BYTES">;
-  SEND: Pick<typeof import("./messages.ts").SEND, "PING" | "ROOM_PING" | "ROOM_LOGIN">;
+  codec: Pick<typeof import("./codec"), "MAX_FRAME_BYTES">;
+  SEND: Pick<typeof import("./messages").SEND, "PING" | "ROOM_PING" | "ROOM_LOGIN">;
   send(socket: ControlSocket, messageId: number, payload?: unknown): unknown;
   processMessage(socket: ControlSocket, data: unknown): unknown;
   closeSession(socket: ControlSocket): unknown;

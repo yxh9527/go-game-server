@@ -5,8 +5,8 @@ import type {
   RoomClosurePayout,
   RoomClosingSession,
   RobotClock,
-} from "./room-types.ts";
-import type { ControlSocket } from "../session-control-types.ts";
+} from "./room-types";
+import type { ControlSocket } from "../session-control-types";
 
 export interface ExpirySession extends RoomClosingSession {
   roomId?: number;
@@ -45,12 +45,12 @@ export interface ExpiryRuntime {
 }
 export interface RoomExpiryContext {
   runtime: ExpiryRuntime;
-  lifecycle: Pick<typeof import("./room-lifecycle.ts"), "prepareClosure">;
-  features: Pick<typeof import("./room-features.ts"), "recordCarryOut">;
+  lifecycle: Pick<typeof import("./room-lifecycle"), "prepareClosure">;
+  features: Pick<typeof import("./room-features"), "recordCarryOut">;
   sessions: { updateRoom(session: ExpirySession, table: ExpiryTable): unknown };
-  cashWallet: Pick<import("../wallet/types.ts").CarryMethods, "releaseCarry">;
-  hasCarry: typeof import("../wallet/index.ts").hasCarry;
-  PUSH: Pick<typeof import("../messages.ts").PUSH, "ROOM_DISSMISS">;
+  cashWallet: Pick<import("../wallet/types").CarryMethods, "releaseCarry">;
+  hasCarry: typeof import("../wallet/index").hasCarry;
+  PUSH: Pick<typeof import("../messages").PUSH, "ROOM_DISSMISS">;
   pushPoint(socket: ControlSocket, session: ExpirySession): unknown;
   send(socket: ControlSocket, messageId: number, payload?: unknown): unknown;
   logGameServerFault(

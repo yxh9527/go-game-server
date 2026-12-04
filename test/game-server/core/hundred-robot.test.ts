@@ -1,38 +1,28 @@
 import assert from "node:assert/strict";
-import type { RoomState } from "../../../shared/types.ts";
-import type { HundredNiuHand } from "../../../game-server/src/games/hundred-niuniu/types.ts";
-import { fixtureGameContext } from "../../fixtures/game-context.ts";
+import type { RoomState } from "../../../shared/types";
+import type { BairenEngineHost } from "../../../game-server/src/core/bairen-engine-types";
+import type { GameContext } from "../../../game-server/src/core/game-types";
+import type { HundredNiuHand } from "../../../game-server/src/games/hundred-niuniu/types";
+import { fixtureGameContext } from "../../fixtures/game-context";
 import test from "node:test";
-import { HundredGame } from "../../../game-server/src/core/HundredGame.ts";
-import { HundredHoldemGame } from "../../../game-server/src/games/hundred-holdem/HundredHoldemGame.ts";
-import { HundredZjhGame } from "../../../game-server/src/games/hundred-zjh/HundredZjhGame.ts";
-import { HundredNiuniuGame } from "../../../game-server/src/games/hundred-niuniu/HundredNiuniuGame.ts";
-import { HundredBlackjackGame } from "../../../game-server/src/games/hundred-blackjack/HundredBlackjackGame.ts";
-import { HundredMahjongGame } from "../../../game-server/src/games/hundred-mahjong/HundredMahjongGame.ts";
-import { importHotModule } from "../../../shared/hot-import.ts";
-import { betNet } from "../../../game-server/src/games/hundred-niuniu/hand.ts";
-import { BaccaratGame } from "../../../game-server/src/games/baccarat/BaccaratGame.ts";
-const { chooseHundredBet } = await importHotModule(
-  new URL("../../../game-server/src/core/robot.ts", import.meta.url).href,
-  "room-runtime-regression",
-);
-import { PUSH } from "../../../game-server/src/messages.ts";
-import { seedRooms } from "../../../cache/rpc/seed.ts";
-const [mahjong, blackjack, niuniu, zjh, holdem, baccarat] = await Promise.all(
-  [
-    "hundred-mahjong",
-    "hundred-blackjack",
-    "hundred-niuniu",
-    "hundred-zjh",
-    "hundred-holdem",
-    "baccarat",
-  ].map((game) =>
-    importHotModule(
-      new URL("../../../game-server/src/games/" + game + "/engine.ts", import.meta.url).href,
-      "hundred-robot-engines",
-    ),
-  ),
-);
+import { HundredGame } from "../../../game-server/src/core/HundredGame";
+import { HundredHoldemGame } from "../../../game-server/src/games/hundred-holdem/HundredHoldemGame";
+import { HundredZjhGame } from "../../../game-server/src/games/hundred-zjh/HundredZjhGame";
+import { HundredNiuniuGame } from "../../../game-server/src/games/hundred-niuniu/HundredNiuniuGame";
+import { HundredBlackjackGame } from "../../../game-server/src/games/hundred-blackjack/HundredBlackjackGame";
+import { HundredMahjongGame } from "../../../game-server/src/games/hundred-mahjong/HundredMahjongGame";
+import { betNet } from "../../../game-server/src/games/hundred-niuniu/hand";
+import { BaccaratGame } from "../../../game-server/src/games/baccarat/BaccaratGame";
+import type { BaccaratTable } from "../../../game-server/src/games/baccarat/types";
+import { chooseHundredBet } from "../../../game-server/src/core/robot";
+import { PUSH } from "../../../game-server/src/messages";
+import { seedRooms } from "../../../cache/rpc/seed";
+import * as mahjong from "../../../game-server/src/games/hundred-mahjong/engine";
+import * as blackjack from "../../../game-server/src/games/hundred-blackjack/engine";
+import * as niuniu from "../../../game-server/src/games/hundred-niuniu/engine";
+import * as zjh from "../../../game-server/src/games/hundred-zjh/engine";
+import * as holdem from "../../../game-server/src/games/hundred-holdem/engine";
+import * as baccarat from "../../../game-server/src/games/baccarat/engine";
 
 const policy = {
   initialRobots: 2,
@@ -123,7 +113,7 @@ function fixture(t, rawGame: unknown = new HundredHoldemGame(), mode = 1) {
       if (present) fn(human);
     },
   };
-  const ctx = fixtureGameContext({
+  const ctx = fixtureGameContext<GameContext & BairenEngineHost>({
     table,
     session: human,
     io,
@@ -136,7 +126,7 @@ function fixture(t, rawGame: unknown = new HundredHoldemGame(), mode = 1) {
     game,
     table,
     human,
-    io,
+    io: ctx.io,
     ctx,
     messages,
     advance(ms = 1000) {
@@ -406,7 +396,7 @@ test("a bankrupt robot leaves after losing settlement and is never refilled", as
   assert.equal(p.session.wallet, 0);
 });
 
-test("hot-reloading hundred robot code preserves profiles, funds and scheduled actions", async (t) => {
+test("a replacement hundred game instance preserves robot profiles, funds and scheduled actions", (t) => {
   const f = fixture(t);
   f.table.state = 2;
   f.table.phaseEndsAt = f.now() + 15000;
@@ -417,13 +407,7 @@ test("hot-reloading hundred robot code preserves profiles, funds and scheduled a
   const p = [...state.profiles.values()][0];
   const wallet = p.session.wallet,
     nextBet = p.nextBetAt;
-  const { HundredHoldemGame: HotGame } = await import(
-    new URL(
-      "../../../game-server/src/games/hundred-holdem/HundredHoldemGame.ts?v=robot-resident-state",
-      import.meta.url,
-    ).href
-  );
-  new HotGame().tickRobots(f.ctx);
+  new HundredHoldemGame().tickRobots(f.ctx);
   assert.equal(f.table.hundredRobots, state);
   assert.equal(p.session.wallet, wallet);
   assert.equal(p.nextBetAt, nextBet);
@@ -432,6 +416,7 @@ test("hot-reloading hundred robot code preserves profiles, funds and scheduled a
 
 test("baccarat inherits public robot bets and settles their simulated wallets without RPC", async (t) => {
   const f = fixture(t, new BaccaratGame());
+  const table = f.table as RoomState & BaccaratTable;
   f.game.enter(f.table, f.human);
   f.game.tickRobots(f.ctx);
   f.advance();
@@ -440,14 +425,14 @@ test("baccarat inherits public robot bets and settles their simulated wallets wi
   assert.equal(f.table.totalBetsByArea[0].total, 200);
   const profiles = [...f.table.hundredRobots.profiles.values()];
   f.table.lastResult = { player: [0, 1], banker: [12, 11], areas: [1], p: 3, b: 0 };
-  baccarat.applyCycle(f.io, f.table, 5);
+  baccarat.applyCycle(f.io, table, 5);
   assert.equal(f.table.state, 5, "comparison cannot accidentally reopen betting");
   f.advance();
   f.game.tickRobots(f.ctx);
   assert.equal(f.table.totalBetsByArea[0].total, 200);
-  await baccarat.applyCycle(f.io, f.table, 6);
+  await baccarat.applyCycle(f.io, table, 6);
   for (const p of profiles) assert.equal(p.session.wallet, p.openingWallet + 100);
-  await baccarat.applyCycle(f.io, f.table, 6);
+  await baccarat.applyCycle(f.io, table, 6);
   for (const p of profiles) assert.equal(p.session.wallet, p.openingWallet + 100);
   assert.equal(f.human.wallet, 1000000);
 });

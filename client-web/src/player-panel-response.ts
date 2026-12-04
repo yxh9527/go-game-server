@@ -14,7 +14,7 @@ import type {
   NativeStatsPanel,
   NativePanelCocos,
   NativePanelRows,
-} from "./player-panel-types.ts";
+} from "./player-panel-types";
 
 export function canonicalPanelProfile<T extends NativePanelProfile>(
   data: T | null | undefined,

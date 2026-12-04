@@ -1,16 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { attachMatchMetadata, createMatchStore, createRoomStore } from "../../hall/src/store.ts";
+import { createMatchStore, createRoomStore } from "../../hall/src/store";
 import type {
   HallMatchRow,
   HallMatchPlayerRow,
   HallMatchTableRow,
   HallMetadataRow,
   HallMatchStore,
-} from "../../hall/src/store-types.ts";
-import type { RoomConfig } from "../../shared/types.ts";
-import { historyFixture } from "../fixtures/hot-history.mts";
+} from "../../hall/src/store-types";
+import type { RoomConfig } from "../../shared/types";
 
 test("cache contracts retain raw identifiers and unknown fields while reading the original row and room references", () => {
   const store = createMatchStore(),
@@ -83,58 +81,22 @@ test("snapshot sequence and delete behavior retain same-sequence replacement and
   assert.equal(store.getMatch(7)!.championship_name, "signed");
 });
 
-test("metadata replacement preserves absent sets, original row references and legacy callback ownership across module versions", async () => {
-  const hot = historyFixture([fileURLToPath(new URL("../../hall/src/store.ts", import.meta.url))]);
-  const forwarded: unknown[] = [],
-    base = {
-      owner: "resident",
-      applyEnvelope(this: { owner: string }, raw: unknown) {
-        assert.equal(this.owner, "resident");
-        forwarded.push(raw);
-      },
-    };
-  try {
-    hot.write(0);
-    const old: typeof import("../../hall/src/store.ts") = await hot.load(0, 0),
-      store = old.attachMatchMetadata(base),
-      apply = store.applyEnvelope;
-    const award: HallMetadataRow = { id: "1", detail: { original: true } },
-      blind: HallMetadataRow = { id: 2, data: "original" };
-    store.replaceMetadata({ awards: [award], blinds: [blind] });
-    hot.write(1);
-    const next: typeof import("../../hall/src/store.ts") = await hot.load(0, 1);
-    assert.notEqual(next.attachMatchMetadata, old.attachMatchMetadata);
-    assert.equal(next.attachMatchMetadata(store), base);
-    assert.equal(store.applyEnvelope, apply);
-    assert.equal(store.getAward(1), award);
-    assert.equal(store.getBlinds(2), blind);
-    store.replaceMetadata({ awards: [] });
-    assert.equal(store.getAward(1), undefined);
-    assert.equal(store.getBlinds(2), blind);
-    const input = { event: "match_state", data: { id: 7 } };
-    store.applyEnvelope(input);
-    assert.equal(forwarded[0], input);
-    store.applyEnvelope({
-      event: "match_metadata",
-      data: { kind: "blinds", row: { id: "2", deleted: true } },
-    });
-    assert.equal(store.getBlinds(2), undefined);
-    assert.equal(forwarded.length, 1);
-    const resident = old.createMatchStore();
-    resident.applyEnvelope({
-      event: "match_snapshot",
-      data: { sequence: 5, match: { id: 9, state: 2 } },
-    });
-    const original = resident.getMatch(9);
-    next.attachMatchMetadata(resident);
-    resident.applyEnvelope({
-      event: "match_snapshot",
-      data: { sequence: 4, match: { id: 9, state: 1 } },
-    });
-    assert.equal(resident.getMatch(9), original);
-  } finally {
-    hot.close();
-  }
+test("metadata replacement preserves absent sets and source row references", () => {
+  const store = createMatchStore();
+  const award: HallMetadataRow = { id: "1", detail: { original: true } },
+    blind: HallMetadataRow = { id: 2, data: "original" };
+  store.replaceMetadata({ awards: [award], blinds: [blind] });
+  assert.equal(store.getAward(1), award);
+  assert.equal(store.getBlinds(2), blind);
+  store.replaceMetadata({ awards: [] });
+  assert.equal(store.getAward(1), undefined);
+  assert.equal(store.getBlinds(2), blind);
+  store.applyEnvelope({
+    event: "match_metadata",
+    data: { kind: "blinds", row: { id: "2", deleted: true } },
+  });
+  assert.equal(store.getBlinds(2), undefined);
+
 });
 
 test("malformed envelopes keep the working cache and missing lookups and cleared replacements retain original values", () => {

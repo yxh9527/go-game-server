@@ -1,19 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import * as robots from "../../../game-server/src/core/robot.ts";
-import { SeatGame } from "../../../game-server/src/core/SeatGame.ts";
+import * as robots from "../../../game-server/src/core/robot";
+import { SeatGame } from "../../../game-server/src/core/SeatGame";
 import type {
   SeatTickContext,
   SeatTickGame,
   SeatTickTable,
-} from "../../../game-server/src/core/seat-tick-types.ts";
+} from "../../../game-server/src/core/seat-tick-types";
 import type {
   HundredRobotContext,
   HundredRobotGame,
   HundredRobotProfile,
   HundredRobotTable,
-} from "../../../game-server/src/core/robot-types.ts";
-import { roomRuntimeFixture } from "../../fixtures/hot-room-runtime.mts";
+} from "../../../game-server/src/core/robot-types";
 
 test("replacement robot code finishes the original pending carry with the same profile and simulated balance", async (t) => {
   let now = 1800000000000;
@@ -53,10 +52,8 @@ test("replacement robot code finishes the original pending carry with the same p
       },
     },
   };
-  const runtime = roomRuntimeFixture();
-  try {
-    runtime.write(0);
-    const old = (await runtime.load("core/robot.ts", 0)) as typeof robots;
+  {
+    const old = robots;
     old.tickRoom(view, ctx, now, () => 0.5);
     now += 1000;
     old.tickRoom(view, ctx, now, () => 0.5);
@@ -68,8 +65,7 @@ test("replacement robot code finishes the original pending carry with the same p
     assert.equal(profile.buyIn, 100);
     assert.equal(profile.session.wallet, 500);
     table.cfg!.robot_behavior = { joinProbability: 0 };
-    runtime.write(1);
-    const next = (await runtime.load("core/robot.ts", 1)) as typeof robots;
+    const next = robots;
     next.tickRoom(view, ctx, now, () => 0.5);
     assert.equal(member.carryDeadline, deadline);
     now += 1000;
@@ -81,8 +77,6 @@ test("replacement robot code finishes the original pending carry with the same p
     assert.equal(member.carryDeadline, undefined);
     assert.equal(profile.session.wallet, 400);
     assert.equal(profile.session.wallet + member.point, 500);
-  } finally {
-    runtime.close();
   }
 });
 
@@ -133,15 +127,12 @@ test("disabled hundred robots keep pending wagers through replacement and leave 
       },
     },
   };
-  const runtime = roomRuntimeFixture();
-  try {
-    runtime.write(0);
-    const old = (await runtime.load("core/robot.ts", 0)) as typeof robots;
+  {
+    const old = robots;
     old.tickHundredRoom(game, ctx, now, () => 0.5);
     assert.equal(profile.inRoom, true);
     assert.equal(table.people, 2);
-    runtime.write(1);
-    const next = (await runtime.load("core/robot.ts", 1)) as typeof robots;
+    const next = robots;
     next.tickHundredRoom(game, ctx, now + 1, () => 0.5);
     assert.equal(table.hundredRobots, state);
     assert.equal(state.profiles.get(uid), profile);
@@ -156,7 +147,5 @@ test("disabled hundred robots keep pending wagers through replacement and leave 
     assert.equal(profile.session.wallet, 400);
     assert.equal(messages.length, 1);
     assert.equal(state.profiles.get(uid), profile);
-  } finally {
-    runtime.close();
   }
 });

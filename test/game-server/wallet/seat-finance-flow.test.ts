@@ -1,39 +1,53 @@
-import type { GameRuntime, PlayerSession } from "../../../shared/types.ts";
+import type { GameRuntime, PlayerSession } from "../../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seatFinanceAuthority, signedFinanceScore } from "../../fixtures/seat-finance-authority.ts";
-import { moneyToScore } from "../../../game-server/src/wallet/round-finance.ts";
-import { loadGames } from "../../../game-server/src/games/catalog.ts";
-import { seedRooms } from "../../../cache/rpc/seed.ts";
-import { createRegistry } from "../../../game-server/src/registry.ts";
-const { createAuthoritativeWallet } = await importHotModule(
-  new URL("../../../game-server/src/wallet/authoritative.ts", import.meta.url).href,
-  "wallet-controller-regression",
-);
-const { createRoundFinance } = await importHotModule(
-  new URL("../../../game-server/src/wallet/round-finance.ts", import.meta.url).href,
-  "seat-controller-regression",
-);
-import { createGameRouteIndex } from "../../../shared/rpc/game-routes.ts";
-import { importHotModule } from "../../../shared/hot-import.ts";
-const [holdem, zjh, sgay, blackjack, niuniu, sss, mahjong] = await Promise.all(
-  ["holdem", "zjh", "sgay", "blackjack", "niuniu", "sss", "mahjong"].map((game) =>
-    importHotModule(
-      new URL("../../../game-server/src/games/" + game + "/engine.ts", import.meta.url).href,
-      "seat-finance-engines",
-    ),
-  ),
-);
-import { transfer } from "../../../game-server/src/games/mahjong/scoring.ts";
-import { OP } from "../../../game-server/src/games/holdem/op.ts";
-import { ZJH_OP } from "../../../game-server/src/games/zjh/messages.ts";
-import { SEND as BJ_SEND } from "../../../game-server/src/games/blackjack/messages.ts";
-import { evaluate as evaluateSgay } from "../../../game-server/src/games/sgay/hand.ts";
-import { installUserCenter } from "../../../game-server/src/core/user-center.ts";
+import { seatFinanceAuthority, signedFinanceScore } from "../../fixtures/seat-finance-authority";
+import { moneyToScore } from "../../../game-server/src/wallet/round-finance";
+import { loadGames } from "../../../game-server/src/games/catalog";
+import { seedRooms } from "../../../cache/rpc/seed";
+import { createRegistry } from "../../../game-server/src/registry";
+import { createAuthoritativeWallet } from "../../../game-server/src/wallet/authoritative";
+import { createRoundFinance } from "../../../game-server/src/wallet/round-finance";
+import { createGameRouteIndex } from "../../../shared/rpc/game-routes";
+import * as holdem from "../../../game-server/src/games/holdem/engine";
+import * as zjh from "../../../game-server/src/games/zjh/engine";
+import * as sgay from "../../../game-server/src/games/sgay/engine";
+import * as blackjack from "../../../game-server/src/games/blackjack/engine";
+import * as niuniu from "../../../game-server/src/games/niuniu/engine";
+import * as sss from "../../../game-server/src/games/sss/engine";
+import * as mahjong from "../../../game-server/src/games/mahjong/engine";
+import { transfer } from "../../../game-server/src/games/mahjong/scoring";
+import { OP } from "../../../game-server/src/games/holdem/op";
+import { ZJH_OP } from "../../../game-server/src/games/zjh/messages";
+import { SEND as BJ_SEND } from "../../../game-server/src/games/blackjack/messages";
+import { evaluate as evaluateSgay } from "../../../game-server/src/games/sgay/hand";
+import { installUserCenter } from "../../../game-server/src/core/user-center";
+import type { HoldemTable } from "../../../game-server/src/games/holdem/types";
+import type { ZjhTable } from "../../../game-server/src/games/zjh/types";
+import type { SgayTable } from "../../../game-server/src/games/sgay/types";
+import type { BlackjackTable } from "../../../game-server/src/games/blackjack/types";
+import type { NiuniuTable } from "../../../game-server/src/games/niuniu/types";
+import type { SssTable } from "../../../game-server/src/games/sss/types";
+import type { MahjongTable } from "../../../game-server/src/games/mahjong/entry-types";
 
-const games = await loadGames("seat-finance"),
+type SeatTables = {
+  19: HoldemTable;
+  24: NiuniuTable;
+  25: ZjhTable;
+  26: MahjongTable;
+  27: SssTable;
+  28: MahjongTable;
+  30: MahjongTable;
+  31: BlackjackTable;
+  32: SgayTable;
+};
+type EngineTable<Type extends keyof SeatTables> = {
+  [K in Type]: { type: K; engineTable: SeatTables[K] };
+}[Type];
+
+const games = await loadGames(),
   configs = seedRooms();
-async function fixture(type, count?: any, patch: Record<string, any> = {}) {
+async function fixture<Type extends keyof SeatTables>(type: Type, count?: number, patch: Record<string, unknown> = {}) {
   const game = games.byRoomType.get(type),
     row = { ...configs.find((c) => Number(c.room_type) === type), finance_level: 1, ...patch };
   const table = game.createTable(Number(row.game_room_config_id) * 10000, type, row);
@@ -89,8 +103,9 @@ async function fixture(type, count?: any, patch: Record<string, any> = {}) {
     forEachPlayer: (fn) => sessions.forEach(fn),
     sessionFor: (uid) => sessions.find((s) => s.userId === uid),
   };
-  return {
-    type,
+  // The catalog exposes the registry view; each room type selects the corresponding engine view.
+  const engine = { type, engineTable: table } as unknown as EngineTable<Type>;
+  return Object.assign({
     game,
     table,
     wallet,
@@ -100,7 +115,7 @@ async function fixture(type, count?: any, patch: Record<string, any> = {}) {
     messages,
     io,
     run: (fn) => wallet.run(fn, runtime),
-  };
+  }, engine);
 }
 
 test("Jinhua repeated authoritative buy-in and post-hand stand clears the original carry each round", async () => {
@@ -124,7 +139,7 @@ test("Jinhua repeated authoritative buy-in and post-hand stand clears the origin
     }
     const member = f.table.members.find((m) => m.uid === session.userId);
     member.standAfterRound = true;
-    await f.run(() => zjh.beginHand(f.io, f.table));
+    await f.run(() => zjh.beginHand(f.io, f.engineTable));
     assert.ok(
       f.table.hand,
       JSON.stringify({
@@ -139,7 +154,7 @@ test("Jinhua repeated authoritative buy-in and post-hand stand clears the origin
       }),
     );
     const actor = f.sessions.find((s) => s.userId === f.table.hand.actorUid);
-    await f.run(() => zjh.onZjhAction(f.io, f.table, actor, { operation: ZJH_OP.FOLD }));
+    await f.run(() => zjh.onZjhAction(f.io, f.engineTable, actor, { operation: ZJH_OP.FOLD }));
     await f.run(() => f.game.afterRound({ runtime: f.runtime, table: f.table, session, io: f.io }));
     assert.equal(f.table.members.includes(member), false, "seat retained " + cycle);
     assert.equal(f.wallet.carryRecord(session), null, "carry retained " + cycle);
@@ -158,23 +173,23 @@ test("Jinhua repeated authoritative buy-in and post-hand stand clears the origin
   }
 });
 
-for (const type of [19, 25])
+for (const type of [19, 25] as const)
   test(
     type +
       ": actual forced wagers, fold settlement and cash-out use one authoritative seat balance",
     async () => {
       const f = await fixture(type);
       await f.run(() =>
-        type === 19 ? holdem.beginHand(f.io, f.table) : zjh.beginHand(f.io, f.table),
+        f.type === 19 ? holdem.beginHand(f.io, f.engineTable) : zjh.beginHand(f.io, f.engineTable),
       );
       assert.ok(f.authority.calls.some((c) => c.method === "bet"));
       assert.ok(f.table.hand);
       const hand = f.table.hand,
         actor = f.sessions.find((s) => s.userId === hand.actorUid);
       await f.run(() =>
-        type === 19
-          ? holdem.onTexasAction(f.io, f.table, actor, { operation: OP.ABANDON, operationData: 0 })
-          : zjh.onZjhAction(f.io, f.table, actor, { operation: ZJH_OP.FOLD }),
+        f.type === 19
+          ? holdem.onTexasAction(f.io, f.engineTable, actor, { operation: OP.ABANDON, operationData: 0 })
+          : zjh.onZjhAction(f.io, f.engineTable, actor, { operation: ZJH_OP.FOLD }),
       );
       assert.equal(f.table.hand, null);
       const final = f.authority.calls.find((c) => c.method === "settlement");
@@ -214,10 +229,10 @@ test("the unified settlement carries the real completed holdem report before asy
     },
   };
   installUserCenter(f.runtime);
-  await f.run(() => holdem.beginHand(f.io, f.table));
+  await f.run(() => holdem.beginHand(f.io, f.engineTable));
   const actor = f.sessions.find((s) => s.userId === f.table.hand.actorUid);
   await f.run(() =>
-    holdem.onTexasAction(f.io, f.table, actor, { operation: OP.ABANDON, operationData: 0 }),
+    holdem.onTexasAction(f.io, f.engineTable, actor, { operation: OP.ABANDON, operationData: 0 }),
   );
   const settlement = f.authority.calls.find((c) => c.method === "settlement");
   assert.ok(settlement);
@@ -255,7 +270,7 @@ test("the unified settlement carries the real completed holdem report before asy
 
 test("AOF fixed auto wager and showdown use the original carry-bound Bet and Settlement once", async () => {
   const f = await fixture(19, 3, { play_mode: 8, aof_bet: 100, initial_bet: 0, carry_min: 100 });
-  await f.run(() => holdem.beginHand(f.io, f.table));
+  await f.run(() => holdem.beginHand(f.io, f.engineTable));
   assert.equal(f.table.hand.pot, 300);
   assert.ok(
     f.authority.calls
@@ -263,7 +278,7 @@ test("AOF fixed auto wager and showdown use the original carry-bound Bet and Set
       .every((c) => c.request.items.every((i) => i.amount === "1.00")),
   );
   for (let i = 0; i < 4; i++)
-    await f.run(() => holdem.tickPlaying(f.io, f.table, f.table.hand.aofNextAt));
+    await f.run(() => holdem.tickPlaying(f.io, f.engineTable, f.table.hand.aofNextAt));
   assert.equal(f.table.hand, null);
   const settlements = f.authority.calls.filter((c) => c.method === "settlement");
   assert.equal(settlements.length, 1);
@@ -286,9 +301,9 @@ test("AOF fixed auto wager and showdown use the original carry-bound Bet and Set
 
 test("actual three-public-card game settles original wagers and credits each carry once", async () => {
   const f = await fixture(32, 3);
-  await f.run(() => sgay.begin(f.io, f.table, 1000));
+  await f.run(() => sgay.begin(f.io, f.engineTable, 1000));
   for (let i = 0; i < 5 && f.table.hand; i++)
-    await f.run(() => sgay.tick(f.io, f.table, f.table.hand.deadline));
+    await f.run(() => sgay.tick(f.io, f.engineTable, f.table.hand.deadline));
   assert.equal(f.table.hand, null);
   assert.equal(f.authority.calls.filter((c) => c.method === "settlement").length, 1);
   for (const s of f.sessions)
@@ -300,7 +315,7 @@ test("actual three-public-card game settles original wagers and credits each car
 
 test("Sgay triple bonus extra losses are recorded as actual additional wagers before final settlement", async () => {
   const f = await fixture(32, 3);
-  await f.run(() => sgay.begin(f.io, f.table, 1000));
+  await f.run(() => sgay.begin(f.io, f.engineTable, 1000));
   const hand = f.table.hand;
   hand.players[0].hole = [0, 13, 26];
   hand.players[0].result = evaluateSgay(hand.players[0].hole);
@@ -309,7 +324,7 @@ test("Sgay triple bonus extra losses are recorded as actual additional wagers be
     hand.players[i].result = evaluateSgay(hand.players[i].hole);
   }
   for (let i = 0; i < 5 && f.table.hand; i++)
-    await f.run(() => sgay.tick(f.io, f.table, f.table.hand.deadline));
+    await f.run(() => sgay.tick(f.io, f.engineTable, f.table.hand.deadline));
   assert.equal(f.table.hand, null);
   const final = f.authority.calls.find((c) => c.method === "settlement");
   assert.ok(final);
@@ -332,22 +347,25 @@ test("Sgay triple bonus extra losses are recorded as actual additional wagers be
 
 test("actual blackjack raw-score wager settles insurance/hands into the same seat reservation", async () => {
   const f = await fixture(31, 1);
-  await f.run(() => blackjack.begin(f.io, f.table, 1000));
-  await f.run(() => blackjack.act(f.io, f.table, 42, BJ_SEND.BET, { betAmount: 100 }, 1001));
+  await f.run(() => blackjack.begin(f.io, f.engineTable, 1000));
+  await f.run(() => blackjack.act(f.io, f.engineTable, 42, BJ_SEND.BET, { betAmount: 100 }, 1001));
   for (let i = 0; i < 80 && !f.table.hand?.settled; i++)
-    await f.run(() => blackjack.tick(f.io, f.table, f.table.hand.deadline));
+    await f.run(() => blackjack.tick(f.io, f.engineTable, f.table.hand.deadline));
   assert.ok(f.table.hand?.settled);
   assert.equal(f.authority.calls.filter((c) => c.method === "settlement").length, 1);
   assert.equal(f.table.members[0].point, f.authority.account(42).carry.amount);
 });
 
-for (const type of [24, 27, 26, 28, 30])
+for (const type of [24, 27, 26, 28, 30] as const)
   test(
     type + ": actual net-score game records abs(profit) and transfers money only once",
     async () => {
       const f = await fixture(type);
-      const engine = type === 24 ? niuniu : type === 27 ? sss : mahjong;
-      await f.run(() => engine.begin(f.io, f.table, 1000));
+      await f.run(() => {
+        if (f.type === 24) return niuniu.begin(f.io, f.engineTable, 1000);
+        if (f.type === 27) return sss.begin(f.io, f.engineTable, 1000);
+        return mahjong.begin(f.io, f.engineTable, 1000);
+      });
       assert.ok(f.table.hand);
       assert.ok(
         f.authority.calls
@@ -358,7 +376,7 @@ for (const type of [24, 27, 26, 28, 30])
         f.sessions.every((s) => s.wallet === 100000),
         "participant registration must not debit a fictitious wager",
       );
-      if ([26, 28, 30].includes(type)) {
+      if (f.type !== 24 && f.type !== 27) {
         const [from, to] = f.table.hand.players;
         const beforeFrom = from.member.point,
           beforeTo = to.member.point;
@@ -370,14 +388,19 @@ for (const type of [24, 27, 26, 28, 30])
         );
         assert.equal(from.member.point, beforeFrom - 123);
         assert.equal(to.member.point, beforeTo + 123);
-        await f.run(() => engine.settle(f.io, f.table));
+        const room = f.engineTable;
+        await f.run(() => mahjong.settle(f.io, room));
       } else
         for (
           let step = 0;
           step < 10 && f.table.hand && !f.authority.calls.some((c) => c.method === "settlement");
           step++
         )
-          await f.run(() => engine.tick(f.io, f.table, f.table.hand.deadline));
+          await f.run(() => {
+            const deadline = f.table.hand.deadline;
+            if (f.type === 24) niuniu.tick(f.io, f.engineTable, deadline);
+            else sss.tick(f.io, f.engineTable, deadline);
+          });
       const settlements = f.authority.calls.filter((c) => c.method === "settlement");
       assert.equal(settlements.length, 1);
       assert.equal(settlements[0].request.mode, "SEAT_NET");
@@ -400,7 +423,7 @@ for (const type of [24, 27, 26, 28, 30])
 
 test("mid-hand carry top-ups are not winnings and net transfers survive distinct business actions", async () => {
   const f = await fixture(28);
-  await f.run(() => mahjong.begin(f.io, f.table, 1000));
+  await f.run(() => mahjong.begin(f.io, f.engineTable, 1000));
   const [from, to] = f.table.hand.players,
     session = f.sessions.find((s) => s.userId === from.uid);
   const before = from.member.point;
@@ -410,7 +433,7 @@ test("mid-hand carry top-ups are not winnings and net transfers survive distinct
   await f.run(() => transfer([{ from, to, amount: 200 }], 5, "test"));
   await f.run(() => transfer([{ from: to, to: from, amount: 50 }], 5, "test"));
   assert.equal(session.wallet, 100000);
-  await f.run(() => mahjong.settle(f.io, f.table));
+  await f.run(() => mahjong.settle(f.io, f.engineTable));
   const final = f.authority.calls.find((c) => c.method === "settlement"),
     item = final.request.items.find((i) => i.userId === from.uid),
     net = signedFinanceScore(item.netScore);
@@ -427,11 +450,11 @@ test("mid-hand carry top-ups are not winnings and net transfers survive distinct
 
 test("the final settlement and immediate release of a departing funded seat preserve operation order", async () => {
   const f = await fixture(19);
-  await f.run(() => holdem.beginHand(f.io, f.table));
+  await f.run(() => holdem.beginHand(f.io, f.engineTable));
   const actor = f.sessions.find((s) => s.userId === f.table.hand.actorUid),
     member = f.table.members.find((m) => m.uid === actor.userId);
   await f.run(() => {
-    holdem.onTexasAction(f.io, f.table, actor, { operation: OP.ABANDON, operationData: 0 });
+    holdem.onTexasAction(f.io, f.engineTable, actor, { operation: OP.ABANDON, operationData: 0 });
     f.wallet.releaseCarry(actor, member);
   });
   assert.equal(f.authority.account(actor.userId).carry, null);
@@ -443,7 +466,7 @@ test("the final settlement and immediate release of a departing funded seat pres
 
 test("a committed SEAT_NET timeout retries the original settlement without another transfer", async () => {
   const f = await fixture(24);
-  await f.run(() => niuniu.begin(f.io, f.table, 1000));
+  await f.run(() => niuniu.begin(f.io, f.engineTable, 1000));
   const invoke = f.authority.common.finance;
   let lost = false;
   f.authority.common.finance = async (...args) => {
@@ -455,7 +478,7 @@ test("a committed SEAT_NET timeout retries the original settlement without anoth
     return result;
   };
   for (let step = 0; step < 10 && f.table.hand; step++)
-    await f.run(() => niuniu.tick(f.io, f.table, f.table.hand.deadline));
+    await f.run(() => niuniu.tick(f.io, f.engineTable, f.table.hand.deadline));
   const commands = f.authority.calls.filter((c) => c.method === "settlement");
   assert.equal(commands.length, 2);
   assert.deepEqual(commands[0].request, commands[1].request);

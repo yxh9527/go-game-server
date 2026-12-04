@@ -27,7 +27,7 @@ async function launch(t, workers) {
     client_web_port: port,
     client_web_workers: workers,
   });
-  const child = spawn(process.execPath, ["client-web/src/boot.ts"], {
+  const child = spawn(process.execPath, ["--import", "tsx", "client-web/src/boot.ts"], {
     cwd: root,
     windowsHide: true,
     stdio: ["ignore", "pipe", "pipe", "ipc"],

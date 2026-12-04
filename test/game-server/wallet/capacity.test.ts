@@ -1,9 +1,9 @@
-import type { PlayerSession } from "../../../shared/types.ts";
+import type { PlayerSession } from "../../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createAuthoritativeWallet } from "../../../game-server/src/wallet/authoritative.ts";
-import { createRegistry } from "../../../game-server/src/registry.ts";
-import { MAX_CASH_ACCOUNTS, MAX_CASH_STEPS } from "../../../shared/cash-limits.ts";
+import { createAuthoritativeWallet } from "../../../game-server/src/wallet/authoritative";
+import { createRegistry } from "../../../game-server/src/registry";
+import { MAX_CASH_ACCOUNTS, MAX_CASH_STEPS } from "../../../shared/cash-limits";
 
 async function fixture(count) {
   const store = new Map(),

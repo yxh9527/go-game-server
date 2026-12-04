@@ -15,7 +15,7 @@ const files = fs
   .sort()
   .map((file) => path.join(here, file as any));
 if (!files.length) throw new Error("No tests found");
-const result = spawnSync(process.execPath, ["--test", ...args, ...files], {
+const result = spawnSync(process.execPath, ["--import", "tsx", "--test", ...args, ...files], {
   cwd: root,
   stdio: "inherit",
   env: process.env,

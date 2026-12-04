@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { createSmartBet } from "../../../game-server/src/core/smart-bet.ts";
+import { createSmartBet } from "../../../game-server/src/core/smart-bet";
 import type {
   SmartRuntime,
   SmartTable,
@@ -11,10 +10,10 @@ import type {
   SmartProjection,
   SmartRpcResults,
   SmartGateway,
-} from "../../../game-server/src/core/smart-bet-types.ts";
-import type { GameRuntime, RoomState } from "../../../shared/types.ts";
-import { createRegistry } from "../../../game-server/src/registry.ts";
-import { historyFixture } from "../../fixtures/hot-history.mts";
+} from "../../../game-server/src/core/smart-bet-types";
+import type { GameRuntime, RoomState } from "../../../shared/types";
+import { createRegistry } from "../../../game-server/src/registry";
+import * as smartBetModule from "../../../game-server/src/core/smart-bet";
 
 const deferred = () => {
   let resolve!: () => void;
@@ -173,14 +172,11 @@ test("failed smart task inputs are rejected before persistent writes, real wager
   assert.equal(f.state().tasks.size, 1);
 });
 
-test("real smart controller replacement shares an in-flight save and a stale acknowledgement cannot erase the newer queued snapshot", async () => {
+test("smart-bet controllers share an in-flight save and reject a stale acknowledgement for the queued snapshot", async () => {
   const f = fixture(true),
     created = await f.smart.command(f.user, f.request),
     task = f.state().tasks.get(created.taskId!)!,
-    gate = deferred(),
-    hot = historyFixture([
-      fileURLToPath(new URL("../../../game-server/src/core/smart-bet.ts", import.meta.url)),
-    ]);
+    gate = deferred();
   Object.assign(task, { status: "stopped", stopping: true, version: 2 });
   const original = structuredClone(task);
   f.state().pending.set(task.taskId, original);
@@ -195,8 +191,7 @@ test("real smart controller replacement shares an in-flight save and a stale ack
     } as SmartRpcResults[A];
   };
   try {
-    hot.write(0);
-    const old: typeof import("../../../game-server/src/core/smart-bet.ts") = await hot.load(0, 0),
+    const old: typeof import("../../../game-server/src/core/smart-bet") = smartBetModule,
       first = old.createSmartBet(
         f.runtime,
         () => f.game,
@@ -219,8 +214,7 @@ test("real smart controller replacement shares an in-flight save and a stale ack
     };
     const newer = structuredClone(task);
     owner.pending.set(task.taskId, newer);
-    hot.write(1);
-    const next: typeof import("../../../game-server/src/core/smart-bet.ts") = await hot.load(0, 1),
+    const next: typeof import("../../../game-server/src/core/smart-bet") = smartBetModule,
       second = next.createSmartBet(
         f.runtime,
         () => f.game,
@@ -241,27 +235,19 @@ test("real smart controller replacement shares an in-flight save and a stale ack
     assert.equal(f.bets, 0);
   } finally {
     gate.resolve();
-    hot.close();
   }
 });
 
 test("task stop after one accepted wager waits for its settlement and replacement hooks count the original result once", async () => {
   const f = fixture(),
     created = await f.smart.command(f.user, f.request),
-    task = f.state().tasks.get(created.taskId!)!,
-    hot = historyFixture([
-      fileURLToPath(new URL("../../../game-server/src/core/smart-bet.ts", import.meta.url)),
-    ]);
+    task = f.state().tasks.get(created.taskId!)!;
   await f.smart.tick(f.table as RoomState);
   await f.smart.flush();
   assert.equal(f.bets, 1);
   assert.equal(task.pendingInning, 1);
-  try {
-    hot.write(0);
-    const module: typeof import("../../../game-server/src/core/smart-bet.ts") = await hot.load(
-        0,
-        0,
-      ),
+  {
+    const module: typeof import("../../../game-server/src/core/smart-bet") = smartBetModule,
       next = module.createSmartBet(
         f.runtime,
         () => f.game,
@@ -288,7 +274,5 @@ test("task stop after one accepted wager waits for its settlement and replacemen
     await next.tick(f.table as RoomState);
     assert.equal(f.bets, 1);
     assert.equal(f.state().tasks.get(task.taskId), task);
-  } finally {
-    hot.close();
   }
 });

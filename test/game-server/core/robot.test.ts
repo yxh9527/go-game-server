@@ -1,22 +1,19 @@
-import type { HoldemEntryTable } from "../../../game-server/src/games/holdem/entry-types.ts";
-import type { ZjhCreatedTable, ZjhTable } from "../../../game-server/src/games/zjh/types.ts";
-import { fixtureGameContext } from "../../fixtures/game-context.ts";
-import type { PlayerSession } from "../../../shared/types.ts";
-import { importHotModule } from "../../../shared/hot-import.ts";
+import type { HoldemEntryTable } from "../../../game-server/src/games/holdem/entry-types";
+import type { ZjhCreatedTable, ZjhTable } from "../../../game-server/src/games/zjh/types";
+import { fixtureGameContext } from "../../fixtures/game-context";
+import type { PlayerSession } from "../../../shared/types";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { HoldemGame } from "../../../game-server/src/games/holdem/HoldemGame.ts";
-import { ZjhGame } from "../../../game-server/src/games/zjh/ZjhGame.ts";
-const robot = await importHotModule(
-  new URL("../../../game-server/src/core/robot.ts", import.meta.url).href,
-  "room-runtime-regression",
-);
-import { SeatGame } from "../../../game-server/src/core/SeatGame.ts";
-import { PUSH } from "../../../game-server/src/messages.ts";
-import { OP } from "../../../game-server/src/games/holdem/op.ts";
-import { ZJH_OP, ZJH_SEND } from "../../../game-server/src/games/zjh/messages.ts";
-import { SEND } from "../../../game-server/src/messages.ts";
-import { ROOM_LIFETIME_MS } from "../../../game-server/src/core/room-lifecycle.ts";
+import { HoldemGame } from "../../../game-server/src/games/holdem/HoldemGame";
+import { ZjhGame } from "../../../game-server/src/games/zjh/ZjhGame";
+import * as robot from "../../../game-server/src/core/robot";
+import { SeatGame } from "../../../game-server/src/core/SeatGame";
+import { PUSH } from "../../../game-server/src/messages";
+import { OP } from "../../../game-server/src/games/holdem/op";
+import { ZJH_OP, ZJH_SEND } from "../../../game-server/src/games/zjh/messages";
+import { SEND } from "../../../game-server/src/messages";
+import { ROOM_LIFETIME_MS } from "../../../game-server/src/core/room-lifecycle";
+import type { SeatTickContext, SeatTickGame } from "../../../game-server/src/core/seat-tick-types";
 
 for (const minimum of [2, 4]) {
   test(
@@ -180,7 +177,7 @@ function fixture(t, type = 19, overrides: Record<string, any> = {}) {
   game.watch(table, { userId: 42, name: "human observer", wallet: 10000 });
   const traffic = (ms = 0, rng = () => 0.5) => {
     now += ms;
-    robot.tickRoom(game, ctx, now, rng);
+    robot.tickRoom(game as unknown as SeatTickGame, fixtureGameContext<SeatTickContext>(ctx), now, rng);
   };
   const step = async (ms = 1000) => {
     now += ms;
@@ -527,14 +524,16 @@ test("room guards stop traffic for reserves, tournaments, admission and expiry",
       changes,
     ) as unknown as ReturnType<typeof f.game.createTable>;
     const ctx = { ...f.ctx, table };
-    f.robot.tickRoom(f.game, ctx, f.now());
-    f.robot.tickRoom(f.game, ctx, f.now() + 60000);
+    const game = f.game as unknown as SeatTickGame;
+    const tickContext = fixtureGameContext<SeatTickContext>(ctx);
+    f.robot.tickRoom(game, tickContext, f.now());
+    f.robot.tickRoom(game, tickContext, f.now() + 60000);
     assert.equal(table.robotTraffic, undefined);
     assert.equal(table.members.length, 0);
   }
 });
 
-test("hot update retains arrival timers, bankroll, minimum stay and cooldown", async (t) => {
+test("robot traffic honors arrival timers, bankroll, minimum stay and cooldown", async (t) => {
   const f = fixture(t, 19, { minStayMs: 5000 });
   f.table.botTarget = 1;
   f.traffic();
@@ -543,25 +542,22 @@ test("hot update retains arrival timers, bankroll, minimum stay and cooldown", a
   const state = f.table.robotTraffic;
   const profile = [...state.profiles.values()][0];
   const total = f.funds();
-  const { HoldemGame: Reloaded } = await import(
-    new URL("../../../game-server/src/games/holdem/HoldemGame.ts?v=traffic-reload", import.meta.url)
-      .href
-  );
-  const reloaded = new Reloaded();
+  const next = new HoldemGame();
+  const ctx = fixtureGameContext<Parameters<HoldemGame["tick"]>[0]>(f.ctx);
   (f.table.cfg.robot_behavior as Record<string, unknown>).joinProbability = 0;
   (f.table.cfg.robot_behavior as Record<string, unknown>).leaveProbability = 1;
-  reloaded.tick(f.ctx);
+  next.tick(ctx);
   assert.equal(f.table.robotTraffic, state);
   assert.equal(f.table.members.length, 1);
   f.advance(3000);
-  reloaded.tick(f.ctx);
+  next.tick(ctx);
   assert.equal(f.table.members.length, 1);
   f.advance(1000);
-  reloaded.tick(f.ctx);
+  next.tick(ctx);
   assert.equal(f.table.members.length, 0);
   assert.equal(profile.session.wallet, total);
   const until = profile.canSitAt;
-  reloaded.tick(f.ctx);
+  next.tick(ctx);
   assert.equal(profile.canSitAt, until);
   assert.equal(f.table.createdAt, 1_800_000_000_000);
 });
@@ -590,7 +586,7 @@ test("observer retirement releases profiles without reusing ranking identities",
   assert.notEqual(f.table.members[0].uid, uid);
 });
 
-test("legacy bots keep their chips across hot adoption without minting reserve funds", (t) => {
+test("already seated bots keep their chips without minting reserve funds", (t) => {
   const f = fixture(t, 19, { joinProbability: 0 });
   f.table.members.push({ uid: 90000001, pos: 0, point: 777, bot: true, name: "existing" });
   f.traffic();

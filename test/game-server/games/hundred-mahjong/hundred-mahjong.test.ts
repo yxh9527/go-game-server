@@ -1,18 +1,18 @@
-import type { PlayerSession, GameRuntime, RoomState } from "../../../../shared/types.ts";
-import type { BairenSession } from "../../../../game-server/src/core/bairen-entry-types.ts";
-import type { HundredMahjongHand } from "../../../../game-server/src/games/hundred-mahjong/types.ts";
-import { fixtureGameContext } from "../../../fixtures/game-context.ts";
+import type { PlayerSession, GameRuntime, RoomState } from "../../../../shared/types";
+import type { BairenSession } from "../../../../game-server/src/core/bairen-entry-types";
+import type { HundredMahjongHand } from "../../../../game-server/src/games/hundred-mahjong/types";
+import { fixtureGameContext } from "../../../fixtures/game-context";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seedRooms } from "../../../../cache/rpc/seed.ts";
-import { HundredMahjongGame } from "../../../../game-server/src/games/hundred-mahjong/HundredMahjongGame.ts";
-import * as cards from "../../../../game-server/src/games/hundred-mahjong/hand.ts";
-import * as engine from "../../../../game-server/src/games/hundred-mahjong/engine.ts";
-import { roomRules } from "../../../../game-server/src/games/hundred-mahjong/config.ts";
-import { createHandler } from "../../../../game-server/src/create-handler.ts";
-import { createRegistry, findConfig } from "../../../../game-server/src/registry.ts";
-import { encodeFrame, decodeFrame } from "../../../../game-server/src/codec.ts";
-import { SEND } from "../../../../game-server/src/messages.ts";
+import { seedRooms } from "../../../../cache/rpc/seed";
+import { HundredMahjongGame } from "../../../../game-server/src/games/hundred-mahjong/HundredMahjongGame";
+import * as cards from "../../../../game-server/src/games/hundred-mahjong/hand";
+import * as engine from "../../../../game-server/src/games/hundred-mahjong/engine";
+import { roomRules } from "../../../../game-server/src/games/hundred-mahjong/config";
+import { createHandler } from "../../../../game-server/src/create-handler";
+import { createRegistry, findConfig } from "../../../../game-server/src/registry";
+import { encodeFrame, decodeFrame } from "../../../../game-server/src/codec";
+import { SEND } from "../../../../game-server/src/messages";
 const tiles = (dots) => dots.map((n) => (n === 0 ? 29 : n - 1));
 function fixture() {
   const game = new HundredMahjongGame(),
@@ -230,7 +230,7 @@ test("ties refund main bets, side bets settle independently and personal results
   assert.equal(f.session.wallet, expected);
   assert.equal(f.table.ways[1].ways.length, count);
 });
-test("an unpaid settlement retries after hot reload without paying the first player twice", async () => {
+test("an unpaid settlement retries without paying the first player twice", async () => {
   const f = fixture();
   f.start();
   const other = { userId: 12, wallet: 1000000 };
@@ -256,12 +256,7 @@ test("an unpaid settlement retries after hot reload without paying the first pla
   };
   await assert.rejects(engine.settleRound(f.ctx));
   failing = false;
-  const hot = await import(
-    new URL(
-      "../../../../game-server/src/games/hundred-mahjong/engine.ts?v=mj-retry",
-      import.meta.url,
-    ).href
-  );
+  const hot = engine;
   await hot.settleRound(f.ctx);
   assert.deepEqual(paid, [11, 12]);
   assert.equal(f.table.ways[1].ways.length, 1);
@@ -272,7 +267,6 @@ test("native 26 spectator host and independent 62 connection retain isolated ide
     registry = createRegistry(),
     runtime: GameRuntime = {
       env: "dev",
-      hotVersion: "hundred-mahjong-test",
       configs,
       registry,
       findConfig,

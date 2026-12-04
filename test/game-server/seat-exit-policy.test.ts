@@ -1,25 +1,25 @@
-import { fixtureGameContext } from "../fixtures/game-context.ts";
-import { SeatGame } from "../../game-server/src/core/SeatGame.ts";
-import type { HoldemEntryTable } from "../../game-server/src/games/holdem/entry-types.ts";
-import type { ZjhCreatedTable, ZjhTable } from "../../game-server/src/games/zjh/types.ts";
-import type { GameRuntime, PlayerSession } from "../../shared/types.ts";
+import { fixtureGameContext } from "../fixtures/game-context";
+import { SeatGame } from "../../game-server/src/core/SeatGame";
+import type { HoldemEntryTable } from "../../game-server/src/games/holdem/entry-types";
+import type { ZjhCreatedTable, ZjhTable } from "../../game-server/src/games/zjh/types";
+import type { GameRuntime, PlayerSession } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHandler } from "../../game-server/src/create-handler.ts";
-import { createRegistry } from "../../game-server/src/registry.ts";
-import { encodeFrame, decodeFrame } from "../../game-server/src/codec.ts";
-import { SEND, PUSH } from "../../game-server/src/messages.ts";
-import { HoldemGame } from "../../game-server/src/games/holdem/HoldemGame.ts";
-import { ZjhGame } from "../../game-server/src/games/zjh/ZjhGame.ts";
-import { loadGames, gameOf } from "../../game-server/src/games/catalog.ts";
-import { seedRooms } from "../../cache/rpc/seed.ts";
-import { ZJH_SEND, ZJH_OP } from "../../game-server/src/games/zjh/messages.ts";
-import { OP } from "../../game-server/src/games/holdem/op.ts";
-import * as niuniu from "../../game-server/src/games/niuniu/engine.ts";
-import * as sss from "../../game-server/src/games/sss/engine.ts";
-import * as blackjack from "../../game-server/src/games/blackjack/engine.ts";
-import * as sgay from "../../game-server/src/games/sgay/engine.ts";
-import * as mahjong from "../../game-server/src/games/mahjong/engine.ts";
+import { createHandler } from "../../game-server/src/create-handler";
+import { createRegistry } from "../../game-server/src/registry";
+import { encodeFrame, decodeFrame } from "../../game-server/src/codec";
+import { SEND, PUSH } from "../../game-server/src/messages";
+import { HoldemGame } from "../../game-server/src/games/holdem/HoldemGame";
+import { ZjhGame } from "../../game-server/src/games/zjh/ZjhGame";
+import { loadGames, gameOf } from "../../game-server/src/games/catalog";
+import { seedRooms } from "../../cache/rpc/seed";
+import { ZJH_SEND, ZJH_OP } from "../../game-server/src/games/zjh/messages";
+import { OP } from "../../game-server/src/games/holdem/op";
+import * as niuniu from "../../game-server/src/games/niuniu/engine";
+import * as sss from "../../game-server/src/games/sss/engine";
+import * as blackjack from "../../game-server/src/games/blackjack/engine";
+import * as sgay from "../../game-server/src/games/sgay/engine";
+import * as mahjong from "../../game-server/src/games/mahjong/engine";
 
 async function fixture(roomType = 19) {
   const game = (roomType === 25 ? new ZjhGame() : new HoldemGame()) as unknown as SeatGame<
@@ -30,14 +30,13 @@ async function fixture(roomType = 19) {
   table.botTarget = 0;
   registry.setTable(
     table.roomId,
-    table as unknown as import("../../shared/types.ts").RoomState,
+    table as unknown as import("../../shared/types").RoomState,
     7,
     game.id,
   );
   const credits = [],
     runtime: GameRuntime = {
       env: "dev",
-      hotVersion: "seat-exit-policy",
       registry,
       configs: [],
       findConfig: () => null,
@@ -59,7 +58,7 @@ async function fixture(roomType = 19) {
       },
       log: { info() {}, error() {} },
     };
-  let handler = await createHandler(runtime);
+  const handler = await createHandler(runtime);
   function connect(uid, point = 5000) {
     const frames = [],
       ws = { readyState: 1, send: (data) => frames.push(decodeFrame(data)) };
@@ -96,10 +95,6 @@ async function fixture(roomType = 19) {
       return handler;
     },
     request: (p, id, body?: any) => handler.onMessage(p.ws, encodeFrame(id, body)),
-    async reload() {
-      runtime.hotVersion += "-next";
-      handler = await createHandler(runtime);
-    },
   };
 }
 
@@ -154,7 +149,6 @@ for (const type of [19, 25])
       );
       assert.equal(f.credits.length, 0);
       assert.equal((p.member as any).pendingDeparture, undefined);
-      await f.reload();
       assert.equal(f.table.hand, hand);
       assert.equal((p.member as any).standAfterRound, true);
       const all = new Map<any, any>(players.map((p) => [p.member.uid, p]));
@@ -197,7 +191,7 @@ test("seated players cannot bypass exit policy by requesting another game room",
 });
 
 test("all normal seat games enforce leave-after-standing, while hundred rooms exit directly", async () => {
-  const games = await loadGames("seat-exit-all-types");
+  const games = await loadGames();
   for (const type of [19, 24, 25, 26, 27, 28, 30, 31, 32, 50]) {
     const registry = createRegistry(),
       game = gameOf(games, type),
@@ -237,7 +231,6 @@ test("all normal seat games enforce leave-after-standing, while hundred rooms ex
     registry.bind(ws, session);
     const handler = await createHandler({
       env: "dev",
-      hotVersion: "exit-types-" + type,
       registry,
       configs: [],
       findConfig: () => null,
@@ -278,7 +271,7 @@ for (const [type, name, engine] of [
     name +
       ": actual dealing, deferred standing, settlement and explicit exit preserve the room and balance",
     async () => {
-      const games = await loadGames("seat-exit-full-" + type),
+      const games = await loadGames(),
         game = gameOf(games, type),
         registry = createRegistry();
       const cfg = seedRooms().find(
@@ -307,7 +300,6 @@ for (const [type, name, engine] of [
       };
       const runtime: GameRuntime = {
         env: "dev",
-        hotVersion: "full-seat-policy-" + type,
         registry,
         configs: [],
         findConfig: () => null,
@@ -330,7 +322,7 @@ for (const [type, name, engine] of [
         },
       };
       registry.setTable(table.roomId, table, 7, game.id);
-      let handler = await createHandler(runtime);
+      const handler = await createHandler(runtime);
       const count = [26, 28, 30].includes(type as any) ? table.roomRules.maxPeople : 2;
       for (let pos = 0; pos < count; pos++) {
         const uid = pos + 1,
@@ -383,8 +375,6 @@ for (const [type, name, engine] of [
       await request(SEND.SEND_STANDUP);
       assert.ok(table.members.includes(own.member));
       assert.equal(credits.length, 0);
-      runtime.hotVersion += "-reload";
-      handler = await createHandler(runtime);
       assert.equal(table.hand, hand);
       assert.equal(own.member.standAfterRound, true);
       let now = 1000;

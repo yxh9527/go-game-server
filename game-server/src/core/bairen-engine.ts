@@ -1,6 +1,6 @@
-import type { RoomState, PlayerSession } from "../../../shared/types.ts";
-import type { HundredBet } from "./hundred-types.ts";
-import type { BairenSession } from "./bairen-entry-types.ts";
+import type { RoomState, PlayerSession } from "../../../shared/types";
+import type { HundredBet } from "./hundred-types";
+import type { BairenSession } from "./bairen-entry-types";
 import type {
   BairenAdapter,
   BairenPhases,
@@ -14,42 +14,22 @@ import type {
   BairenBetRequest,
   BairenCancelRequest,
   BairenSettlement,
-} from "./bairen-engine-types.ts";
-import type { AuthorityTable } from "../wallet/authority-types.ts";
-import type { FinanceSettlementInput } from "../wallet/round-types.ts";
+} from "./bairen-engine-types";
+import type { AuthorityTable } from "../wallet/authority-types";
+import type { FinanceSettlementInput } from "../wallet/round-types";
 import type {
   DevelopmentHundredHistoryExports,
   HundredHistoryTable,
-} from "./hundred-history-types.ts";
-import { rel } from "../rel.ts";
-import { env } from "../../../shared/rpc/env.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { credit, debit, walletOf, walletSucceeded, walletRejected } = await rel<
-  typeof import("../wallet/index.ts")
->(import.meta.url, "../wallet/index.ts", v);
-const { scoreAmount, validWager, checkedTotal, beforeWagerDeadline } = await rel<
-  typeof import("./wager.ts")
->(import.meta.url, "./wager.ts", v);
-const { PUSH } = await rel<typeof import("../messages.ts")>(import.meta.url, "../messages.ts", v);
-const { hundredWalletContext } = await rel<typeof import("./robot.ts")>(
-  import.meta.url,
-  "./robot.ts",
-  v,
-);
-const { canAddHundredBettor } = await rel<typeof import("../../../shared/cash-limits.ts")>(
-  import.meta.url,
-  "../../../shared/cash-limits.ts",
-  v,
-);
-const { wagerFinance, creditFinance, financeRound, usesLottery } = await rel<
-  typeof import("./hundred-finance.ts")
->(import.meta.url, "./hundred-finance.ts", v);
+} from "./hundred-history-types";
+import { env } from "../../../shared/rpc/env";
+const { credit, debit, walletOf, walletSucceeded, walletRejected } = await import("../wallet/index");
+const { scoreAmount, validWager, checkedTotal, beforeWagerDeadline } = await import("./wager");
+const { PUSH } = await import("../messages");
+const { hundredWalletContext } = await import("./robot");
+const { canAddHundredBettor } = await import("../../../shared/cash-limits");
+const { wagerFinance, creditFinance, financeRound, usesLottery } = await import("./hundred-finance");
 const history = env.isDev
-  ? await rel<DevelopmentHundredHistoryExports>(
-      import.meta.url,
-      "../../../cache/game-server/hundred-history.ts",
-      v,
-    )
+  ? ((await import("../../../cache/game-server/hundred-history")) as unknown as DevelopmentHundredHistoryExports)
   : null;
 
 export const PHASE = Object.freeze({
@@ -727,7 +707,6 @@ export function createBairenEngine(adapter: BairenAdapter) {
     if (table.state === PHASE.DEALING) {
       table.state = PHASE.BETTING;
       // Incremental BETTING starts the original card's fixed 20-second clock.
-      // Read the current hot module config; resident rooms retain older objects.
       table.phaseEndsAt =
         now + (ctx.gameConfig?.betSeconds || table.config.betSeconds || 20) * 1000;
       pushRoomState(io, table, { dealPokers: visibleCards(table.hand, table.rules) });

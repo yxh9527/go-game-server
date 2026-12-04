@@ -1,4 +1,4 @@
-import { userInfoOf } from "../../game-server/src/core/member.ts";
+import { userInfoOf } from "../../game-server/src/core/member";
 import type {
   ZjhTable,
   ZjhHand,
@@ -9,7 +9,7 @@ import type {
   ZjhHistoryRequest,
   ZjhHistoryPayload,
   ZjhHistoryDetail,
-} from "../../game-server/src/games/zjh/types.ts";
+} from "../../game-server/src/games/zjh/types";
 
 export function recordHand(
   table: ZjhTable,

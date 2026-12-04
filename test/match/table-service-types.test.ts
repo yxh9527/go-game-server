@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createTournamentTables } from "../../match/src/tables.ts";
+import { createTournamentTables } from "../../match/src/tables";
 import { WebSocketServer } from "ws";
-import { verifyControl } from "../../shared/tournament-control.ts";
-import type { GameRuntime } from "../../shared/types.ts";
-import type { TournamentTableRow } from "../../match/src/table-service-types.ts";
+import { verifyControl } from "../../shared/tournament-control";
+import type { GameRuntime } from "../../shared/types";
+import type { TournamentTableRow } from "../../match/src/table-service-types";
 
 async function fixture(t: { after(callback: () => unknown): unknown }) {
   const calls: { address: string; secret: string; payload: Record<string, unknown> }[] = [],
@@ -72,7 +72,6 @@ async function fixture(t: { after(callback: () => unknown): unknown }) {
   };
   const runtime: GameRuntime = {
     env: "prod",
-    hotVersion: "table-service-test",
     config: {
       match_control_secret: "isolated-secret",
       game_servers: [
@@ -132,7 +131,6 @@ test("invalid blind plans retain the original client error conversion and missin
   await assert.rejects(service.blindPlan(f.row), { status: 400 });
   const absent: GameRuntime = {
     env: "dev",
-    hotVersion: "missing-directory",
     config: { tournament_scheduler: false },
   };
   const local = await createTournamentTables(absent);

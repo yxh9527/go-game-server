@@ -1,4 +1,4 @@
-import type { MahjongRobotTableView } from "../../../../game-server/src/games/mahjong/engine-types.ts";
+import type { MahjongRobotTableView } from "../../../../game-server/src/games/mahjong/engine-types";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -7,11 +7,11 @@ import {
   chooseQue,
   decisionContext,
   danger,
-} from "../../../../game-server/src/games/mahjong/robot.ts";
-import { roomRules } from "../../../../game-server/src/games/mahjong/config.ts";
-import { suit, contains } from "../../../../game-server/src/games/mahjong/tiles.ts";
-import { MahjongGame } from "../../../../game-server/src/games/mahjong/MahjongGame.ts";
-import * as engine from "../../../../game-server/src/games/mahjong/engine.ts";
+} from "../../../../game-server/src/games/mahjong/robot";
+import { roomRules } from "../../../../game-server/src/games/mahjong/config";
+import { suit, contains } from "../../../../game-server/src/games/mahjong/tiles";
+import { MahjongGame } from "../../../../game-server/src/games/mahjong/MahjongGame";
+import * as engine from "../../../../game-server/src/games/mahjong/engine";
 
 test("known human waits change discard and prevent a robbable added kong", () => {
   const cards = [4, 8, 9, 10, 11, 12, 13, 14, 18, 19, 20, 21, 22, 23];

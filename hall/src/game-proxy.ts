@@ -1,8 +1,8 @@
 import { WebSocket, WebSocketServer } from "ws";
 import type { RawData } from "ws";
 import type { Server } from "node:http";
-import type { HallProxyLogger } from "./boot-types.ts";
-import { MAX_FRAME_BYTES } from "../../game-server/src/codec.ts";
+import type { HallProxyLogger } from "./boot-types";
+import { MAX_FRAME_BYTES } from "../../game-server/src/codec";
 
 /**
  * 网页客户端会拼 wss://domain；dev 下大厅用 HTTP，下发页面时改成 ws://。

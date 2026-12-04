@@ -1,7 +1,7 @@
-import type { GameKind } from "../../../shared/types.ts";
-import type { FairPersistence, StoredFairProof } from "./fair-types.ts";
-import type { PlayerNote } from "../../../shared/player-panel-types.ts";
-import type { HundredSubscriptionSession } from "./hundred-subscription-types.ts";
+import type { GameKind } from "../../../shared/types";
+import type { FairPersistence, StoredFairProof } from "./fair-types";
+import type { PlayerNote } from "../../../shared/player-panel-types";
+import type { HundredSubscriptionSession } from "./hundred-subscription-types";
 
 export interface RoomTransportSocket {
   readyState: number;
@@ -47,9 +47,9 @@ export interface RoomTransportRuntime {
 }
 export interface RoomTransportContext {
   runtime: RoomTransportRuntime;
-  PUSH: typeof import("../messages.ts").PUSH;
-  codec: Pick<typeof import("../codec.ts"), "encodeFrame">;
-  seatView: Pick<typeof import("./seat-view.ts"), "projectSeatMessage" | "needsSeatViewRefresh">;
+  PUSH: typeof import("../messages").PUSH;
+  codec: Pick<typeof import("../codec"), "encodeFrame">;
+  seatView: Pick<typeof import("./seat-view"), "projectSeatMessage" | "needsSeatViewRefresh">;
   fair: {
     deliverAfterFairProof(
       table: RoomTransportTable | null,
@@ -61,5 +61,5 @@ export interface RoomTransportContext {
   subscriptionsModule: {
     hundredContexts(session: RoomTransportSession, table: RoomTransportTable): number[];
   };
-  projectPlayerNotes: typeof import("../../../shared/player-panel.ts").projectPlayerNotes;
+  projectPlayerNotes: typeof import("../../../shared/player-panel").projectPlayerNotes;
 }

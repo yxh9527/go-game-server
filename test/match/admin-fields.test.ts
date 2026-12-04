@@ -1,16 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../fixtures/hot-history.mts";
-import { createAdminFields } from "../fixtures/legacy-match-ui/admin-forms.ts";
+import { createAdminFields } from "../fixtures/legacy-match-ui/admin-forms";
 import type {
   AdminFieldContext,
   AdminFieldData,
   AdminInputType,
   AdminMetadataKind,
   AdminMetadataOption,
-} from "../fixtures/legacy-match-ui/admin-field-types.ts";
+} from "../fixtures/legacy-match-ui/admin-field-types";
 
 // Minimal fixture for the DOM capabilities used here, including value's native
 // string conversion. Full-page syntax/UI regressions remain in existing tests.
@@ -232,39 +230,27 @@ test("serialized field factory runs without module globals and keeps date, numer
   void verify;
 });
 
-test("real field module replacement retains old rendered control ownership and reads new metadata without rewriting existing edits", async () => {
-  const hot = historyFixture([
-      fileURLToPath(new URL("../fixtures/legacy-match-ui/admin-forms.ts", import.meta.url)),
-    ]),
-    x = fixture();
-  try {
-    hot.write(0);
-    const old: typeof import("../fixtures/legacy-match-ui/admin-forms.ts") = await hot.load(0, 0),
-      first = old.createAdminFields(x.context);
-    first.buildMatchFields(html(x.container), { init_point: 100, ticket_id: 1 });
-    const controls = fields(x.container),
-      chips = controls.get("init_point")!;
-    chips.value = 150;
-    hot.write(1);
-    const next: typeof old = await hot.load(0, 1);
-    assert.notEqual(old.createAdminFields, next.createAdminFields);
-    const current = next.createAdminFields(x.context);
-    const data = { init_point: 100 };
-    current.mergeFields(html(x.container), data);
-    assert.equal(data.init_point, 150);
-    assert.equal(fields(x.container).get("init_point"), chips);
-    x.replace({ tickets: [{ id: 8, name: "new identity ticket" }], blinds: [], awards: [] });
-    const other = new Element("div");
-    first.buildMatchFields(html(other), { ticket_id: 8 });
-    assert.deepEqual(
-      fields(other)
-        .get("ticket_id")
-        ?.children.map((option) => option.value),
-      ["0", "8"],
-    );
-    assert.equal(chips.value, "150");
-    assert.equal(controls.get("ticket_id")?.value, "1");
-  } finally {
-    hot.close();
-  }
+test("independent field factories retain existing control ownership when reading new metadata", async () => {
+  const x = fixture();
+  const first = createAdminFields(x.context);
+  first.buildMatchFields(html(x.container), { init_point: 100, ticket_id: 1 });
+  const controls = fields(x.container),
+    chips = controls.get("init_point")!;
+  chips.value = 150;
+  const current = createAdminFields(x.context);
+  const data = { init_point: 100 };
+  current.mergeFields(html(x.container), data);
+  assert.equal(data.init_point, 150);
+  assert.equal(fields(x.container).get("init_point"), chips);
+  x.replace({ tickets: [{ id: 8, name: "new identity ticket" }], blinds: [], awards: [] });
+  const other = new Element("div");
+  first.buildMatchFields(html(other), { ticket_id: 8 });
+  assert.deepEqual(
+    fields(other)
+      .get("ticket_id")
+      ?.children.map((option) => option.value),
+    ["0", "8"],
+  );
+  assert.equal(chips.value, "150");
+  assert.equal(controls.get("ticket_id")?.value, "1");
 });

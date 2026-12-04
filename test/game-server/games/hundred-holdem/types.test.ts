@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../../../fixtures/hot-history.mts";
-import type { TableIO } from "../../../../game-server/src/core/game-types.ts";
-import type { BairenSession } from "../../../../game-server/src/core/bairen-entry-types.ts";
-import type { BairenEngineIO } from "../../../../game-server/src/core/bairen-engine-types.ts";
-import { visibleCards } from "../../../../game-server/src/games/hundred-holdem/hand.ts";
+import type { TableIO } from "../../../../game-server/src/core/game-types";
+import type { BairenSession } from "../../../../game-server/src/core/bairen-entry-types";
+import type { BairenEngineIO } from "../../../../game-server/src/core/bairen-engine-types";
+import { visibleCards } from "../../../../game-server/src/games/hundred-holdem/hand";
+import { HundredHoldemGame } from "../../../../game-server/src/games/hundred-holdem/HundredHoldemGame";
+import * as BairenGameModule from "../../../../game-server/src/core/BairenGame";
 
 for (const [mode, visible] of [
   [1, 0],
@@ -17,25 +17,11 @@ for (const [mode, visible] of [
   test(
     "typed hundred holdem mode " +
       mode +
-      " keeps original disclosure, rankings and settlement through wrapper replacement",
+      " keeps original disclosure, rankings and settlement",
     async (t) => {
       let now = 1800000000000;
       t.mock.method(Date, "now", () => now);
       t.mock.method(Math, "random", () => 0.42);
-      const runtime = historyFixture(
-        [
-          "core/HundredGame",
-          "core/BairenGame",
-          "core/bairen-engine",
-          "games/hundred-holdem/config",
-          "games/hundred-holdem/hand",
-          "games/hundred-holdem/engine",
-          "games/hundred-holdem/HundredHoldemGame",
-          "games/hundred-holdem/index",
-        ].map((name) =>
-          fileURLToPath(new URL("../../../../game-server/src/" + name + ".ts", import.meta.url)),
-        ),
-      );
       const session: BairenSession = { userId: 42, wallet: 10000 };
       let release!: () => void,
         started!: () => void,
@@ -69,15 +55,8 @@ for (const [mode, visible] of [
         },
       };
       try {
-        runtime.write(0);
-        const { default: game } = (await runtime.load(
-          7,
-          0,
-        )) as typeof import("../../../../game-server/src/games/hundred-holdem/index.ts");
-        const { BairenGame } = (await runtime.load(
-          1,
-          0,
-        )) as typeof import("../../../../game-server/src/core/BairenGame.ts");
+        const game = new HundredHoldemGame();
+        const { BairenGame } = (BairenGameModule) as typeof import("../../../../game-server/src/core/BairenGame");
         assert.equal(game.createTable, BairenGame.prototype.createTable);
         const table = game.createTable(700000, 50, {
           play_mode: mode,
@@ -113,13 +92,8 @@ for (const [mode, visible] of [
         const task = game.tick(ctx);
         assert.ok(task);
         await began;
-        runtime.write(1);
-        const { default: next } = (await runtime.load(
-          7,
-          1,
-        )) as typeof import("../../../../game-server/src/games/hundred-holdem/index.ts");
-        next.config = { ...next.config, betSeconds: 1, fallbackOdds: { [area]: 999 } };
-        assert.equal(next.tick(ctx), task);
+        game.config = { ...game.config, betSeconds: 1, fallbackOdds: { [area]: 999 } };
+        assert.equal(game.tick(ctx), task);
         assert.equal(table.hundredCycleTask, task);
         assert.equal(table.hand, hand);
         assert.equal(hand.playerRank, rank);
@@ -135,13 +109,12 @@ for (const [mode, visible] of [
         assert.equal(hand.settled, true);
         assert.equal(table.hundredCycleTask, null);
         assert.equal(hand.settlements!.get(42)!.realScore, expected);
-        assert.equal(await next.engine.settleRound(ctx), false);
+        assert.equal(await game.engine.settleRound(ctx), false);
         assert.equal(credits, 1);
         assert.equal(table.playerBets, bets);
         assert.equal(hand.playerRank, rank);
       } finally {
         release();
-        runtime.close();
       }
     },
   );

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { moneyToScore, scoreToMoney } from "../../game-server/src/wallet/round-finance.ts";
+import { moneyToScore, scoreToMoney } from "../../game-server/src/wallet/round-finance";
 export const signedFinanceScore = (value) =>
   value.startsWith("-") ? -moneyToScore(value.slice(1)) : moneyToScore(value);
 

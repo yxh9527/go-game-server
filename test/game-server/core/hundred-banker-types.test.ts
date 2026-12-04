@@ -1,27 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../../fixtures/hot-history.mts";
-import { BaccaratGame } from "../../../game-server/src/games/baccarat/BaccaratGame.ts";
-import type { TableIO } from "../../../game-server/src/core/game-types.ts";
-import type { WalletSession } from "../../../game-server/src/wallet/types.ts";
-import type { HundredBankerResult } from "../../../game-server/src/core/hundred-banker-types.ts";
+import { BaccaratGame } from "../../../game-server/src/games/baccarat/BaccaratGame";
+import type { TableIO } from "../../../game-server/src/core/game-types";
+import type { WalletSession } from "../../../game-server/src/wallet/types";
+import type { HundredBankerResult } from "../../../game-server/src/core/hundred-banker-types";
+import * as hundredBankerModule from "../../../game-server/src/core/hundred-banker";
 
-function fixture() {
-  return historyFixture(
-    ["hundred-banker", "hundred-finance"].map((name) =>
-      fileURLToPath(new URL("../../../game-server/src/core/" + name + ".ts", import.meta.url)),
-    ),
-  );
-}
 const groups = [
   [1, 2, 3, 9],
   [4, 5, 6, 7, 8],
 ];
 
 test("typed banker retains its funding wait and dual-region responsibility across replacement without repeating debit", async () => {
-  const runtime = fixture(),
-    game = new BaccaratGame();
+  const game = new BaccaratGame();
   const table = game.createTable(700000, 58, { play_mode: 0, robot_behavior: { enabled: false } });
   const session = { userId: 42, wallet: 100000 },
     debits: number[] = [];
@@ -59,11 +50,7 @@ test("typed banker retains its funding wait and dual-region responsibility acros
   };
   const ctx = { table, session, io, send() {} };
   try {
-    runtime.write(0);
-    const old = (await runtime.load(
-      0,
-      0,
-    )) as typeof import("../../../game-server/src/core/hundred-banker.ts");
+    const old = (hundredBankerModule) as typeof import("../../../game-server/src/core/hundred-banker");
     old.request(ctx, 6133, { bankerType: 1, amount: 10000, maxWinLoseAmount: 10000 }, groups);
     old.request(ctx, 6133, { bankerType: 2, amount: 20000, maxWinLoseAmount: 20000 }, groups);
     const state = table.hundredBankers!,
@@ -73,8 +60,7 @@ test("typed banker retains its funding wait and dual-region responsibility acros
     const task = old.boundary(ctx, groups)!;
     await began;
     const collateral = state.collaterals;
-    runtime.write(1);
-    const next = (await runtime.load(0, 1)) as typeof old;
+    const next = hundredBankerModule;
     assert.equal(next.boundary(ctx, groups), task);
     assert.equal(state.task, task);
     assert.equal(state.entries, entries);
@@ -115,13 +101,11 @@ test("typed banker retains its funding wait and dual-region responsibility acros
     assert.equal(result.bankersSettled, true);
   } finally {
     release();
-    runtime.close();
   }
 });
 
 test("typed banker preserves an already credited refund while reconnecting and retrying its save after replacement", async () => {
-  const runtime = fixture(),
-    game = new BaccaratGame();
+  const game = new BaccaratGame();
   const table = game.createTable(700000, 58, { play_mode: 0, robot_behavior: { enabled: false } });
   const session = { userId: 42, wallet: 100000 },
     other = { userId: 43, wallet: 100000 };
@@ -163,11 +147,7 @@ test("typed banker preserves an already credited refund while reconnecting and r
   };
   const ctx = { table, session, io, send() {} };
   try {
-    runtime.write(0);
-    const old = (await runtime.load(
-      0,
-      0,
-    )) as typeof import("../../../game-server/src/core/hundred-banker.ts");
+    const old = (hundredBankerModule) as typeof import("../../../game-server/src/core/hundred-banker");
     old.request(ctx, 6133, { bankerType: 1, amount: 20000, maxWinLoseAmount: 20000 }, groups);
     old.request(
       { ...ctx, session: other },
@@ -190,8 +170,7 @@ test("typed banker preserves an already credited refund while reconnecting and r
     assert.equal(refund.credited, true);
     assert.equal(refund.e, first);
     assert.equal(session.wallet, 100000);
-    runtime.write(1);
-    const next = (await runtime.load(0, 1)) as typeof old;
+    const next = hundredBankerModule;
     next.leave(table, session);
     const reconnected = { userId: 42, wallet: session.wallet };
     next.bind(table, reconnected);
@@ -217,6 +196,5 @@ test("typed banker preserves an already credited refund while reconnecting and r
     assert.deepEqual(credits, [20000]);
   } finally {
     release();
-    runtime.close();
   }
 });

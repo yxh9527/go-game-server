@@ -1,5 +1,5 @@
-import type { AdminSubmitEvent } from "./admin-save-types.ts";
-import type { AdminFieldData } from "./admin-field-types.ts";
+import type { AdminSubmitEvent } from "./admin-save-types";
+import type { AdminFieldData } from "./admin-field-types";
 
 export interface AdminMatchEventState {
   blindEditorVersion: number;

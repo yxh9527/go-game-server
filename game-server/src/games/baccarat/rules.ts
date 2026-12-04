@@ -1,4 +1,4 @@
-import type { BaccaratDraw, BaccaratWinner, BaccaratSettings } from "./types.ts";
+import type { BaccaratDraw, BaccaratWinner, BaccaratSettings } from "./types";
 export function baccaratValue(id: number): number {
   const rank = id % 13;
   if (rank === 0) {

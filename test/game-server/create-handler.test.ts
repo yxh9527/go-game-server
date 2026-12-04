@@ -1,27 +1,12 @@
-import type { GameRuntime, PlayerSession } from "../../shared/types.ts";
+import type { GameRuntime, PlayerSession } from "../../shared/types";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createHandler } from "../../game-server/src/create-handler.ts";
-import { createTexasTable } from "../../game-server/src/games/holdem/engine.ts";
-import { createRegistry } from "../../game-server/src/registry.ts";
-import { decodeFrame, encodeFrame } from "../../game-server/src/codec.ts";
-import { PUSH, SEND } from "../../game-server/src/messages.ts";
+import { createHandler } from "../../game-server/src/create-handler";
+import { createTexasTable } from "../../game-server/src/games/holdem/engine";
+import { createRegistry } from "../../game-server/src/registry";
+import { decodeFrame, encodeFrame } from "../../game-server/src/codec";
+import { PUSH, SEND } from "../../game-server/src/messages";
 
-test("game-server hot update installs distributed sessions on its resident RPC bus", async () => {
-  const runtime: GameRuntime = {
-    env: "dev",
-    hotVersion: "distributed-session-bootstrap",
-    registry: createRegistry(),
-    configs: [],
-    findConfig: () => null,
-    bus: {},
-    wallet: {},
-    log: { info() {}, error() {} },
-  };
-  await createHandler(runtime);
-  assert.equal(typeof runtime.bus.gameSessions.claim, "function");
-  assert.equal(typeof runtime.bus.gameSessions.withSession, "function");
-});
 
 test("hundred unsubscribe requires login and works after leaving a room without creating one", async () => {
   const registry = createRegistry();
@@ -33,7 +18,6 @@ test("hundred unsubscribe requires login and works after leaving a room without 
     },
   };
   const handler = await createHandler({
-    hotVersion: "unregister",
     registry,
     configs: [],
     findConfig: () => null,
@@ -82,7 +66,6 @@ for (const roomType of [19, 25]) {
       };
       const credits = [];
       const runtime: GameRuntime = {
-        hotVersion: "exit-test",
         registry,
         configs: [],
         findConfig: () => null,
@@ -238,7 +221,7 @@ for (const roomType of [19, 25]) {
   }
 }
 
-test("disconnect cash-out and concurrent exit retries share cleanup across hot reload", async () => {
+test("disconnect cash-out and concurrent exit retries share cleanup", async () => {
   const registry = createRegistry();
   const table = createTexasTable(700014, 19, { carry_min: 500 });
   table.members.push({ uid: 60, pos: 0, point: 500, name: "player", state: 1 });
@@ -267,7 +250,6 @@ test("disconnect cash-out and concurrent exit retries share cleanup across hot r
   });
   let credits = 0;
   const runtime: GameRuntime = {
-    hotVersion: "exit-concurrent-before",
     registry,
     configs: [],
     findConfig: () => null,
@@ -287,19 +269,16 @@ test("disconnect cash-out and concurrent exit retries share cleanup across hot r
   const first = handler.onClose(ws);
   const duplicate = handler.onMessage(ws, encodeFrame(SEND.SEND_LEVEL_OUT));
   await creditStarted;
-  runtime.hotVersion = "exit-concurrent-after";
-  const reloaded = await createHandler(runtime);
-  const afterReload = reloaded.onMessage(ws, encodeFrame(SEND.SEND_LEVEL_OUT));
   assert.equal(
     received.some((frame) => frame.msgid === PUSH.USER_LEVEL_ROOM),
     false,
   );
   finishCredit();
-  await Promise.all([first, duplicate, afterReload]);
+  await Promise.all([first, duplicate]);
   assert.equal(credits, 1);
   assert.equal(session.wallet, 1000);
   assert.equal(received.filter((frame) => frame.msgid === PUSH.USER_LEVEL_ROOM).length, 1);
-  await reloaded.onClose(ws);
+  await handler.onClose(ws);
   assert.equal(credits, 1);
 });
 
@@ -314,7 +293,6 @@ test("retry recovers a previously completed exit that never received its client 
   };
   registry.bind(ws, { userId: 61, roomId: 700015, gameId: "holdem", inRoom: false, wallet: 1000 });
   const handler = await createHandler({
-    hotVersion: "exit-recover",
     registry,
     configs: [],
     findConfig: () => null,
@@ -362,7 +340,6 @@ test("private holdem operation options only reach a seated player", async () => 
   }
 
   const handler = await createHandler({
-    hotVersion: Date.now(),
     registry,
     configs: [],
     findConfig: () => null,
@@ -391,7 +368,6 @@ test("client sit-down request is routed and triggers the holdem carry-in flow", 
     },
   };
   const handler = await createHandler({
-    hotVersion: Date.now(),
     registry,
     configs: [],
     findConfig: () => null,
@@ -437,7 +413,6 @@ test("joining a holdem room keeps the real player spectating while bots play", a
     },
   };
   const handler = await createHandler({
-    hotVersion: Date.now(),
     registry,
     configs: [],
     findConfig: () => null,
@@ -516,7 +491,7 @@ test("joining a holdem room keeps the real player spectating while bots play", a
   assert.equal(received[1].msgid, PUSH.DZPK_PUSH_WATCHGAME);
 });
 
-test("wire sit-down survives hot reload then times out to observer without changing the wallet", async (t) => {
+test("wire sit-down times out to observer without changing the wallet", async (t) => {
   let now = 1_800_000_000_000;
   t.mock.method(Date, "now", () => now);
   const registry = createRegistry();
@@ -528,7 +503,6 @@ test("wire sit-down survives hot reload then times out to observer without chang
     },
   };
   const runtime: GameRuntime = {
-    hotVersion: "carry-before",
     registry,
     configs: [],
     findConfig: () => null,
@@ -551,7 +525,7 @@ test("wire sit-down survives hot reload then times out to observer without chang
     },
     log: { info() {}, error() {} },
   };
-  let handler = await createHandler(runtime);
+  const handler = await createHandler(runtime);
   await handler.onMessage(ws, encodeFrame(SEND.ROOM_LOGIN, { userId: 57, roomId: 700012 }));
   await handler.onMessage(ws, encodeFrame(SEND.SEND_JOIN_ROOM, { roomId: 700012, roomType: 19 }));
   const table = registry.getTable(700012, 1, "holdem");
@@ -564,8 +538,6 @@ test("wire sit-down survives hot reload then times out to observer without chang
     12000,
   );
   now += 5000;
-  runtime.hotVersion = "carry-after";
-  handler = await createHandler(runtime);
   await handler.onMessage(ws, encodeFrame(SEND.LOGIN_ROOM, {}));
   const snapshot = received.filter((frame) => frame.msgid === PUSH.ROOM_INFO).at(-1).payload;
   assert.equal(

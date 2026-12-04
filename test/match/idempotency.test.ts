@@ -1,20 +1,16 @@
-import type { GameRuntime } from "../../shared/types.ts";
-import { importHotModule } from "../../shared/hot-import.ts";
+import type { GameRuntime } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-const {
+import {
   createTournamentIdempotency,
   tournamentRequestKey,
-  TOURNAMENT_DEDUP_TTL_MS: TTL,
-  TOURNAMENT_DEDUP_SWEEP_MS: SWEEP,
-} = await importHotModule(
-  new URL("../../shared/tournament-idempotency.ts", import.meta.url).href,
-  "tournament-regression",
-);
-import { createDevMatchPayments } from "../../cache/match/payments.ts";
-import { createDevTournamentWallet } from "../../cache/match/wallet.ts";
+  TOURNAMENT_DEDUP_TTL_MS as TTL,
+  TOURNAMENT_DEDUP_SWEEP_MS as SWEEP,
+} from "../../shared/tournament-idempotency";
+import { createDevMatchPayments } from "../../cache/match/payments";
+import { createDevTournamentWallet } from "../../cache/match/wallet";
 
-test("completed dedup responses expire after one hour without extending on reads or reload; timer evicts idle entries", async (t) => {
+test("completed dedup responses expire after one hour without extending on reads or recreating the service; timer evicts idle entries", async (t) => {
   t.mock.timers.enable({ apis: ["Date", "setInterval"], now: 100000 });
   const runtime: GameRuntime = {},
     first = createTournamentIdempotency(runtime),
@@ -28,12 +24,12 @@ test("completed dedup responses expire after one hour without extending on reads
   t.mock.timers.tick(TTL - 1);
   assert.deepEqual(await first.run("a", work), { calls: 1 });
   const timer = state.timer,
-    reloaded = createTournamentIdempotency(runtime);
+    second = createTournamentIdempotency(runtime);
   assert.equal(state.timer, timer);
   assert.equal(state.entries.get("a").expiresAt, expiry);
   t.mock.timers.tick(1);
   assert.equal(state.entries.size, 0, "scheduled sweep removes entries without another request");
-  assert.deepEqual(await reloaded.run("a", work), { calls: 2 });
+  assert.deepEqual(await second.run("a", work), { calls: 2 });
   t.mock.timers.tick(TTL);
   assert.equal(state.entries.size, 0);
   assert.equal(SWEEP, 60000);

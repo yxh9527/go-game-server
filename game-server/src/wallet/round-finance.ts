@@ -1,4 +1,4 @@
-import type { WalletSession } from "./types.ts";
+import type { WalletSession } from "./types";
 import type {
   FinanceTable,
   FinanceAccount,
@@ -18,10 +18,10 @@ import type {
   FinanceBetResult,
   FinanceCancelResult,
   FinanceSettlementResult,
-} from "./round-types.ts";
+} from "./round-types";
 import { createHash, randomUUID } from "node:crypto";
-import { bindRoundGameRoute } from "../../../shared/rpc/game-routes.ts";
-import { scoreToMoney, moneyToScore } from "./money-format.ts";
+import { bindRoundGameRoute } from "../../../shared/rpc/game-routes";
+import { scoreToMoney, moneyToScore } from "./money-format";
 export { scoreToMoney, moneyToScore };
 
 const stateKey = Symbol.for("gogame.lottery.round-finance.v1");

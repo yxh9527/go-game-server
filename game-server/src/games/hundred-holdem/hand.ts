@@ -1,17 +1,13 @@
-import type { RoomState } from "../../../../shared/types.ts";
-import type { PokerRank } from "../holdem/cards.ts";
+import type { RoomState } from "../../../../shared/types";
+import type { PokerRank } from "../holdem/cards";
 import type {
   HundredHoldemTable,
   HundredHoldemHand,
   HundredHoldemRules,
   HundredHoldemVisible,
   HundredHoldemRoad,
-} from "./types.ts";
-import { rel } from "../../rel.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { makeDeck, shuffle, evaluate7, compareRank } = await rel<
-  typeof import("../holdem/cards.ts")
->(import.meta.url, "../holdem/cards.ts", v);
+} from "./types";
+const { makeDeck, shuffle, evaluate7, compareRank } = await import("../holdem/cards");
 const areaIds = Object.freeze([1, 2, 3, 4, 5, 6, 7]);
 export function roadSnapshot(rawTable: RoomState) {
   const table = rawTable as unknown as HundredHoldemTable;

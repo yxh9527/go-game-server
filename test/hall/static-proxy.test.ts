@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isGameStaticHost, isHallApiPath } from "../../hall/src/static-proxy.ts";
+import { isGameStaticHost, isHallApiPath } from "../../hall/src/static-proxy";
 
 test("www and game-h5 hosts are the game static site", () => {
   assert.equal(isGameStaticHost("www.localhost:11042"), true);

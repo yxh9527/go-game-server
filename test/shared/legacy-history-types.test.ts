@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { nativeHistorySnapshot } from "../../shared/native-history-snapshot.ts";
-import { nativeHistoryDetail, queryGameHistoryDetail } from "../../shared/game-history-detail.ts";
+import { nativeHistorySnapshot } from "../../shared/native-history-snapshot";
+import { nativeHistoryDetail, queryGameHistoryDetail } from "../../shared/game-history-detail";
 import type {
   NativeHistoryPlayer,
   NativeHistorySnapshot,
-} from "../../shared/native-history-types.ts";
-import type { ReplayReadRuntime } from "../../shared/holdem-replay-store-types.ts";
+} from "../../shared/native-history-types";
+import type { ReplayReadRuntime } from "../../shared/holdem-replay-store-types";
 
 test("legacy masking traverses nested arrays while preserving owner holes and the original stored log", () => {
   const peer: NativeHistoryPlayer = {

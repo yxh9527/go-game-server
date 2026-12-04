@@ -1,15 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import * as lifecycle from "../../../game-server/src/core/room-lifecycle.ts";
+import * as lifecycle from "../../../game-server/src/core/room-lifecycle";
 import type {
   ExpiryTable,
   ExpirySession,
   RoomExpiryContext,
-} from "../../../game-server/src/core/room-expiry-types.ts";
-import type { ControlSocket } from "../../../game-server/src/session-control-types.ts";
-import { PUSH } from "../../../game-server/src/messages.ts";
-import { historyFixture } from "../../fixtures/hot-history.mts";
+} from "../../../game-server/src/core/room-expiry-types";
+import type { ControlSocket } from "../../../game-server/src/session-control-types";
+import { PUSH } from "../../../game-server/src/messages";
 
 const deferred = () => {
   let resolve!: () => void;
@@ -143,13 +141,10 @@ test("expiry contracts retain payout progress, scope the original session list a
   void verify;
 });
 
-test("real expiry factory replacement returns one original cash-out task and waits before clearing resident data", async () => {
+test("concurrent expiry calls share one cash-out task before clearing room data", async () => {
   const f = fixture(),
     gate = deferred(),
-    started = deferred(),
-    hot = historyFixture([
-      fileURLToPath(new URL("../../../game-server/src/core/room-lifecycle.ts", import.meta.url)),
-    ]);
+    started = deferred();
   let credits = 0;
   f.context.runtime.wallet.credit = async (account, amount) => {
     credits++;
@@ -159,16 +154,14 @@ test("real expiry factory replacement returns one original cash-out task and wai
     return { ok: true };
   };
   try {
-    hot.write(0);
-    const old: typeof lifecycle = await hot.load(0, 0),
+    const old: typeof lifecycle = lifecycle,
       first = old.createRoomExpiry({ ...f.context, lifecycle: old }),
       pending = first.expireRoom(f.table, 1000);
     await started.promise;
     const closure = f.table.closure!,
       members = f.table.members,
       task = f.table.closureTask;
-    hot.write(1);
-    const module: typeof lifecycle = await hot.load(0, 1),
+    const module: typeof lifecycle = lifecycle,
       next = module.createRoomExpiry({ ...f.context, lifecycle: module });
     assert.equal(next.expireRoom(f.table, 2000), pending);
     assert.equal(f.table.closure, closure);
@@ -187,7 +180,6 @@ test("real expiry factory replacement returns one original cash-out task and wai
     assert.equal(f.faults.length, 0);
   } finally {
     gate.resolve();
-    hot.close();
   }
 });
 

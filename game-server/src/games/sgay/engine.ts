@@ -8,50 +8,20 @@ import type {
   SgayHistoryAdapter,
   SgayHistoryPayload,
   SgayHistoryDetail,
-} from "./types.ts";
-import type { GameSend } from "../../core/game-types.ts";
-import { shuffle } from "../holdem/cards.ts";
-import { rel } from "../../rel.ts";
-import { env } from "../../../../shared/rpc/env.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { validWager, beforeWagerDeadline } = await rel<typeof import("../../core/wager.ts")>(
-  import.meta.url,
-  "../../core/wager.ts",
-  v,
-);
-const { PUSH: MSG } = await rel<typeof import("./messages.ts")>(
-  import.meta.url,
-  "./messages.ts",
-  v,
-);
-const { evaluate, cardTypeInfo } = await rel<typeof import("./hand.ts")>(
-  import.meta.url,
-  "./hand.ts",
-  v,
-);
-const { payouts } = await rel<typeof import("./scoring.ts")>(import.meta.url, "./scoring.ts", v);
-const robot = await rel<typeof import("./robot.ts")>(import.meta.url, "./robot.ts", v);
-const features = await rel<typeof import("../../core/room-features.ts")>(
-  import.meta.url,
-  "../../core/room-features.ts",
-  v,
-);
-const fair = await rel<typeof import("../../core/fair-code.ts")>(
-  import.meta.url,
-  "../../core/fair-code.ts",
-  v,
-);
-const { publicSeat, userInfoOf } = await rel<typeof import("../../core/member.ts")>(
-  import.meta.url,
-  "../../core/member.ts",
-  v,
-);
+} from "./types";
+import type { GameSend } from "../../core/game-types";
+import { shuffle } from "../holdem/cards";
+import { env } from "../../../../shared/rpc/env";
+const { validWager, beforeWagerDeadline } = await import("../../core/wager");
+const { PUSH: MSG } = await import("./messages");
+const { evaluate, cardTypeInfo } = await import("./hand");
+const { payouts } = await import("./scoring");
+const robot = await import("./robot");
+const features = await import("../../core/room-features");
+const fair = await import("../../core/fair-code");
+const { publicSeat, userInfoOf } = await import("../../core/member");
 const history = env.isDev
-  ? await rel<SgayHistoryAdapter>(
-      import.meta.url,
-      "../../../../cache/game-server/sgay-history.ts",
-      v,
-    )
+  ? ((await import("../../../../cache/game-server/sgay-history")) as unknown as SgayHistoryAdapter)
   : null;
 const rules = (table: SgayTable) => table.hand?.rules || table.roomRules;
 const players = (table: SgayTable) => table.hand?.players || [];

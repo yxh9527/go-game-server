@@ -3,16 +3,16 @@ import type {
   HundredRoutingRuntime,
   HundredRoutingSession,
   HundredRoutingPayload,
-} from "./hundred-routing-types.ts";
-import type { MessageSocket, MessageSession } from "../message-processing-types.ts";
+} from "./hundred-routing-types";
+import type { MessageSocket, MessageSession } from "../message-processing-types";
 import type {
   RoomTransportContext,
   RoomTransportSocket,
   RoomTransportSession,
   RoomTransportTable,
-} from "./room-transport-types.ts";
-import type { StoredFairProof } from "./fair-types.ts";
-import type { GameRuntime, PlayerSession, RoomState } from "../../../shared/types.ts";
+} from "./room-transport-types";
+import type { StoredFairProof } from "./fair-types";
+import type { GameRuntime, PlayerSession, RoomState } from "../../../shared/types";
 import type {
   HundredSubscriptionEntry,
   HundredSubscriptionSession,
@@ -24,14 +24,14 @@ import type {
   HundredSubscriptionGameLookup,
   HundredSubscriptionIO,
   HundredConfigCheck,
-} from "./hundred-subscription-types.ts";
+} from "./hundred-subscription-types";
 // Both native multi-bet panels share one socket, but own separate customData contexts.
 import {
   canonicalHundredRows,
   canonicalHundredRoom,
   hundredMode,
   assertHundredAgentOwner,
-} from "../../../shared/game-server-routing.ts";
+} from "../../../shared/game-server-routing";
 // Keep the selected single table independent from those cross-game subscriptions.
 export function configuredHundredRooms(
   rawRuntime: GameRuntime,
@@ -451,11 +451,11 @@ export function createRoomTransport({
           }
         }
       },
-      forEachPlayer(fn: (session: import("../../../shared/types.ts").GameSession) => void) {
+      forEachPlayer(fn: (session: import("../../../shared/types").GameSession) => void) {
         for (const [ws, session] of runtime.registry.sessions) {
           if (active(session)) {
             session.ws = ws;
-            fn(session as import("../../../shared/types.ts").GameSession);
+            fn(session as import("../../../shared/types").GameSession);
           }
         }
       },

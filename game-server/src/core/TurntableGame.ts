@@ -1,24 +1,10 @@
-import type { GameContext, TableContext } from "./game-types.ts";
-import type { RoomState, RoomConfig } from "../../../shared/types.ts";
-import type { TurntableTable, TurntableSettings, TurntableRules } from "./turntable-types.ts";
-import type { BairenEnginePlayerHost } from "./bairen-engine-types.ts";
-import { rel } from "../rel.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { BairenGame } = await rel<typeof import("./BairenGame.ts")>(
-  import.meta.url,
-  "./BairenGame.ts",
-  v,
-);
-const { engine } = await rel<typeof import("./turntable-engine.ts")>(
-  import.meta.url,
-  "./turntable-engine.ts",
-  v,
-);
-const { roomRules } = await rel<typeof import("./turntable-rules.ts")>(
-  import.meta.url,
-  "./turntable-rules.ts",
-  v,
-);
+import type { GameContext, TableContext } from "./game-types";
+import type { RoomState, RoomConfig } from "../../../shared/types";
+import type { TurntableTable, TurntableSettings, TurntableRules } from "./turntable-types";
+import type { BairenEnginePlayerHost } from "./bairen-engine-types";
+const { BairenGame } = await import("./BairenGame");
+const { engine } = await import("./turntable-engine");
+const { roomRules } = await import("./turntable-rules");
 
 // The five original arcade modules differ only in identity, wheel layout and odds.
 // Betting, wallet retry, subscriptions, history and robots remain in public core.

@@ -1,9 +1,9 @@
-import { bindDevToken, getUserGold, initUserGold, validateDevToken } from "./sharedState.ts";
+import { bindDevToken, getUserGold, initUserGold, validateDevToken } from "./sharedState";
 import type {
   AuthResult,
   LoginProfile,
   GatewayRpcService,
-} from "../../shared/rpc/types/rpcTypes.ts";
+} from "../../shared/rpc/types/rpcTypes";
 
 export class GatewayRpcDev implements GatewayRpcService {
   async authenticate(token: string, userId: number): Promise<AuthResult> {

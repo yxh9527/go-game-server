@@ -1,17 +1,16 @@
 import type {
-  PanelProfile,
   PanelResult,
   PanelHandRecord,
   PanelEnd,
-} from "../../../shared/player-panel-types.ts";
+} from "../../../shared/player-panel-types";
 export type {
   PanelProfile,
   PanelResult,
   PanelHandRecord,
   PokerPanelRow,
   PanelEnd,
-} from "../../../shared/player-panel-types.ts";
-import type { RoomPerson, RoomStatsHand } from "./room-types.ts";
+} from "../../../shared/player-panel-types";
+import type { RoomPerson, RoomStatsHand } from "./room-types";
 export interface PanelParticipant extends RoomPerson {
   member?: RoomPerson;
 }
@@ -20,18 +19,6 @@ export interface PanelHand extends RoomStatsHand {
   participants?: PanelParticipant[];
   players?: PanelParticipant[];
   actionList?: { banker?: boolean; handResults?: readonly unknown[] }[];
-}
-export interface LegacyPanelHand {
-  currentInningNum?: unknown;
-  inning?: unknown;
-  firstGameList?: unknown;
-  players?: unknown;
-  result?: PanelEnd & { resultList?: unknown };
-  innerEndTime?: unknown;
-  createdAt?: unknown;
-  time?: unknown;
-  commonCards?: unknown;
-  profiles?: PanelProfile[];
 }
 export interface RoomPanelPlayer extends PanelResult {
   uid: number;
@@ -61,16 +48,7 @@ export interface RoomPanelTable {
   mtt?: unknown;
   members?: RoomPerson[];
   hand?: PanelHand | null;
-  history?: LegacyPanelHand[];
-  mahjongHistory?: LegacyPanelHand[];
   playerPanelHands?: Map<number, RoomPanelHand>;
-}
-export interface PanelSnapshotOptions {
-  inning?: number;
-  endedAt?: number;
-  board?: unknown;
-  publicResult?: unknown;
-  profiles?: readonly PanelProfile[];
 }
 export interface PanelDisplayPlayer extends PanelResult {
   uid: number;

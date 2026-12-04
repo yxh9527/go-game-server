@@ -1,7 +1,7 @@
-import { fixtureGameContext } from "../../../fixtures/game-context.ts";
+import { fixtureGameContext } from "../../../fixtures/game-context";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { HoldemGame } from "../../../../game-server/src/games/holdem/HoldemGame.ts";
+import { HoldemGame } from "../../../../game-server/src/games/holdem/HoldemGame";
 import {
   beginHand,
   tickPlaying,
@@ -9,9 +9,9 @@ import {
   pushPlayingSnapshot,
   foldIfPlaying,
   texasConf,
-} from "../../../../game-server/src/games/holdem/engine.ts";
-import { PUSH } from "../../../../game-server/src/messages.ts";
-import { OP } from "../../../../game-server/src/games/holdem/op.ts";
+} from "../../../../game-server/src/games/holdem/engine";
+import { PUSH } from "../../../../game-server/src/messages";
+import { OP } from "../../../../game-server/src/games/holdem/op";
 
 function fixture(stacks = [100, 200, 300]) {
   const game = new HoldemGame(),

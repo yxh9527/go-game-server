@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import type { ServiceConfig } from "../../shared/types.ts";
+import type { ServiceConfig } from "../../shared/types";
 
 export interface HallWebRuntime {
   config: ServiceConfig;

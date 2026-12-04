@@ -19,42 +19,20 @@ import type {
   BlackjackHistoryAdapter,
   BlackjackHistoryRequest,
   BlackjackHistoryPayload,
-} from "./types.ts";
-import type { GameSend } from "../../core/game-types.ts";
-import { rel } from "../../rel.ts";
-import { shuffle } from "../holdem/cards.ts";
-import { env } from "../../../../shared/rpc/env.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { beforeWagerDeadline } = await rel<typeof import("../../core/wager.ts")>(
-  import.meta.url,
-  "../../core/wager.ts",
-  v,
-);
-const { SEND, PUSH, STATE, ACTION } = await rel<typeof import("./messages.ts")>(
-  import.meta.url,
-  "./messages.ts",
-  v,
-);
-const cards = await rel<typeof import("./hand.ts")>(import.meta.url, "./hand.ts", v);
-const robot = await rel<typeof import("./robot.ts")>(import.meta.url, "./robot.ts", v);
-const casino = await rel<typeof import("./casino.ts")>(import.meta.url, "./casino.ts", v);
-const banker = await rel<typeof import("./banker.ts")>(import.meta.url, "./banker.ts", v);
-const features = await rel<typeof import("../../core/room-features.ts")>(
-  import.meta.url,
-  "../../core/room-features.ts",
-  v,
-);
-const fair = await rel<typeof import("../../core/fair-code.ts")>(
-  import.meta.url,
-  "../../core/fair-code.ts",
-  v,
-);
+} from "./types";
+import type { GameSend } from "../../core/game-types";
+import { shuffle } from "../holdem/cards";
+import { env } from "../../../../shared/rpc/env";
+const { beforeWagerDeadline } = await import("../../core/wager");
+const { SEND, PUSH, STATE, ACTION } = await import("./messages");
+const cards = await import("./hand");
+const robot = await import("./robot");
+const casino = await import("./casino");
+const banker = await import("./banker");
+const features = await import("../../core/room-features");
+const fair = await import("../../core/fair-code");
 const history = env.isDev
-  ? await rel<BlackjackHistoryAdapter>(
-      import.meta.url,
-      "../../../../cache/game-server/blackjack-history.ts",
-      v,
-    )
+  ? ((await import("../../../../cache/game-server/blackjack-history")) as unknown as BlackjackHistoryAdapter)
   : null;
 export const gameState = (table: BlackjackTable): BlackjackState => table.hand?.state || STATE.NONE;
 const player = (table: BlackjackTable, uid: number | undefined) =>

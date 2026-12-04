@@ -1,12 +1,11 @@
-import type { PlayerSession } from "../../../shared/types.ts";
-import { importHotModule } from "../../../shared/hot-import.ts";
+import type { PlayerSession } from "../../../shared/types";
 import assert from "node:assert/strict";
 import test from "node:test";
-const { createWallet, credit, debit, walletOf, createRpcWallet } = await importHotModule(
-  new URL("../../../game-server/src/wallet/index.ts", import.meta.url).href,
-  "wallet-facade-regression",
-);
-import { loadEnv } from "../../../shared/rpc/env.ts";
+import { createWallet, credit, debit, walletOf, createRpcWallet } from "../../../game-server/src/wallet/index";
+import { loadEnv } from "../../../shared/rpc/env";
+import * as envModule from "../../../shared/rpc/env";
+import * as rpcAdapterModule from "../../../shared/rpc/adapters/rpcAdapter";
+import * as commonRpcProdModule from "../../../shared/rpc/implementations/prod/commonRpcProd";
 
 test("local wallet does not require db and starts with local_balance", async () => {
   const wallet = createWallet({ mode: "local", local_balance: 5000 });
@@ -14,38 +13,29 @@ test("local wallet does not require db and starts with local_balance", async () 
   await wallet.load(session);
   assert.equal(wallet.mode, "local");
   assert.equal(session.wallet, 5000);
-  assert.equal(debit(session, 200, { wallet }).ok, true);
+  assert.partialDeepStrictEqual(await debit(session, 200, { wallet }), { ok: true });
   assert.equal(session.wallet, 4800);
-  assert.equal(debit(session, 99999, { wallet }).ok, false);
+  assert.partialDeepStrictEqual(await debit(session, 99999, { wallet }), { ok: false });
   credit(session, 100, { wallet });
   assert.equal(session.wallet, 4900);
 });
 
-test("local wallet keeps balance after reload in same process", async () => {
-  const wallet = createWallet({ mode: "local", local_balance: 1000 });
-  const a = { userId: 8 };
-  await wallet.load(a);
-  debit(a, 300, { wallet });
-  const b: { userId: number; [key: string]: any } = { userId: 8 };
-  await wallet.load(b);
-  assert.equal(b.wallet, 700);
-});
 
 test("createWallet online uses OnlineWallet", () => {
   const wallet = createWallet({ mode: "online" }, { db: null });
   assert.equal(wallet.mode, "online");
 });
 
-test("walletOf falls back to session-only for tests", () => {
+test("walletOf falls back to session-only for tests", async () => {
   const session: PlayerSession = { userId: 1, wallet: 100 };
-  assert.equal(debit(session, 40, {}).ok, true);
+  assert.partialDeepStrictEqual(await debit(session, 40, {}), { ok: true });
   assert.equal(session.wallet, 60);
   assert.equal(walletOf({}).mode, "local");
 });
 
 test("createWallet with rpc uses CommonRpcDev gold", async () => {
-  const { loadEnv } = await import("../../../shared/rpc/env.ts");
-  const { RpcAdapter } = await import("../../../shared/rpc/adapters/rpcAdapter.ts");
+  const { loadEnv } = envModule;
+  const { RpcAdapter } = rpcAdapterModule;
   loadEnv({ env: "dev" });
   const rpc = new RpcAdapter();
   const wallet = createWallet({}, { rpc });
@@ -53,7 +43,7 @@ test("createWallet with rpc uses CommonRpcDev gold", async () => {
   await wallet.load(session);
   assert.equal(wallet.mode, "local");
   assert.equal(session.wallet, 1000000);
-  assert.equal(debit(session, 200, { wallet }).ok, true);
+  assert.partialDeepStrictEqual(await debit(session, 200, { wallet }), { ok: true });
   assert.equal(session.wallet, 999800);
   assert.equal(await rpc.common.getBalance(80001), 999800);
 });
@@ -63,9 +53,9 @@ test("local account balance is shared across sockets; stale persistence cannot r
   const a: { userId: number; agentId: number; [key: string]: any } = { userId: 41, agentId: 1 },
     b: { userId: number; agentId: number; [key: string]: any } = { userId: 41, agentId: 1 };
   await Promise.all([wallet.load(a), wallet.load(b)]);
-  assert.equal(wallet.debit(a, 700).ok, true);
+  assert.partialDeepStrictEqual(await wallet.debit(a, 700), { ok: true });
   assert.equal(b.wallet, 300);
-  assert.equal(wallet.debit(b, 700).ok, false);
+  assert.partialDeepStrictEqual(await wallet.debit(b, 700), { ok: false });
   await wallet.persist({ ...b, wallet: 1000 });
   assert.equal(a.wallet, 300);
   wallet.credit(b, 200);
@@ -105,7 +95,7 @@ test("receipts prevent duplicate debit, refund and payout across RPC wallet repl
   wallet.debit(a, 700, { key: "bet-1" });
   const next = createRpcWallet(rpc);
   next.debit(b, 700, { key: "bet-1" });
-  assert.equal(next.debit(b, 700).ok, false);
+  assert.partialDeepStrictEqual(await next.debit(b, 700), { ok: false });
   next.credit(b, 700, { key: "refund-1" });
   wallet.credit(a, 700, { key: "refund-1" });
   const payment = {};
@@ -150,7 +140,7 @@ test("invalid amounts and production placeholder writes fail without changing mo
   loadEnv({ env: "prod" });
   try {
     const { CommonRpcProd } =
-      await import("../../../shared/rpc/implementations/prod/commonRpcProd.ts");
+      commonRpcProdModule;
     const common = new CommonRpcProd(),
       online = createRpcWallet({ common });
     assert.throws(() => online.debit(session, 100), { code: "WALLET_UNAVAILABLE" });

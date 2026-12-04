@@ -1,4 +1,4 @@
-import type { RoomState, GameRuntime } from "../../../shared/types.ts";
+import type { RoomState, GameRuntime } from "../../../shared/types";
 import type {
   HundredLobbyTable,
   HundredLobbyGame,
@@ -9,8 +9,8 @@ import type {
   HundredLobbyRules,
   HundredLobbySelection,
   HundredLobbyCard,
-} from "./hundred-lobby-types.ts";
-import { canonicalHundredRows } from "../../../shared/game-server-routing.ts";
+} from "./hundred-lobby-types";
+import { canonicalHundredRows } from "../../../shared/game-server-routing";
 // Public hall cards reuse the game's visibility rules, never the raw hand.
 const PUBLIC_FIELDS = [
   "state",

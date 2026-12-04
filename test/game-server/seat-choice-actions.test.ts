@@ -1,12 +1,15 @@
-import type { RoomState, PlayerSession, GameRuntime } from "../../shared/types.ts";
+import type { RoomState, PlayerSession, GameRuntime } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seatChoiceActions, seatChoiceRecordActions } from "../../shared/native-player-actions.ts";
-import { playerPanelPersistedRecords, playerPanelStatistics } from "../../shared/player-panel.ts";
-import { createRegistry } from "../../game-server/src/registry.ts";
-import { installUserCenter } from "../../game-server/src/core/user-center.ts";
-import { createPlayerPanel } from "../../game-server/src/core/player-panel.ts";
-import { importHotModule } from "../../shared/hot-import.ts";
+import { seatChoiceActions, seatChoiceRecordActions } from "../../shared/native-player-actions";
+import { playerPanelPersistedRecords, playerPanelStatistics } from "../../shared/player-panel";
+import { createRegistry } from "../../game-server/src/registry";
+import { installUserCenter } from "../../game-server/src/core/user-center";
+import { createPlayerPanel } from "../../game-server/src/core/player-panel";
+import niuniuGame from "../../game-server/src/games/niuniu/index";
+import sgayGame from "../../game-server/src/games/sgay/index";
+import * as niuniu from "../../game-server/src/games/niuniu/engine";
+import * as sgay from "../../game-server/src/games/sgay/engine";
 
 function source(type, facts, more: Record<string, any> = {}) {
   return {
@@ -192,28 +195,24 @@ test("production seat profiles validate denominator and game-specific grab count
 for (const [type, gameId] of [
   [24, "niuniu"],
   [32, "sgay"],
-])
+] as const)
   test(
     gameId +
       " real manual and automatic rounds preserve exact decision sources and actual settled facts",
     async () => {
-      const { default: game } = await importHotModule(
-        new URL("../../game-server/src/games/" + gameId + "/index.ts", import.meta.url).href,
-        "seat-choice-report",
-      );
-      const engine = await importHotModule(
-        new URL("../../game-server/src/games/" + gameId + "/engine.ts", import.meta.url).href,
-        "seat-choice-report",
-      );
       for (const manual of [true, false]) {
-        const table = game.createTable(700001, type, {
-            game_room_config_id: type === 24 ? 2401 : 3201,
-            ante: 10,
-            carry_min: 1000,
-            play_mode: type === 24 ? 3 : 0,
-            tax_percent: 0,
-          }),
-          registry = createRegistry();
+        const config = {
+          game_room_config_id: type === 24 ? 2401 : 3201,
+          ante: 10,
+          carry_min: 1000,
+          play_mode: type === 24 ? 3 : 0,
+          tax_percent: 0,
+        };
+        const round = type === 24
+          ? { type, table: niuniuGame.createTable(700001, type, config) }
+          : { type, table: sgayGame.createTable(700001, type, config) };
+        const { table } = round;
+        const registry = createRegistry();
         table.agentId = 7;
         table.members = [
           { uid: 42, pos: 0, name: "one", point: 10000, state: 2, bot: false },
@@ -221,30 +220,43 @@ for (const [type, gameId] of [
         ];
         const runtime: GameRuntime = { env: "dev", registry, log: { error() {} } };
         installUserCenter(runtime);
-        registry.setTable(table.roomId, table, 7, gameId as any);
+        registry.setTable(table.roomId, table as unknown as RoomState, 7, gameId);
         const io = { env: "dev", broadcast() {}, send() {}, sendUser() {}, forEachPlayer() {} };
-        engine.begin(
-          io,
-          table,
-          1000,
-          Array.from({ length: 52 }, (_, i) => i),
-        );
-        for (let step = 0; step < 20 && table.hand; step++) {
-          const h = table.hand;
-          if (manual && h.stage === "grab")
-            for (const p of h.players)
-              if (p.grab === null)
-                assert.equal(
-                  engine.grab(io, table, p.uid, p.uid === 42 ? 1 : 0, h.deadline - 1),
-                  true,
-                );
-          if (manual && h.stage === "bet")
-            for (const p of h.players)
-              if (p.bet === null && p.uid !== h.bankerUid) {
-                const multiple = type === 24 ? engine.betOptions(table, p)[1] : 2;
-                assert.equal(engine.bet(io, table, p.uid, multiple, h.deadline - 1), true);
+        const deck = Array.from({ length: 52 }, (_, i) => i);
+        if (round.type === 24) {
+          const room = round.table;
+          niuniu.begin(io, room, 1000, deck);
+          for (let step = 0; step < 20 && room.hand; step++) {
+            const h = room.hand;
+            if (manual && h.stage === "grab") {
+              for (const p of h.players) {
+                if (p.grab === null)
+                  assert.equal(niuniu.grab(io, room, p.uid, p.uid === 42 ? 1 : 0, h.deadline - 1), true);
               }
-          engine.tick(io, table, h.deadline);
+            }
+            if (manual && h.stage === "bet") {
+              for (const p of h.players) {
+                if (p.bet === null && p.uid !== h.bankerUid) {
+                  const multiple = niuniu.betOptions(room, p)[1];
+                  assert.equal(niuniu.bet(io, room, p.uid, multiple, h.deadline - 1), true);
+                }
+              }
+            }
+            niuniu.tick(io, room, h.deadline);
+          }
+        } else {
+          const room = round.table;
+          sgay.begin(io, room, 1000, deck);
+          for (let step = 0; step < 20 && room.hand; step++) {
+            const h = room.hand;
+            if (manual && h.stage === "bet") {
+              for (const p of h.players) {
+                if (p.bet === null)
+                  assert.equal(sgay.bet(io, room, p.uid, 2, h.deadline - 1), true);
+              }
+            }
+            sgay.tick(io, room, h.deadline);
+          }
         }
         assert.equal(table.hand, null);
         const records = [...runtime.userCenterState.records.values()],
@@ -257,10 +269,10 @@ for (const [type, gameId] of [
           assert.equal(row.seatChoices.aboveMinimumBet, manual && row.seatChoices.betOpportunity);
           if (type === 24) assert.equal(row.seatChoices.manualGrab, manual);
         }
-        if (type === 24) {
+        if (round.type === 24) {
           assert.equal(facts.filter((row) => row.seatChoices.betOpportunity).length, 1);
           assert.equal(
-            table.members.reduce((total, p) => total + p.point, 0),
+            round.table.members.reduce((total, p) => total + p.point, 0),
             20000,
           );
         }

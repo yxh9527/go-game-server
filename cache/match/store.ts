@@ -1,11 +1,11 @@
-import type { GameRuntime } from "../../shared/types.ts";
-import type { StoreRowInput } from "../../shared/rpc/types/data-center-store-types.ts";
+import type { GameRuntime } from "../../shared/types";
+import type { StoreRowInput } from "../../shared/rpc/types/data-center-store-types";
 import type {
   StorageMatchDocument,
   StorageMatchWork,
-} from "../../shared/rpc/types/storage-transport-types.ts";
-import type { TournamentRepository } from "../../shared/rpc/types/tournament-store-types.ts";
-import type { DevelopmentSchedule, DevelopmentTournamentRuntime } from "./store-types.ts";
+} from "../../shared/rpc/types/storage-transport-types";
+import type { TournamentRepository } from "../../shared/rpc/types/tournament-store-types";
+import type { DevelopmentSchedule, DevelopmentTournamentRuntime } from "./store-types";
 
 const copy = <T>(value: T): T => structuredClone(value);
 export function createDevTournamentStore(rawRuntime: GameRuntime) {

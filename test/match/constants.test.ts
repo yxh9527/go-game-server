@@ -7,7 +7,7 @@ import {
   MATCH_STATE_REGISTERING,
   MATCH_STATE_RUNNING,
   canTransitMatch,
-} from "../../match/src/constants.ts";
+} from "../../match/src/constants";
 
 test("match state machine", () => {
   assert.equal(canTransitMatch(MATCH_STATE_DRAFT, MATCH_STATE_REGISTERING), true);

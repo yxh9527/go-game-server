@@ -19,7 +19,7 @@ export default {
 };
 
 // Configuration values are protocol score units (100 = one displayed chip).
-// Keep room policy separate from hand state so hot reload never replaces seats.
+// Keep room policy separate from seated players and hand state.
 export function roomRules(
   row: Record<string, unknown> = {},
   table: { ante?: number; carryMin?: number } = {},

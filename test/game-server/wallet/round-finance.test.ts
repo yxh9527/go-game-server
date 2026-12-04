@@ -1,15 +1,8 @@
-import type { RoomState, PlayerSession } from "../../../shared/types.ts";
-import { importHotModule } from "../../../shared/hot-import.ts";
+import type { RoomState, PlayerSession } from "../../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-const { createRoundFinance, scoreToMoney, moneyToScore } = await importHotModule(
-  new URL("../../../game-server/src/wallet/round-finance.ts", import.meta.url).href,
-  "round-controller-regression",
-);
-const { createGameRouteIndex } = await importHotModule(
-  new URL("../../../shared/rpc/game-routes.ts", import.meta.url).href,
-  "financial-route-selected-tests",
-);
+import { createRoundFinance, scoreToMoney, moneyToScore } from "../../../game-server/src/wallet/round-finance";
+import { createGameRouteIndex } from "../../../shared/rpc/game-routes";
 
 function fixture() {
   const calls = [],

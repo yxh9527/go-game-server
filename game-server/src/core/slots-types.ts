@@ -1,4 +1,4 @@
-import type { GameDefinition, RoomConfig } from "../../../shared/types.ts";
+import type { GameDefinition, RoomConfig } from "../../../shared/types";
 export interface SlotsSettings extends GameDefinition {
   defaultRoomIndex?: number;
 }

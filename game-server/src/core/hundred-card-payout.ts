@@ -6,30 +6,14 @@ import type {
   CardPayoutIO,
   CardPayoutAdapter,
   CardPayoutReportResult,
-} from "./hundred-card-payout-types.ts";
-import type { AuthorityTable } from "../wallet/authority-types.ts";
-import type { FinanceSettlementInput } from "../wallet/round-types.ts";
-import { rel } from "../rel.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { PUSH } = await rel<typeof import("../messages.ts")>(import.meta.url, "../messages.ts", v);
-const { credit, walletOf, walletRejected } = await rel<typeof import("../wallet/index.ts")>(
-  import.meta.url,
-  "../wallet/index.ts",
-  v,
-);
-const { hundredWalletContext } = await rel<typeof import("./robot.ts")>(
-  import.meta.url,
-  "./robot.ts",
-  v,
-);
-const bankers = await rel<typeof import("./hundred-banker.ts")>(
-  import.meta.url,
-  "./hundred-banker.ts",
-  v,
-);
-const { creditFinance, financeRound, usesLottery } = await rel<
-  typeof import("./hundred-finance.ts")
->(import.meta.url, "./hundred-finance.ts", v);
+} from "./hundred-card-payout-types";
+import type { AuthorityTable } from "../wallet/authority-types";
+import type { FinanceSettlementInput } from "../wallet/round-types";
+const { PUSH } = await import("../messages");
+const { credit, walletOf, walletRejected } = await import("../wallet/index");
+const { hundredWalletContext } = await import("./robot");
+const bankers = await import("./hundred-banker");
+const { creditFinance, financeRound, usesLottery } = await import("./hundred-finance");
 
 function financialOutcome(table: CardPayoutTable, result: CardPayoutResult) {
   return {

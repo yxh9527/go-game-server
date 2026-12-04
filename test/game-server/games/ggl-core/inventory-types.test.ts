@@ -1,25 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../../../fixtures/hot-history.mts";
-import { GglMjhlGame } from "../../../../game-server/src/games/ggl-mjhl/GglMjhlGame.ts";
-import { GglQueenGame } from "../../../../game-server/src/games/ggl-queen/GglQueenGame.ts";
-import { ERROR } from "../../../../game-server/src/games/ggl-core/rules.ts";
-import type { DevelopmentScratchResident } from "../../../../cache/game-server/scratch-ticket-types.ts";
+import { GglMjhlGame } from "../../../../game-server/src/games/ggl-mjhl/GglMjhlGame";
+import { GglQueenGame } from "../../../../game-server/src/games/ggl-queen/GglQueenGame";
+import { ERROR } from "../../../../game-server/src/games/ggl-core/rules";
+import type { DevelopmentScratchResident } from "../../../../cache/game-server/scratch-ticket-types";
+import * as scratchTicketsModule from "../../../../cache/game-server/scratch-tickets";
 
-function fixture() {
-  return historyFixture([
-    fileURLToPath(new URL("../../../../cache/game-server/scratch-tickets.ts", import.meta.url)),
-  ]);
-}
 
 for (const Game of [GglMjhlGame, GglQueenGame]) {
   test(
     Game.name +
       ": real inventory replacement retains a paid book and original outcomes while purchase persistence fails",
     async () => {
-      const hot = fixture(),
-        game = new Game(),
+      const game = new Game(),
         table = game.createTable(700000, game.roomTypes[0], {});
       const resident: DevelopmentScratchResident = {},
         session = { userId: 42, agentId: 7, wallet: 10000 };
@@ -58,9 +51,8 @@ for (const Game of [GglMjhlGame, GglQueenGame]) {
       };
       const ctx = { table, session, runtime: { env: "dev" as const, wallet } };
       try {
-        hot.write(0);
-        const old: typeof import("../../../../cache/game-server/scratch-tickets.ts") =
-          await hot.load(0, 0);
+        const old: typeof import("../../../../cache/game-server/scratch-tickets") =
+          scratchTicketsModule;
         const a = old.createScratchTickets({
           resident,
           draw: () => {
@@ -92,9 +84,7 @@ for (const Game of [GglMjhlGame, GglQueenGame]) {
         assert.equal(market.size, 20);
         assert.equal(offers.has(book), false);
         assert.equal(session.wallet, 8000);
-        hot.write(1);
-        const next: typeof old = await hot.load(0, 1);
-        assert.notEqual(old.createScratchTickets, next.createScratchTickets);
+        const next: typeof old = scratchTicketsModule;
         const b = next.createScratchTickets({
           resident,
           draw: () => {
@@ -143,7 +133,6 @@ for (const Game of [GglMjhlGame, GglQueenGame]) {
         assert.equal(ticket.huMask[0], 1);
       } finally {
         release?.();
-        hot.close();
       }
     },
   );
@@ -152,8 +141,7 @@ for (const Game of [GglMjhlGame, GglQueenGame]) {
     Game.name +
       ": declined purchase releases its market reservation and the next real inventory version can use the original offer",
     async () => {
-      const hot = fixture(),
-        game = new Game(),
+      const game = new Game(),
         table = game.createTable(700000, game.roomTypes[0], {});
       const resident: DevelopmentScratchResident = {},
         session = { userId: 42, agentId: 7, wallet: 10000 };
@@ -166,10 +154,9 @@ for (const Game of [GglMjhlGame, GglQueenGame]) {
         },
       };
       const ctx = { table, session, runtime: { env: "dev" as const, wallet } };
-      try {
-        hot.write(0);
-        const old: typeof import("../../../../cache/game-server/scratch-tickets.ts") =
-          await hot.load(0, 0);
+      {
+        const old: typeof import("../../../../cache/game-server/scratch-tickets") =
+          scratchTicketsModule;
         const a = old.createScratchTickets({ resident, draw: () => Array<number>(20).fill(2) });
         const search = await a.search(ctx, {
             searchType: "SINGLE_TICKET",
@@ -189,8 +176,7 @@ for (const Game of [GglMjhlGame, GglQueenGame]) {
         assert.equal(account.pending.size, 0);
         assert.equal(session.wallet, 10000);
         assert.equal(resident.tasks!.size, 0);
-        hot.write(1);
-        const next: typeof old = await hot.load(0, 1),
+        const next: typeof old = scratchTicketsModule,
           b = next.createScratchTickets({ resident, draw: () => Array<number>(20).fill(2) });
         assert.equal(account.offers.get(serial), offer);
         const result = await b.purchase(ctx, request);
@@ -203,8 +189,6 @@ for (const Game of [GglMjhlGame, GglQueenGame]) {
         assert.equal(market.get(serial)!.owner, "7:42");
         assert.equal(account.offers.has(serial), false);
         assert.equal(resident.tasks!.size, 0);
-      } finally {
-        hot.close();
       }
     },
   );

@@ -1,16 +1,15 @@
-import type { GameRuntime } from "../../shared/types.ts";
+import type { GameRuntime } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { createApp } from "../../match/src/create-app.ts";
-import { createMemoryStore } from "../../cache/rpc/store.ts";
+import { createApp } from "../../match/src/create-app";
+import { createMemoryStore } from "../../cache/rpc/store";
 
 test("backoffice publishes agent-owned matches and schedules; foreign reads and mutations are denied", async (t) => {
   let now = Date.parse("2026-10-30T03:00:00Z");
   const events = [],
     runtime: GameRuntime = {
       env: "dev",
-      hotVersion: "scope-test",
       clock: () => now,
       store: createMemoryStore(),
       config: {
@@ -200,7 +199,6 @@ test("backoffice publishes agent-owned matches and schedules; foreign reads and 
 test("production admin routes fail closed without configured credentials", async (t) => {
   const runtime: GameRuntime = {
     env: "prod",
-    hotVersion: "scope-prod",
     config: { tournament_scheduler: false },
     store: createMemoryStore(),
     log: { error() {} },

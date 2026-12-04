@@ -5,16 +5,16 @@ import {
   beginHand,
   createTexasTable,
   onTexasAction,
-} from "../../../game-server/src/games/holdem/engine.ts";
-import { OP } from "../../../game-server/src/games/holdem/op.ts";
-import { PUSH } from "../../../game-server/src/messages.ts";
+} from "../../../game-server/src/games/holdem/engine";
+import { OP } from "../../../game-server/src/games/holdem/op";
+import { PUSH } from "../../../game-server/src/messages";
 import {
   beginFairHand,
   currentFairCode,
   fairCodeDetail,
   fairCodeList,
   finishFairHand,
-} from "../../../game-server/src/core/fair-code.ts";
+} from "../../../game-server/src/core/fair-code";
 
 export function proofFixture(count = 2) {
   const table = createTexasTable(700010, 19, { small_blind: 10, big_blind: 20 });
@@ -123,13 +123,8 @@ test("folded opponent holes, undealt board, and all remaining deck keys stay pri
   assert.equal(fairCodeList(table, 99)[0].notarizationCode, "");
 });
 
-test("proofs survive hot loading and expire; production waits for persistence", async () => {
+test("development proofs expire and production proofs wait for persistence", () => {
   const { table, io } = proofFixture();
-  const reloaded = await import(
-    new URL("../../../game-server/src/core/fair-code.ts?v=shared-feature-test", import.meta.url)
-      .href
-  );
-  assert.deepEqual(reloaded.fairCodeDetail(table, 1, 1), fairCodeDetail(table, 1, 1));
   finishFairHand(table, []);
   table.fairCodes.get(1).finishedAt = Date.now() - 25 * 60 * 60 * 1000;
   assert.equal(fairCodeDetail(table, 1, 1), null);
@@ -151,39 +146,4 @@ test("proof history keeps at most 128 hands including the current hand", () => {
   assert.equal(fairCodeDetail(table, 99, 3), null);
   assert.equal(fairCodeDetail(table, 99, 4).currentInning, 4);
   assert.equal(currentFairCode(table, 99).currentInning, 131);
-});
-
-test("an in-flight legacy hand retains its original deal layout across hot reload", async () => {
-  const engine = await import(
-    new URL("../../../game-server/src/games/holdem/engine.ts?v=legacy-live-hand", import.meta.url)
-      .href
-  );
-  for (const allIn of [false, true]) {
-    const { table, io } = proofFixture();
-    // These fields did not exist on hands created before this deployment.
-    delete table.hand.burnBeforeBoard;
-    delete table.fairCodes;
-    delete table.hand.statsPlayers;
-    delete table.roomFeatures;
-    const expectedBoard = table.hand.deck.slice(4, 9);
-    let turns = 0;
-    while (table.phase === "playing" && turns++ < 30) {
-      const actor = table.members.find((member) => member.uid === table.hand.actorUid);
-      engine.onTexasAction(
-        io,
-        table,
-        { userId: actor.uid },
-        {
-          operation: allIn
-            ? OP.ALL_IN
-            : table.hand.currentBet > actor.streetBet
-              ? OP.FOLLOW
-              : OP.PASS,
-        },
-      );
-    }
-    assert.ok(turns < 30);
-    assert.deepEqual(table.history[0].firstGameList[0].commonPoker, expectedBoard);
-    assert.deepEqual(fairCodeList(table, 99), []);
-  }
 });

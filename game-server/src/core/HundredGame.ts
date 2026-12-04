@@ -7,46 +7,18 @@ import type {
   HundredRequest,
   HundredBet,
   HundredSnapshot,
-} from "./hundred-types.ts";
-import type { RoomConfig } from "../../../shared/types.ts";
-import type { GameContext, TableContext } from "./game-types.ts";
-import type { RoomState, PlayerSession } from "../../../shared/types.ts";
-import { rel } from "../rel.ts";
-const version = new URL(import.meta.url).searchParams.get("v") || "0";
-const { SEND, PUSH } = await rel<typeof import("../messages.ts")>(
-  import.meta.url,
-  "../messages.ts",
-  version,
-);
-const { debit, walletOf, walletSucceeded } = await rel<typeof import("../wallet/index.ts")>(
-  import.meta.url,
-  "../wallet/index.ts",
-  version,
-);
-const { scoreAmount, validWager, checkedTotal, beforeWagerDeadline } = await rel<
-  typeof import("./wager.ts")
->(import.meta.url, "./wager.ts", version);
-const { canAddHundredBettor } = await rel<typeof import("../../../shared/cash-limits.ts")>(
-  import.meta.url,
-  "../../../shared/cash-limits.ts",
-  version,
-);
-const { wagerFinance } = await rel<typeof import("./hundred-finance.ts")>(
-  import.meta.url,
-  "./hundred-finance.ts",
-  version,
-);
-const { GameBase } = await rel<typeof import("./GameBase.ts")>(
-  import.meta.url,
-  "./GameBase.ts",
-  version,
-);
-const robots = await rel<typeof import("./robot.ts")>(import.meta.url, "./robot.ts", version);
-const { configuredHundredRooms } = await rel<typeof import("./hundred-subscriptions.ts")>(
-  import.meta.url,
-  "./hundred-subscriptions.ts",
-  version,
-);
+} from "./hundred-types";
+import type { RoomConfig } from "../../../shared/types";
+import type { GameContext, TableContext } from "./game-types";
+import type { RoomState, PlayerSession } from "../../../shared/types";
+const { SEND, PUSH } = await import("../messages");
+const { debit, walletOf, walletSucceeded } = await import("../wallet/index");
+const { scoreAmount, validWager, checkedTotal, beforeWagerDeadline } = await import("./wager");
+const { canAddHundredBettor } = await import("../../../shared/cash-limits");
+const { wagerFinance } = await import("./hundred-finance");
+const { GameBase } = await import("./GameBase");
+const robots = await import("./robot");
+const { configuredHundredRooms } = await import("./hundred-subscriptions");
 
 export interface HundredGame {
   robotsEnabled?(table: RoomState): boolean;
@@ -67,7 +39,7 @@ export class HundredGame extends GameBase<RoomState> {
       state: this.betState(),
       roomIndex: Number(roomRow?.room_index ?? 1),
       playerBets: new Map<number, HundredBet[]>(),
-      playerSessions: new Map<number, import("./seat-funding-types.ts").SeatFundingSession>(),
+      playerSessions: new Map<number, import("./seat-funding-types").SeatFundingSession>(),
       visitors: new Set<number>(),
       totalBetsByArea: this.createAreas(),
       tick: 0,
@@ -96,7 +68,7 @@ export class HundredGame extends GameBase<RoomState> {
       table.visitors.add(uid);
       table.people += 1;
     }
-    table.playerSessions.set(uid, session as import("./seat-funding-types.ts").SeatFundingSession);
+    table.playerSessions.set(uid, session as import("./seat-funding-types").SeatFundingSession);
   }
 
   betOptions(rawTable: RoomState) {
@@ -125,8 +97,8 @@ export class HundredGame extends GameBase<RoomState> {
     const ctx = rawCtx as unknown as HundredContext;
     if (this.robotsEnabled?.(ctx.table) === false) return;
     robots.tickHundredRoom(
-      this as unknown as import("./robot-types.ts").HundredRobotGame,
-      ctx as unknown as import("./robot-types.ts").HundredRobotContext,
+      this as unknown as import("./robot-types").HundredRobotGame,
+      ctx as unknown as import("./robot-types").HundredRobotContext,
       now,
       rng,
     );

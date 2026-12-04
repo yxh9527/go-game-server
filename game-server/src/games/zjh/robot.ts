@@ -1,21 +1,7 @@
-import type { ZjhRank } from "./hand.ts";
-import { rel } from "../../rel.ts";
-const version = new URL(import.meta.url).searchParams.get("v") || "0";
-const { default: gameConfig } = await rel<typeof import("./config.ts")>(
-  import.meta.url,
-  "./config.ts",
-  version,
-);
-const { evaluate3, compareWithSuit } = await rel<typeof import("./hand.ts")>(
-  import.meta.url,
-  "./hand.ts",
-  version,
-);
-const { ZJH_OP } = await rel<typeof import("./messages.ts")>(
-  import.meta.url,
-  "./messages.ts",
-  version,
-);
+import type { ZjhRank } from "./hand";
+const { default: gameConfig } = await import("./config");
+const { evaluate3, compareWithSuit } = await import("./hand");
+const { ZJH_OP } = await import("./messages");
 
 export interface ZjhRobotPlayer {
   uid: number;

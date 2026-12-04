@@ -1,4 +1,4 @@
-import type { GameRuntime } from "../../../shared/types.ts";
+import type { GameRuntime } from "../../../shared/types";
 import type {
   ReportSession,
   ReportMember,
@@ -13,22 +13,10 @@ import type {
   LegacyReportReader,
   UserCenterReportState,
   LegacyUserCenterReport,
-} from "./user-center-report-types.ts";
-import { rel } from "../rel.ts";
-const version = new URL(import.meta.url).searchParams.get("v") || "0";
-const { projectUserCenter, holdemUserCenterDetail } = await rel<
-  typeof import("../../../shared/user-center.ts")
->(import.meta.url, "../../../shared/user-center.ts", version);
-const { captureHoldemReplay } = await rel<typeof import("../../../shared/holdem-replay-store.ts")>(
-  import.meta.url,
-  "../../../shared/holdem-replay-store.ts",
-  version,
-);
-const { captureNativeHistory } = await rel<typeof import("./game-history.ts")>(
-  import.meta.url,
-  "./game-history.ts",
-  version,
-);
+} from "./user-center-report-types";
+const { projectUserCenter, holdemUserCenterDetail } = await import("../../../shared/user-center");
+const { captureHoldemReplay } = await import("../../../shared/holdem-replay-store");
+const { captureNativeHistory } = await import("./game-history");
 const carryKey = Symbol.for("gogame.cash.carry.member"),
   TTL = 31 * 86400000;
 const tournamentReportsKey = Symbol.for("gogame.tournament.completedReports");

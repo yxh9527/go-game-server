@@ -6,7 +6,7 @@ import type {
   DevelopmentTicket,
   DevelopmentRate,
   DevelopmentRow,
-} from "./store-types.ts";
+} from "./store-types";
 
 function payload(obj: DevelopmentRoomPayload) {
   return JSON.stringify(obj);

@@ -1,14 +1,14 @@
 // Original TurntableConfig: 1..12 = outer type + inner colour,
 // 13..15 = colour; 16..30 are the complements of 1..15.
-import type { HundredBet } from "./hundred-types.ts";
-import type { BairenSettings } from "./bairen-entry-types.ts";
+import type { HundredBet } from "./hundred-types";
+import type { BairenSettings } from "./bairen-entry-types";
 import type {
   TurntableProfile,
   TurntableRules,
   TurntableRawRoom,
   TurntablePayload,
   TurntableHand,
-} from "./turntable-types.ts";
+} from "./turntable-types";
 export const AREA_IDS = Object.freeze(Array.from({ length: 30 }, (_, i) => i + 1));
 const repeated = (...groups: [number, number][]): number[] =>
   groups.flatMap(([value, count]) => Array(count).fill(value));

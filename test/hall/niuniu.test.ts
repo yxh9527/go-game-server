@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seedRooms } from "../../cache/rpc/seed.ts";
-import * as decode from "../../hall/src/decode.ts";
-import { createRoomLogic } from "../../hall/src/rooms.ts";
+import { seedRooms } from "../../cache/rpc/seed";
+import * as decode from "../../hall/src/decode";
+import { createRoomLogic } from "../../hall/src/rooms";
 test("all 14 original niuniu tiers route by mode, ante, look count, classification and admission", () => {
   const logic = createRoomLogic(decode),
     rows = seedRooms().filter((r) => r.room_type === 24);

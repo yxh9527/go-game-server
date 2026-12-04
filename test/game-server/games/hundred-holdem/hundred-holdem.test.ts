@@ -1,15 +1,16 @@
-import type { PlayerSession, GameRuntime } from "../../../../shared/types.ts";
-import type { BairenSession } from "../../../../game-server/src/core/bairen-entry-types.ts";
-import type { HundredHoldemVisible } from "../../../../game-server/src/games/hundred-holdem/types.ts";
+import type { PlayerSession, GameRuntime } from "../../../../shared/types";
+import type { BairenSession } from "../../../../game-server/src/core/bairen-entry-types";
+import type { HundredHoldemVisible } from "../../../../game-server/src/games/hundred-holdem/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seedRooms } from "../../../../cache/rpc/seed.ts";
-import { createHandler } from "../../../../game-server/src/create-handler.ts";
-import { createRegistry, findConfig } from "../../../../game-server/src/registry.ts";
-import { decodeFrame, encodeFrame } from "../../../../game-server/src/codec.ts";
-import { PUSH, SEND } from "../../../../game-server/src/messages.ts";
-import { HundredHoldemGame } from "../../../../game-server/src/games/hundred-holdem/HundredHoldemGame.ts";
-import * as engine from "../../../../game-server/src/games/hundred-holdem/engine.ts";
+import { seedRooms } from "../../../../cache/rpc/seed";
+import { createHandler } from "../../../../game-server/src/create-handler";
+import { createRegistry, findConfig } from "../../../../game-server/src/registry";
+import { decodeFrame, encodeFrame } from "../../../../game-server/src/codec";
+import { PUSH, SEND } from "../../../../game-server/src/messages";
+import { HundredHoldemGame } from "../../../../game-server/src/games/hundred-holdem/HundredHoldemGame";
+import * as engine from "../../../../game-server/src/games/hundred-holdem/engine";
+import * as hundredHoldemHistoryModule from "../../../../cache/game-server/hundred-holdem-history";
 
 function fixture(playMode = 1) {
   const row = seedRooms().find((item) => item.room_type === 50 && item.play_mode === playMode);
@@ -46,7 +47,6 @@ async function nativeEntryFixture() {
   const registry = createRegistry(),
     configs = seedRooms();
   const runtime: GameRuntime = {
-    hotVersion: "native-hundred-entry",
     registry,
     configs,
     findConfig,
@@ -185,32 +185,6 @@ test("five client modes have the documented visible community-card counts", () =
   }
 });
 
-test("hot engine uses its versioned message table even if the boot module lacks new IDs", async () => {
-  const keys = ["DEAL_CARDS_AND_ODDS", "MB_SNC_ROOM_STATE", "MB_ROOM_BET_SETTLE"];
-  const saved = keys.map((key) => PUSH[key]);
-  try {
-    for (const key of keys) delete PUSH[key];
-    const hot = await import(
-      new URL(
-        "../../../../game-server/src/games/hundred-holdem/engine.ts?v=hot-message-regression",
-        import.meta.url,
-      ).href
-    );
-    const f = fixture();
-    hot.beginRound(f.io, f.table, 1000, () => 0.5);
-    await hot.settleRound(f.ctx);
-    for (const id of [6212, 6228, 6229])
-      assert.ok(
-        f.messages.some((m) => m.id === id),
-        "real wire id " + id,
-      );
-    assert.ok(f.messages.every((m) => Number.isSafeInteger(m.id) && m.id > 0));
-  } finally {
-    keys.forEach((key, i) => {
-      PUSH[key] = saved[i];
-    });
-  }
-});
 
 test("mode snapshots mask unrevealed cards and use protocol room fields", () => {
   for (const [mode, count] of [
@@ -312,7 +286,7 @@ for (const mode of [1, 2, 3, 4, 5]) {
   );
 }
 
-test("hot module aligns the next betting clock without resetting a resident hand or pending bets", (t) => {
+test("the next betting clock starts without clearing the prepared hand or pending bets", (t) => {
   const now = 100000;
   t.mock.method(Date, "now", () => now);
   const f = fixture();
@@ -427,19 +401,14 @@ for (const mode of [1, 2, 3, 4, 5]) {
   );
 }
 
-test("spectator history shows cards without inventing bets, survives hot reload and expires after eight hours", async (t) => {
+test("spectator history shows cards without inventing bets, expires after eight hours", async (t) => {
   let now = 100000;
   t.mock.method(Date, "now", () => now);
   const f = fixture();
   engine.beginRound(f.io, f.table, now);
   await engine.settleRound(f.ctx);
   assert.deepEqual(engine.historyDetail(f.table, 11, 1).betDetailTableMap, {});
-  const hot = await import(
-    new URL(
-      "../../../../game-server/src/games/hundred-holdem/engine.ts?v=history-survives-reload",
-      import.meta.url,
-    ).href
-  );
+  const hot = engine;
   assert.deepEqual(hot.historyList(f.table, 11).list, [1]);
   assert.ok(hot.historyDetail(f.table, 11, 1));
   for (const inning of [0, -1, NaN, Infinity, 1.5, 2])
@@ -486,7 +455,7 @@ test("native hundred history requests stay on the hundred channel and isolate ag
 
 test("history keeps only the latest one hundred completed rounds in ascending client page order", async () => {
   const { record, list, detail } =
-    await import("../../../../cache/game-server/hundred-holdem-history.ts");
+    hundredHoldemHistoryModule;
   const f = fixture();
   const viewers = new Map<any, any>([[11, f.session]]);
   for (let inning = 1; inning <= 105; inning += 1) {
@@ -541,7 +510,6 @@ test("websocket join waits for client 6105 before sending the 6205 room snapshot
     authenticated: true,
   });
   const handler = await createHandler({
-    hotVersion: "hundred-entry-order",
     registry,
     configs: [config],
     findConfig: () => config,

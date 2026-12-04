@@ -4,17 +4,17 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as grpc from "@grpc/grpc-js";
 import { loadSync } from "@grpc/proto-loader";
-import { temporaryRedis } from "../../fixtures/temporary-redis.ts";
-import { env, loadEnv } from "../../../shared/rpc/env.ts";
-import { prodDeps, setProdDeps } from "../../../shared/rpc/implementations/prod/prodDeps.ts";
+import { temporaryRedis } from "../../fixtures/temporary-redis";
+import { env, loadEnv } from "../../../shared/rpc/env";
+import { prodDeps, setProdDeps } from "../../../shared/rpc/implementations/prod/prodDeps";
 import {
   closeDataCenterClient,
   getDataCenterClient,
-} from "../../../shared/rpc/utils/dataCenterGrpc.ts";
+} from "../../../shared/rpc/utils/dataCenterGrpc";
 import {
   closeGogameStorageClient,
   getGogameStorageClient,
-} from "../../../shared/rpc/utils/gogameStorageGrpc.ts";
+} from "../../../shared/rpc/utils/gogameStorageGrpc";
 
 test("both data-center channels pick one random Redis node and reselect after its lease disappears", async (t) => {
   const redis = await temporaryRedis(t);

@@ -1,11 +1,11 @@
-// Development history only. Resident room storage survives business hot reloads.
+// Development history only; records are kept on the room.
 import type {
   HundredHistoryTable,
   HundredHistoryPublicResult,
   HundredHistoryPayment,
   HundredHistoryExtra,
   HundredHistoryBetDetail,
-} from "../../game-server/src/core/hundred-history-types.ts";
+} from "../../game-server/src/core/hundred-history-types";
 const MAX_RECORDS = 100;
 const TTL_MS = 8 * 3600000;
 

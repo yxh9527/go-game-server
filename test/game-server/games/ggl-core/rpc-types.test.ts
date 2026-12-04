@@ -1,9 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ticketFixture } from "../../../fixtures/hot-tickets.mts";
-import mj from "../../../../game-server/src/games/ggl-mjhl/config.ts";
-import queen from "../../../../game-server/src/games/ggl-queen/config.ts";
-import { createScratchTable } from "../../../../game-server/src/games/ggl-core/engine.ts";
+import mj from "../../../../game-server/src/games/ggl-mjhl/config";
+import queen from "../../../../game-server/src/games/ggl-queen/config";
+import { createScratchTable } from "../../../../game-server/src/games/ggl-core/engine";
 import type {
   ScratchRpcContext,
   ScratchRpcGateway,
@@ -11,7 +10,8 @@ import type {
   ScratchRpcOperation,
   ScratchRpcResponse,
   ScratchRpcResident,
-} from "../../../../game-server/src/games/ggl-core/rpc-ticket-types.ts";
+} from "../../../../game-server/src/games/ggl-core/rpc-ticket-types";
+import * as rpcTicketsModule from "../../../../game-server/src/games/ggl-core/rpc-tickets";
 
 const ownerKey = Symbol.for("gogame.scratch.rpc.tasks.v1");
 function fixture(config: typeof mj | typeof queen, roomType: number) {
@@ -81,14 +81,12 @@ for (const [name, config, roomType] of [
 ] as const) {
   test(
     name +
-      ": a lost reveal acknowledgement retains the original account queue and confirmation request across hot replacement",
+      ": a lost reveal acknowledgement retains the original account queue and confirmation request",
     async () => {
-      const f = ticketFixture(),
-        x = fixture(config, roomType);
-      try {
-        f.write(0);
-        const old: typeof import("../../../../game-server/src/games/ggl-core/rpc-tickets.ts") =
-          await f.load("ggl-core/rpc-tickets.ts", 0);
+      const x = fixture(config, roomType);
+      {
+        const old: typeof import("../../../../game-server/src/games/ggl-core/rpc-tickets") =
+          rpcTicketsModule;
         const a = old.createRpcScratchTickets(x.common, { routes: x.routes }),
           invoke = x.common.scratch;
         let release!: () => void,
@@ -117,8 +115,7 @@ for (const [name, config, roomType] of [
         const owner = x.owner(),
           tasks = owner.tasks,
           counts = owner.pendingCounts;
-        f.write(1);
-        const next: typeof old = await f.load("ggl-core/rpc-tickets.ts", 1),
+        const next: typeof old = rpcTicketsModule,
           b = next.createRpcScratchTickets(x.common, { routes: x.routes });
         const queued = b.state(x.ctx);
         body.serialFull = "changed-after-admission";
@@ -141,8 +138,6 @@ for (const [name, config, roomType] of [
         assert.equal(owner.pendingTotal, 0);
         assert.equal(owner.tasks.size, 0);
         assert.equal(owner.pendingCounts.size, 0);
-      } finally {
-        f.close();
       }
     },
   );
@@ -151,12 +146,10 @@ for (const [name, config, roomType] of [
     name +
       ": an identity change during wallet loading rejects the result and releases the original resident counter",
     async () => {
-      const f = ticketFixture(),
-        x = fixture(config, roomType);
-      try {
-        f.write(0);
-        const module: typeof import("../../../../game-server/src/games/ggl-core/rpc-tickets.ts") =
-          await f.load("ggl-core/rpc-tickets.ts", 0);
+      const x = fixture(config, roomType);
+      {
+        const module: typeof import("../../../../game-server/src/games/ggl-core/rpc-tickets") =
+          rpcTicketsModule;
         const service = module.createRpcScratchTickets(x.common, { routes: x.routes });
         let release!: () => void, notify!: () => void;
         const gate = new Promise<void>((resolve) => {
@@ -184,8 +177,6 @@ for (const [name, config, roomType] of [
         assert.equal((await service.state(x.ctx)).code, 0);
         assert.equal(x.calls[1].input.currency, "USD");
         assert.equal(owner.pendingTotal, 0);
-      } finally {
-        f.close();
       }
     },
   );

@@ -1,5 +1,5 @@
-import type { GameKind } from "../../../shared/types.ts";
-import type { SeatFundingTable } from "./seat-funding-types.ts";
+import type { GameKind } from "../../../shared/types";
+import type { SeatFundingTable } from "./seat-funding-types";
 
 export interface SeatGameSettings extends Readonly<Record<string, unknown>> {
   id: string;

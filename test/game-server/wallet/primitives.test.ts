@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyCredit, applyDebit } from "../../../game-server/src/wallet/WalletAdapter.ts";
-import { walletOperation, isPromiseLike } from "../../../game-server/src/wallet/operations.ts";
-import type { WalletSession, WalletBalanceResult } from "../../../game-server/src/wallet/types.ts";
+import { applyCredit, applyDebit } from "../../../game-server/src/wallet/WalletAdapter";
+import { walletOperation, isPromiseLike } from "../../../game-server/src/wallet/operations";
+import type { WalletSession, WalletBalanceResult } from "../../../game-server/src/wallet/types";
 
 test("an original asynchronous receipt remains asynchronous for a later synchronous fallback", async () => {
   const owner = {},

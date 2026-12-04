@@ -1,11 +1,5 @@
-import type { BlackjackRank } from "./hand.ts";
-import { rel } from "../../rel.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { cardValue, evaluate, compare } = await rel<typeof import("./hand.ts")>(
-  import.meta.url,
-  "./hand.ts",
-  v,
-);
+import type { BlackjackRank } from "./hand";
+const { cardValue, evaluate, compare } = await import("./hand");
 export const thinkTime = () => 800 + Math.floor(Math.random() * 1800);
 export interface BlackjackDecisionContext {
   exposed: readonly number[];

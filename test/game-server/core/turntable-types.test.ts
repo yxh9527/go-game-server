@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../../fixtures/hot-history.mts";
-import type { TableIO } from "../../../game-server/src/core/game-types.ts";
-import type { BairenEngineIO } from "../../../game-server/src/core/bairen-engine-types.ts";
-import type { BairenSession } from "../../../game-server/src/core/bairen-entry-types.ts";
-import type { TurntableGame } from "../../../game-server/src/core/TurntableGame.ts";
-import { betNet } from "../../../game-server/src/core/turntable-rules.ts";
+import type { TableIO } from "../../../game-server/src/core/game-types";
+import type { BairenEngineIO } from "../../../game-server/src/core/bairen-engine-types";
+import type { BairenSession } from "../../../game-server/src/core/bairen-entry-types";
+import type { TurntableGame } from "../../../game-server/src/core/TurntableGame";
+import { betNet } from "../../../game-server/src/core/turntable-rules";
+import * as arcadeBcbmModule from "../../../game-server/src/games/arcade-bcbm/index";
+import * as arcadeSlwhModule from "../../../game-server/src/games/arcade-slwh/index";
+import * as arcadeFqzsModule from "../../../game-server/src/games/arcade-fqzs/index";
+import * as arcadeMjzlModule from "../../../game-server/src/games/arcade-mjzl/index";
+import * as arcadeQwbyModule from "../../../game-server/src/games/arcade-qwby/index";
+import * as BairenGameModule from "../../../game-server/src/core/BairenGame";
 
 for (const [type, name] of [
   [53, "arcade-bcbm"],
@@ -18,25 +22,11 @@ for (const [type, name] of [
   test(
     "typed " +
       name +
-      " keeps accepted results and completed payouts through replacement, then applies new wheel policy next round",
+      " keeps accepted results and completed payouts until the next round applies new wheel policy",
     async (t) => {
       let now = 1800000000000;
       t.mock.method(Date, "now", () => now);
       t.mock.method(Math, "random", () => 0.42);
-      const hot = historyFixture(
-        [
-          "core/HundredGame",
-          "core/BairenGame",
-          "core/bairen-engine",
-          "core/TurntableGame",
-          "core/turntable-rules",
-          "core/turntable-engine",
-          "games/" + name + "/config",
-          "games/" + name + "/index",
-        ].map((file) =>
-          fileURLToPath(new URL("../../../game-server/src/" + file + ".ts", import.meta.url)),
-        ),
-      );
       const first: BairenSession = { userId: 42, wallet: 100000 },
         second: BairenSession = { userId: 43, wallet: 100000 };
       let release!: () => void,
@@ -76,12 +66,8 @@ for (const [type, name] of [
         },
       };
       try {
-        hot.write(0);
-        const { default: game } = (await hot.load(7, 0)) as { default: TurntableGame };
-        const { BairenGame } = (await hot.load(
-          1,
-          0,
-        )) as typeof import("../../../game-server/src/core/BairenGame.ts");
+        const { default: game } = (({ "arcade-bcbm": arcadeBcbmModule, "arcade-slwh": arcadeSlwhModule, "arcade-fqzs": arcadeFqzsModule, "arcade-mjzl": arcadeMjzlModule, "arcade-qwby": arcadeQwbyModule })[name]) as { default: TurntableGame };
+        const { BairenGame } = (BairenGameModule) as typeof import("../../../game-server/src/core/BairenGame");
         assert.equal(game.createTable, BairenGame.prototype.createTable);
         const row = { room_type: type, game_room_config_id: type + 50, room_index: 0 };
         const table = game.createTable(700000, type, row),
@@ -112,8 +98,7 @@ for (const [type, name] of [
         const ledger = hand.settlements!,
           receipt = ledger.get(42),
           road = table.ways[2].ways;
-        hot.write(1);
-        const { default: next } = (await hot.load(7, 1)) as { default: TurntableGame };
+        const { default: next } = (({ "arcade-bcbm": arcadeBcbmModule, "arcade-slwh": arcadeSlwhModule, "arcade-fqzs": arcadeFqzsModule, "arcade-mjzl": arcadeMjzlModule, "arcade-qwby": arcadeQwbyModule })[name]) as { default: TurntableGame };
         const newOuter = Array<number>(24).fill(4),
           newInner = Array<number>(24).fill(2);
         Object.assign(row, {
@@ -164,7 +149,6 @@ for (const [type, name] of [
         assert.deepEqual(paid, [42, 43, 43]);
       } finally {
         release();
-        hot.close();
       }
     },
   );

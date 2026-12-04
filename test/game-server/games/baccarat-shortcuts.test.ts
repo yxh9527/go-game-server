@@ -1,9 +1,9 @@
-import type { PlayerSession } from "../../../shared/types.ts";
+import type { PlayerSession } from "../../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BaccaratGame } from "../../../game-server/src/games/baccarat/BaccaratGame.ts";
-import { applyCycle } from "../../../game-server/src/games/baccarat/engine.ts";
-import { drawBaccarat } from "../../../game-server/src/games/baccarat/rules.ts";
+import { BaccaratGame } from "../../../game-server/src/games/baccarat/BaccaratGame";
+import { applyCycle } from "../../../game-server/src/games/baccarat/engine";
+import { drawBaccarat } from "../../../game-server/src/games/baccarat/rules";
 
 function fixture() {
   const game = new BaccaratGame(),
@@ -144,7 +144,7 @@ test("Baccarat payout retries and concurrent calls retain per-user progress with
   assert.equal(f.messages.filter((m) => m.id === 6229 && m.uid === 17).length, 1);
 });
 
-test("Baccarat clocks survive hot replacement, clear old chips through STARTING and adopt new prices only next round", async () => {
+test("Baccarat keeps its clock and accepts new prices only after clearing wagers between rounds", async () => {
   const f = fixture();
   f.game.tick(f.ctx);
   const until = f.table.phaseEndsAt;
@@ -164,7 +164,7 @@ test("Baccarat clocks survive hot replacement, clear old chips through STARTING 
   assert.equal(next.enterSnapshot(f.table, f.session).areaOdds[1].oddsList[0], 110);
 });
 
-test("failed payout holds the phase across hot replacement and a slow retry preserves the full animation window", async (t) => {
+test("failed payout holds the phase and a slow retry preserves the full animation window", async (t) => {
   let now = Date.now();
   t.mock.method(Date, "now", () => now);
   const f = fixture();

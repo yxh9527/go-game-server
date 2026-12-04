@@ -1,14 +1,11 @@
-import type { RoomState, GameRuntime } from "../../shared/types.ts";
-import { importHotModule } from "../../shared/hot-import.ts";
+import type { GameRuntime } from "../../shared/types";
+import type { ReplayCaptureTable } from "../../shared/holdem-replay-store-types";
 import test from "node:test";
 import assert from "node:assert/strict";
-const { captureHoldemReplay, queryHoldemReplay } = await importHotModule(
-  new URL("../../shared/holdem-replay-store.ts", import.meta.url).href,
-  "history-selected-test/shared/holdem-replay-store.test.ts",
-);
+import { captureHoldemReplay, queryHoldemReplay } from "../../shared/holdem-replay-store";
 
 test("persisted replay masks opponents in cards and events, preserves ordered actions, and scopes cached queries", async () => {
-  const table: RoomState = {
+  const table: ReplayCaptureTable = {
     roomId: 999,
     currentInning: 5,
     smallBlind: 5,

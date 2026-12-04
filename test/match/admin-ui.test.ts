@@ -1,17 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../fixtures/hot-history.mts";
-import { createAdminUi, installAdminPolling } from "../fixtures/legacy-match-ui/admin-forms.ts";
-import { createAdminSubmissions } from "../fixtures/legacy-match-ui/admin-submissions.ts";
-import { createAdminRefresh } from "../fixtures/legacy-match-ui/admin-refresh.ts";
+import { createAdminUi, installAdminPolling } from "../fixtures/legacy-match-ui/admin-forms";
+import { createAdminSubmissions } from "../fixtures/legacy-match-ui/admin-submissions";
+import { createAdminRefresh } from "../fixtures/legacy-match-ui/admin-refresh";
 import type {
   AdminUiContext,
   AdminPollingContext,
   AdminPollingState,
   AdminPollingRow,
-} from "../fixtures/legacy-match-ui/admin-ui-types.ts";
+} from "../fixtures/legacy-match-ui/admin-ui-types";
 
 function fixture() {
   let scope = 1;
@@ -149,43 +147,31 @@ test("serialized UI buttons retain their captured scope and restore busy state a
   void verify;
 });
 
-test("real UI module replacement shares original form locks and ignores errors from a prior page identity", async () => {
-  const hot = historyFixture([
-      fileURLToPath(new URL("../fixtures/legacy-match-ui/admin-forms.ts", import.meta.url)),
-    ]),
-    x = fixture();
+test("independent UI controllers share form locks and ignores errors from a prior page identity", async () => {
+  const x = fixture();
   let reject!: (error: unknown) => void;
-  try {
-    hot.write(0);
-    const old: typeof import("../fixtures/legacy-match-ui/admin-forms.ts") = await hot.load(0, 0),
-      first = old.createAdminUi(x.context),
-      form = x.form as unknown as HTMLElement;
-    const pending = first.submitForm(
-      form,
-      () =>
-        new Promise((_, fail) => {
-          reject = fail;
-        }),
-    );
-    assert.notEqual(pending, false);
-    hot.write(1);
-    const next: typeof old = await hot.load(0, 1);
-    assert.notEqual(old.createAdminUi, next.createAdminUi);
-    const current = next.createAdminUi(x.context);
-    assert.equal(
-      current.submitForm(form, () => assert.fail("same original lock")),
-      false,
-    );
-    x.change();
-    current.notice("new identity");
-    reject(Error("late old failure"));
-    await pending;
-    assert.equal(x.notice.textContent, "new identity");
-    assert.equal(x.locks.stats().pendingForms, 0);
-    assert.equal(x.button.disabled, false);
-  } finally {
-    hot.close();
-  }
+  const first = createAdminUi(x.context),
+    form = x.form as unknown as HTMLElement;
+  const pending = first.submitForm(
+    form,
+    () =>
+      new Promise((_, fail) => {
+        reject = fail;
+      }),
+  );
+  assert.notEqual(pending, false);
+  const current = createAdminUi(x.context);
+  assert.equal(
+    current.submitForm(form, () => assert.fail("same original lock")),
+    false,
+  );
+  x.change();
+  current.notice("new identity");
+  reject(Error("late old failure"));
+  await pending;
+  assert.equal(x.notice.textContent, "new identity");
+  assert.equal(x.locks.stats().pendingForms, 0);
+  assert.equal(x.button.disabled, false);
 });
 
 test("editor and view request wrappers retain finally checks on both success and failure", async () => {

@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { distributedGames } from "../fixtures/distributed-games.ts";
-import { logGameServerFault } from "../../shared/game-server-routing.ts";
-import { createTournamentTables } from "../../match/src/tables.ts";
-import { requestControl } from "../../shared/tournament-control.ts";
+import { distributedGames } from "../fixtures/distributed-games";
+import { logGameServerFault } from "../../shared/game-server-routing";
+import { createTournamentTables } from "../../match/src/tables";
+import { requestControl } from "../../shared/tournament-control";
 
 test("real Redis and signed WS controls split one tournament across instances and migrate only after a committed checkpoint", async (t) => {
   const f = await distributedGames(t);
@@ -67,15 +67,9 @@ test("real Redis and signed WS controls split one tournament across instances an
     ),
   );
   await f.join(2, 10002, next.tables[1].room_id);
-  const original = f.games[0].runtime.registry.getTable(initial[0].room_id, 17, "holdem");
-  await f.games[0].reload();
-  assert.equal(f.games[0].runtime.registry.getTable(initial[0].room_id, 17, "holdem"), original);
-  const reloaded = await createTournamentTables({
-    ...f.runtime,
-    hotVersion: "distributed-coordinator-hot",
-  });
+  const coordinator = await createTournamentTables(f.runtime);
   f.settle();
-  assert.equal((await reloaded.status(f.row)).revision, 1);
+  assert.equal((await coordinator.status(f.row)).revision, 1);
   await assert.rejects(
     requestControl(f.nodes[0].address, f.config.match_control_secret, {
       agentId: 17,
@@ -87,7 +81,7 @@ test("real Redis and signed WS controls split one tournament across instances an
     }),
     (error: any) => error.status === 409,
   );
-  const invalidated = await reloaded.invalidate(f.row);
+  const invalidated = await coordinator.invalidate(f.row);
   assert.equal(invalidated.released, true);
   assert.equal(f.tables().length, 0);
   assert.deepEqual(f.errors, []);

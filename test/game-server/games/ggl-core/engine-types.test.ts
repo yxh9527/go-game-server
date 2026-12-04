@@ -1,23 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../../../fixtures/hot-history.mts";
-import { createScratchTickets } from "../../../../cache/game-server/scratch-tickets.ts";
-import { GglMjhlGame } from "../../../../game-server/src/games/ggl-mjhl/GglMjhlGame.ts";
-import { GglQueenGame } from "../../../../game-server/src/games/ggl-queen/GglQueenGame.ts";
-import { ERROR } from "../../../../game-server/src/games/ggl-core/rules.ts";
+import { createScratchTickets } from "../../../../cache/game-server/scratch-tickets";
+import { GglMjhlGame } from "../../../../game-server/src/games/ggl-mjhl/GglMjhlGame";
+import { GglQueenGame } from "../../../../game-server/src/games/ggl-queen/GglQueenGame";
+import { ERROR } from "../../../../game-server/src/games/ggl-core/rules";
 import type {
   ScratchTicketService,
   ScratchRequest,
   ScratchServiceResult,
-} from "../../../../game-server/src/games/ggl-core/engine-types.ts";
-import type { ScratchMethod } from "../../../../game-server/src/games/ggl-core/entry-types.ts";
+} from "../../../../game-server/src/games/ggl-core/engine-types";
+import type { ScratchMethod } from "../../../../game-server/src/games/ggl-core/entry-types";
+import * as engineModule from "../../../../game-server/src/games/ggl-core/engine";
 
-function fixture() {
-  return historyFixture([
-    fileURLToPath(new URL("../../../../game-server/src/games/ggl-core/engine.ts", import.meta.url)),
-  ]);
-}
 
 for (const Game of [GglMjhlGame, GglQueenGame])
   test(
@@ -25,8 +19,7 @@ for (const Game of [GglMjhlGame, GglQueenGame])
       Game.name +
       " engine preserves the original credited pending ticket and queue while a save fails across replacement",
     async () => {
-      const hot = fixture(),
-        game = new Game(),
+      const game = new Game(),
         table = game.createTable(700000, game.roomTypes[0], {});
       const session = { userId: 42, agentId: 7, wallet: 10000, inRoom: true };
       const resident: {
@@ -75,11 +68,7 @@ for (const Game of [GglMjhlGame, GglQueenGame])
       };
       const ctx = { table, session, runtime };
       try {
-        hot.write(0);
-        const old = (await hot.load(
-          0,
-          0,
-        )) as typeof import("../../../../game-server/src/games/ggl-core/engine.ts");
+        const old = (engineModule) as typeof import("../../../../game-server/src/games/ggl-core/engine");
         const accepted = old.scratchRequest(ctx, "reveal", {
           faceValue: 100,
           serialFull: "",
@@ -95,8 +84,7 @@ for (const Game of [GglMjhlGame, GglQueenGame])
         assert.equal(debits, 1);
         assert.equal(credits, 1);
         assert.equal(session.wallet, 10100);
-        hot.write(1);
-        const next = (await hot.load(0, 1)) as typeof old;
+        const next = engineModule;
         const retried = next.scratchRequest(ctx, "reveal", {
           serialFull: serial,
           revealMode: "SPECIFIED",
@@ -127,14 +115,12 @@ for (const Game of [GglMjhlGame, GglQueenGame])
         assert.equal(credits, 1);
       } finally {
         release();
-        hot.close();
       }
     },
   );
 
 test("typed scratch engine validates original buy boundaries before invoking the injected service and preserves report-confirmation behavior", async () => {
-  const hot = fixture(),
-    table = new GglMjhlGame().createTable(700000, 61, {}),
+  const table = new GglMjhlGame().createTable(700000, 61, {}),
     session = { userId: 42, wallet: 10000, inRoom: true };
   let calls = 0,
     reports = 0,
@@ -169,12 +155,8 @@ test("typed scratch engine validates original buy boundaries before invoking the
   table.recordUserCenter = () => {
     reports++;
   };
-  try {
-    hot.write(0);
-    const { scratchRequest, multiBet } = (await hot.load(
-      0,
-      0,
-    )) as typeof import("../../../../game-server/src/games/ggl-core/engine.ts");
+  {
+    const { scratchRequest, multiBet } = (engineModule) as typeof import("../../../../game-server/src/games/ggl-core/engine");
     for (const [method, body] of [
       ["reveal", { faceValue: "100", revealMode: "RANDOM_BUY_REVEAL" }],
       [
@@ -226,7 +208,5 @@ test("typed scratch engine validates original buy boundaries before invoking the
       0,
     );
     assert.equal(calls, 2);
-  } finally {
-    hot.close();
   }
 });

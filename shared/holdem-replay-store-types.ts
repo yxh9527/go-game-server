@@ -1,4 +1,4 @@
-import type { HistoryRuntime } from "./history-types.ts";
+import type { HistoryRuntime } from "./history-types";
 import type {
   ReplayFormatTable,
   ReplayListRequest,
@@ -7,7 +7,7 @@ import type {
   StoredReplayPlayer,
   ReplayList,
   ReplayDetail,
-} from "./holdem-replay-types.ts";
+} from "./holdem-replay-types";
 
 export interface ReplayCaptureSeat {
   uid?: number;

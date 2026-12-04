@@ -1,11 +1,11 @@
-import type { GameRuntime } from "../../shared/types.ts";
+import type { GameRuntime } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { createApp } from "../../hall/src/create-app.ts";
-import { createMatchStore } from "../../hall/src/store.ts";
-import { createGameServerDirectory } from "../../shared/game-server-routing.ts";
-import { temporaryRedis } from "../fixtures/temporary-redis.ts";
+import { createApp } from "../../hall/src/create-app";
+import { createMatchStore } from "../../hall/src/store";
+import { createGameServerDirectory } from "../../shared/game-server-routing";
+import { temporaryRedis } from "../fixtures/temporary-redis";
 
 test("hall transfer route authenticates the player and resolves current authoritative table ownership", async (t) => {
   const redis = await temporaryRedis(t);
@@ -58,7 +58,6 @@ test("hall transfer route authenticates the player and resolves current authorit
   await redis.hset("gogame:hundred-agent-owners:v1", "17", "node-0");
   const runtime: GameRuntime = {
     env: "dev",
-    hotVersion: "route-authority",
     config,
     matchStore: createMatchStore(),
     roomStore: { list: () => [] },

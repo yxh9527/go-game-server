@@ -1,10 +1,10 @@
-import type { GameRuntime } from "../../shared/types.ts";
+import type { GameRuntime } from "../../shared/types";
 import assert from "node:assert/strict";
 import http from "node:http";
 import test from "node:test";
 import { WebSocketServer } from "ws";
-import { createRoomPopulation, roomEntryAmount } from "../../hall/src/room-population.ts";
-import { createApp } from "../../hall/src/create-app.ts";
+import { createRoomPopulation, roomEntryAmount } from "../../hall/src/room-population";
+import { createApp } from "../../hall/src/create-app";
 
 const midnight = Date.parse("2026-10-24T00:00:00+08:00");
 const at = (hour) => midnight + hour * 3600_000;
@@ -76,9 +76,9 @@ test("minimum stake supports games without carryMin and malformed amounts remain
   }
 });
 
-test("random variation is smooth, request-independent and survives hot reload", async () => {
-  const first = await createRoomPopulation({}, "before" as any);
-  const next = await createRoomPopulation({}, "after" as any);
+test("random variation is smooth, request-independent and consistent across halls", async () => {
+  const first = await createRoomPopulation();
+  const next = await createRoomPopulation();
   const start = at(4);
   const counts = [];
   for (let i = 0; i < 120; i++) {
@@ -258,7 +258,6 @@ test("op 38 applies common counts to every game without waking or allocating roo
   );
   const runtime: GameRuntime = {
     env: "prod",
-    hotVersion: "population-http",
     config: {
       game_server: "127.0.0.1:" + (fakeGameServer.address() as import("node:net").AddressInfo).port,
     },
@@ -308,14 +307,12 @@ test("op 38 applies common counts to every game without waking or allocating roo
   );
   assert.equal(JSON.stringify(rows), before);
   runtime.config.room_population = { minPeople: 42, maxPeople: 42 };
-  runtime.hotVersion = "population-http-hot";
   app = await createApp(runtime);
   assert.ok(
     (await query(54321)).every((item) => item.totalPeople === 42),
     "new app picks up common configuration",
   );
   runtime.config.room_population = { minPeople: 123, maxPeople: 123 };
-  runtime.hotVersion = "population-http-cap";
   app = await createApp(runtime);
   for (const type of gameTypes) {
     assert.ok(

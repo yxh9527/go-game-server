@@ -4,8 +4,8 @@ import {
   userCenterQuery,
   userCenterResponse,
   userCenterProfileResponse,
-} from "../../hall/src/user-center.ts";
-import type { HallCenterRuntime } from "../../hall/src/user-center-types.ts";
+} from "../../hall/src/user-center";
+import type { HallCenterRuntime } from "../../hall/src/user-center-types";
 
 test("authentication and account identity checks precede invalid query dates and any source access", async () => {
   let authorized = false,
@@ -38,7 +38,6 @@ test("authentication and account identity checks precede invalid query dates and
   assert.equal((await userCenterResponse(runtime, 28, params)).msgCode, 400);
   assert.equal(reads, 0);
   assert.equal(runtime.historyQueries, undefined);
-  assert.equal(runtime.userCenterProjection, undefined);
   assert.throws(() => userCenterQuery(28, { pageNum: 1000, pageSize: 100 }), { code: 400 });
 });
 
@@ -67,6 +66,5 @@ test("source errors preserve explicit HTTP status while transport codes map to s
   assert.equal((await userCenterResponse(runtime, 28, params)).msgCode, 503);
   assert.equal(runtime.historyQueries!.pending.size, 0);
   assert.equal(runtime.historyQueries!.owners!.size, 0);
-  assert.equal(runtime.userCenterProjection, undefined);
   assert.equal((await userCenterProfileResponse(runtime, { ...params, uid: 43 })).msgCode, 403);
 });

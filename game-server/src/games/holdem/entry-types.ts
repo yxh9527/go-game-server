@@ -1,8 +1,8 @@
-import type { GameContext, TableContext } from "../../core/game-types.ts";
-import type { HoldemTable } from "./types.ts";
-import type { SeatRoomInfo } from "../../core/seat-protocol-types.ts";
-import type { dzpkParams } from "./engine.ts";
-import type { SeatCreationState } from "../../core/room-types.ts";
+import type { GameContext, TableContext } from "../../core/game-types";
+import type { HoldemTable } from "./types";
+import type { SeatRoomInfo } from "../../core/seat-protocol-types";
+import type { dzpkParams } from "./engine";
+import type { SeatCreationState } from "../../core/room-types";
 
 export interface HoldemTournamentClock {
   pauseRequested?: boolean;

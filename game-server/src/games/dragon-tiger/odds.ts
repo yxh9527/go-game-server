@@ -1,11 +1,5 @@
-import { rel } from "../../rel.ts";
-import type { DragonTigerSettings, DragonTigerPrices } from "./types.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { areaIds, point, winningAreas } = await rel<typeof import("./rules.ts")>(
-  import.meta.url,
-  "./rules.ts",
-  v,
-);
+import type { DragonTigerSettings, DragonTigerPrices } from "./types";
+const { areaIds, point, winningAreas } = await import("./rules");
 
 export function configuredOdds(
   config: Pick<DragonTigerSettings, "odds">,

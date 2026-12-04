@@ -3,33 +3,33 @@ import type {
   TableMessageRuntime,
   TableMessageSession,
   TableMessageError,
-} from "./table-message-types.ts";
+} from "./table-message-types";
 import type {
   RoomEntryContext,
   RoomEntryRuntime,
   RoomEntrySession,
   RoomEntryPayload,
   RoomEntryTable,
-} from "./room-entry-types.ts";
+} from "./room-entry-types";
 import type {
   MessageProcessingContext,
   MessageRuntime,
   MessageSocket,
-} from "./message-processing-types.ts";
+} from "./message-processing-types";
 import type {
   RoomLoginContext,
   RoomLoginRuntime,
   RoomLoginSession,
   RoomLoginRequest,
-} from "./room-login-types.ts";
+} from "./room-login-types";
 import type {
   RoomDepartureContext,
   DepartureTable,
   DepartureSession,
   DepartureGame,
-} from "./room-departure-types.ts";
-import type { RoomState } from "../../shared/types.ts";
-import type { RequestDispatchContext } from "./request-dispatch-types.ts";
+} from "./room-departure-types";
+import type { RoomState } from "../../shared/types";
+import type { RequestDispatchContext } from "./request-dispatch-types";
 import type {
   ControlSocket,
   ControlSession,
@@ -39,14 +39,13 @@ import type {
   ControlCredentials,
   ControlIdentity,
   ControlEntry,
-} from "./session-control-types.ts";
+} from "./session-control-types";
 import type {
   SessionClaimResult,
   SessionFlag,
-} from "../../shared/rpc/types/session-store-types.ts";
-import type { GameRuntime } from "../../shared/types.ts";
+} from "../../shared/rpc/types/session-store-types";
+import type { GameRuntime } from "../../shared/types";
 import { createHash, randomUUID } from "node:crypto";
-import { ensureSessionRevocations } from "../../shared/session-revocation-listener.ts";
 
 export function createSessionControl(
   rawRuntime: GameRuntime,
@@ -135,8 +134,22 @@ export function createSessionControl(
       );
     runtime.log?.info?.(`[game-server] session revoked login=${loginId} reason=${reason}`);
   }
-  state.revokeLogin = revokeLogin;
-  ensureSessionRevocations(state, distributed, runtime.log);
+  state.unsubscribe?.();
+  state.unsubscribe = distributed?.subscribe((message) => {
+    try {
+      const event = JSON.parse(message) as {
+        event?: unknown;
+        loginId?: unknown;
+        reason?: unknown;
+      } | null;
+      if (event?.event === "revoke") revokeLogin(event.loginId, event.reason);
+    } catch (error) {
+      runtime.log?.error?.(
+        "invalid distributed session event",
+        error instanceof Error ? error.message : error,
+      );
+    }
+  });
   function peers(session: ControlSession, ws: ControlSocket) {
     return [...runtime.registry.sessions].filter(
       ([other, s]) =>
@@ -551,7 +564,7 @@ export function createRoomDeparture({
       sendLeaveResult(ws, session, table.roomId);
       delete session.roomLeave;
     })();
-    // Keep the in-flight operation on the resident session across hot reloads.
+    // A repeated leave or disconnect waits for the same in-flight operation.
     session.leaveTask = task;
     const status = { settled: false };
     leaveTaskStatus.set(task, status);
@@ -707,7 +720,7 @@ export function createRoomLogin({
             } else {
               const type = Number(loginTable?.roomType || loginConfig?.room_type);
               const owner = gameServerForRoom(
-                runtime.config as import("../../shared/types.ts").ServiceConfig,
+                runtime.config as import("../../shared/types").ServiceConfig,
                 { roomId: session.roomId, roomType: type, agentId: session.agentId },
               );
               if (
@@ -782,12 +795,12 @@ export function createMessageProcessor({
         (body as { type?: unknown } | null | undefined)?.type === "room-pool" &&
         raw.length <= 8192
       )
-        await internalRoomPool(ws, body as import("./core/room-query-types.ts").RoomQueryRequest);
+        await internalRoomPool(ws, body as import("./core/room-query-types").RoomQueryRequest);
       if ((body as { type?: unknown } | null | undefined)?.type === "tournament-control")
         await tournament.handle(ws, body);
       return;
     }
-    const frame = codec.decodeFrame(data as import("./codec.ts").FrameInput);
+    const frame = codec.decodeFrame(data as import("./codec").FrameInput);
     if (!frame) {
       runtime.log.warn?.(
         "[game-server] drop undecoded frame",
@@ -865,7 +878,7 @@ export function createRoomEntry({
     ws: MessageSocket,
     msgid: number,
     rawPayload: unknown,
-    rawSession: import("./message-processing-types.ts").MessageSession,
+    rawSession: import("./message-processing-types").MessageSession,
     currentSession: () => boolean,
   ): Promise<unknown> {
     const payload = rawPayload as RoomEntryPayload,
@@ -1022,10 +1035,10 @@ export function createTableMessages({
     ws: MessageSocket,
     msgid: number,
     rawPayload: unknown,
-    rawSession: import("./message-processing-types.ts").MessageSession,
+    rawSession: import("./message-processing-types").MessageSession,
     currentSession: () => boolean,
   ): Promise<void> {
-    const payload = rawPayload as import("./message-processing-types.ts").BusinessMessagePayload,
+    const payload = rawPayload as import("./message-processing-types").BusinessMessagePayload,
       session = rawSession as TableMessageSession;
     const table = runtime.registry.getTable(session.roomId, session.agentId, session.gameId);
     if (!table) {

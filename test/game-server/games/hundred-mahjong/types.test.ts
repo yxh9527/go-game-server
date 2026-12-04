@@ -1,39 +1,25 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../../../fixtures/hot-history.mts";
-import type { TableIO } from "../../../../game-server/src/core/game-types.ts";
-import type { BairenEngineIO } from "../../../../game-server/src/core/bairen-engine-types.ts";
-import type { BairenSession } from "../../../../game-server/src/core/bairen-entry-types.ts";
+import type { TableIO } from "../../../../game-server/src/core/game-types";
+import type { BairenEngineIO } from "../../../../game-server/src/core/bairen-engine-types";
+import type { BairenSession } from "../../../../game-server/src/core/bairen-entry-types";
 import {
   visibleCards,
   betNet,
   conditionalOutcomes,
-} from "../../../../game-server/src/games/hundred-mahjong/hand.ts";
+} from "../../../../game-server/src/games/hundred-mahjong/hand";
+import { HundredMahjongGame } from "../../../../game-server/src/games/hundred-mahjong/HundredMahjongGame";
+import * as BairenGameModule from "../../../../game-server/src/core/BairenGame";
 
 for (const mode of [0, 1])
   test(
     "typed hundred mahjong alias " +
       mode +
-      " retains public tiles, exact quotes and paid progress across wrapper replacement",
+      " retains public tiles, exact quotes and paid progress",
     async (t) => {
       let now = 1800000000000;
       t.mock.method(Date, "now", () => now);
       t.mock.method(Math, "random", () => 0.42);
-      const hot = historyFixture(
-        [
-          "core/HundredGame",
-          "core/BairenGame",
-          "core/bairen-engine",
-          "games/hundred-mahjong/config",
-          "games/hundred-mahjong/hand",
-          "games/hundred-mahjong/engine",
-          "games/hundred-mahjong/HundredMahjongGame",
-          "games/hundred-mahjong/index",
-        ].map((name) =>
-          fileURLToPath(new URL("../../../../game-server/src/" + name + ".ts", import.meta.url)),
-        ),
-      );
       const first: BairenSession = { userId: 42, wallet: 100000 },
         second: BairenSession = { userId: 43, wallet: 100000 };
       let release!: () => void,
@@ -73,15 +59,8 @@ for (const mode of [0, 1])
         },
       };
       try {
-        hot.write(0);
-        const { default: game } = (await hot.load(
-          7,
-          0,
-        )) as typeof import("../../../../game-server/src/games/hundred-mahjong/index.ts");
-        const { BairenGame } = (await hot.load(
-          1,
-          0,
-        )) as typeof import("../../../../game-server/src/core/BairenGame.ts");
+        const game = new HundredMahjongGame();
+        const { BairenGame } = (BairenGameModule) as typeof import("../../../../game-server/src/core/BairenGame");
         assert.equal(game.createTable, BairenGame.prototype.createTable);
         const table = game.createTable(700000, 62, {
           play_mode: mode,
@@ -132,14 +111,9 @@ for (const mode of [0, 1])
         const settlements = hand.settlements!,
           receipt = settlements.get(42),
           road = table.ways[1].ways;
-        hot.write(1);
-        const { default: next } = (await hot.load(
-          7,
-          1,
-        )) as typeof import("../../../../game-server/src/games/hundred-mahjong/index.ts");
-        next.config = { ...next.config, betBalanceFactor: 9 };
+        game.config = { ...game.config, betBalanceFactor: 9 };
         table.rules.betAreaOdds = { 1: 999 };
-        assert.equal(next.tick(ctx), task);
+        assert.equal(game.tick(ctx), task);
         assert.equal(table.hand, hand);
         assert.equal(hand.areaOdds, odds);
         assert.equal(hand.player, player);
@@ -153,7 +127,7 @@ for (const mode of [0, 1])
         assert.equal(hand.settling, false);
         assert.equal(hand.settled, undefined);
         reject = false;
-        await next.tick(ctx);
+        await game.tick(ctx);
         assert.equal(hand.settlements!.get(42), receipt);
         assert.deepEqual(paid, [42, 43, 43]);
         assert.equal(first.wallet, 100000 + expected);
@@ -168,7 +142,6 @@ for (const mode of [0, 1])
         assert.equal(paid.length, 3);
       } finally {
         release();
-        hot.close();
       }
     },
   );

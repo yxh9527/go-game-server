@@ -1,4 +1,4 @@
-import type { TournamentClock, TournamentRegistrationRow } from "./tournament-blinds-types.ts";
+import type { TournamentClock, TournamentRegistrationRow } from "./tournament-blinds-types";
 import type { Request } from "express";
 
 export interface TournamentEliminationInput {

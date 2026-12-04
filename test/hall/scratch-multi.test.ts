@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createRoomLogic } from "../../hall/src/rooms.ts";
-import * as decode from "../../hall/src/decode.ts";
-import { seedRooms } from "../../cache/rpc/seed.ts";
+import { createRoomLogic } from "../../hall/src/rooms";
+import * as decode from "../../hall/src/decode";
+import { seedRooms } from "../../cache/rpc/seed";
 
 test("scratch multi panel reuses its open main socket while hundred overlays retain their separate endpoint", () => {
   const rooms = createRoomLogic(decode),

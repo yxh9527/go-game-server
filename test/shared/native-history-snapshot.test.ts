@@ -1,19 +1,9 @@
-import type { RoomState } from "../../shared/types.ts";
-import { importHotModule } from "../../shared/hot-import.ts";
+import type { RoomState } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-const { nativeHistorySnapshot } = await importHotModule(
-  new URL("../../shared/native-history-snapshot.ts", import.meta.url).href,
-  "history-selected-test/shared/native-history-snapshot.test.ts",
-);
-const { nativeHistoryDetail } = await importHotModule(
-  new URL("../../shared/game-history-detail.ts", import.meta.url).href,
-  "history-selected-test/shared/native-history-snapshot.test.ts",
-);
-const { queryNativeHistory } = await importHotModule(
-  new URL("../../game-server/src/core/game-history.ts", import.meta.url).href,
-  "history-selected-test/shared/native-history-snapshot.test.ts",
-);
+import { nativeHistorySnapshot } from "../../shared/native-history-snapshot";
+import { nativeHistoryDetail } from "../../shared/game-history-detail";
+import { queryNativeHistory } from "../../game-server/src/core/game-history";
 
 function legacy(type = 24) {
   return {
@@ -91,7 +81,8 @@ test("legacy Jinhua conceals private opponent cards in all nested aliases and ke
   assert.equal(visible.cardTypeInfo, undefined);
   assert.deepEqual(visible.operateList[0].cards, [-1, -1, 8]);
   assert.equal(visible.cardTypeId, 0);
-  assert.deepEqual(visible.operateList[1].nested.handCards, [-1, -1, 8]);
+  const nested = visible.operateList[1].nested as { handCards: unknown };
+  assert.deepEqual(nested.handCards, [-1, -1, 8]);
   assert.deepEqual(record, before);
   assert.deepEqual(snapshot.row.firstGameList[0].handPais, [1, 2, 3, 4, 5]);
 });
@@ -169,25 +160,33 @@ test("all legacy native result formats can be queried after the hand and local h
       },
       {},
     );
-    const row =
-      type === 24 || type === 27
-        ? result.dataInfo
-        : type === 31
-          ? { firstGameList: result.gameBackInfo.inningInfo[0] }
-          : result.playBackList[0];
+    const row = (() => {
+      if (type === 24 || type === 27) {
+        assert.ok("dataInfo" in result && result.dataInfo);
+        return result.dataInfo;
+      }
+      if (type === 31) {
+        assert.ok(result.gameBackInfo);
+        return { firstGameList: result.gameBackInfo.inningInfo[0] };
+      }
+      assert.ok("playBackList" in result);
+      return result.playBackList[0];
+    })();
     assert.ok(row.firstGameList.length >= 2, "native final result was empty for type " + type);
     assert.equal(row.firstGameList.find((player) => player.uid === 42).userName, "original-own");
     if (type === 24) {
+      assert.ok("seeCardNo" in result);
       assert.equal(result.seeCardNo, 3);
       assert.equal(row.firstGameList[0].seeCardNo, 3);
     }
-    assert.equal(
-      type === 31 ? result.gameBackInfo.ante : result.ante,
-      100,
-      "old record used the current room stake",
-    );
-    if (type === 31)
+    if (type === 31) {
+      assert.ok(result.gameBackInfo);
+      assert.equal(result.gameBackInfo.ante, 100, "old record used the current room stake");
       assert.equal(result.gameBackInfo.playMode, 0, "old record used current casino mode");
+    } else {
+      assert.ok("ante" in result);
+      assert.equal(result.ante, 100, "old record used the current room stake");
+    }
     assert.deepEqual(record, original);
   }
 });

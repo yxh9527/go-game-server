@@ -1,6 +1,6 @@
-import { fixtureHoldemHand } from "../../../fixtures/holdem-state.ts";
-import { fixtureGameContext } from "../../../fixtures/game-context.ts";
-import type { PlayerSession } from "../../../../shared/types.ts";
+import { fixtureHoldemHand } from "../../../fixtures/holdem-state";
+import { fixtureGameContext } from "../../../fixtures/game-context";
+import type { PlayerSession } from "../../../../shared/types";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -16,9 +16,12 @@ import {
   texasHistoryPayload,
   texasRoomInfo,
   tickTexas,
-} from "../../../../game-server/src/games/holdem/engine.ts";
-import { OP } from "../../../../game-server/src/games/holdem/op.ts";
-import { PUSH } from "../../../../game-server/src/messages.ts";
+} from "../../../../game-server/src/games/holdem/engine";
+import { OP } from "../../../../game-server/src/games/holdem/op";
+import { PUSH } from "../../../../game-server/src/messages";
+import * as engineModule from "../../../../game-server/src/games/holdem/engine";
+import * as HoldemGameModule from "../../../../game-server/src/games/holdem/HoldemGame";
+import * as messagesModule from "../../../../game-server/src/messages";
 
 function mockIo() {
   const messages = [];
@@ -569,7 +572,7 @@ test("dev holdem history rows provide role, avatar, card stages, and hide unreve
 });
 
 test("legacy holdem history restores valid profile, position, and revealed cards", async () => {
-  const { texasHistoryDetail } = await import("../../../../game-server/src/games/holdem/engine.ts");
+  const { texasHistoryDetail } = engineModule;
   const table = createTexasTable(700015, 19, { small_blind: 10, big_blind: 20 });
   table.history.push({
     gameRoomId: table.roomId,
@@ -740,7 +743,7 @@ test("dev holdem keeps early hands available after more than 100 completed hands
 });
 
 test("dev holdem record detail matches the Holdem history detail parser", async () => {
-  const { texasHistoryDetail } = await import("../../../../game-server/src/games/holdem/engine.ts");
+  const { texasHistoryDetail } = engineModule;
   const table = createTexasTable(700000, 19, { small_blind: 10, big_blind: 20 });
   table.history.push({
     gameRoomId: 700000,
@@ -896,8 +899,8 @@ test("legacy holdem detail reconstructs public-card street rows", () => {
 });
 
 test("game back request uses room memory in dev and scoped persistent records in prod", async () => {
-  const { HoldemGame } = await import("../../../../game-server/src/games/holdem/HoldemGame.ts");
-  const { SEND } = await import("../../../../game-server/src/messages.ts");
+  const { HoldemGame } = HoldemGameModule;
+  const { SEND } = messagesModule;
   const game = new HoldemGame();
   const table = createTexasTable(700010, 19, { small_blind: 10, big_blind: 20 });
   table.history.push({
@@ -948,7 +951,7 @@ test("observer-only holdem room runs autonomous bot hands without seating or cha
   let now = 1_800_000_000_000;
   t.mock.method(Date, "now", () => now);
   t.mock.method(Math, "random", () => 0.5);
-  const { HoldemGame } = await import("../../../../game-server/src/games/holdem/HoldemGame.ts");
+  const { HoldemGame } = HoldemGameModule;
   const game = new HoldemGame();
   const table = game.createTable(700001, 19, { small_blind: 10, big_blind: 20, carry_min: 500 });
   const session: PlayerSession = { userId: 42, name: "watcher", wallet: 1234 };
@@ -1006,7 +1009,6 @@ test("observer-only holdem room runs autonomous bot hands without seating or cha
   game.onLeave(fixtureGameContext(ctx));
   assert.equal(table.observers.length, 0);
   assert.equal(table.phase, "playing");
-  assert.notEqual(table.retireWhenHandEnds, true);
   assert.equal(table.expiresAt - table.createdAt, 8 * 60 * 60 * 1000);
   assert.notEqual(table.retired, true);
 });
@@ -1015,7 +1017,7 @@ test("holdem schedules bot arrivals independently of explicit human sit", async 
   let now = 1_800_000_000_000;
   t.mock.method(Date, "now", () => now);
   t.mock.method(Math, "random", () => 0.5);
-  const { HoldemGame } = await import("../../../../game-server/src/games/holdem/HoldemGame.ts");
+  const { HoldemGame } = HoldemGameModule;
   const game = new HoldemGame();
   const table = game.createTable(700004, 19, { small_blind: 10, big_blind: 20, carry_min: 500 });
   const session: PlayerSession = { userId: 45, name: "player", wallet: 1000 };
@@ -1057,7 +1059,7 @@ test("cash table bots still start when human has no funds to sit", async (t) => 
   let now = 1_800_000_000_000;
   t.mock.method(Date, "now", () => now);
   t.mock.method(Math, "random", () => 0.5);
-  const { HoldemGame } = await import("../../../../game-server/src/games/holdem/HoldemGame.ts");
+  const { HoldemGame } = HoldemGameModule;
   const game = new HoldemGame();
   const table = game.createTable(700002, 19, { small_blind: 10, big_blind: 20, carry_min: 500 });
   const session: PlayerSession = { userId: 43, name: "poor player", wallet: 0 };
@@ -1088,7 +1090,7 @@ test("cash table bots still start when human has no funds to sit", async (t) => 
 });
 
 test("spectating a tournament table does not start a bot-only hand", async () => {
-  const { HoldemGame } = await import("../../../../game-server/src/games/holdem/HoldemGame.ts");
+  const { HoldemGame } = HoldemGameModule;
   const game = new HoldemGame();
   const table = game.createTable(700003, 101, { small_blind: 10, big_blind: 20, carry_min: 500 });
   const ctx = {

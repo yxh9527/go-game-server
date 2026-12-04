@@ -1,27 +1,17 @@
-import type { PlayerSession } from "../../../shared/types.ts";
-import { fixtureGameContext } from "../../fixtures/game-context.ts";
-import { importHotModule } from "../../../shared/hot-import.ts";
+import type { PlayerSession } from "../../../shared/types";
+import { fixtureGameContext } from "../../fixtures/game-context";
 import test from "node:test";
 import assert from "node:assert/strict";
-const { BaccaratGame } = await importHotModule(
-  new URL("../../../game-server/src/games/baccarat/BaccaratGame.ts", import.meta.url).href,
-  "pricing-selected-test/game-server/games/baccarat.test.ts",
-);
-import config from "../../../game-server/src/games/baccarat/config.ts";
-const engine = await importHotModule(
-  new URL("../../../game-server/src/games/baccarat/engine.ts", import.meta.url).href,
-  "pricing-selected-test/game-server/games/baccarat.test.ts",
-);
-import * as rules from "../../../game-server/src/games/baccarat/rules.ts";
-const pricing = await importHotModule(
-  new URL("../../../game-server/src/games/baccarat/odds.ts", import.meta.url).href,
-  "pricing-selected-test/game-server/games/baccarat.test.ts",
-);
-import * as owner from "../../../game-server/src/games/baccarat/table-owner.ts";
-import * as history from "../../../game-server/src/games/baccarat/history.ts";
-import { seedRooms } from "../../../cache/rpc/seed.ts";
-import { createRoomLogic } from "../../../hall/src/rooms.ts";
-import * as decode from "../../../hall/src/decode.ts";
+import { BaccaratGame } from "../../../game-server/src/games/baccarat/BaccaratGame";
+import config from "../../../game-server/src/games/baccarat/config";
+import * as engine from "../../../game-server/src/games/baccarat/engine";
+import * as rules from "../../../game-server/src/games/baccarat/rules";
+import * as pricing from "../../../game-server/src/games/baccarat/odds";
+import * as owner from "../../../game-server/src/games/baccarat/table-owner";
+import * as history from "../../../game-server/src/games/baccarat/history";
+import { seedRooms } from "../../../cache/rpc/seed";
+import { createRoomLogic } from "../../../hall/src/rooms";
+import * as decode from "../../../hall/src/decode";
 
 function fixture(mode = 0) {
   const game = new BaccaratGame(),
@@ -67,7 +57,7 @@ function fixture(mode = 0) {
     send: (id, data) => io.sendUser(71, id, data),
   });
   game.enter(table, session);
-  return { game, table, ctx, io, wallet, session, messages, credits };
+  return { game, table, ctx, io: ctx.io, wallet, session, messages, credits };
 }
 
 test("Baccarat exposes one canonical room per mode and resolves valid legacy catalog entries to that room", () => {
@@ -233,7 +223,7 @@ test("Baccarat bright prices depend on public cards and composition, never hidde
   );
 });
 
-test("Baccarat frozen prices survive hot configuration changes and snapshots hide future cards", async () => {
+test("Baccarat frozen prices survive configuration changes and snapshots hide future cards", async () => {
   const f = fixture();
   f.table.deck = [3, 4, 0, 1, ...Array(50).fill(9)];
   f.game.tick(f.ctx);
@@ -251,7 +241,7 @@ test("Baccarat frozen prices survive hot configuration changes and snapshots hid
   bright.game.tick(bright.ctx);
   const snapshot = bright.game.enterSnapshot(bright.table, bright.session);
   assert.equal(snapshot.showdownPokers, undefined);
-  assert.equal(snapshot.deck, undefined);
+  assert.equal(Object.hasOwn(snapshot, "deck"), false);
   assert.deepEqual(snapshot.otherShowPoker, [bright.table.preparedHand.player[0]]);
   assert.deepEqual(snapshot.bankerShowPoker, [bright.table.preparedHand.banker[0]]);
 });
@@ -292,7 +282,7 @@ test("Baccarat five modes preserve correct phases and two-stage conditional supp
 
 test("Baccarat shuffle consumes exposed burn cards once and clears only finished shoe roads", () => {
   const f = fixture();
-  f.table.ways[1] = [{ winArea: [1] }];
+  f.table.ways[1] = [{ winArea: [1], isLiPai: false, p: 9, b: 3 }];
   f.table.shoeHands = 30;
   engine.applyCycle(f.io, f.table, 80);
   const message = f.messages.find((m) => m.id === 6223).data;
@@ -305,29 +295,6 @@ test("Baccarat shuffle consumes exposed burn cards once and clears only finished
   assert.equal(f.table.shoeHands, 0);
   engine.prepareHand(f.io, f.table);
   assert.equal(f.table.preparedHand.start, message.point + 1);
-});
-
-test("Baccarat hot migration aligns old phase indices without reopening or extending a live hand", () => {
-  const f = fixture(3),
-    deadline = Date.now() + 5000;
-  f.table.state = 4;
-  f.table.hundredPhaseIndex = 2;
-  f.table.phaseEndsAt = deadline;
-  f.table.lastResult = { player: [1, 2], banker: [3, 4], areas: [2], p: 5, b: 9 };
-  const result = f.table.lastResult;
-  f.game.tick(f.ctx);
-  assert.equal(f.table.state, 4);
-  assert.equal(f.table.hundredPhaseIndex, 3);
-  assert.equal(f.table.phaseEndsAt, deadline);
-  assert.equal(f.table.lastResult, result);
-  assert.equal(f.game.placeBet(f.ctx, { params: [{ areaId: 1, total: 100 }] }), false);
-  const classic = fixture();
-  classic.table.state = 0;
-  classic.table.hundredPhaseIndex = 5;
-  classic.table.phaseEndsAt = deadline;
-  engine.migrateTable(classic.table);
-  assert.equal(classic.table.hundredPhaseIndex, 6);
-  assert.equal(classic.table.phaseEndsAt, deadline);
 });
 
 test("Baccarat VIP ordinary entry remains observer once claimed; owner settings apply next hand", () => {

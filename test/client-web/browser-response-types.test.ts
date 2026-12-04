@@ -1,18 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../fixtures/hot-history.mts";
-import { adaptRoomUiResponse } from "../../client-web/src/room-ui-response.ts";
+import { adaptRoomUiResponse } from "../../client-web/src/room-ui-response";
 import type {
   NativeNotifications,
   NativeRawSocket,
   NativeRoomSocket,
   NativeUnregisterView,
   NativeUnregisterProtocol,
-} from "../../client-web/src/browser-response-types.ts";
-import type { ClientScriptAdapter } from "../../client-web/src/service-types.ts";
-import * as hundred from "../../client-web/src/hundred-cleanup-response.ts";
-import * as holdem from "../../client-web/src/holdem-replay-response.ts";
+} from "../../client-web/src/browser-response-types";
+import type { ClientScriptAdapter } from "../../client-web/src/service-types";
+import * as hundred from "../../client-web/src/hundred-cleanup-response";
+import * as holdem from "../../client-web/src/holdem-replay-response";
 
 function notifications() {
   const listeners = new Map<string | number, Map<object, () => void>>();
@@ -75,10 +73,7 @@ test("browser helper contracts constrain native requests and preserve non-script
   void verify;
 });
 
-test("real browser helper replacement shares the original pending unsubscribe and keeps replacement listeners on a new socket", async () => {
-  const hot = historyFixture([
-    fileURLToPath(new URL("../../client-web/src/hundred-cleanup-response.ts", import.meta.url)),
-  ]);
+test("browser helper instances share the original pending unsubscribe and keeps replacement listeners on a new socket", async () => {
   const { notify, listeners, emit } = notifications(),
     first = rawSocket(),
     second = rawSocket(),
@@ -93,38 +88,33 @@ test("real browser helper replacement shares the original pending unsubscribe an
   const view: NativeUnregisterView = {},
     protocol = { Request: { MB_UNREG_ROOMS_REQ: 6124 }, Response: { MB_UNREG_ROOMS_RES: 6225 } };
   try {
-    hot.write(0);
-    const old: typeof hundred = await hot.load(0, 0);
-    const pending = old.unregisterHundredRooms(
+    const pending = hundred.unregisterHundredRooms(
         view,
         notify,
         protocol,
         { roomSocket: socket },
-        old.unavailableCleanupSocket,
+        hundred.unavailableCleanupSocket,
       ),
       task = view.__gogameUnregister;
-    hot.write(1);
-    const next: typeof hundred = await hot.load(0, 1);
-    assert.notEqual(old.unregisterHundredRooms, next.unregisterHundredRooms);
     assert.equal(
-      next.unregisterHundredRooms(
+      hundred.unregisterHundredRooms(
         view,
         notify,
         protocol,
         { roomSocket: socket },
-        next.unavailableCleanupSocket,
+        hundred.unavailableCleanupSocket,
       ),
       pending,
     );
     assert.equal(view.__gogameUnregister, task);
     assert.deepEqual(sent, [6124]);
     socket._socket = second.raw;
-    const replacement = next.unregisterHundredRooms(
+    const replacement = hundred.unregisterHundredRooms(
       view,
       notify,
       protocol,
       { roomSocket: socket },
-      next.unavailableCleanupSocket,
+      hundred.unavailableCleanupSocket,
     );
     assert.notEqual(replacement, pending);
     assert.equal(await pending, 0);
@@ -141,14 +131,10 @@ test("real browser helper replacement shares the original pending unsubscribe an
     assert.equal(view.__gogameUnregister, undefined);
   } finally {
     view.__gogameUnregister?.finish();
-    hot.close();
   }
 });
 
-test("real browser helper replacement retains the original primary-login waiter until its own socket closes", async () => {
-  const hot = historyFixture([
-    fileURLToPath(new URL("../../client-web/src/hundred-cleanup-response.ts", import.meta.url)),
-  ]);
+test("browser helper instances retain the original primary-login waiter until its own socket closes", async () => {
   const { notify, listeners, emit } = notifications(),
     first = rawSocket(),
     second = rawSocket(),
@@ -162,14 +148,9 @@ test("real browser helper replacement retains the original primary-login waiter 
       },
     };
   try {
-    hot.write(0);
-    const old: typeof hundred = await hot.load(0, 0);
-    assert.equal(old.prepareSocketLogin(socket, [7, "old-token"], primary, false, notify), true);
+    assert.equal(hundred.prepareSocketLogin(socket, [7, "old-token"], primary, false, notify), true);
     const pending = socket.__gogameDeferredLogin;
-    hot.write(1);
-    const next: typeof hundred = await hot.load(0, 1);
-    assert.notEqual(old.prepareSocketLogin, next.prepareSocketLogin);
-    assert.equal(next.prepareSocketLogin(socket, [8, "new-token"], primary, false, notify), true);
+    assert.equal(hundred.prepareSocketLogin(socket, [8, "new-token"], primary, false, notify), true);
     assert.equal(socket.__gogameDeferredLogin, pending);
     emit("gogame:primary-login-ready");
     assert.deepEqual(logins, []);
@@ -178,7 +159,7 @@ test("real browser helper replacement retains the original primary-login waiter 
     assert.equal(socket.__gogameDeferredLogin, undefined);
     assert.equal(listeners.get("gogame:primary-login-ready")?.size, 0);
     socket._socket = second.raw;
-    next.prepareSocketLogin(socket, [8, "new-token"], primary, false, notify);
+    hundred.prepareSocketLogin(socket, [8, "new-token"], primary, false, notify);
     primary.__gogamePrimaryLoginReady = true;
     emit("gogame:primary-login-ready");
     emit("gogame:primary-login-ready");
@@ -189,6 +170,5 @@ test("real browser helper replacement retains the original primary-login waiter 
     assert.equal(listeners.get("gogame:primary-login-ended")?.size, 0);
   } finally {
     socket.__gogameDeferredLogin?.cancel();
-    hot.close();
   }
 });

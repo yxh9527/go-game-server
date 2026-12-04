@@ -1,4 +1,4 @@
-import type { BlackjackSession, CasinoCollateral } from "./types.ts";
+import type { BlackjackSession, CasinoCollateral } from "./types";
 
 /** The reviewed interface used by casino callers. The shared wallet
  * implementation remains a separate, progressively typed migration boundary. */
@@ -17,6 +17,6 @@ export interface CasinoBankerAccount {
 }
 /** Use the checked implementation exports, including asynchronous outcomes. */
 export type CasinoWalletFacade = Pick<
-  typeof import("../../wallet/index.ts"),
+  typeof import("../../wallet/index"),
   "walletOf" | "debit" | "credit" | "walletSucceeded" | "walletBalance"
 >;

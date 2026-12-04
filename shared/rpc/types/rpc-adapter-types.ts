@@ -1,9 +1,9 @@
-import type { GatewayRpcService } from "./rpcTypes.ts";
-import type { GatewayRpcProd } from "../implementations/prod/gatewayRpcProd.ts";
-import type { CommonRpcProd } from "../implementations/prod/commonRpcProd.ts";
-import type { LobbyRpcProd } from "../implementations/prod/lobbyRpcProd.ts";
-import type { BusRpcProd } from "../implementations/prod/busRpcProd.ts";
-import type { WalletBalanceResult } from "../../../game-server/src/wallet/types.ts";
+import type { GatewayRpcService } from "./rpcTypes";
+import type { GatewayRpcProd } from "../implementations/prod/gatewayRpcProd";
+import type { CommonRpcProd } from "../implementations/prod/commonRpcProd";
+import type { LobbyRpcProd } from "../implementations/prod/lobbyRpcProd";
+import type { BusRpcProd } from "../implementations/prod/busRpcProd";
+import type { WalletBalanceResult } from "../../../game-server/src/wallet/types";
 
 /** Both modes supply these original capabilities. Production-only methods
  * stay optional until the caller establishes its runtime/provider mode. */
@@ -37,15 +37,3 @@ export interface DevelopmentRpcModules {
   gateway: { GatewayRpcDev: new () => AdapterGateway };
   lobby: { LobbyRpcDev: new () => AdapterLobby };
 }
-export interface RefreshModuleMap {
-  "../implementations/prod/lobbyRpcProd.ts": typeof import("../implementations/prod/lobbyRpcProd.ts");
-  "../implementations/prod/commonRpcProd.ts": typeof import("../implementations/prod/commonRpcProd.ts");
-  "../implementations/prod/gatewayRpcProd.ts": typeof import("../implementations/prod/gatewayRpcProd.ts");
-}
-export interface RefreshFacades {
-  lobbyService?: { store: object };
-  commonService?: object;
-  gatewayService?: object;
-}
-/** Original prototype enumeration owns which functions are copied. */
-export type RefreshMethods = Record<string, (...args: never[]) => unknown>;

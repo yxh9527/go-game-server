@@ -1,8 +1,8 @@
-import type { AdminListElements } from "./admin-list-types.ts";
-import type { AdminNavigationElements } from "./admin-navigation-types.ts";
-import type { AdminOperationElements } from "./admin-operation-types.ts";
-import type { AdminMatchEditorElements } from "./admin-editor-types.ts";
-import type { AdminRequestsOptions } from "./admin-client-types.ts";
+import type { AdminListElements } from "./admin-list-types";
+import type { AdminNavigationElements } from "./admin-navigation-types";
+import type { AdminOperationElements } from "./admin-operation-types";
+import type { AdminMatchEditorElements } from "./admin-editor-types";
+import type { AdminRequestsOptions } from "./admin-client-types";
 
 export type AdminPageElements = AdminListElements &
   AdminNavigationElements &
@@ -23,18 +23,18 @@ export type AdminPageElements = AdminListElements &
     closeOperation: HTMLButtonElement;
   };
 export interface AdminPageFactories {
-  createAdminRequests: typeof import("./admin-requests.ts").createAdminRequests;
-  createAdminSubmissions: typeof import("./admin-submissions.ts").createAdminSubmissions;
-  createAdminRefresh: typeof import("./admin-refresh.ts").createAdminRefresh;
-  createAdminUi: typeof import("./admin-forms.ts").createAdminUi;
-  createAdminLists: typeof import("./admin-forms.ts").createAdminLists;
-  createAdminNavigation: typeof import("./admin-forms.ts").createAdminNavigation;
-  createAdminMatchEvents: typeof import("./admin-forms.ts").createAdminMatchEvents;
-  createAdminFields: typeof import("./admin-forms.ts").createAdminFields;
-  createAdminMatchEditor: typeof import("./admin-forms.ts").createAdminMatchEditor;
-  createAdminOperationEditor: typeof import("./admin-forms.ts").createAdminOperationEditor;
-  createAdminOperationSubmissions: typeof import("./admin-forms.ts").createAdminOperationSubmissions;
-  installAdminPolling: typeof import("./admin-forms.ts").installAdminPolling;
+  createAdminRequests: typeof import("./admin-requests").createAdminRequests;
+  createAdminSubmissions: typeof import("./admin-submissions").createAdminSubmissions;
+  createAdminRefresh: typeof import("./admin-refresh").createAdminRefresh;
+  createAdminUi: typeof import("./admin-forms").createAdminUi;
+  createAdminLists: typeof import("./admin-forms").createAdminLists;
+  createAdminNavigation: typeof import("./admin-forms").createAdminNavigation;
+  createAdminMatchEvents: typeof import("./admin-forms").createAdminMatchEvents;
+  createAdminFields: typeof import("./admin-forms").createAdminFields;
+  createAdminMatchEditor: typeof import("./admin-forms").createAdminMatchEditor;
+  createAdminOperationEditor: typeof import("./admin-forms").createAdminOperationEditor;
+  createAdminOperationSubmissions: typeof import("./admin-forms").createAdminOperationSubmissions;
+  installAdminPolling: typeof import("./admin-forms").installAdminPolling;
 }
 export interface AdminBootstrapContext {
   document: Pick<Document, "getElementById" | "createElement" | "createTextNode" | "hidden">;

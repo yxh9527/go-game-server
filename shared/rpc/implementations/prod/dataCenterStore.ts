@@ -1,12 +1,12 @@
-import { getGogameStorageClient } from "../../utils/gogameStorageGrpc.ts";
+import { getGogameStorageClient } from "../../utils/gogameStorageGrpc";
 import type {
   DataCenterStoreResults,
   StoreOperation,
   StoreRowInput,
   DataCenterStore,
   DataCenterStoreClient,
-} from "../../types/data-center-store-types.ts";
-import type { StorageMatchWork } from "../../types/storage-transport-types.ts";
+} from "../../types/data-center-store-types";
+import type { StorageMatchWork } from "../../types/storage-transport-types";
 
 export function createDataCenterStore(
   getClient: () => Promise<DataCenterStoreClient> = getGogameStorageClient,

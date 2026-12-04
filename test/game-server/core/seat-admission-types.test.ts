@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { afterRound, flushPartialCarryOut } from "../../../game-server/src/core/seat-admission.ts";
+import { afterRound, flushPartialCarryOut } from "../../../game-server/src/core/seat-admission";
 import type {
   SeatAdmissionContext,
   SeatAdmissionGame,
   SeatAdmissionTable,
   SeatCashSession,
-} from "../../../game-server/src/core/seat-admission-types.ts";
-import { initializeRoomStats } from "../../../game-server/src/core/room-features.ts";
-import { roomRuntimeFixture } from "../../fixtures/hot-room-runtime.mts";
+} from "../../../game-server/src/core/seat-admission-types";
+import { initializeRoomStats } from "../../../game-server/src/core/room-features";
+import * as seatAdmissionModule from "../../../game-server/src/core/seat-admission";
 
 function fixture() {
   const session: SeatCashSession = { userId: 42, agentId: 7, wallet: 100 };
@@ -97,9 +97,8 @@ test("confirmed post-hand credit survives persistence failure without a second p
   assert.equal(f.errors.length, 1);
 });
 
-test("replaced admission modules share a pending partial payout and preserve its original confirmation fields", async () => {
-  const f = fixture(),
-    runtime = roomRuntimeFixture();
+test("parallel partial payouts share a pending task and preserve its confirmation fields", async () => {
+  const f = fixture();
   let release!: () => void,
     credits = 0,
     persists = 0;
@@ -126,17 +125,9 @@ test("replaced admission modules share a pending partial payout and preserve its
     },
   };
   try {
-    runtime.write(0);
-    const old = (await runtime.load(
-      "core/seat-admission.ts",
-      0,
-    )) as typeof import("../../../game-server/src/core/seat-admission.ts");
+    const old = (seatAdmissionModule) as typeof import("../../../game-server/src/core/seat-admission");
     const first = old.flushPartialCarryOut(f.game, f.ctx)!;
-    runtime.write(1);
-    const next = (await runtime.load(
-      "core/seat-admission.ts",
-      1,
-    )) as typeof import("../../../game-server/src/core/seat-admission.ts");
+    const next = (seatAdmissionModule) as typeof import("../../../game-server/src/core/seat-admission");
     const joined = next.flushPartialCarryOut(f.game, f.ctx);
     assert.equal(joined, first);
     assert.equal(f.table.partialCarryOut, payout);
@@ -150,6 +141,5 @@ test("replaced admission modules share a pending partial payout and preserve its
     assert.equal(f.table.partialCarryOut, undefined);
   } finally {
     release();
-    runtime.close();
   }
 });

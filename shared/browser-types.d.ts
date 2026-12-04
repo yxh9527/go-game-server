@@ -1,4 +1,4 @@
-import type { PublicEndpoints, GameRuntime } from "./types.ts";
+import type { PublicEndpoints, GameRuntime } from "./types";
 declare global {
   interface Window {
     cc?: any;

@@ -1,18 +1,18 @@
-import { fixtureGameContext } from "../fixtures/game-context.ts";
-import type { GameRuntime, PlayerSession } from "../../shared/types.ts";
+import { fixtureGameContext } from "../fixtures/game-context";
+import type { GameRuntime, PlayerSession } from "../../shared/types";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createHandler } from "../../game-server/src/create-handler.ts";
-import { createRegistry } from "../../game-server/src/registry.ts";
-import { encodeFrame, decodeFrame } from "../../game-server/src/codec.ts";
-import { SEND, PUSH } from "../../game-server/src/messages.ts";
-import { HoldemGame } from "../../game-server/src/games/holdem/HoldemGame.ts";
-import { beginHand } from "../../game-server/src/games/holdem/engine.ts";
-import { OP } from "../../game-server/src/games/holdem/op.ts";
-import { ROOM_LIFETIME_MS } from "../../game-server/src/core/room-lifecycle.ts";
-import { ZjhGame } from "../../game-server/src/games/zjh/ZjhGame.ts";
-import { beginHand as beginZjhHand } from "../../game-server/src/games/zjh/engine.ts";
-import { ZJH_OP, ZJH_PUSH, ZJH_SEND } from "../../game-server/src/games/zjh/messages.ts";
+import { createHandler } from "../../game-server/src/create-handler";
+import { createRegistry } from "../../game-server/src/registry";
+import { encodeFrame, decodeFrame } from "../../game-server/src/codec";
+import { SEND, PUSH } from "../../game-server/src/messages";
+import { HoldemGame } from "../../game-server/src/games/holdem/HoldemGame";
+import { beginHand } from "../../game-server/src/games/holdem/engine";
+import { OP } from "../../game-server/src/games/holdem/op";
+import { ROOM_LIFETIME_MS } from "../../game-server/src/core/room-lifecycle";
+import { ZjhGame } from "../../game-server/src/games/zjh/ZjhGame";
+import { beginHand as beginZjhHand } from "../../game-server/src/games/zjh/engine";
+import { ZJH_OP, ZJH_PUSH, ZJH_SEND } from "../../game-server/src/games/zjh/messages";
 
 async function fixture() {
   const registry = createRegistry();
@@ -23,7 +23,6 @@ async function fixture() {
   const errors = [];
   const runtime: GameRuntime = {
     env: "dev",
-    hotVersion: "expiry-test",
     registry,
     configs: [],
     findConfig: () => null,
@@ -153,26 +152,13 @@ test("expired starting room does not deal, and refund persistence retries withou
   );
 });
 
-test("hot update preserves the creation deadline and clears old empty-room retirement flags", async () => {
-  const { registry, table, runtime } = await fixture();
-  table.retireWhenHandEnds = true;
-  table.retired = true;
-  const createdAt = table.createdAt;
-  const next = await createHandler({ ...runtime, hotVersion: "expiry-test-2" });
-  await next.tick();
-  assert.equal(registry.getTable(table.roomId, 1, "holdem"), table);
-  assert.equal(table.createdAt, createdAt);
-  assert.equal(table.expiresAt, createdAt + ROOM_LIFETIME_MS);
-  assert.equal(table.retired, undefined);
-});
 
-test("a stale direct join cannot resurrect a destroyed room after hot reload", async () => {
-  const { registry, table, runtime, handler, connect } = await fixture();
+test("a stale direct join cannot resurrect a destroyed room", async () => {
+  const { registry, table, handler, connect } = await fixture();
   const client = connect(1);
   table.createdAt = Date.now() - ROOM_LIFETIME_MS;
   await handler.tick();
-  const next = await createHandler({ ...runtime, hotVersion: "expiry-stale-join-test" });
-  await next.onMessage(
+  await handler.onMessage(
     client.ws,
     encodeFrame(SEND.SEND_JOIN_ROOM, { roomId: table.roomId, roomType: 19 }),
   );
@@ -182,7 +168,7 @@ test("a stale direct join cannot resurrect a destroyed room after hot reload", a
 });
 
 test("zjh also finishes the current hand at expiry and never starts a new one", async () => {
-  const { registry, runtime, credits } = await fixture();
+  const { registry, handler, credits } = await fixture();
   registry.removeTable(700000, 1, "holdem");
   const game = new ZjhGame();
   const table = game.createTable(710000, 25, { game_room_config_id: 71, ante: 10 });
@@ -192,7 +178,7 @@ test("zjh also finishes the current hand at expiry and never starts a new one", 
   ];
   registry.setTable(
     table.roomId,
-    table as unknown as import("../../shared/types.ts").RoomState,
+    table as unknown as import("../../shared/types").RoomState,
     1,
     "zjh",
   );
@@ -209,7 +195,6 @@ test("zjh also finishes the current hand at expiry and never starts a new one", 
     authenticated: true,
   });
   table.createdAt = Date.now() - ROOM_LIFETIME_MS;
-  const handler = await createHandler({ ...runtime, hotVersion: "zjh-expiry-test" });
   await handler.tick();
   assert.equal(table.phase, "playing");
   await handler.onMessage(ws, encodeFrame(ZJH_SEND.ACTION, { operation: ZJH_OP.FOLD }));
@@ -244,8 +229,7 @@ test("concurrent expiry ticks and disconnects share a single pending cash-out", 
   await saving;
   const second = handler.tick();
   await handler.onClose(client.ws);
-  const reloaded = await createHandler({ ...runtime, hotVersion: "pending-refund-test" });
-  const third = reloaded.tick();
+  const third = handler.tick();
   assert.deepEqual(credits, [[1, 700]]);
   finish();
   await Promise.all([first, second, third]);

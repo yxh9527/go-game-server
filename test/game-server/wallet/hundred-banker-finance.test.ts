@@ -1,17 +1,17 @@
-import type { RoomConfig, GameRuntime, PlayerSession } from "../../../shared/types.ts";
+import type { RoomConfig, GameRuntime, PlayerSession } from "../../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seatFinanceAuthority } from "../../fixtures/seat-finance-authority.ts";
-import { loadGames } from "../../../game-server/src/games/catalog.ts";
-import { seedRooms } from "../../../cache/rpc/seed.ts";
-import { createRegistry } from "../../../game-server/src/registry.ts";
-import { createAuthoritativeWallet } from "../../../game-server/src/wallet/authoritative.ts";
-import { createRoundFinance, moneyToScore } from "../../../game-server/src/wallet/round-finance.ts";
-import { createGameRouteIndex } from "../../../shared/rpc/game-routes.ts";
-import * as bankers from "../../../game-server/src/core/hundred-banker.ts";
-import { installUserCenter } from "../../../game-server/src/core/user-center.ts";
+import { seatFinanceAuthority } from "../../fixtures/seat-finance-authority";
+import { loadGames } from "../../../game-server/src/games/catalog";
+import { seedRooms } from "../../../cache/rpc/seed";
+import { createRegistry } from "../../../game-server/src/registry";
+import { createAuthoritativeWallet } from "../../../game-server/src/wallet/authoritative";
+import { createRoundFinance, moneyToScore } from "../../../game-server/src/wallet/round-finance";
+import { createGameRouteIndex } from "../../../shared/rpc/game-routes";
+import * as bankers from "../../../game-server/src/core/hundred-banker";
+import { installUserCenter } from "../../../game-server/src/core/user-center";
 
-const games = await loadGames("banker-finance-test"),
+const games = await loadGames(),
   configs = seedRooms();
 for (const type of [58, 59])
   test(

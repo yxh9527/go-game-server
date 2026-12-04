@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createAuthoritativeWallet } from "../../../game-server/src/wallet/authoritative.ts";
+import { createAuthoritativeWallet } from "../../../game-server/src/wallet/authoritative";
 import type {
   CashCommon,
   CashObservation,
   AuthorityRuntime,
   AuthorityTable,
-} from "../../../game-server/src/wallet/authority-types.ts";
-import type { WalletSession } from "../../../game-server/src/wallet/types.ts";
+} from "../../../game-server/src/wallet/authority-types";
+import type { WalletSession } from "../../../game-server/src/wallet/types";
 
 test("a callback retaining a completed transaction context cannot stage a later monetary operation", async () => {
   const stored: CashObservation = { balance: 1000, revision: 0, carry: null, ttlMs: 0 };

@@ -8,7 +8,7 @@ import {
   validArrangement,
   arrange,
   special,
-} from "../../../../game-server/src/games/sss/hand.ts";
+} from "../../../../game-server/src/games/sss/hand";
 
 test("four/eight ghost decks omit every two and preserve repeated ghost identities", () => {
   for (const mode of [0, 1]) {

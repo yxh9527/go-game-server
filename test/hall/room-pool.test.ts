@@ -1,15 +1,15 @@
-import type { GameRuntime } from "../../shared/types.ts";
+import type { GameRuntime } from "../../shared/types";
 import assert from "node:assert/strict";
 import http from "node:http";
 import test from "node:test";
 import WebSocket, { WebSocketServer } from "ws";
-import { createApp } from "../../hall/src/create-app.ts";
-import { createHandler } from "../../game-server/src/create-handler.ts";
-import { createRegistry, findConfig } from "../../game-server/src/registry.ts";
-import { encodeFrame, decodeFrame } from "../../game-server/src/codec.ts";
-import { SEND, PUSH } from "../../game-server/src/messages.ts";
-import { ROOM_LIFETIME_MS } from "../../game-server/src/core/room-lifecycle.ts";
-import { seedRooms } from "../../cache/rpc/seed.ts";
+import { createApp } from "../../hall/src/create-app";
+import { createHandler } from "../../game-server/src/create-handler";
+import { createRegistry, findConfig } from "../../game-server/src/registry";
+import { encodeFrame, decodeFrame } from "../../game-server/src/codec";
+import { SEND, PUSH } from "../../game-server/src/messages";
+import { ROOM_LIFETIME_MS } from "../../game-server/src/core/room-lifecycle";
+import { seedRooms } from "../../cache/rpc/seed";
 
 test("hall allocates live empty reserves through authenticated game-server queries", async (t) => {
   const registry = createRegistry();
@@ -32,7 +32,6 @@ test("hall allocates live empty reserves through authenticated game-server queri
   let persists = 0;
   const runtime: GameRuntime = {
     env: "dev",
-    hotVersion: "room-pool-http-test",
     registry,
     configs: rows,
     findConfig,
@@ -65,7 +64,6 @@ test("hall allocates live empty reserves through authenticated game-server queri
   );
   const app = await createApp({
     env: "dev",
-    hotVersion: runtime.hotVersion,
     config: {
       game_server: "127.0.0.1:" + (gameServer.address() as import("node:net").AddressInfo).port,
       room_population: { enabled: false },

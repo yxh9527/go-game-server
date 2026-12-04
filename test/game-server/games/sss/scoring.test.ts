@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { comparison } from "../../../../game-server/src/games/sss/engine.ts";
+import { comparison } from "../../../../game-server/src/games/sss/engine";
 
 function player(uid, value, extra: Record<string, any> = {}) {
   return {

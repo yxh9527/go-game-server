@@ -1,8 +1,7 @@
-import type { RoomConfig } from "../../../../shared/types.ts";
-import { importHotModule } from "../../../../shared/hot-import.ts";
+import type { RoomConfig } from "../../../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { HoldemGame } from "../../../../game-server/src/games/holdem/HoldemGame.ts";
+import { HoldemGame } from "../../../../game-server/src/games/holdem/HoldemGame";
 import {
   beginHand,
   createTexasTable,
@@ -11,13 +10,11 @@ import {
   texasConf,
   texasHistoryDetail,
   texasHistoryPayload,
-} from "../../../../game-server/src/games/holdem/engine.ts";
-const { initializeCritical, nextHandRules } = await importHotModule(
-  new URL("../../../../game-server/src/games/holdem/critical.ts", import.meta.url).href,
-  "pricing-selected-test/game-server/games/holdem/critical.test.ts",
-);
-import { OP } from "../../../../game-server/src/games/holdem/op.ts";
-import { PUSH } from "../../../../game-server/src/messages.ts";
+} from "../../../../game-server/src/games/holdem/engine";
+import { initializeCritical, nextHandRules } from "../../../../game-server/src/games/holdem/critical";
+import { OP } from "../../../../game-server/src/games/holdem/op";
+import { PUSH } from "../../../../game-server/src/messages";
+import * as criticalModule from "../../../../game-server/src/games/holdem/critical";
 
 function fixture({
   show = false,
@@ -77,19 +74,14 @@ function finish(f) {
   assert.equal(f.table.hand, null);
   return f.messages.findLast((m) => m.msgid === PUSH.DZPK_INNING_RESULT_PUSH).payload;
 }
-test("critical timer uses minutes, persists through reload and room idle time, and coalesces overdue intervals", async () => {
+test("critical timer uses minutes, persists through room idle time, and coalesces overdue intervals", async () => {
   const f = fixture(),
     t = f.table;
   delete t.criticalAt;
   initializeCritical(t);
   assert.ok(t.criticalAt >= t.createdAt + 300_000 && t.criticalAt <= t.createdAt + 480_000);
   const at = t.criticalAt;
-  const reloaded = await import(
-    new URL(
-      "../../../../game-server/src/games/holdem/critical.ts?v=critical-regression",
-      import.meta.url,
-    ).href
-  );
+  const reloaded = criticalModule;
   reloaded.initializeCritical(t);
   assert.equal(t.criticalAt, at);
   assert.equal(nextHandRules(t, at - 1).playMode, 0);

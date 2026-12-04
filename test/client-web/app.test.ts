@@ -5,12 +5,12 @@ import vm from "node:vm";
 import test from "node:test";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { clientVersion, createClientApp, langModuleFiles } from "../../client-web/src/app.ts";
-import { CLIENT_DEV_PATCH } from "../../cache/client-web/dev-patch.ts";
-import { adaptHoldemReplayResponse } from "../../client-web/src/holdem-replay-response.ts";
-import { adaptPlayerPanelResponse } from "../../client-web/src/player-panel-response.ts";
-import { adaptRoomUiResponse } from "../../client-web/src/room-ui-response.ts";
-import { adaptHundredCleanupResponse } from "../../client-web/src/hundred-cleanup-response.ts";
+import { clientVersion, createClientApp, langModuleFiles } from "../../client-web/src/app";
+import { CLIENT_DEV_PATCH } from "../../cache/client-web/dev-patch";
+import { adaptHoldemReplayResponse } from "../../client-web/src/holdem-replay-response";
+import { adaptPlayerPanelResponse } from "../../client-web/src/player-panel-response";
+import { adaptRoomUiResponse } from "../../client-web/src/room-ui-response";
+import { adaptHundredCleanupResponse } from "../../client-web/src/hundred-cleanup-response";
 
 test("main script serves the spectator replay fix at both routes without rewriting original static assets", async () => {
   const file = new URL("../../static/client/2.0.1279/assets/main/index.88f4e.js", import.meta.url);

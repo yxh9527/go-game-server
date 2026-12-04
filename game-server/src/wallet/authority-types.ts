@@ -1,12 +1,12 @@
 import type { AsyncLocalStorage } from "node:async_hooks";
-import type { WalletSession, WalletLog, WalletMetadata, CarryOwnership } from "./types.ts";
+import type { WalletSession, WalletLog, WalletMetadata, CarryOwnership } from "./types";
 import type {
   FinanceCarry,
   FinanceTable,
   FinanceSettlementInput,
   FinanceNetInput,
-} from "./round-types.ts";
-import type { createRoundFinance } from "./round-finance.ts";
+} from "./round-types";
+import type { createRoundFinance } from "./round-finance";
 
 export interface CashIdentity {
   agentId: number;

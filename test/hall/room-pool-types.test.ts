@@ -1,17 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { TestContext } from "node:test";
-import { fileURLToPath } from "node:url";
 import WebSocket, { WebSocketServer } from "ws";
 import type { AddressInfo } from "node:net";
-import { requestRoomPool } from "../../hall/src/room-pool.ts";
+import { requestRoomPool } from "../../hall/src/room-pool";
 import type {
   HallPoolRuntime,
   HallPoolRoom,
   HallPoolResults,
-} from "../../hall/src/room-pool-types.ts";
-import type { GameServerNode } from "../../shared/types.ts";
-import { historyFixture } from "../fixtures/hot-history.mts";
+} from "../../hall/src/room-pool-types";
+import type { GameServerNode } from "../../shared/types";
 
 const room: HallPoolRoom = {
   roomId: 700001,
@@ -181,10 +179,10 @@ test("existing carry returns its original owner before placement and unresolved 
   assert.equal(second.requests.length, 3);
 });
 
-test("real room-pool module replacement preserves an old pending socket and original credentials while new requests use the new module", async (t) => {
+test("overlapping room-pool requests keep their original sockets and credentials", async (t) => {
   let accept!: () => void, release!: () => void;
   const accepted = new Promise<void>((resolve) => (accept = resolve));
-  const server = await node(t, "hot", 0, (request, socket) => {
+  const server = await node(t, "overlap", 0, (request, socket) => {
     if (request.token === "original-token") {
       release = () => {
         send(socket, { ...room, marker: "old" });
@@ -193,17 +191,11 @@ test("real room-pool module replacement preserves an old pending socket and orig
       accept();
     } else send(socket, { ...room, marker: "new" });
   });
-  const runtime: HallPoolRuntime = { config: { game_servers: [server.config] } },
-    hot = historyFixture([fileURLToPath(new URL("../../hall/src/room-pool.ts", import.meta.url))]);
+  const runtime: HallPoolRuntime = { config: { game_servers: [server.config] } };
   try {
-    hot.write(0);
-    const old: typeof import("../../hall/src/room-pool.ts") = await hot.load(0, 0);
-    const pending = old.requestRoomPool(runtime, account, "allocate", selection);
+    const pending = requestRoomPool(runtime, account, "allocate", selection);
     await accepted;
-    hot.write(1);
-    const next: typeof import("../../hall/src/room-pool.ts") = await hot.load(0, 1);
-    assert.notEqual(next.requestRoomPool, old.requestRoomPool);
-    const current = await next.requestRoomPool(
+    const current = await requestRoomPool(
       runtime,
       { userId: 43, token: "new-token" },
       "allocate",
@@ -220,9 +212,7 @@ test("real room-pool module replacement preserves an old pending socket and orig
       server.requests.map((request) => request.userId),
       [42, 43],
     );
-    assert.equal(hot.loader.stats().pendingEntries, 0);
   } finally {
     release?.();
-    hot.close();
   }
 });

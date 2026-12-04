@@ -1,11 +1,10 @@
-import type { GameRuntime } from "../../../shared/types.ts";
+import type { GameRuntime } from "../../../shared/types";
 import type {
   MatchInput,
   MatchPreparedTemplate,
   MatchNumberField,
   MatchTemplateRuntime,
-} from "./match-types.ts";
-import { rel } from "../rel.ts";
+} from "./match-types";
 
 const MATCH_COLUMNS = [
   "agent_id",
@@ -77,23 +76,10 @@ function nowSec() {
 
 export async function createMatchService(rawRuntime: GameRuntime) {
   const runtime = rawRuntime as unknown as MatchTemplateRuntime;
-  const v = runtime.hotVersion as string | number;
-  const constants = await rel<typeof import("../constants.ts")>(
-    import.meta.url,
-    "../constants.ts",
-    v,
-  );
-  const { newEnvelope } = await rel<typeof import("../envelope.ts")>(
-    import.meta.url,
-    "../envelope.ts",
-    v,
-  );
-  const { validateAwardJSON } = await rel<typeof import("../award.ts")>(
-    import.meta.url,
-    "../award.ts",
-    v,
-  );
-  const { AppError } = await rel<typeof import("../errors.ts")>(import.meta.url, "../errors.ts", v);
+  const constants = await import("../constants");
+  const { newEnvelope } = await import("../envelope");
+  const { validateAwardJSON } = await import("../award");
+  const { AppError } = await import("../errors");
   const store = runtime.store;
 
   async function publish(event: string, payload: unknown): Promise<void> {

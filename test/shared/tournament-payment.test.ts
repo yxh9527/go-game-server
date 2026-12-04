@@ -4,7 +4,7 @@ import {
   verifyTournamentCharge,
   ticketRateFraction,
   tournamentPaymentMode,
-} from "../../shared/tournament-payment.ts";
+} from "../../shared/tournament-payment";
 
 const plan = {
   key: "match:7:9:42:1",

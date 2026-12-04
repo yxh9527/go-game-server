@@ -1,24 +1,24 @@
-import { legacyMahjongTable } from "../../../fixtures/mahjong-entry.ts";
-import type { SeatTickGame } from "../../../../game-server/src/core/seat-tick-types.ts";
+import { legacyMahjongTable } from "../../../fixtures/mahjong-entry";
+import type { SeatTickGame } from "../../../../game-server/src/core/seat-tick-types";
 // The shared robot loop still uses a common table view at this test boundary.
-import type { PlayerSession } from "../../../../shared/types.ts";
+import type { PlayerSession } from "../../../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MahjongGame } from "../../../../game-server/src/games/mahjong/MahjongGame.ts";
-import { roomRules } from "../../../../game-server/src/games/mahjong/config.ts";
-import { deckFor, counts, suit } from "../../../../game-server/src/games/mahjong/tiles.ts";
-import { shapes, evaluate, smallHu } from "../../../../game-server/src/games/mahjong/hand.ts";
-import { transfer } from "../../../../game-server/src/games/mahjong/scoring.ts";
-import * as engine from "../../../../game-server/src/games/mahjong/engine.ts";
-import { OP, PROTOCOL } from "../../../../game-server/src/games/mahjong/messages.ts";
-import { seedRooms } from "../../../../cache/rpc/seed.ts";
-import { createRoomLogic } from "../../../../hall/src/rooms.ts";
-import * as decode from "../../../../hall/src/decode.ts";
-import { ranking } from "../../../../game-server/src/core/room-features.ts";
-import { fairCodeDetail } from "../../../../game-server/src/core/fair-code.ts";
-import { tickRoom } from "../../../../game-server/src/core/robot.ts";
-import { createRegistry } from "../../../../game-server/src/registry.ts";
-import { createHandler } from "../../../../game-server/src/create-handler.ts";
+import { MahjongGame } from "../../../../game-server/src/games/mahjong/MahjongGame";
+import { roomRules } from "../../../../game-server/src/games/mahjong/config";
+import { deckFor, counts, suit } from "../../../../game-server/src/games/mahjong/tiles";
+import { shapes, evaluate, smallHu } from "../../../../game-server/src/games/mahjong/hand";
+import { transfer } from "../../../../game-server/src/games/mahjong/scoring";
+import * as engine from "../../../../game-server/src/games/mahjong/engine";
+import { OP, PROTOCOL } from "../../../../game-server/src/games/mahjong/messages";
+import { seedRooms } from "../../../../cache/rpc/seed";
+import { createRoomLogic } from "../../../../hall/src/rooms";
+import * as decode from "../../../../hall/src/decode";
+import { ranking } from "../../../../game-server/src/core/room-features";
+import { fairCodeDetail } from "../../../../game-server/src/core/fair-code";
+import { tickRoom } from "../../../../game-server/src/core/robot";
+import { createRegistry } from "../../../../game-server/src/registry";
+import { createHandler } from "../../../../game-server/src/create-handler";
 
 function fixture(id = 2604, hands?: any, tail = [], end = []) {
   const game = new MahjongGame(),
@@ -780,39 +780,6 @@ test("shared robot traffic fills a full-table game only after a human takes the 
   }
   assert.equal(table.members.length, 4);
   assert.equal(game.seated(table).length, 4);
-});
-test("versioned handler adopts live Mahjong tables without resetting a hand, wallet or room clocks", async () => {
-  const f = fixture(3002),
-    hand = f.table.hand,
-    registry = createRegistry();
-  registry.setTable(f.table.roomId, legacyMahjongTable(f.table), 0, "mahjong");
-  const before = {
-    createdAt: f.table.createdAt,
-    expiresAt: f.table.expiresAt,
-    deadline: hand.deadline,
-    deck: hand.deck,
-    members: f.table.members,
-    stats: f.table.roomFeatures,
-    balances: f.table.members.map((m) => m.point),
-  };
-  await createHandler({
-    env: "prod",
-    hotVersion: "mahjong-regression-v2",
-    registry,
-    config: {},
-    log: { info() {}, error() {} },
-  });
-  assert.equal(f.table.hand, hand);
-  assert.equal(hand.deadline, before.deadline);
-  assert.equal(hand.deck, before.deck);
-  assert.equal(f.table.createdAt, before.createdAt);
-  assert.equal(f.table.expiresAt, before.expiresAt);
-  assert.equal(f.table.members, before.members);
-  assert.equal(f.table.roomFeatures, before.stats);
-  assert.deepEqual(
-    f.table.members.map((m) => m.point),
-    before.balances,
-  );
 });
 test("blood-flow special triplets consume jokers once and cannot mix a third suit into two-suit bases", () => {
   const r = { family: "hzxl" } as const;

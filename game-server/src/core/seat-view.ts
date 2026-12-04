@@ -1,5 +1,5 @@
-import type { RoomState, PlayerSession } from "../../../shared/types.ts";
-import type { SeatViewTable, SeatViewSession, SeatViewRow } from "./seat-view-types.ts";
+import type { RoomState, PlayerSession } from "../../../shared/types";
+import type { SeatViewTable, SeatViewSession, SeatViewRow } from "./seat-view-types";
 // The original Zjh/Qznn/Sss spectator layouts put wire position 0 at the bottom.
 // Project each connection's seats at the transport boundary; the room, hand,
 // wallet, history and fair-code records always retain their real positions.

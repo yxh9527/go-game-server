@@ -15,7 +15,7 @@ Docker 默认始终使用线上模式：NODE_ENV=production、GOGAME_ENV=prod、
 | [compose.yaml](../compose.yaml) | 宿主机挂载路径、端口映射、镜像 tag、Node/PM2 构建版本 |
 | 宿主机生产目录下的 ecosystem.config.cjs | 四个服务全部业务配置、后端地址、凭证、公开 URL、worker 数 |
 
-源码配置主体是 [ecosystem.config.cts](../ecosystem.config.cts)，根目录 ecosystem.config.cjs 仅作为 PM2 兼容入口。构建导出独立的生产 ecosystem.config.cjs，线上仍挂载该 .cjs 文件。不能拿源码配置/薄入口覆盖生产配置：源码入口是 boot.ts，生产入口应为 boot.cjs，且生产不依赖 .cts。
+源码配置主体是 [ecosystem.config.ts](../ecosystem.config.ts)，根目录 `ecosystem.config.cjs` 仅为 PM2 兼容入口。构建导出独立的生产 `ecosystem.config.cjs`，线上仍挂载该 `.cjs` 文件。不能拿源码配置或薄入口覆盖生产配置：生产入口为 `boot.cjs`，不依赖 TypeScript 源文件。
 
 ## 1. 网络与端口
 
@@ -195,21 +195,13 @@ curl -I http://127.0.0.1:4000/2.0.1279/
 
 通过真实 open-api 登录链接检查 iframe、API、两条 WS 101 握手；再验证余额、下注结算、历史、报名退赛、比赛调度及管理代理隔离。不能用 dev 凭证登录 prod，HTTP 健康也不代表真实业务验收通过。
 
-## 7. 配置更新和热更新
+## 7. 版本发布和配置更新
 
-业务配置由 PM2 在启动时从挂载文件生成快照；修改集中配置不会自动热生效。安排维护窗口更新受影响进程/容器，game-server 重启会影响连接和进程内房间/比赛状态，不能当作普通业务热更新。
+PM2 启动时从挂载文件读取业务配置和服务代码。两者都不会被运行中的进程自动重载。安排维护窗口更新受影响容器；game-server 重启前先处理现有牌局、比赛和资金责任。
 
-从旧的 HTTP/WS 共用端口升级时，先安排维护窗口排空牌局、结清资金责任。准备配套的新版镜像与挂载包，保留线上凭证和公开 URL，更新挂载的集中配置、Compose 映射和平台 nginx 上游（提前确认新端口未占用且平台可访问）。在窗口内使用 `docker compose up -d --no-build --force-recreate --wait --wait-timeout 180` 重新创建容器；已有第三实例时也传入 `-f compose.yaml -f compose.scale-out.yaml`。随后切换平台上游并验证原 HTTP 与所有实例的 `/`、`/hundred` 升级。仅替换热加载文件或运行 `docker compose restart` 不会应用新的端口映射。
+从旧的 HTTP/WS 共用端口升级时，先安排维护窗口排空牌局、结清资金责任。准备配套的新版镜像与挂载包，保留线上凭证和公开 URL，更新挂载的集中配置、Compose 映射和平台 nginx 上游（提前确认新端口未占用且平台可访问）。在窗口内使用 `docker compose up -d --no-build --force-recreate --wait --wait-timeout 180` 重新创建容器；已有第三实例时也传入 `-f compose.yaml -f compose.scale-out.yaml`。随后切换平台上游并验证原 HTTP 与所有实例的 `/`、`/hundred` 升级。仅运行 `docker compose restart` 不会应用新的端口映射。
 
-已有业务模块的 CJS 可在宿主机备份后原子替换，利用原有 watcher，不需重启容器：
-
-```sh
-cp dist/production/hall/src/rooms.cjs /opt/gogame/production/hall/src/rooms.cjs.pending
-mv /opt/gogame/production/hall/src/rooms.cjs.pending /opt/gogame/production/hall/src/rooms.cjs
-docker compose logs --tail=50 hall
-```
-
-四容器都挂载同一份 shared，对应业务更新会被各自观察。新增模块、加载器/清单、依赖或不兼容多文件变更需单独规划；镜像依赖和宿主机 CJS 包必须配套。挂载只读，不从容器内向这些路径写文件。只重建镜像不会替换挂载目录中的旧代码。
+新版本发布时，先构建匹配的镜像和完整生产包、保留线上配置，再在维护窗口替换宿主机上的包并重新创建受影响容器。四个容器挂载同一份 `shared`；更新共享代码时须协调四个服务使用同一版本。挂载只读，只重建镜像不会替换宿主机挂载的代码。
 
 ## 8. 常见问题
 

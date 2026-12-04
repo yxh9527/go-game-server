@@ -1,13 +1,13 @@
-import type { WalletSession } from "../../wallet/types.ts";
-import type { FinanceRouteIndex } from "../../../../shared/rpc/game-routes.ts";
+import type { WalletSession } from "../../wallet/types";
+import type { FinanceRouteIndex } from "../../../../shared/rpc/game-routes";
 import type {
   ScratchEngineContext,
   ScratchEngineRuntime,
   ScratchEngineTable,
   ScratchServiceResult,
-} from "./engine-types.ts";
-import type { ScratchSettings } from "./entry-types.ts";
-import type { ScratchCandidateId, ScratchCandidateMode } from "./control-plan.ts";
+} from "./engine-types";
+import type { ScratchSettings } from "./entry-types";
+import type { ScratchCandidateId, ScratchCandidateMode } from "./control-plan";
 
 export interface ScratchRpcRequest {
   kind?: string;
@@ -81,8 +81,6 @@ export interface ScratchRpcOwner {
   pendingCounts: Map<string, number>;
   pendingTotal: number;
 }
-/** Older resident owners may not yet have admission counters. The factory
- * initializes those original fields before admitting work. */
 export interface ScratchRpcResident extends ScratchRpcGateway {
   [key: symbol]: ScratchRpcOwner | undefined;
 }

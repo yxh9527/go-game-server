@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { databaseConfigPatch } from "../../scripts/rename-backend-databases.mts";
+import { databaseConfigPatch } from "../../scripts/rename-backend-databases";
 
 test("database name patch preserves credentials, comments and all unrelated YAML fields", () => {
   const source =

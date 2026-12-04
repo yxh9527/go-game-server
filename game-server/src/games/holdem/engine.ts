@@ -1,4 +1,4 @@
-import type { RoomConfig } from "../../../../shared/types.ts";
+import type { RoomConfig } from "../../../../shared/types";
 import type {
   HoldemTable,
   PlayingHoldemTable,
@@ -12,59 +12,27 @@ import type {
   HoldemShowRequest,
   HoldemHistoryAdapter,
   HoldemResult,
-} from "./types.ts";
-import { debit, walletSucceeded } from "../../wallet/index.ts";
-import { OP } from "./op.ts";
-import { cardName, compareRank, evaluate7, makeDeck, shuffle } from "./cards.ts";
-import gameConfig from "./config.ts";
-import { rel } from "../../rel.ts";
-import { env } from "../../../../shared/rpc/env.ts";
-import { REPLAY_GAME_STATE } from "./replay-state.ts";
-import { emptyHistoryPayload } from "./history-response.ts";
+} from "./types";
+import { debit, walletSucceeded } from "../../wallet/index";
+import { OP } from "./op";
+import { cardName, compareRank, evaluate7, makeDeck, shuffle } from "./cards";
+import gameConfig from "./config";
+import { env } from "../../../../shared/rpc/env";
+import { REPLAY_GAME_STATE } from "./replay-state";
+import { emptyHistoryPayload } from "./history-response";
 
-const version = new URL(import.meta.url).searchParams.get("v") || "0";
-const { scoreAmount, validWager, beforeWagerDeadline } = await rel<
-  typeof import("../../core/wager.ts")
->(import.meta.url, "../../core/wager.ts", version);
-const { memberListSeats, publicObserver, publicSeat } = await rel<
-  typeof import("../../core/member.ts")
->(import.meta.url, "../../core/member.ts", version);
-const { PUSH } = await rel<typeof import("../../messages.ts")>(
-  import.meta.url,
-  "../../messages.ts",
-  version,
-);
-const robot = await rel<typeof import("./robot.ts")>(import.meta.url, "./robot.ts", version);
-const features = await rel<typeof import("../../core/room-features.ts")>(
-  import.meta.url,
-  "../../core/room-features.ts",
-  version,
-);
-const fair = await rel<typeof import("../../core/fair-code.ts")>(
-  import.meta.url,
-  "../../core/fair-code.ts",
-  version,
-);
-const lifecycle = await rel<typeof import("../../core/room-lifecycle.ts")>(
-  import.meta.url,
-  "../../core/room-lifecycle.ts",
-  version,
-);
-const { holdemRoomSettings, assertHoldemPlayable } = await rel<
-  typeof import("../../../../shared/holdem-room.ts")
->(import.meta.url, "../../../../shared/holdem-room.ts", version);
-const { buildPots, awardPots } = await rel<typeof import("./pots.ts")>(
-  import.meta.url,
-  "./pots.ts",
-  version,
-);
-const { initializeCritical, nextHandRules } = await rel<typeof import("./critical.ts")>(
-  import.meta.url,
-  "./critical.ts",
-  version,
-);
+const { scoreAmount, validWager, beforeWagerDeadline } = await import("../../core/wager");
+const { memberListSeats, publicObserver, publicSeat } = await import("../../core/member");
+const { PUSH } = await import("../../messages");
+const robot = await import("./robot");
+const features = await import("../../core/room-features");
+const fair = await import("../../core/fair-code");
+const lifecycle = await import("../../core/room-lifecycle");
+const { holdemRoomSettings, assertHoldemPlayable } = await import("../../../../shared/holdem-room");
+const { buildPots, awardPots } = await import("./pots");
+const { initializeCritical, nextHandRules } = await import("./critical");
 const localHistory = env.isDev
-  ? await rel<HoldemHistoryAdapter>(import.meta.url, "../../../../cache/holdem/history.ts", version)
+  ? ((await import("../../../../cache/holdem/history")) as unknown as HoldemHistoryAdapter)
   : null;
 export const texasHistoryPayload = localHistory?.texasHistoryPayload || emptyHistoryPayload;
 export const texasHistoryDetail = localHistory?.texasHistoryDetail || ((): null => null);
@@ -441,8 +409,6 @@ export function beginHand(io: HoldemIO, table: HoldemTable) {
     startTime,
     deck,
     deckPos: 0,
-    // Existing hands survive hot reload and retain their original deal layout.
-    burnBeforeBoard: true,
     board: [],
     street: "BET_PERFLOP",
     pot: 0,
@@ -548,7 +514,7 @@ function tickAof(io: HoldemIO, table: PlayingHoldemTable, now: number) {
     return;
   }
   const count = hand.board.length === 0 ? 3 : 1;
-  if (hand.burnBeforeBoard) hand.deckPos++;
+  hand.deckPos++;
   for (let i = 0; i < count; i++) hand.board.push(hand.deck[hand.deckPos++]);
   const stage = hand.board.length === 3 ? "FLOP" : hand.board.length === 4 ? "TURN" : "RIVER";
   recordReplayDeal(hand, REPLAY_GAME_STATE[`DEAL_${stage}`]);
@@ -873,7 +839,7 @@ function nextStreet(io: HoldemIO, table: PlayingHoldemTable) {
     return;
   }
   if (hand.street === "BET_PERFLOP") {
-    if (hand.burnBeforeBoard) hand.deckPos += 1;
+    hand.deckPos += 1;
     hand.board.push(
       hand.deck[hand.deckPos],
       hand.deck[hand.deckPos + 1],
@@ -886,7 +852,7 @@ function nextStreet(io: HoldemIO, table: PlayingHoldemTable) {
     io.broadcast(PUSH.DZPK_DEAL_FAN_PUSH, { cardList: hand.board.slice(0, 3) });
     io.broadcast(PUSH.BRNN_GAME_STATE_PUSH, "BET_FLOP");
   } else if (hand.street === "BET_FLOP") {
-    if (hand.burnBeforeBoard) hand.deckPos += 1;
+    hand.deckPos += 1;
     hand.board.push(hand.deck[hand.deckPos]);
     hand.deckPos += 1;
     hand.street = "BET_TURN";
@@ -895,7 +861,7 @@ function nextStreet(io: HoldemIO, table: PlayingHoldemTable) {
     io.broadcast(PUSH.DZPK_DEAL_ZHUANG_PUSH, { cardList: [hand.board[3]] });
     io.broadcast(PUSH.BRNN_GAME_STATE_PUSH, "BET_TURN");
   } else if (hand.street === "BET_TURN") {
-    if (hand.burnBeforeBoard) hand.deckPos += 1;
+    hand.deckPos += 1;
     hand.board.push(hand.deck[hand.deckPos]);
     hand.deckPos += 1;
     hand.street = "BET_RIVER";
@@ -922,7 +888,7 @@ function nextStreet(io: HoldemIO, table: PlayingHoldemTable) {
 function dealRemaining(io: HoldemIO, table: PlayingHoldemTable) {
   const hand = table.hand;
   if (hand.board.length < 3) {
-    if (hand.burnBeforeBoard) hand.deckPos += 1;
+    hand.deckPos += 1;
     while (hand.board.length < 3) {
       hand.board.push(hand.deck[hand.deckPos]);
       hand.deckPos += 1;
@@ -932,7 +898,7 @@ function dealRemaining(io: HoldemIO, table: PlayingHoldemTable) {
     io.broadcast(PUSH.DZPK_DEAL_FAN_PUSH, { cardList: hand.board.slice(0, 3) });
   }
   if (hand.board.length < 4) {
-    if (hand.burnBeforeBoard) hand.deckPos += 1;
+    hand.deckPos += 1;
     hand.board.push(hand.deck[hand.deckPos]);
     hand.deckPos += 1;
     recordReplayDeal(hand, REPLAY_GAME_STATE.DEAL_TURN);
@@ -940,7 +906,7 @@ function dealRemaining(io: HoldemIO, table: PlayingHoldemTable) {
     io.broadcast(PUSH.DZPK_DEAL_ZHUANG_PUSH, { cardList: [hand.board[3]] });
   }
   if (hand.board.length < 5) {
-    if (hand.burnBeforeBoard) hand.deckPos += 1;
+    hand.deckPos += 1;
     hand.board.push(hand.deck[hand.deckPos]);
     hand.deckPos += 1;
     recordReplayDeal(hand, REPLAY_GAME_STATE.DEAL_RIVER);

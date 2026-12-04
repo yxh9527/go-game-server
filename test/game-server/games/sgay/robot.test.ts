@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chooseMultiple, decisionContext } from "../../../../game-server/src/games/sgay/robot.ts";
-import { SgayGame } from "../../../../game-server/src/games/sgay/SgayGame.ts";
-import * as engine from "../../../../game-server/src/games/sgay/engine.ts";
+import { chooseMultiple, decisionContext } from "../../../../game-server/src/games/sgay/robot";
+import { SgayGame } from "../../../../game-server/src/games/sgay/SgayGame";
+import * as engine from "../../../../game-server/src/games/sgay/engine";
 
 test("ranked-pot expected return changes exposure against strong and weak human hands", () => {
   const actor = { uid: 1, pos: 0, bot: true, openingPoint: 1000, bet: null };

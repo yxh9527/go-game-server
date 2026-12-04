@@ -1,9 +1,9 @@
-import type { Environment } from "../../shared/types.ts";
-import type { MatchOrchestrationRow } from "./orchestration-types.ts";
-import type { MatchPaymentAuthority } from "./registration-types.ts";
-import type { TournamentPaymentAuthority } from "../../shared/tournament-payment-types.ts";
-import type { TournamentTablesService } from "./table-service-types.ts";
-import type { UserCenterSource } from "../../shared/user-center-types.ts";
+import type { Environment } from "../../shared/types";
+import type { MatchOrchestrationRow } from "./orchestration-types";
+import type { MatchPaymentAuthority } from "./registration-types";
+import type { TournamentPaymentAuthority } from "../../shared/tournament-payment-types";
+import type { TournamentTablesService } from "./table-service-types";
+import type { UserCenterSource } from "../../shared/user-center-types";
 
 export interface MatchIdentifyInput {
   userId?: unknown;
@@ -35,7 +35,6 @@ export interface MatchPlayerGateway {
 }
 export interface MatchMainRuntime {
   env?: Environment;
-  hotVersion?: string | number;
   clock?: () => number;
   config?: { tournament_failure_timeout_ms?: unknown };
   store: {

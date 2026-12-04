@@ -1,21 +1,21 @@
-import type { RoomConfig } from "../../../../shared/types.ts";
-import type { GameContext, TableContext, GameSend } from "../../core/game-types.ts";
-import type { SeatFundingMember } from "../../core/seat-funding-types.ts";
-import type { SeatCreationState } from "../../core/room-types.ts";
-import type { SeatRoomInfo } from "../../core/seat-protocol-types.ts";
-import type { roomRules } from "./config.ts";
-import type { HuResult, MahjongMeld } from "./hand.ts";
-import type { MahjongTransferDetail } from "./scoring.ts";
-import type { MahjongGame } from "./MahjongGame.ts";
-import type { NativeHistoryRequest } from "../../../../shared/native-history-types.ts";
+import type { RoomConfig } from "../../../../shared/types";
+import type { GameContext, TableContext, GameSend } from "../../core/game-types";
+import type { SeatFundingMember } from "../../core/seat-funding-types";
+import type { SeatCreationState } from "../../core/room-types";
+import type { SeatRoomInfo } from "../../core/seat-protocol-types";
+import type { roomRules } from "./config";
+import type { HuResult, MahjongMeld } from "./hand";
+import type { MahjongTransferDetail } from "./scoring";
+import type { MahjongGame } from "./MahjongGame";
+import type { NativeHistoryRequest } from "../../../../shared/native-history-types";
 import type {
   MahjongGroup,
   MahjongEvent,
   MahjongSmallDetail,
   MahjongHistoryRow,
-} from "./engine-types.ts";
-import type { RoomStatsTable } from "../../core/room-types.ts";
-import type { FairTable } from "../../core/fair-types.ts";
+} from "./engine-types";
+import type { RoomStatsTable } from "../../core/room-types";
+import type { FairTable } from "../../core/fair-types";
 
 export type MahjongRules = ReturnType<typeof roomRules>;
 export interface MahjongMember extends SeatFundingMember {

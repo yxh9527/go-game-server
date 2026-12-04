@@ -1,26 +1,26 @@
-import { fixtureGameContext } from "../../../fixtures/game-context.ts";
-import type { PlayerSession } from "../../../../shared/types.ts";
+import { fixtureGameContext } from "../../../fixtures/game-context";
+import type { PlayerSession } from "../../../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BlackjackGame } from "../../../../game-server/src/games/blackjack/BlackjackGame.ts";
-import * as engine from "../../../../game-server/src/games/blackjack/engine.ts";
-import { makeShoe } from "../../../../game-server/src/games/blackjack/hand.ts";
-import { DISPLAY_SEATS } from "../../../../game-server/src/games/blackjack/casino.ts";
+import { BlackjackGame } from "../../../../game-server/src/games/blackjack/BlackjackGame";
+import * as engine from "../../../../game-server/src/games/blackjack/engine";
+import { makeShoe } from "../../../../game-server/src/games/blackjack/hand";
+import { DISPLAY_SEATS } from "../../../../game-server/src/games/blackjack/casino";
 import {
   fundWager,
   flushWalletFunding,
-} from "../../../../game-server/src/games/blackjack/casino.ts";
+} from "../../../../game-server/src/games/blackjack/casino";
 import type {
   BlackjackSession,
   BlackjackMember,
-} from "../../../../game-server/src/games/blackjack/types.ts";
+} from "../../../../game-server/src/games/blackjack/types";
 import {
   projectSeatMessage,
   restoreSeatRequest,
-} from "../../../../game-server/src/core/seat-view.ts";
-import { createRegistry } from "../../../../game-server/src/registry.ts";
-import { createRoomPool } from "../../../../game-server/src/core/room-pool.ts";
-import { SEND, STATE } from "../../../../game-server/src/games/blackjack/messages.ts";
+} from "../../../../game-server/src/core/seat-view";
+import { createRegistry } from "../../../../game-server/src/registry";
+import { createRoomPool } from "../../../../game-server/src/core/room-pool";
+import { SEND, STATE } from "../../../../game-server/src/games/blackjack/messages";
 
 function fixture() {
   const game = new BlackjackGame();
@@ -127,7 +127,7 @@ test("native casino seat and bet work without an unsupported ordinary carry requ
   assert.equal(member.point, 0);
   assert.equal(
     projectSeatMessage(
-      f.table as unknown as import("../../../../shared/types.ts").RoomState,
+      f.table as unknown as import("../../../../shared/types").RoomState,
       f.session,
       9212,
       { uid: 1, point: 19900 },
@@ -154,7 +154,7 @@ test("native casino seat and bet work without an unsupported ordinary carry requ
   );
 });
 
-test("native wallet debits are exact and failed persistence retries across hot reload without another debit", async () => {
+test("native wallet debits are exact and failed persistence retries without another debit", async () => {
   const f = fixture();
   let debits = 0,
     writes = 0;
@@ -355,7 +355,7 @@ test("native display seat click uses account funds and robot positions stay inte
   assert.equal(f.game.defaultBuyIn(f.table), 1000);
   assert.equal(f.game.publicMember(member).displaySeat, 6);
   const projected = projectSeatMessage(
-    f.table as unknown as import("../../../../shared/types.ts").RoomState,
+    f.table as unknown as import("../../../../shared/types").RoomState,
     f.session,
     9212,
     { uid: 1, point: 19000 },
@@ -363,7 +363,7 @@ test("native display seat click uses account funds and robot positions stay inte
   assert.equal(projected, 20000);
   assert.equal(
     projectSeatMessage(
-      f.table as unknown as import("../../../../shared/types.ts").RoomState,
+      f.table as unknown as import("../../../../shared/types").RoomState,
       { userId: 99 },
       9212,
       { uid: 99, point: 456 },
@@ -372,7 +372,7 @@ test("native display seat click uses account funds and robot positions stay inte
   );
   assert.deepEqual(
     restoreSeatRequest(
-      f.table as unknown as import("../../../../shared/types.ts").RoomState,
+      f.table as unknown as import("../../../../shared/types").RoomState,
       { userId: 99 },
       5003,
       { position: 6 },

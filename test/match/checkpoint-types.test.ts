@@ -1,11 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../fixtures/hot-history.mts";
-import { processTournamentCheckpoint } from "../../match/src/tables.ts";
-import { tournamentEliminationOrder } from "../../shared/tournament-ranking.ts";
-import { isTournamentParticipant } from "../../shared/tournament-snapshot.ts";
-import type { MatchPaymentEntry } from "../../match/src/registration-types.ts";
+import { processTournamentCheckpoint } from "../../match/src/tables";
+import { tournamentEliminationOrder } from "../../shared/tournament-ranking";
+import { isTournamentParticipant } from "../../shared/tournament-snapshot";
+import type { MatchPaymentEntry } from "../../match/src/registration-types";
 import type {
   MatchCheckpoint,
   MatchCheckpointContext,
@@ -13,7 +11,7 @@ import type {
   MatchCheckpointRow,
   MatchCheckpointState,
   MatchCheckpointTransaction,
-} from "../../match/src/checkpoint-types.ts";
+} from "../../match/src/checkpoint-types";
 
 function entry(userId: number, points: number): MatchPaymentEntry {
   return {
@@ -139,11 +137,8 @@ test("checkpoint contracts constrain admission stacks and keep remote revisions 
   assert.equal(typeof processTournamentCheckpoint, "function");
 });
 
-test("real checkpoint replacement reuses persisted ranks and admission keys after a lost advance reply and admits the original revival once", async () => {
-  const hot = historyFixture([
-      fileURLToPath(new URL("../../match/src/tables.ts", import.meta.url)),
-    ]),
-    x = fixture();
+test("checkpoint recovery reuses persisted ranks and admission keys after a lost advance reply and admits the original revival once", async () => {
+  const x = fixture();
   const revived = entry(44, 0);
   revived.status = "eliminated";
   revived.rank = 3;
@@ -168,43 +163,31 @@ test("real checkpoint replacement reuses persisted ranks and admission keys afte
     }
     return result;
   };
-  try {
-    hot.write(0);
-    const old: typeof import("../../match/src/tables.ts") = await hot.load(0, 0);
-    await assert.rejects(old.processTournamentCheckpoint(9, x.context), /lost checkpoint reply/);
-    const checkpoint = structuredClone(x.state.checkpoint!);
-    assert.equal(x.state.registrations[43].rank, 2);
-    assert.equal(x.state.registrations[44].reentries![0].status, "registered");
-    hot.write(1);
-    const next: typeof old = await hot.load(0, 1);
-    assert.notEqual(old.processTournamentCheckpoint, next.processTournamentCheckpoint);
-    await next.processTournamentCheckpoint(9, x.context);
-    assert.deepEqual(
-      x.requests.filter((item) => item.operation === "advance").map((item) => item.checkpoint),
-      [checkpoint, checkpoint],
-    );
-    assert.equal(x.requests.filter((item) => item.operation === "status").length, 1);
-    assert.equal(x.state.checkpoint, undefined);
-    assert.equal(x.state.registrations[44].status, "playing");
-    assert.equal(x.state.registrations[44].points, 100);
-    assert.equal(x.state.registrations[44].reentries![0].status, "admitted");
-    assert.equal(x.state.registrations[44].reentries![0].plan.key, "original-revival");
-    assert.equal(x.state.registrations[43].rank, 3);
-    assert.deepEqual(x.drains, [9]);
-    x.setStatus({ ready: false });
-    await old.processTournamentCheckpoint(9, x.context);
-    assert.equal(x.requests.filter((item) => item.operation === "advance").length, 2);
-    assert.equal(x.state.registrations[44].reentries!.length, 1);
-  } finally {
-    hot.close();
-  }
+  await assert.rejects(processTournamentCheckpoint(9, x.context), /lost checkpoint reply/);
+  const checkpoint = structuredClone(x.state.checkpoint!);
+  assert.equal(x.state.registrations[43].rank, 2);
+  assert.equal(x.state.registrations[44].reentries![0].status, "registered");
+  await processTournamentCheckpoint(9, x.context);
+  assert.deepEqual(
+    x.requests.filter((item) => item.operation === "advance").map((item) => item.checkpoint),
+    [checkpoint, checkpoint],
+  );
+  assert.equal(x.requests.filter((item) => item.operation === "status").length, 1);
+  assert.equal(x.state.checkpoint, undefined);
+  assert.equal(x.state.registrations[44].status, "playing");
+  assert.equal(x.state.registrations[44].points, 100);
+  assert.equal(x.state.registrations[44].reentries![0].status, "admitted");
+  assert.equal(x.state.registrations[44].reentries![0].plan.key, "original-revival");
+  assert.equal(x.state.registrations[43].rank, 3);
+  assert.deepEqual(x.drains, [9]);
+  x.setStatus({ ready: false });
+  await processTournamentCheckpoint(9, x.context);
+  assert.equal(x.requests.filter((item) => item.operation === "advance").length, 2);
+  assert.equal(x.state.registrations[44].reentries!.length, 1);
 });
 
-test("an old in-flight advance reply cannot overwrite a newer persisted checkpoint revision after real module replacement", async () => {
-  const hot = historyFixture([
-      fileURLToPath(new URL("../../match/src/tables.ts", import.meta.url)),
-    ]),
-    x = fixture();
+test("an old in-flight advance reply cannot overwrite a newer persisted checkpoint revision", async () => {
+  const x = fixture();
   x.state.checkpoint = { revision: 5, ranks: { 42: 1, 43: 2 } };
   let release!: () => void, accepted!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -223,13 +206,8 @@ test("an old in-flight advance reply cannot overwrite a newer persisted checkpoi
     return result;
   };
   try {
-    hot.write(0);
-    const old: typeof import("../../match/src/tables.ts") = await hot.load(0, 0),
-      pending = old.processTournamentCheckpoint(9, x.context);
+    const pending = processTournamentCheckpoint(9, x.context);
     await started;
-    hot.write(1);
-    const next: typeof old = await hot.load(0, 1);
-    assert.notEqual(old.processTournamentCheckpoint, next.processTournamentCheckpoint);
     const newer: MatchCheckpoint = { revision: 6, ranks: { 42: 2, 43: 1 } };
     x.state.checkpoint = newer;
     release();
@@ -241,7 +219,6 @@ test("an old in-flight advance reply cannot overwrite a newer persisted checkpoi
     assert.equal(x.notices.length, 0);
   } finally {
     release();
-    hot.close();
   }
 });
 

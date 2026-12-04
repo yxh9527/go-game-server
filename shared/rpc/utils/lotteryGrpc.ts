@@ -1,7 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { env } from "../env.ts";
-import { redisGrpcChannelOptions, redisGrpcTarget } from "./dataCenterDiscovery.ts";
+import { env } from "../env";
+import { redisGrpcChannelOptions, redisGrpcTarget } from "./dataCenterDiscovery";
 import type {
   LotteryEndpointConfig,
   LotteryMethod,
@@ -11,7 +11,7 @@ import type {
   LotteryUnaryClient,
   LotteryTransportOptions,
   LotteryTransport,
-} from "../types/lottery-transport-types.ts";
+} from "../types/lottery-transport-types";
 
 const protoFile = fileURLToPath(new URL("../proto/lottery.proto", import.meta.url));
 const methods = [

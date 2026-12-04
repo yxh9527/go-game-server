@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { terminationRequest } from "../../match/src/termination-request.ts";
+import { terminationRequest } from "../../match/src/termination-request";
 
 test("termination audit uses the authenticated agent scope and a bounded reason without credentials", () => {
   const scope = { agentId: 7, kind: "agent", token: "private", agent_id: 999 };

@@ -10,10 +10,10 @@ import {
   createAdminOperationEditor,
   createAdminOperationSubmissions,
   installAdminPolling,
-} from "./admin-forms.ts";
-import { createAdminRequests } from "./admin-requests.ts";
-import { createAdminSubmissions } from "./admin-submissions.ts";
-import { createAdminRefresh } from "./admin-refresh.ts";
+} from "./admin-forms";
+import { createAdminRequests } from "./admin-requests";
+import { createAdminSubmissions } from "./admin-submissions";
+import { createAdminRefresh } from "./admin-refresh";
 export const adminPage = String.raw`<!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>比赛管理</title><style>

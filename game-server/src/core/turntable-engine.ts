@@ -1,17 +1,7 @@
-import type { RoomState } from "../../../shared/types.ts";
-import type { TurntableTable, TurntableHand } from "./turntable-types.ts";
-import { rel } from "../rel.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { createBairenEngine } = await rel<typeof import("./bairen-engine.ts")>(
-  import.meta.url,
-  "./bairen-engine.ts",
-  v,
-);
-const { AREA_IDS, winningAreas, betNet } = await rel<typeof import("./turntable-rules.ts")>(
-  import.meta.url,
-  "./turntable-rules.ts",
-  v,
-);
+import type { RoomState } from "../../../shared/types";
+import type { TurntableTable, TurntableHand } from "./turntable-types";
+const { createBairenEngine } = await import("./bairen-engine");
+const { AREA_IDS, winningAreas, betNet } = await import("./turntable-rules");
 
 export const phases = Object.freeze({
   IDLE: -1,

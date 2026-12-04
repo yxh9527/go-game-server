@@ -1,10 +1,10 @@
-import { lateRegistrationOpen } from "../../shared/tournament-registration.ts";
+import { lateRegistrationOpen } from "../../shared/tournament-registration";
 import type {
   TournamentProjectionRow,
   TournamentProjectionState,
   TournamentAdminEntry,
-} from "../../shared/tournament-projection-types.ts";
-import type { MatchManagementContext, MatchManagementActor } from "./management-types.ts";
+} from "../../shared/tournament-projection-types";
+import type { MatchManagementContext, MatchManagementActor } from "./management-types";
 
 // A read-only projection; financial receipts stay in the existing runtime record.
 export function adminMatch<T extends TournamentProjectionRow>(

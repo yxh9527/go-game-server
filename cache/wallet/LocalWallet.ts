@@ -2,15 +2,15 @@ import {
   applyCredit,
   applyDebit,
   WalletAdapter,
-} from "../../game-server/src/wallet/WalletAdapter.ts";
-import { bindBalance, walletOperation } from "../../game-server/src/wallet/operations.ts";
+} from "../../game-server/src/wallet/WalletAdapter";
+import { bindBalance, walletOperation } from "../../game-server/src/wallet/operations";
 import type {
   WalletSession,
   WalletAccount,
   WalletOptions,
   WalletMetadata,
   WalletBalanceResult,
-} from "../../game-server/src/wallet/types.ts";
+} from "../../game-server/src/wallet/types";
 
 const sessionWalletKey = Symbol.for("gogame.dev.wallet.session-only.v1");
 // The fallback is only used after the production guard in wallet/index.js.

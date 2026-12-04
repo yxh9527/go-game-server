@@ -1,11 +1,10 @@
-import type { GameRuntime } from "../../../shared/types.ts";
+import type { GameRuntime } from "../../../shared/types";
 import type {
   MatchMetaInput,
   MatchMetaRow,
   MatchMetaRuntime,
   MatchTicketFields,
-} from "./meta-types.ts";
-import { rel } from "../rel.ts";
+} from "./meta-types";
 
 function nowSec() {
   return Math.floor(Date.now() / 1000);
@@ -13,26 +12,11 @@ function nowSec() {
 
 export async function createMetaService(rawRuntime: GameRuntime) {
   const runtime = rawRuntime as unknown as MatchMetaRuntime;
-  const v = runtime.hotVersion as string | number;
-  const { AppError } = await rel<typeof import("../errors.ts")>(import.meta.url, "../errors.ts", v);
-  const { validateAwardJSON } = await rel<typeof import("../award.ts")>(
-    import.meta.url,
-    "../award.ts",
-    v,
-  );
-  const { DEFAULT_CURRENCY } = await rel<typeof import("../constants.ts")>(
-    import.meta.url,
-    "../constants.ts",
-    v,
-  );
-  const { ticketRateFraction } = await rel<typeof import("../../../shared/tournament-payment.ts")>(
-    import.meta.url,
-    "../../../shared/tournament-payment.ts",
-    v,
-  );
-  const { normalizeTournamentLevels } = await rel<
-    typeof import("../../../shared/tournament-blinds.ts")
-  >(import.meta.url, "../../../shared/tournament-blinds.ts", v);
+  const { AppError } = await import("../errors");
+  const { validateAwardJSON } = await import("../award");
+  const { DEFAULT_CURRENCY } = await import("../constants");
+  const { ticketRateFraction } = await import("../../../shared/tournament-payment");
+  const { normalizeTournamentLevels } = await import("../../../shared/tournament-blinds");
   const store = runtime.store;
   function ticketFields(body: MatchMetaInput, old?: MatchMetaRow): MatchTicketFields {
     const row = { ...old, ...body },

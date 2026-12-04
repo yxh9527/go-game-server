@@ -5,8 +5,8 @@ import type {
   RoomConfig,
   RoomState,
   PlayerSession,
-} from "../../../shared/types.ts";
-import type { GameContext } from "./game-types.ts";
+} from "../../../shared/types";
+import type { GameContext } from "./game-types";
 export interface HundredSubscriptionEntry {
   gameId: string;
   roomId: number;

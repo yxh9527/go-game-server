@@ -1,4 +1,4 @@
-import type { RoomConfig } from "../../../../shared/types.ts";
+import type { RoomConfig } from "../../../../shared/types";
 import type {
   MahjongTable,
   MahjongCreatedTable,
@@ -9,26 +9,12 @@ import type {
   MahjongMember,
   MahjongConfiguration,
   MahjongRoomExtras,
-} from "./entry-types.ts";
-import { rel } from "../../rel.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { SeatGame } = await rel<typeof import("../../core/SeatGame.ts")>(
-  import.meta.url,
-  "../../core/SeatGame.ts",
-  v,
-);
-const { default: config, roomRules } = await rel<typeof import("./config.ts")>(
-  import.meta.url,
-  "./config.ts",
-  v,
-);
-const { PROTOCOL } = await rel<typeof import("./messages.ts")>(import.meta.url, "./messages.ts", v);
-const engine = await rel<typeof import("./engine.ts")>(import.meta.url, "./engine.ts", v);
-const { queryNativeHistory } = await rel<typeof import("../../core/game-history.ts")>(
-  import.meta.url,
-  "../../core/game-history.ts",
-  v,
-);
+} from "./entry-types";
+const { SeatGame } = await import("../../core/SeatGame");
+const { default: config, roomRules } = await import("./config");
+const { PROTOCOL } = await import("./messages");
+const engine = await import("./engine");
+const { queryNativeHistory } = await import("../../core/game-history");
 export class MahjongGame extends SeatGame<MahjongTable> {
   declare config: typeof config;
   declare createTable: (

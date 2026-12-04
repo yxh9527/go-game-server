@@ -3,8 +3,8 @@ import test from "node:test";
 import {
   formatHoldemReplayList,
   formatHoldemReplayDetail,
-} from "../../shared/holdem-replay-format.ts";
-import type { ReplayFormatTable } from "../../shared/holdem-replay-types.ts";
+} from "../../shared/holdem-replay-format";
+import type { ReplayFormatTable } from "../../shared/holdem-replay-types";
 
 test("partial disclosure preserves only shown holes in list output and never changes the original settled record", () => {
   const table: ReplayFormatTable = {

@@ -1,19 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { fixtureGameContext } from "../../fixtures/game-context.ts";
-import { historyFixture } from "../../fixtures/hot-history.mts";
+import { fixtureGameContext } from "../../fixtures/game-context";
+import * as HundredGameModule from "../../../game-server/src/core/HundredGame";
 
-function fixture() {
-  return historyFixture([
-    fileURLToPath(new URL("../../../game-server/src/core/HundredGame.ts", import.meta.url)),
-  ]);
-}
 
 test("typed hundred schedulers share the original phase task across replacement and publish only after it completes", async (t) => {
   let now = 1800000000000;
   t.mock.method(Date, "now", () => now);
-  const runtime = fixture();
   let release!: () => void,
     cycles = 0,
     robots = 0;
@@ -22,11 +15,7 @@ test("typed hundred schedulers share the original phase task across replacement 
   });
   const states: number[] = [];
   try {
-    runtime.write(0);
-    const old = (await runtime.load(
-      0,
-      0,
-    )) as typeof import("../../../game-server/src/core/HundredGame.ts");
+    const old = (HundredGameModule) as typeof import("../../../game-server/src/core/HundredGame");
     const game = new old.HundredGame({
       id: "demo",
       kind: "hundred",
@@ -62,8 +51,7 @@ test("typed hundred schedulers share the original phase task across replacement 
     assert.ok(task);
     assert.equal(table.hundredCycleTask, task);
     assert.equal(cycles, 1);
-    runtime.write(1);
-    const next = (await runtime.load(0, 1)) as typeof old;
+    const next = HundredGameModule;
     const replacement = new next.HundredGame(game.config);
     replacement.onCycle = () => assert.fail("pending phase restarted");
     replacement.pushState = () => assert.fail("pending phase broadcast early");
@@ -81,22 +69,16 @@ test("typed hundred schedulers share the original phase task across replacement 
     assert.equal(robots, 2);
   } finally {
     release();
-    runtime.close();
   }
 });
 
 test("typed hundred preparation retains its task and does not advance a room removed from the original registry while waiting", async () => {
-  const runtime = fixture();
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
   try {
-    runtime.write(0);
-    const module = (await runtime.load(
-      0,
-      0,
-    )) as typeof import("../../../game-server/src/core/HundredGame.ts");
+    const module = (HundredGameModule) as typeof import("../../../game-server/src/core/HundredGame");
     const game = new module.HundredGame({ id: "demo", kind: "hundred", roomTypes: [58] });
     const table = game.createTable(700000, 58, {});
     let current: unknown = table;
@@ -118,6 +100,5 @@ test("typed hundred preparation retains its task and does not advance a room rem
     assert.equal(table.tick, 0);
   } finally {
     release();
-    runtime.close();
   }
 });

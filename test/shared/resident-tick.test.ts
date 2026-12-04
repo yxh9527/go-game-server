@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runResidentTick } from "../../shared/resident-tick.ts";
+import { runResidentTick } from "../../shared/resident-tick";
 
 test("resident timer observes synchronous and asynchronous errors and permits later ticks", async () => {
   const state: { [key: string]: any } = {},

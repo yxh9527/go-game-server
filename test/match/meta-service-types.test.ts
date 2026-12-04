@@ -1,14 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../fixtures/hot-history.mts";
-import { createMemoryStore } from "../../cache/rpc/store.ts";
-import { createMetaService } from "../../match/src/services/meta.ts";
+import { createMemoryStore } from "../../cache/rpc/store";
+import { createMetaService } from "../../match/src/services/meta";
 import type {
   MatchMetaRuntime,
   MatchTicketIssue,
   MatchTicketFields,
-} from "../../match/src/services/meta-types.ts";
+} from "../../match/src/services/meta-types";
 
 function fixture() {
   const store = createMemoryStore(),
@@ -16,7 +14,6 @@ function fixture() {
     schedules = new Map<unknown, { payload?: unknown }>();
   const runtime: MatchMetaRuntime & { env: "dev" } = {
     env: "dev",
-    hotVersion: "meta-service-types",
     store,
     tournamentMemory: { schedules },
     rpc: { gateway: { getLoginData: async () => ({ agentId: 7 }) } },
@@ -60,11 +57,8 @@ test("metadata contracts retain numeric ticket fields and leave unnormalized cur
   assert.equal((await x.store.listTickets()).find((row) => row.id === ticket.id)?.remain, 10);
 });
 
-test("real metadata replacement completes an accepted issuance once and reuses original inventory and request ownership", async () => {
-  const hot = historyFixture([
-      fileURLToPath(new URL("../../match/src/services/meta.ts", import.meta.url)),
-    ]),
-    x = fixture();
+test("metadata services complete an accepted issuance once and reuses original inventory and request ownership", async () => {
+  const x = fixture();
   let release!: () => void, accepted!: () => void;
   const gate = new Promise<void>((resolve) => {
       release = resolve;
@@ -78,9 +72,7 @@ test("real metadata replacement completes an accepted issuance once and reuses o
     return { agentId: 7 };
   };
   try {
-    hot.write(0);
-    const old: typeof import("../../match/src/services/meta.ts") = await hot.load(0, 0),
-      first = await old.createMetaService(x.runtime);
+    const first = await createMetaService(x.runtime);
     const ticket = await first.createTicket({
         name: "original ticket",
         num: 10,
@@ -90,10 +82,7 @@ test("real metadata replacement completes an accepted issuance once and reuses o
       request = { userId: 42, count: 2, requestId: "original:issuance" };
     const pending = first.issueTickets(ticket.id, request, { agentId: 7 });
     await started;
-    hot.write(1);
-    const next: typeof old = await hot.load(0, 1);
-    assert.notEqual(old.createMetaService, next.createMetaService);
-    const current = await next.createMetaService(x.runtime);
+    const current = await createMetaService(x.runtime);
     release();
     assert.equal(((await pending) as { issued: number }).issued, 2);
     assert.equal(
@@ -122,50 +111,37 @@ test("real metadata replacement completes an accepted issuance once and reuses o
     assert.equal((await x.store.listTickets()).find((row) => row.id === ticket.id)?.remain, 8);
   } finally {
     release();
-    hot.close();
   }
 });
 
-test("real metadata replacement preserves a stored blind template after publication failure and publishes only the next explicit update", async () => {
-  const hot = historyFixture([
-      fileURLToPath(new URL("../../match/src/services/meta.ts", import.meta.url)),
-    ]),
-    x = fixture();
+test("metadata updates preserve a stored blind template after publication failure and publishes only the next explicit update", async () => {
+  const x = fixture();
   const failure = Error("original publish failure");
   let attempts = 0;
   x.runtime.bus!.publish = async () => {
     attempts++;
     throw failure;
   };
-  try {
-    hot.write(0);
-    const old: typeof import("../../match/src/services/meta.ts") = await hot.load(0, 0),
-      first = await old.createMetaService(x.runtime);
-    const name = "original new template",
-      levels = [{ type: 1, min: 10, max: 20, bet: 0, interval: 60 }];
-    await assert.rejects(first.createBlinds({ name, data: levels }), (error) => error === failure);
-    const stored = (await x.store.listBlinds()).find((row) => row.name === name);
-    assert.ok(stored);
-    assert.equal(attempts, 1);
-    hot.write(1);
-    const next: typeof old = await hot.load(0, 1),
-      current = await next.createMetaService(x.runtime);
-    assert.notEqual(old.createMetaService, next.createMetaService);
-    assert.ok((await current.listBlinds()).some((row) => row.id === stored.id));
-    assert.equal(attempts, 1);
-    x.runtime.bus!.publish = async (_channel, message) => {
-      x.events.push(message);
-    };
-    const updated = await current.updateBlinds(stored.id, { name: "renamed" });
-    assert.equal(updated?.data, stored.data);
-    assert.equal(x.events.length, 1);
-    const envelope = JSON.parse(x.events[0]);
-    assert.equal(envelope.event, "match_metadata");
-    assert.deepEqual(JSON.parse(envelope.data), { kind: "blinds", row: updated });
-    assert.equal(levels[0].interval, 60);
-  } finally {
-    hot.close();
-  }
+  const first = await createMetaService(x.runtime);
+  const name = "original new template",
+    levels = [{ type: 1, min: 10, max: 20, bet: 0, interval: 60 }];
+  await assert.rejects(first.createBlinds({ name, data: levels }), (error) => error === failure);
+  const stored = (await x.store.listBlinds()).find((row) => row.name === name);
+  assert.ok(stored);
+  assert.equal(attempts, 1);
+  const current = await createMetaService(x.runtime);
+  assert.ok((await current.listBlinds()).some((row) => row.id === stored.id));
+  assert.equal(attempts, 1);
+  x.runtime.bus!.publish = async (_channel, message) => {
+    x.events.push(message);
+  };
+  const updated = await current.updateBlinds(stored.id, { name: "renamed" });
+  assert.equal(updated?.data, stored.data);
+  assert.equal(x.events.length, 1);
+  const envelope = JSON.parse(x.events[0]);
+  assert.equal(envelope.event, "match_metadata");
+  assert.deepEqual(JSON.parse(envelope.data), { kind: "blinds", row: updated });
+  assert.equal(levels[0].interval, 60);
 });
 
 test("metadata validation preserves rate precision and protects blind templates referenced by schedules or matches", async () => {

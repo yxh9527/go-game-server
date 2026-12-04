@@ -1,13 +1,13 @@
-import type { PlayerSession } from "../../../../shared/types.ts";
+import type { PlayerSession } from "../../../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SssGame } from "../../../../game-server/src/games/sss/SssGame.ts";
-import * as engine from "../../../../game-server/src/games/sss/engine.ts";
-import { PUSH, SEND } from "../../../../game-server/src/games/sss/messages.ts";
-import { deckFor, evaluate } from "../../../../game-server/src/games/sss/hand.ts";
-import { seedRooms } from "../../../../cache/rpc/seed.ts";
-import { createRoomLogic } from "../../../../hall/src/rooms.ts";
-import { fairCodeDetail } from "../../../../game-server/src/core/fair-code.ts";
+import { SssGame } from "../../../../game-server/src/games/sss/SssGame";
+import * as engine from "../../../../game-server/src/games/sss/engine";
+import { PUSH, SEND } from "../../../../game-server/src/games/sss/messages";
+import { deckFor, evaluate } from "../../../../game-server/src/games/sss/hand";
+import { seedRooms } from "../../../../cache/rpc/seed";
+import { createRoomLogic } from "../../../../hall/src/rooms";
+import { fairCodeDetail } from "../../../../game-server/src/core/fair-code";
 
 function fixture(mode = 0, deck = deckFor(mode)) {
   const game = new SssGame(),

@@ -1,14 +1,13 @@
-import type { GameRuntime } from "../../shared/types.ts";
+import type { GameRuntime } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { createApp } from "../../match/src/create-app.ts";
-import { createMemoryStore } from "../../cache/rpc/store.ts";
+import { createApp } from "../../match/src/create-app";
+import { createMemoryStore } from "../../cache/rpc/store";
 
 test("operator issuance checks player ownership and inventory, retries once, and retires ticket types without erasing them", async (t) => {
   const runtime: GameRuntime = {
     env: "dev",
-    hotVersion: "ticket-admin",
     store: createMemoryStore(),
     rpc: {
       gateway: { getLoginData: async (userId) => ({ userId, agentId: userId === 42 ? 7 : 8 }) },

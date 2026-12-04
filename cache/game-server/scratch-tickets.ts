@@ -1,10 +1,9 @@
 import { randomInt, createHash } from "node:crypto";
-import { walletOf, walletSucceeded } from "../../game-server/src/wallet/index.ts";
-import { rel } from "../../game-server/src/rel.ts";
+import { walletOf, walletSucceeded } from "../../game-server/src/wallet/index";
 import type {
   ScratchEngineContext,
   ScratchTicketService,
-} from "../../game-server/src/games/ggl-core/engine-types.ts";
+} from "../../game-server/src/games/ggl-core/engine-types";
 import type {
   DevelopmentScratchKind,
   DevelopmentScratchRequest,
@@ -14,11 +13,8 @@ import type {
   DevelopmentScratchResident,
   DevelopmentScratchOptions,
   DevelopmentScratchSale,
-} from "./scratch-ticket-types.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { ERROR, kindOf, prizeFromMask, publicTicket } = await rel<
-  typeof import("../../game-server/src/games/ggl-core/rules.ts")
->(import.meta.url, "../../game-server/src/games/ggl-core/rules.ts", v);
+} from "./scratch-ticket-types";
+const { ERROR, kindOf, prizeFromMask, publicTicket } = await import("../../game-server/src/games/ggl-core/rules");
 
 // Development inventory only. Uniform symbols are a test generator, not the
 // production lottery's unpublished prize distribution or return rate.

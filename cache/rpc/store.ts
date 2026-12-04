@@ -1,6 +1,6 @@
-import { seedAwards, seedBlinds, seedMatches, seedRates, seedRooms, seedTickets } from "./seed.ts";
-import type { WireObject } from "../../shared/wire-value.ts";
-import type { StoreRowInput } from "../../shared/rpc/types/data-center-store-types.ts";
+import { seedAwards, seedBlinds, seedMatches, seedRates, seedRooms, seedTickets } from "./seed";
+import type { WireObject } from "../../shared/wire-value";
+import type { StoreRowInput } from "../../shared/rpc/types/data-center-store-types";
 import type {
   DevelopmentRoom,
   DevelopmentRow,
@@ -9,7 +9,7 @@ import type {
   DevelopmentRate,
   DevelopmentIssuance,
   DevelopmentTicketHold,
-} from "./store-types.ts";
+} from "./store-types";
 
 function clone<T extends object>(row: T): T & WireObject {
   return JSON.parse(JSON.stringify(row)) as T & WireObject;

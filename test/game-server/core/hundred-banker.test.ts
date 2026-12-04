@@ -1,28 +1,24 @@
-import type { PlayerSession, RoomState } from "../../../shared/types.ts";
-import { fixtureGameContext } from "../../fixtures/game-context.ts";
+import type { PlayerSession } from "../../../shared/types";
+import type {
+  HundredBankerEntry,
+  HundredBankerHand,
+} from "../../../game-server/src/core/hundred-banker-types";
+import type { BaccaratPrepared } from "../../../game-server/src/games/baccarat/types";
+import { fixtureGameContext } from "../../fixtures/game-context";
 import test from "node:test";
 import assert from "node:assert/strict";
-const banker = await importHotModule(
-  new URL("../../../game-server/src/core/hundred-banker.ts", import.meta.url).href,
-  "room-runtime-regression",
-);
-import { BaccaratGame } from "../../../game-server/src/games/baccarat/BaccaratGame.ts";
-import { importHotModule } from "../../../shared/hot-import.ts";
-const engine = await importHotModule(
-  new URL("../../../game-server/src/games/baccarat/engine.ts", import.meta.url).href,
-  "banker-engine-tests",
-);
-import * as history from "../../../game-server/src/games/baccarat/history.ts";
+import * as banker from "../../../game-server/src/core/hundred-banker";
+import { BaccaratGame } from "../../../game-server/src/games/baccarat/BaccaratGame";
+import * as engine from "../../../game-server/src/games/baccarat/engine";
+import * as history from "../../../game-server/src/games/baccarat/history";
 
 const groups = [
   [1, 2, 3, 9],
   [4, 5, 6, 7, 8],
 ];
 function fixture() {
-  // These shared banker unit cases deliberately build incomplete prepared hands.
-  // Keep the legacy helper view here; the actual entry factory stays concrete.
   const game = new BaccaratGame(),
-    table: RoomState = game.createTable(1400001, 58, { robot_behavior: { enabled: false } });
+    table = game.createTable(1400001, 58, { robot_behavior: { enabled: false } });
   const session: PlayerSession = { userId: 17, wallet: 1000000 },
     messages = [],
     debits = [],
@@ -62,9 +58,27 @@ function fixture() {
     send: (id, data) => io.sendUser(17, id, data),
   });
   game.enter(table, session);
-  const request = (id, body = { bankerType: 1, amount: 10000, maxWinLoseAmount: 10000 }) =>
-    banker.request(ctx, id, body, groups);
-  return { game, table, session, messages, ctx, io, wallet, debits, credits, request };
+  const request = (
+    id: number,
+    body: unknown = { bankerType: 1, amount: 10000, maxWinLoseAmount: 10000 },
+  ) => banker.request(ctx, id, body, groups);
+  // The shared banker tests install only the hand fields the banker reads.
+  const setBankerHand = (hand: HundredBankerHand) => {
+    table.preparedHand = hand as BaccaratPrepared;
+  };
+  return {
+    game,
+    table,
+    session,
+    messages,
+    ctx,
+    io: ctx.io,
+    wallet,
+    debits,
+    credits,
+    request,
+    setBankerHand,
+  };
 }
 
 test("Hundred banker validates room, amounts, caps, duplicates, counts and disabled tables before debit", () => {
@@ -78,7 +92,7 @@ test("Hundred banker validates room, amounts, caps, duplicates, counts and disab
     { bankerType: 1, amount: 10000, maxWinLoseAmount: 20000 },
     { bankerType: 1, amount: 10000, maxWinLoseAmount: 10000, roomId: 999 },
   ]) {
-    f.request(6133, body as any);
+    f.request(6133, body);
     assert.equal(f.messages.findLast((m) => m.id === 6240).data.code, 1);
   }
   assert.equal(f.table.hundredBankers.entries.length, 0);
@@ -95,7 +109,7 @@ test("Hundred banker validates room, amounts, caps, duplicates, counts and disab
   assert.equal(f.messages.findLast((m) => m.id === 6240).data.code, 0);
   f.request(6133);
   assert.equal(f.table.hundredBankers.entries.length, 1);
-  f.request(6135, { bankerType: 1, bankerCount: 11 } as any);
+  f.request(6135, { bankerType: 1, bankerCount: 11 });
   assert.equal(f.messages.findLast((m) => m.id === 6242).data.code, 3);
 });
 
@@ -151,13 +165,13 @@ test("Hundred banker downward change refunds once even if persistence fails afte
   assert.equal(f.table.hundredBankers.entries[0].amount, 10000);
 });
 
-test("Hundred banker pending refund survives disconnect and hot reload without removing another entry", async () => {
+test("Hundred banker pending refund survives disconnect without removing another entry", async () => {
   const f = fixture();
   f.request(6133);
   await banker.boundary(f.ctx, groups);
   const other = { ...f.ctx, session: { userId: 18, wallet: 1000000 } };
   banker.request(other, 6133, { bankerType: 1, amount: 10000, maxWinLoseAmount: 10000 }, groups);
-  f.request(6134, { bankerType: 1 } as any);
+  f.request(6134, { bankerType: 1 });
   f.table.inning++;
   let fail = true;
   const credit = f.wallet.credit;
@@ -165,11 +179,8 @@ test("Hundred banker pending refund survives disconnect and hot reload without r
   await assert.rejects(banker.boundary(f.ctx, groups), /refund rejected/);
   banker.leave(f.table, f.session);
   assert.equal(f.table.hundredBankers.entries.length, 2);
-  const reloaded = await import(
-    new URL("../../../game-server/src/core/hundred-banker.ts?v=refund-reload", import.meta.url).href
-  );
   fail = false;
-  await reloaded.boundary(f.ctx, groups);
+  await banker.boundary(f.ctx, groups);
   assert.equal(f.session.wallet, 1000000);
   assert.deepEqual(f.credits, [10000]);
   assert.deepEqual(
@@ -206,9 +217,9 @@ test("Hundred banker caps total exposure and splits escrow losses once, system c
   f.table.inning++;
   await banker.boundary(f.ctx, groups);
   f.table.totalBetsByArea.find((b) => b.areaId === 1).total = 100000;
-  f.table.preparedHand = {};
+  f.setBankerHand({});
   banker.lock(f.table, f.table.preparedHand, groups, engine.currentOdds(f.table));
-  const result = { settlements: new Map<any, any>([[19, { areaWinningScores: { 1: 100000 } }]]) };
+  const result = { settlements: new Map([[19, { areaWinningScores: { 1: 100000 } }]]) };
   banker.settle(f.io, f.table, result, groups);
   banker.settle(f.io, f.table, result, groups);
   assert.deepEqual(
@@ -234,16 +245,16 @@ test("Hundred banker dual regions share one player result and conserve all cover
   await banker.boundary(f.ctx, groups);
   f.table.totalBetsByArea.find((b) => b.areaId === 1).total = 100;
   f.table.totalBetsByArea.find((b) => b.areaId === 4).total = 100;
-  f.table.preparedHand = {};
+  f.setBankerHand({});
   banker.lock(f.table, f.table.preparedHand, groups, engine.currentOdds(f.table));
   const result = {
-    settlements: new Map<any, any>([[19, { areaWinningScores: { 1: -100, 4: -100 } }]]),
+    settlements: new Map([[19, { areaWinningScores: { 1: -100, 4: -100 } }]]),
   };
   banker.settle(f.io, f.table, result, groups);
   assert.equal(f.messages.findLast((m) => m.id === 6244).data.score, 200);
   assert.equal(f.messages.findLast((m) => m.id === 6244).data.areas.length, 2);
-  f.request(6134, { bankerType: 1 } as any);
-  f.request(6134, { bankerType: 2 } as any);
+  f.request(6134, { bankerType: 1 });
+  f.request(6134, { bankerType: 2 });
   f.table.inning++;
   await banker.boundary(f.ctx, groups);
   assert.equal(f.session.wallet, 1000200);
@@ -255,9 +266,9 @@ test("Hundred banker single-hand win cap also applies to low-odds not-tie stakes
   f.request(6133);
   await banker.boundary(f.ctx, groups);
   f.table.totalBetsByArea.find((b) => b.areaId === 9).total = 100000;
-  f.table.preparedHand = {};
+  f.setBankerHand({});
   banker.lock(f.table, f.table.preparedHand, groups, engine.currentOdds(f.table));
-  const result = { settlements: new Map<any, any>([[19, { areaWinningScores: { 9: -100000 } }]]) };
+  const result = { settlements: new Map([[19, { areaWinningScores: { 9: -100000 } }]]) };
   banker.settle(f.io, f.table, result, groups);
   assert.equal(f.table.hundredBankers.entries[0].totalWinLoseAmount, 10000);
   assert.equal(f.table.hundredBankers.entries[0].amount, 20000);
@@ -269,14 +280,14 @@ test("Hundred banker preflight failure cannot partially apply a previous banker 
   await banker.boundary(f.ctx, groups);
   const first = f.table.hundredBankers.entries[0],
     second = { ...first, uid: 18, amount: 0 };
-  f.table.preparedHand = {
+  f.setBankerHand({
     bankerExposure: [10000, 0],
     bankers: [
       { entry: first, cap: 10000, denominator: 20000, bankerType: 1 },
       { entry: second, cap: 10000, denominator: 20000, bankerType: 1 },
     ],
-  };
-  const result = { settlements: new Map<any, any>([[19, { areaWinningScores: { 1: 10000 } }]]) };
+  });
+  const result = { settlements: new Map([[19, { areaWinningScores: { 1: 10000 } }]]) };
   assert.throws(() => banker.settle(f.io, f.table, result, groups), /exposure exceeded/);
   assert.equal(first.amount, 10000);
   assert.equal(first.totalBankerCount, 0);
@@ -291,12 +302,19 @@ test("Hundred banker preflight failure cannot partially apply a previous banker 
 test("Baccarat waits for banker completion after player credit and retries without paying player twice", async () => {
   const f = fixture();
   assert.equal(f.game.placeBet(f.ctx, { params: [{ areaId: 1, total: 100 }] }), true);
-  const e = {
+  const e: HundredBankerEntry = {
     uid: 18,
+    name: "",
+    icon: "",
+    session: { userId: 18, wallet: 1000000 },
+    bankerType: 1,
     amount: 0,
     maxWinLoseAmount: 10000,
+    bankerCount: 0,
     totalBankerCount: 0,
     totalWinLoseAmount: 0,
+    onBanker: true,
+    order: 0,
   };
   f.table.preparedHand.bankers = [{ entry: e, cap: 10000, denominator: 10000, bankerType: 1 }];
   f.table.preparedHand.bankerExposure = [100, 0];

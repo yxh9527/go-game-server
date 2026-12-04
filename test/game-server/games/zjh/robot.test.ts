@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { botChoose, scheduleTurn, tickBot } from "../../../../game-server/src/games/zjh/robot.ts";
-import { ZJH_OP, ZJH_PUSH } from "../../../../game-server/src/games/zjh/messages.ts";
+import { botChoose, scheduleTurn, tickBot } from "../../../../game-server/src/games/zjh/robot";
+import { ZJH_OP, ZJH_PUSH } from "../../../../game-server/src/games/zjh/messages";
 import {
   actionOptions,
   beginHand,
   onZjhAction,
   tickPlaying,
-} from "../../../../game-server/src/games/zjh/engine.ts";
-import { ZjhGame } from "../../../../game-server/src/games/zjh/ZjhGame.ts";
+} from "../../../../game-server/src/games/zjh/engine";
+import { ZjhGame } from "../../../../game-server/src/games/zjh/ZjhGame";
 
 function fixture(hole = [0, 13, 26]) {
   const actor = {
@@ -267,26 +267,6 @@ test("chosen look, raise and comparison actions use the normal legal options and
   }
 });
 
-test("zjh entry and robot strategy participate in versioned hot loading", async () => {
-  const first = await import(
-    new URL("../../../../game-server/src/games/zjh/index.ts?v=robot-regression-1", import.meta.url)
-      .href
-  );
-  const second = await import(
-    new URL("../../../../game-server/src/games/zjh/index.ts?v=robot-regression-2", import.meta.url)
-      .href
-  );
-  assert.notEqual(first.default.constructor, second.default.constructor);
-  const a = await import(
-    new URL("../../../../game-server/src/games/zjh/engine.ts?v=robot-regression-1", import.meta.url)
-      .href
-  );
-  const b = await import(
-    new URL("../../../../game-server/src/games/zjh/engine.ts?v=robot-regression-2", import.meta.url)
-      .href
-  );
-  assert.notEqual(a.botChoose, b.botChoose);
-});
 
 test("zjh robot games terminate with normal settlement and conserved chips", (t) => {
   let seed = 20261023;

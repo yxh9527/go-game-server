@@ -1,25 +1,15 @@
-import type { RoomState } from "../../../../shared/types.ts";
-import type { NiuHand } from "../niuniu/hand.ts";
-import type { HundredBet } from "../../core/hundred-types.ts";
+import type { RoomState } from "../../../../shared/types";
+import type { NiuHand } from "../niuniu/hand";
+import type { HundredBet } from "../../core/hundred-types";
 import type {
   HundredNiuPosition,
   HundredNiuHand,
   HundredNiuRules,
   HundredNiuTable,
   HundredNiuVisible,
-} from "./types.ts";
-import { rel } from "../../rel.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { makeDeck, shuffle } = await rel<typeof import("../holdem/cards.ts")>(
-  import.meta.url,
-  "../holdem/cards.ts",
-  v,
-);
-const { evaluate, compareHands } = await rel<typeof import("../niuniu/hand.ts")>(
-  import.meta.url,
-  "../niuniu/hand.ts",
-  v,
-);
+} from "./types";
+const { makeDeck, shuffle } = await import("../holdem/cards");
+const { evaluate, compareHands } = await import("../niuniu/hand");
 export const areaIds = Object.freeze([1, 2, 3, 4, 5, 6]);
 export const positions = Object.freeze(["a", "b", "c", "banker"] as const);
 // Original Bairen help includes silver through straight-flush. Use ordinary
@@ -44,9 +34,8 @@ export function betNet(
   bet: HundredBet,
   odds: Readonly<Record<number, number>>,
 ) {
-  // Never retroactively multiply liability accepted by an earlier hot module.
-  // Old development hands reserved one stake; only new ten-reserve hands use
-  // Niuniu multipliers. The next round adopts the current policy normally.
+  // Pay each wager according to its accepted reserve policy. Only hands with
+  // ten-stake reserves use Niuniu multipliers.
   if ((hand.betReserveFactor || 1) !== 10)
     return hand.winningAreas.includes(bet.areaId)
       ? Number((BigInt(bet.total) * BigInt(Math.round(odds[bet.areaId] * 1000))) / 1000n)

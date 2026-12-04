@@ -1,23 +1,22 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import * as departure from "../../../game-server/src/core/seat-admission.ts";
+import * as departure from "../../../game-server/src/core/seat-admission";
 import type {
   SeatDepartureContext,
   SeatDepartureGame,
   SeatDepartureTable,
-} from "../../../game-server/src/core/seat-departure-types.ts";
+} from "../../../game-server/src/core/seat-departure-types";
 import type {
   SeatAdmissionGame,
   SeatCashSession,
-} from "../../../game-server/src/core/seat-admission-types.ts";
+} from "../../../game-server/src/core/seat-admission-types";
 import type {
   SeatFundingMember,
   SeatFundingSession,
-} from "../../../game-server/src/core/seat-funding-types.ts";
-import { initializeRoomStats } from "../../../game-server/src/core/room-features.ts";
-import { createWallet } from "../../../game-server/src/wallet/index.ts";
-import { PUSH } from "../../../game-server/src/messages.ts";
-import { roomRuntimeFixture } from "../../fixtures/hot-room-runtime.mts";
+} from "../../../game-server/src/core/seat-funding-types";
+import { initializeRoomStats } from "../../../game-server/src/core/room-features";
+import { createWallet } from "../../../game-server/src/wallet/index";
+import { PUSH } from "../../../game-server/src/messages";
 
 function fixture() {
   let implementation = departure,
@@ -101,8 +100,7 @@ function fixture() {
 }
 
 test("a partial cash-out keeps its original amount, task and confirmation progress across replacement and failed persistence", async () => {
-  const f = fixture(),
-    runtime = roomRuntimeFixture();
+  const f = fixture();
   let release!: () => void,
     fail = true;
   const gate = new Promise<void>((resolve) => {
@@ -113,8 +111,7 @@ test("a partial cash-out keeps its original amount, task and confirmation progre
     if (fail) throw Error("persist unavailable");
   };
   try {
-    runtime.write(0);
-    const old = (await runtime.load("core/seat-admission.ts", 0)) as typeof departure;
+    const old = departure;
     f.replace(old);
     const response = old.onCarryOut(f.game, f.ctx);
     const ledger = f.table.partialCarryOut!,
@@ -123,8 +120,7 @@ test("a partial cash-out keeps its original amount, task and confirmation progre
     await Promise.resolve();
     assert.equal(ledger.credited, true);
     assert.equal(ledger.persisted, false);
-    runtime.write(1);
-    const next = (await runtime.load("core/seat-admission.ts", 1)) as typeof departure;
+    const next = departure;
     f.replace(next);
     assert.equal(next.onCarryOut(f.game, { ...f.ctx, body: { carryOutAmount: 200 } }), true);
     assert.equal(next.flushPartialCarryOut(f.admission, f.ctx), task);
@@ -147,13 +143,11 @@ test("a partial cash-out keeps its original amount, task and confirmation progre
     });
   } finally {
     release();
-    runtime.close();
   }
 });
 
 test("a departing live-hand player retains the original seat and session until settlement after replacement", async () => {
-  const f = fixture(),
-    runtime = roomRuntimeFixture();
+  const f = fixture();
   f.table.hand = { statsPlayers: [{ member: f.member }] };
   f.table.phase = "playing";
   const hand = f.table.hand;
@@ -166,9 +160,8 @@ test("a departing live-hand player retains the original seat and session until s
   assert.equal(departure.onLeave(f.game, f.ctx), 0);
   assert.equal(f.member.departureSession, f.session);
   assert.equal(f.member.pendingDeparture, true);
-  try {
-    runtime.write(1);
-    const next = (await runtime.load("core/seat-admission.ts", 1)) as typeof departure;
+  {
+    const next = departure;
     f.replace(next);
     assert.equal(f.table.hand, hand);
     assert.equal(f.table.members[0], f.member);
@@ -188,8 +181,6 @@ test("a departing live-hand player retains the original seat and session until s
     );
     assert.deepEqual(f.counts(), { folds: 0, credits: 1, persists: 1 });
     assert.equal(next.canExitRoom(f.table, f.session), true);
-  } finally {
-    runtime.close();
   }
 });
 

@@ -1,7 +1,7 @@
-import type { MatchLifecycleRow, MatchLifecycleError } from "./lifecycle-types.ts";
-import type { MatchManagementState } from "./management-types.ts";
-import type { MatchSchedule, ScheduleSlot } from "./schedule.ts";
-import type { tournamentSnapshot } from "../../shared/tournament-snapshot.ts";
+import type { MatchLifecycleRow, MatchLifecycleError } from "./lifecycle-types";
+import type { MatchManagementState } from "./management-types";
+import type { MatchSchedule, ScheduleSlot } from "./schedule";
+import type { tournamentSnapshot } from "../../shared/tournament-snapshot";
 
 export interface MatchOutboxEvent {
   id: number;

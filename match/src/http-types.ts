@@ -1,11 +1,11 @@
 import type { Application, Request, Response, NextFunction, RequestHandler } from "express";
-import type { Environment, RedisCommands } from "../../shared/types.ts";
-import type { MatchServiceRow } from "./services/match-types.ts";
-import type { MatchHistoryInput } from "./tournament-service-types.ts";
-import type { TournamentAdminActor } from "../../shared/tournament-projection-types.ts";
-import type { TournamentTablesService } from "./table-service-types.ts";
-import type { TournamentScheduler } from "./scheduler-loop.ts";
-import type { RoutingRuntime } from "../../shared/game-server-routing-types.ts";
+import type { Environment, RedisCommands } from "../../shared/types";
+import type { MatchServiceRow } from "./services/match-types";
+import type { MatchHistoryInput } from "./tournament-service-types";
+import type { TournamentAdminActor } from "../../shared/tournament-projection-types";
+import type { TournamentTablesService } from "./table-service-types";
+import type { TournamentScheduler } from "./scheduler-loop";
+import type { RoutingRuntime } from "../../shared/game-server-routing-types";
 
 export interface MatchHttpBody extends Record<string, unknown> {
   userId?: unknown;
@@ -37,7 +37,6 @@ export type MatchRouteHandler = RequestHandler<
 >;
 export interface MatchHttpRuntime {
   env?: Environment;
-  hotVersion?: string | number;
   config: { tournament_scheduler?: unknown };
   bus?: { redis?: RedisCommands };
   rpc?: { bus?: { redis?: RedisCommands } };
@@ -48,14 +47,10 @@ export interface MatchHttpRuntime {
   };
   log: { error(...args: unknown[]): void };
   tournamentTables?: TournamentTablesService;
-  managedTournamentTables?: boolean;
-  tournamentLoop?: Partial<TournamentScheduler> & { busy: boolean };
+  tournamentLoop?: TournamentScheduler;
 }
 export interface MatchAppExports {
-  createApp(runtime: import("../../shared/types.ts").GameRuntime): Promise<Application>;
-}
-export interface MatchDirectoryExports {
-  createGameServerDirectory: typeof import("../../shared/game-server-routing.ts").createGameServerDirectory;
+  createApp(runtime: import("../../shared/types").GameRuntime): Promise<Application>;
 }
 export type MatchRoutingRuntime = RoutingRuntime;
 export interface MatchHttpError {

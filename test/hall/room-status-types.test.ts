@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import vm from "node:vm";
-import { createRoomStatusView, hallCardImagePath } from "../../hall/src/room-status-view.ts";
+import { createRoomStatusView, hallCardImagePath } from "../../hall/src/room-status-view";
 import type {
   HallStatusRoom,
   HallStatusReact,
   HallStatusBadgeProps,
-} from "../../hall/src/room-status-types.ts";
+} from "../../hall/src/room-status-types";
 
 interface Badge {
   type: "span";

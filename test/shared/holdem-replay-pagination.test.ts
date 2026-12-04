@@ -1,11 +1,7 @@
-import type { GameRuntime } from "../../shared/types.ts";
-import { importHotModule } from "../../shared/hot-import.ts";
+import type { GameRuntime } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-const { queryHoldemReplay } = await importHotModule(
-  new URL("../../shared/holdem-replay-store.ts", import.meta.url).href,
-  "history-selected-test/shared/holdem-replay-pagination.test.ts",
-);
+import { queryHoldemReplay } from "../../shared/holdem-replay-store";
 
 function fixture(roomType = 19) {
   const requests = [],

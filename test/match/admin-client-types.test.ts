@@ -1,17 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../fixtures/hot-history.mts";
-import { createAdminRequests } from "../fixtures/legacy-match-ui/admin-requests.ts";
-import { createAdminSubmissions } from "../fixtures/legacy-match-ui/admin-submissions.ts";
-import { createAdminRefresh } from "../fixtures/legacy-match-ui/admin-refresh.ts";
+import { createAdminRequests } from "../fixtures/legacy-match-ui/admin-requests";
+import { createAdminSubmissions } from "../fixtures/legacy-match-ui/admin-submissions";
+import { createAdminRefresh } from "../fixtures/legacy-match-ui/admin-refresh";
 import type {
   AdminRequestsOptions,
   AdminRequestOptions,
   AdminResponse,
   AdminRefreshTicket,
-} from "../fixtures/legacy-match-ui/admin-client-types.ts";
+} from "../fixtures/legacy-match-ui/admin-client-types";
 
 test("admin client contracts retain concrete submission and ticket types while request data defaults to unknown", async () => {
   const client = createAdminRequests({
@@ -116,10 +114,7 @@ test("serialized typed admin factories execute independently and retain mutation
   client.dispose();
 });
 
-test("real request-helper replacement preserves old decode ownership while new reads retain their own controller until completion", async () => {
-  const hot = historyFixture([
-    fileURLToPath(new URL("../fixtures/legacy-match-ui/admin-requests.ts", import.meta.url)),
-  ]);
+test("overlapping reads retain their own decoder and request controller", async () => {
   let identity = { token: "key", agent: "7" },
     decode!: (value: unknown) => void,
     delivered!: () => void;
@@ -127,54 +122,42 @@ test("real request-helper replacement preserves old decode ownership while new r
       delivered = resolve;
     }),
     calls: { options: AdminRequestOptions; resolve: (response: AdminResponse) => void }[] = [];
-  try {
-    hot.write(0);
-    const old: typeof import("../fixtures/legacy-match-ui/admin-requests.ts") = await hot.load(
-        0,
-        0,
-      ),
-      first = old.createAdminRequests({
-        identity: () => identity,
-        send: (_url, options) =>
-          new Promise((resolve) => {
-            calls.push({ options, resolve });
-          }),
-      });
-    const pending = first.request("/matches").catch((error: unknown) => error);
-    calls[0].resolve({
-      ok: true,
-      json: () => {
-        delivered();
-        return new Promise((resolve) => {
-          decode = resolve;
-        });
-      },
-    });
-    await started;
-    hot.write(1);
-    const next: typeof old = await hot.load(0, 1);
-    assert.notEqual(old.createAdminRequests, next.createAdminRequests);
-    const current = next.createAdminRequests({
+  const first = createAdminRequests({
       identity: () => identity,
       send: (_url, options) =>
         new Promise((resolve) => {
           calls.push({ options, resolve });
         }),
     });
-    identity = { token: "new-key", agent: "8" };
-    first.sync();
-    const fresh = current.request<{ agent: number }>("/matches");
-    decode({ code: 0, data: { agent: 7 } });
-    assert.equal(((await pending) as { staleAdminRequest?: unknown }).staleAdminRequest, true);
-    assert.equal(first.stats().pendingReads, 0);
-    assert.equal(current.stats().pendingReads, 1);
-    assert.equal(calls[1].options.signal.aborted, false);
-    calls[1].resolve({ ok: true, json: async () => ({ code: 0, data: { agent: 8 } }) });
-    assert.deepEqual(await fresh, { agent: 8 });
-    assert.equal(current.stats().pendingReads, 0);
-    first.dispose();
-    current.dispose();
-  } finally {
-    hot.close();
-  }
+  const pending = first.request("/matches").catch((error: unknown) => error);
+  calls[0].resolve({
+    ok: true,
+    json: () => {
+      delivered();
+      return new Promise((resolve) => {
+        decode = resolve;
+      });
+    },
+  });
+  await started;
+  const current = createAdminRequests({
+    identity: () => identity,
+    send: (_url, options) =>
+      new Promise((resolve) => {
+        calls.push({ options, resolve });
+      }),
+  });
+  identity = { token: "new-key", agent: "8" };
+  first.sync();
+  const fresh = current.request<{ agent: number }>("/matches");
+  decode({ code: 0, data: { agent: 7 } });
+  assert.equal(((await pending) as { staleAdminRequest?: unknown }).staleAdminRequest, true);
+  assert.equal(first.stats().pendingReads, 0);
+  assert.equal(current.stats().pendingReads, 1);
+  assert.equal(calls[1].options.signal.aborted, false);
+  calls[1].resolve({ ok: true, json: async () => ({ code: 0, data: { agent: 8 } }) });
+  assert.deepEqual(await fresh, { agent: 8 });
+  assert.equal(current.stats().pendingReads, 0);
+  first.dispose();
+  current.dispose();
 });

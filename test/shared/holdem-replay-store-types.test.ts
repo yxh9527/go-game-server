@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { captureHoldemReplay, queryHoldemReplay } from "../../shared/holdem-replay-store.ts";
-import { recordHand } from "../../cache/holdem/history.ts";
+import { captureHoldemReplay, queryHoldemReplay } from "../../shared/holdem-replay-store";
+import { recordHand } from "../../cache/holdem/history";
 import type {
   ReplayCaptureTable,
   DevelopmentReplayHand,
   ReplayCaptureResult,
   ReplayReadRuntime,
   ReplaySourceRecord,
-} from "../../shared/holdem-replay-store-types.ts";
+} from "../../shared/holdem-replay-store-types";
 
 function fixture() {
   const table: ReplayCaptureTable = {

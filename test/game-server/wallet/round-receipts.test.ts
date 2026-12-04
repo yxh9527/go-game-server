@@ -1,8 +1,8 @@
-import type { PlayerSession, RoomState } from "../../../shared/types.ts";
+import type { PlayerSession, RoomState } from "../../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { walletOperation } from "../../../game-server/src/wallet/operations.ts";
-import { createBairenEngine } from "../../../game-server/src/core/bairen-engine.ts";
+import { walletOperation } from "../../../game-server/src/wallet/operations";
+import { createBairenEngine } from "../../../game-server/src/core/bairen-engine";
 
 test("hundred payouts keep duplicate protection on the existing hand instead of permanent string-key receipts", async () => {
   const owner = {},

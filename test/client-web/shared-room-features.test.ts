@@ -1,36 +1,36 @@
-import { SeatGame } from "../../game-server/src/core/SeatGame.ts";
-import type { HoldemEntryTable } from "../../game-server/src/games/holdem/entry-types.ts";
-import type { ZjhCreatedTable, ZjhTable } from "../../game-server/src/games/zjh/types.ts";
-import type { SeatTickGame } from "../../game-server/src/core/seat-tick-types.ts";
+import { SeatGame } from "../../game-server/src/core/SeatGame";
+import type { HoldemEntryTable } from "../../game-server/src/games/holdem/entry-types";
+import type { ZjhCreatedTable, ZjhTable } from "../../game-server/src/games/zjh/types";
+import type { SeatTickGame } from "../../game-server/src/core/seat-tick-types";
 // The shared robot loop uses a common table view. This multi-game fixture
 // keeps the selected concrete instance paired with its own table at that boundary.
-import { fixtureGameContext } from "../fixtures/game-context.ts";
-import { isWireObject } from "../../shared/wire-value.ts";
-import type { PlayerSession, RoomState, GameRuntime } from "../../shared/types.ts";
+import { fixtureGameContext } from "../fixtures/game-context";
+import { isWireObject } from "../../shared/wire-value";
+import type { PlayerSession, RoomState, GameRuntime } from "../../shared/types";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 import test from "node:test";
-import { ranking } from "../../game-server/src/core/room-features.ts";
-import { fairCodeDetail } from "../../game-server/src/core/fair-code.ts";
+import { ranking } from "../../game-server/src/core/room-features";
+import { fairCodeDetail } from "../../game-server/src/core/fair-code";
 import {
   beginHand,
   createTexasTable,
   onTexasAction,
   texasRoomInfo,
   texasConf,
-} from "../../game-server/src/games/holdem/engine.ts";
-import { HoldemGame } from "../../game-server/src/games/holdem/HoldemGame.ts";
-import { encodeFrame, decodeFrame } from "../../game-server/src/codec.ts";
-import { PUSH, SEND } from "../../game-server/src/messages.ts";
-import { OP } from "../../game-server/src/games/holdem/op.ts";
-import { ZjhGame } from "../../game-server/src/games/zjh/ZjhGame.ts";
-import * as robot from "../../game-server/src/core/robot.ts";
-import { createHandler } from "../../game-server/src/create-handler.ts";
-import { createRegistry } from "../../game-server/src/registry.ts";
-import { createRoomLogic } from "../../hall/src/rooms.ts";
-import * as hallDecode from "../../hall/src/decode.ts";
-import { adaptHundredCleanupResponse } from "../../client-web/src/hundred-cleanup-response.ts";
+} from "../../game-server/src/games/holdem/engine";
+import { HoldemGame } from "../../game-server/src/games/holdem/HoldemGame";
+import { encodeFrame, decodeFrame } from "../../game-server/src/codec";
+import { PUSH, SEND } from "../../game-server/src/messages";
+import { OP } from "../../game-server/src/games/holdem/op";
+import { ZjhGame } from "../../game-server/src/games/zjh/ZjhGame";
+import * as robot from "../../game-server/src/core/robot";
+import { createHandler } from "../../game-server/src/create-handler";
+import { createRegistry } from "../../game-server/src/registry";
+import { createRoomLogic } from "../../hall/src/rooms";
+import * as hallDecode from "../../hall/src/decode";
+import { adaptHundredCleanupResponse } from "../../client-web/src/hundred-cleanup-response";
 
 const main = fs.readFileSync(
   new URL("../../static/client/2.0.1279/assets/main/index.88f4e.js", import.meta.url),
@@ -92,7 +92,6 @@ test(
       };
       registry.bind(socket, session);
       const handler = await createHandler({
-        hotVersion: "original-unsubscribe",
         registry,
         configs: [],
         findConfig: () => null,
@@ -200,7 +199,6 @@ test("original holdem exit handler returns observers after seated players stand 
     };
     registry.bind(ws, session);
     const handler = await createHandler({
-      hotVersion: "client-exit",
       registry,
       configs: [],
       findConfig: () => null,

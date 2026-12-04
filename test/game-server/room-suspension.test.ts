@@ -1,20 +1,20 @@
-import type { HoldemEntryTable } from "../../game-server/src/games/holdem/entry-types.ts";
-import type { ZjhCreatedTable, ZjhTable } from "../../game-server/src/games/zjh/types.ts";
-import { fixtureGameContext } from "../fixtures/game-context.ts";
-import type { GameRuntime, PlayerSession, RoomState } from "../../shared/types.ts";
+import type { HoldemEntryTable } from "../../game-server/src/games/holdem/entry-types";
+import type { ZjhCreatedTable, ZjhTable } from "../../game-server/src/games/zjh/types";
+import { fixtureGameContext } from "../fixtures/game-context";
+import type { GameRuntime, PlayerSession, RoomState } from "../../shared/types";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createHandler } from "../../game-server/src/create-handler.ts";
-import { createRegistry } from "../../game-server/src/registry.ts";
-import { encodeFrame, decodeFrame } from "../../game-server/src/codec.ts";
-import { SEND } from "../../game-server/src/messages.ts";
-import { SeatGame } from "../../game-server/src/core/SeatGame.ts";
-import { HoldemGame } from "../../game-server/src/games/holdem/HoldemGame.ts";
-import { ZjhGame } from "../../game-server/src/games/zjh/ZjhGame.ts";
-import { OP } from "../../game-server/src/games/holdem/op.ts";
-import { ZJH_OP, ZJH_SEND } from "../../game-server/src/games/zjh/messages.ts";
-import { finishHandStats } from "../../game-server/src/core/room-features.ts";
-import * as lifecycle from "../../game-server/src/core/room-lifecycle.ts";
+import { createHandler } from "../../game-server/src/create-handler";
+import { createRegistry } from "../../game-server/src/registry";
+import { encodeFrame, decodeFrame } from "../../game-server/src/codec";
+import { SEND } from "../../game-server/src/messages";
+import { SeatGame } from "../../game-server/src/core/SeatGame";
+import { HoldemGame } from "../../game-server/src/games/holdem/HoldemGame";
+import { ZjhGame } from "../../game-server/src/games/zjh/ZjhGame";
+import { OP } from "../../game-server/src/games/holdem/op";
+import { ZJH_OP, ZJH_SEND } from "../../game-server/src/games/zjh/messages";
+import { finishHandStats } from "../../game-server/src/core/room-features";
+import * as lifecycle from "../../game-server/src/core/room-lifecycle";
 
 async function fixture(t, type = 19) {
   let now = 1_800_000_000_000;
@@ -31,13 +31,12 @@ async function fixture(t, type = 19) {
   });
   registry.setTable(
     table.roomId,
-    table as unknown as import("../../shared/types.ts").RoomState,
+    table as unknown as import("../../shared/types").RoomState,
     1,
     game.id,
   );
   const runtime: GameRuntime = {
     env: "dev",
-    hotVersion: "suspension-test",
     registry,
     configs: [],
     findConfig: () => null,
@@ -168,7 +167,7 @@ for (const type of [19, 25]) {
 
   test(
     type +
-      ": exactly three real settlements after departure suspend before a fourth deal, across hot reload",
+      ": exactly three real settlements after departure suspend before a fourth deal",
     async (t) => {
       const f = await fixture(t, type);
       f.bots();
@@ -188,8 +187,7 @@ for (const type of [19, 25]) {
       assert.equal(f.table.suspendedAt, undefined);
       for (let i = 0; i < 10; i++) await f.handler.tick();
       assert.equal(f.table.emptySinceHands, 0, "repeated ticks cannot reset the baseline");
-      const next = await createHandler({ ...f.runtime, hotVersion: "suspension-reload-" + type });
-      await startNextHand(f, next);
+      await startNextHand(f, f.handler);
       await finishCurrentHand(f);
       assert.equal(f.table.roomFeatures.totalHands, 2);
       assert.equal(f.table.suspendedAt, undefined);
@@ -199,7 +197,7 @@ for (const type of [19, 25]) {
         2,
         "duplicate settlement cannot count as the third hand",
       );
-      await startNextHand(f, next);
+      await startNextHand(f, f.handler);
       await finishCurrentHand(f);
       assert.equal(f.table.roomFeatures.totalHands, 3);
       const paused = f.table.suspendedAt;
@@ -213,11 +211,7 @@ for (const type of [19, 25]) {
       ];
       const balances = f.table.members.map((member) => member.point);
       f.advance(60 * 60 * 1000);
-      const sleepingReload = await createHandler({
-        ...f.runtime,
-        hotVersion: "sleeping-reload-" + type,
-      });
-      for (let i = 0; i < 10; i++) await sleepingReload.tick();
+      for (let i = 0; i < 10; i++) await f.handler.tick();
       assert.equal(f.table.suspendedAt, paused);
       assert.equal(f.table.hand, null);
       assert.deepEqual(
@@ -227,7 +221,7 @@ for (const type of [19, 25]) {
       assert.equal(f.table.currentInning, 3);
       assert.equal(f.table.roomFeatures, roomStats);
       assert.equal(f.table.robotTraffic, traffic);
-      await f.join(sleepingReload);
+      await f.join(f.handler);
       const slept = f.now() - paused;
       assert.deepEqual(
         [
@@ -244,13 +238,13 @@ for (const type of [19, 25]) {
       assert.equal(f.table.createdAt, createdAt);
       assert.equal(f.table.expiresAt, expiry);
       assert.equal(f.game.roomInfo(f.table).leftTime, Math.ceil((expiry - f.now()) / 1000));
-      await f.join(sleepingReload);
+      await f.join(f.handler);
       assert.equal(
         f.table.startAt,
         timerBefore[0] + slept,
         "duplicate join cannot extend the delay",
       );
-      await startNextHand(f, sleepingReload);
+      await startNextHand(f, f.handler);
       assert.equal(f.table.currentInning, 4);
     },
   );
@@ -375,7 +369,7 @@ test("sleep shifts bot carry/cooldown and next-hand timing without changing huma
     members: [{ bot: true, carryDeadline: 12000 } as any],
     humanPresenceSeen: true,
     emptySinceHands: 0,
-    roomFeatures: { totalHands: 3 } as import("../../game-server/src/core/room-types.ts").RoomStats,
+    roomFeatures: { totalHands: 3 } as import("../../game-server/src/core/room-types").RoomStats,
     observers: [],
     startAt: 4000,
     robotTraffic: {
@@ -395,34 +389,6 @@ test("sleep shifts bot carry/cooldown and next-hand timing without changing huma
   assert.equal(table.members[1].carryDeadline, 113000);
 });
 
-test("hot adoption resumes an old immediately-suspended active room for three real settlements", async () => {
-  const table: RoomState = {
-    kind: "normal",
-    roomType: 19,
-    createdAt: 1000,
-    expiresAt: 1000 + lifecycle.ROOM_LIFETIME_MS,
-    members: [{ bot: true } as any],
-    observers: [],
-    currentInning: 8,
-    roomFeatures: { totalHands: 7 } as import("../../game-server/src/core/room-types.ts").RoomStats,
-    phase: "playing",
-    hand: { deadline: 4000, botActAt: 2000 },
-    suspendedAt: 1000,
-  };
-  const reloaded = await import(
-    new URL("../../game-server/src/core/room-lifecycle.ts?v=three-hand-adoption", import.meta.url)
-      .href
-  );
-  assert.equal(reloaded.syncActivity(table, 101000), true);
-  assert.equal(table.emptySinceHands, 7);
-  assert.equal(table.suspendedAt, undefined);
-  assert.equal(table.hand.deadline, 104000);
-  assert.equal(table.hand.botActAt, 102000);
-  assert.equal(table.createdAt, 1000);
-  assert.equal(table.expiresAt, 1000 + lifecycle.ROOM_LIFETIME_MS);
-  reloaded.syncActivity(table, 102000);
-  assert.equal(table.hand.deadline, 104000, "migration cannot repeatedly shift remaining time");
-});
 
 test("match-managed tournament rooms do not inherit cash-room suspension", () => {
   const table: RoomState = { kind: "normal", roomType: 101, members: [], observers: [] };

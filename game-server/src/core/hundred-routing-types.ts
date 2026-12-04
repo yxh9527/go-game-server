@@ -4,14 +4,14 @@ import type {
   RoomConfig,
   RoomState,
   PlayerSession,
-} from "../../../shared/types.ts";
+} from "../../../shared/types";
 import type {
   HundredSubscriptionSession,
   HundredSubscriptionTable,
   HundredSubscriptionRequest,
-} from "./hundred-subscription-types.ts";
-import type { MessageSession, MessageSocket } from "../message-processing-types.ts";
-import type { GameContext } from "./game-types.ts";
+} from "./hundred-subscription-types";
+import type { MessageSession, MessageSocket } from "../message-processing-types";
+import type { GameContext } from "./game-types";
 
 export interface HundredRoutingSession extends HundredSubscriptionSession {
   roomId?: number;
@@ -47,12 +47,12 @@ export interface HundredRoutingRuntime {
 }
 export interface HundredRoutingContext {
   runtime: GameRuntime;
-  SEND: typeof import("../messages.ts").SEND;
-  PUSH: typeof import("../messages.ts").PUSH;
+  SEND: typeof import("../messages").SEND;
+  PUSH: typeof import("../messages").PUSH;
   gameOf(roomType: unknown): HundredRoutingGame | null | undefined;
-  subscriptions: ReturnType<typeof import("./hundred-subscriptions.ts").createHundredSubscriptions>;
+  subscriptions: ReturnType<typeof import("./hundred-subscriptions").createHundredSubscriptions>;
   hundredOwner(agentId: number | undefined): unknown | PromiseLike<unknown>;
-  assertHundredAgentOwner: typeof import("../../../shared/game-server-routing.ts").assertHundredAgentOwner;
+  assertHundredAgentOwner: typeof import("../../../shared/game-server-routing").assertHundredAgentOwner;
   registeredHundredGame(session: HundredRoutingSession): boolean;
   hundredTable(session: HundredRoutingSession, body: HundredRoutingPayload): RoomState | null;
   ctxOf(

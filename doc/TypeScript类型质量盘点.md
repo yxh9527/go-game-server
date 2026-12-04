@@ -27,22 +27,22 @@
 | test/client-web/shared-room-features.test.ts | 85 | 44 |
 | test/game-server/games/holdem/engine.test.ts | 80 | 5 |
 | test/client-web/dev-patch.test.ts | 67 | 14 |
-| test/browser/check-hundred-holdem-entry.mts | 66 | 10 |
+| test/browser/check-hundred-holdem-entry.ts | 66 | 10 |
 | test/game-server/wallet/seat-finance-flow.test.ts | 66 | 2 |
 | test/game-server/wallet/authoritative.test.ts | 65 | 95 |
 | test/game-server/games/mahjong/mahjong.test.ts | 59 | 4 |
 | test/game-server/games/hundred-holdem/hundred-holdem.test.ts | 58 | 9 |
 | test/game-server/create-handler.test.ts | 53 | 4 |
-| test/browser/check-baccarat.mts | 52 | 12 |
-| test/browser/check-blackjack-entry.mts | 46 | 10 |
+| test/browser/check-baccarat.ts | 52 | 12 |
+| test/browser/check-blackjack-entry.ts | 46 | 10 |
 | test/game-server/games/hundred-blackjack/hundred-blackjack.test.ts | 45 | 1 |
 | test/game-server/games/sgay/sgay.test.ts | 45 | 6 |
 | test/game-server/scratch-authority-contract.test.ts | 45 | 25 |
 | test/client-web/hundred-cleanup-response.test.ts | 43 | 20 |
 | test/game-server/games/holdem/no-show.test.ts | 43 | 1 |
 | test/game-server/games/hundred-mahjong/hundred-mahjong.test.ts | 43 | 1 |
-| test/browser/check-hundred-blackjack-entry.mts | 42 | 8 |
-| test/browser/check-hundred-mahjong-entry.mts | 42 | 8 |
+| test/browser/check-hundred-blackjack-entry.ts | 42 | 8 |
+| test/browser/check-hundred-mahjong-entry.ts | 42 | 8 |
 | test/game-server/games/hundred-zjh/hundred-zjh.test.ts | 42 | 1 |
 | test/game-server/request-limits.test.ts | 41 | 48 |
 | test/game-server/tournament-flow.test.ts | 41 | 10 |
@@ -50,8 +50,13 @@
 
 ## 当前边界与剩余工作
 
-- 全仓仍是渐进检查，不能称为完整严格 TypeScript。rel() 已支持保留调用方的模块类型，但尚未迁移的调用仍使用动态兼容返回；旧 ExtensionFields/RoomState/PlayerSession 的 any 扩展、资金及比赛状态、各游戏内部成员和协议适配仍需逐个收紧。
+- 全仓仍是渐进检查，不能称为完整严格 TypeScript。旧 ExtensionFields/RoomState/PlayerSession 的 any 扩展、资金及比赛状态、各游戏内部成员和协议适配仍需逐个收紧。
 - tsconfig.strict-core.json 已纳入 npm run typecheck 和生产构建。严格检查包括基础合同、德州/炸金花/牛牛/三公/十三水/21点/麻将牌型、三公/十三水/麻将结算辅助、麻将配置、比赛排期/奖励/状态/定时器、大厅人数计算及浏览器地址配置；它不代表整个 game-server、hall 或 match 已开启 strict。
+
+## 历史迁移记录
+
+以下是各次迁移的当时状态。服务端业务热替换和相关测试已停用。
+
 - 三公已增加独立 SgayTable/SgayHand/SgayPlayer/SgayRules，接入引擎、游戏入口、机器人、配置及开发回放；这些状态不再继承 RoomState 或 any 索引。共享 member、robot-cards 及配置加载也纳入 strict。SeatGame 基类等尚未迁移的热模块仍存在动态边界，不能因此称整个三公调用链已无 any。
 - 牛牛也已接入独立 NiuniuTable/NiuniuHand/NiuniuPlayer、抢庄/下注/自动策略及回放合同，引擎、入口、配置、机器人和开发回放均纳入 strict。普通、全盲和癞子玩法仍共用原流程；SeatGame 等边界尚待迁移。
 - 炸金花已接入 ZjhTable/ZjhPlayer/ZjhHand、比牌暂停、动作与回放合同，引擎、入口、机器人、配置、开发回放和共享边池已纳入 strict。手牌继续持有原座位引用，德州与炸金花的边池调用均保留热加载及模块类型。

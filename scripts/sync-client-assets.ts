@@ -10,7 +10,7 @@ import type {
   CocosAssetId,
   CocosNativeView,
   AssetSyncError,
-} from "./asset-sync-types.ts";
+} from "./asset-sync-types";
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";

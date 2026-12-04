@@ -1,10 +1,10 @@
-import type { RoomConfig } from "../../../../shared/types.ts";
-import type { SgayRank, SgayCardInfo } from "./hand.ts";
-import type { roomRules } from "./config.ts";
-import type { UserInfo, SeatDisplayMember, publicSeat, publicObserver } from "../../core/member.ts";
-import type { GameContext, TableContext } from "../../core/game-types.ts";
-import type { SeatCreationState } from "../../core/room-types.ts";
-import type { SgayGame } from "./SgayGame.ts";
+import type { RoomConfig } from "../../../../shared/types";
+import type { SgayRank, SgayCardInfo } from "./hand";
+import type { roomRules } from "./config";
+import type { UserInfo, SeatDisplayMember, publicSeat, publicObserver } from "../../core/member";
+import type { GameContext, TableContext } from "../../core/game-types";
+import type { SeatCreationState } from "../../core/room-types";
+import type { SgayGame } from "./SgayGame";
 
 export type SgayRules = ReturnType<typeof roomRules>;
 export type SgayRoomSeat = Partial<ReturnType<typeof publicSeat>> & { point: number };

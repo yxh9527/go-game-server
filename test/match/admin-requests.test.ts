@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createAdminRequests } from "../fixtures/legacy-match-ui/admin-requests.ts";
+import { createAdminRequests } from "../fixtures/legacy-match-ui/admin-requests";
 
 function fixture() {
   let identity = { token: "platform", agent: "11" },

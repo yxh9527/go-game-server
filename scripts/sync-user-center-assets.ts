@@ -1,13 +1,13 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { AssetSyncOptions, AssetSyncError, UserCenterSyncReport } from "./asset-sync-types.ts";
+import type { AssetSyncOptions, AssetSyncError, UserCenterSyncReport } from "./asset-sync-types";
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const root = path.join(repository, "static/hall");
+const defaultRoot = path.join(repository, "static/hall");
 
 // Discover exact image references in the shipped client, including CSS backgrounds.
-export async function userCenterAssets(): Promise<string[]> {
+export async function userCenterAssets(root = defaultRoot): Promise<string[]> {
   const files = [
     "_next/static/chunks/pages/user-center-a49803c295170ddd.js",
     "_next/static/chunks/832-7498b6b2aa7730de.js",
@@ -52,10 +52,10 @@ function validate(bytes: Buffer, name: string): void {
   if (bytes.length < 20 || !valid) throw new Error("Invalid image: " + name);
 }
 
-export async function syncUserCenterAssets({
-  source,
-  audit = false,
-}: AssetSyncOptions = {}): Promise<UserCenterSyncReport> {
+export async function syncUserCenterAssets(
+  { source, audit = false }: AssetSyncOptions = {},
+  root = defaultRoot,
+): Promise<UserCenterSyncReport> {
   const base = source ? new URL(source) : null;
   if (
     !audit &&
@@ -69,7 +69,7 @@ export async function syncUserCenterAssets({
   ) {
     throw new Error("Specify --source with the public hall origin only");
   }
-  const assets = await userCenterAssets(),
+  const assets = await userCenterAssets(root),
     queue = [...assets];
   const report: UserCenterSyncReport = {
     expected: assets.length,

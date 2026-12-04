@@ -1,11 +1,5 @@
-import { rel } from "../../rel.ts";
-import type { MahjongFamily } from "./tiles.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { counts, rank, suit } = await rel<typeof import("./tiles.ts")>(
-  import.meta.url,
-  "./tiles.ts",
-  v,
-);
+import type { MahjongFamily } from "./tiles";
+const { counts, rank, suit } = await import("./tiles");
 
 export interface MahjongMeld {
   type: number;

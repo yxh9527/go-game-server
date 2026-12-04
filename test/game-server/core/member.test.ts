@@ -1,11 +1,6 @@
-import { importHotModule } from "../../../shared/hot-import.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-const { emptySeat, memberListSeats, publicObserver, publicSeat, userInfoOf } =
-  await importHotModule(
-    new URL("../../../game-server/src/core/member.ts", import.meta.url).href,
-    "core-helper-selected-test/game-server/core/member.test.ts",
-  );
+import { emptySeat, memberListSeats, publicObserver, publicSeat, userInfoOf } from "../../../game-server/src/core/member";
 
 test("publicSeat nests uid under userInfo", () => {
   const seat = publicSeat({ uid: 10001, name: "dev", pos: 0, point: 2000, state: 1 });

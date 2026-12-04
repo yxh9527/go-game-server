@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import type { GameRegistry, GameSocket, Logger, RedisCommands } from "../../shared/types.ts";
-import { createRegistry } from "../../game-server/src/registry.ts";
-import { captureGameState } from "../../game-server/src/wallet/transaction-state.ts";
+import type { GameRegistry, GameSocket, Logger, RedisCommands } from "../../shared/types";
+import { createRegistry } from "../../game-server/src/registry";
+import { captureGameState } from "../../game-server/src/wallet/transaction-state";
 
 test("shared registry, logger and Redis boundaries reject untyped keys and fields while preserving generic bind results", () => {
   const registry: GameRegistry = createRegistry(),

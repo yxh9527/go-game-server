@@ -1,21 +1,21 @@
-import type { GameRuntime } from "../../shared/types.ts";
+import type { GameRuntime } from "../../shared/types";
 import assert from "node:assert/strict";
 import http from "node:http";
 import test from "node:test";
 import { WebSocketServer } from "ws";
-import { createApp } from "../../hall/src/create-app.ts";
-import { createHandler } from "../../game-server/src/create-handler.ts";
-import { createRegistry, findConfig } from "../../game-server/src/registry.ts";
-import { loadGames, gameOf } from "../../game-server/src/games/catalog.ts";
+import { createApp } from "../../hall/src/create-app";
+import { createHandler } from "../../game-server/src/create-handler";
+import { createRegistry, findConfig } from "../../game-server/src/registry";
+import { loadGames, gameOf } from "../../game-server/src/games/catalog";
 import {
   hundredLobbySnapshot,
   listHundredLobbyRooms,
-} from "../../game-server/src/core/hundred-lobby.ts";
-import { seedRooms } from "../../cache/rpc/seed.ts";
-import { canonicalHundredRows } from "../../shared/game-server-routing.ts";
+} from "../../game-server/src/core/hundred-lobby";
+import { seedRooms } from "../../cache/rpc/seed";
+import { canonicalHundredRows } from "../../shared/game-server-routing";
 
 test("hundred lobby snapshots cover every game without creating rooms or leaking future results", async () => {
-  const games = await loadGames("hundred-lobby-unit");
+  const games = await loadGames();
   const rows = seedRooms().filter((row) => gameOf(games, row.room_type)?.kind === "hundred");
   const runtime: GameRuntime = { configs: rows, registry: createRegistry() };
   const select = (type) => gameOf(games, type);
@@ -86,7 +86,6 @@ test("op 38 reads authenticated live phases, wheels and roads without joining a 
     errors = [];
   const runtime: GameRuntime = {
     env: "prod",
-    hotVersion: "hundred-lobby-http",
     configs: rows,
     registry,
     findConfig,
@@ -115,7 +114,6 @@ test("op 38 reads authenticated live phases, wheels and roads without joining a 
   );
   const app = await createApp({
     env: "prod",
-    hotVersion: runtime.hotVersion,
     config: {
       game_server: "127.0.0.1:1",
       hundred_server: "127.0.0.1:" + (gameServer.address() as import("node:net").AddressInfo).port,
@@ -148,7 +146,7 @@ test("op 38 reads authenticated live phases, wheels and roads without joining a 
   assert.equal(cold.msgCode, 200);
   assert.equal(cold.data[0].roomInfoData.length, 5);
   assert.equal(registry.tables.size, 0);
-  const games = await loadGames(runtime.hotVersion),
+  const games = await loadGames(),
     row = rows[0],
     game = gameOf(games, row.room_type);
   assert.ok(game?.kind === "hundred");

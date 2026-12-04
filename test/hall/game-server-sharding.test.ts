@@ -1,8 +1,8 @@
-import type { GameRuntime } from "../../shared/types.ts";
+import type { GameRuntime } from "../../shared/types";
 import assert from "node:assert/strict";
 import test from "node:test";
 import WebSocket, { WebSocketServer } from "ws";
-import { requestRoomPool } from "../../hall/src/room-pool.ts";
+import { requestRoomPool } from "../../hall/src/room-pool";
 
 async function fixture(t, initial) {
   const servers = [],

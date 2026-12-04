@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getCachedRecordDetail, getCachedRecords } from "../../game-server/src/record-cache.ts";
+import { getCachedRecordDetail, getCachedRecords } from "../../game-server/src/record-cache";
 
 function memoryBus() {
   const cache = new Map();

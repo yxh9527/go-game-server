@@ -1,15 +1,16 @@
-import type { RoomState, PlayerSession, GameRuntime } from "../../shared/types.ts";
+import type { RoomState, PlayerSession, GameRuntime } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
   arrangementChoiceActions,
   arrangementRecordActions,
-} from "../../shared/native-player-actions.ts";
-import { playerPanelPersistedRecords, playerPanelStatistics } from "../../shared/player-panel.ts";
-import { createRegistry } from "../../game-server/src/registry.ts";
-import { installUserCenter } from "../../game-server/src/core/user-center.ts";
-import { createPlayerPanel } from "../../game-server/src/core/player-panel.ts";
-import { importHotModule } from "../../shared/hot-import.ts";
+} from "../../shared/native-player-actions";
+import { playerPanelPersistedRecords, playerPanelStatistics } from "../../shared/player-panel";
+import { createRegistry } from "../../game-server/src/registry";
+import { installUserCenter } from "../../game-server/src/core/user-center";
+import { createPlayerPanel } from "../../game-server/src/core/player-panel";
+import * as sssModule from "../../game-server/src/games/sss/index";
+import * as engineModule from "../../game-server/src/games/sss/engine";
 
 function source(facts, more: Record<string, any> = {}) {
   return {
@@ -178,14 +179,8 @@ test("production SSS profiles validate counts and preserve unknown legacy propor
 });
 
 test("SSS real client submission, rejected request and timeout produce exact facts without changing settlement", async () => {
-  const { default: game } = await importHotModule(
-    new URL("../../game-server/src/games/sss/index.ts", import.meta.url).href,
-    "sss-arrangement-report",
-  );
-  const engine = await importHotModule(
-    new URL("../../game-server/src/games/sss/engine.ts", import.meta.url).href,
-    "sss-arrangement-report",
-  );
+  const { default: game } = sssModule;
+  const engine = engineModule;
   const table = game.createTable(700001, 27, {
       game_room_config_id: 2701,
       ante: 10,
@@ -201,7 +196,7 @@ test("SSS real client submission, rejected request and timeout produce exact fac
   ];
   const runtime: GameRuntime = { env: "dev", registry, log: { error() {} } };
   installUserCenter(runtime);
-  registry.setTable(table.roomId, table, 7, "sss");
+  registry.setTable(table.roomId, table as unknown as RoomState, 7, "sss");
   const io = { env: "dev", broadcast() {}, send() {}, sendUser() {}, forEachPlayer() {} };
   engine.begin(
     io,
@@ -216,7 +211,8 @@ test("SSS real client submission, rejected request and timeout produce exact fac
   assert.equal(engine.addTime(io, table, 42, 2000), true);
   assert.equal(engine.addTime(io, table, 42, 2001), false);
   assert.equal(p.arrangementExtensions, 1);
-  assert.equal(engine.arrange(io, table, 42, { ...option, automatic: true }), true);
+  const clientOption = { ...option, automatic: true };
+  assert.equal(engine.arrange(io, table, 42, clientOption), true);
   assert.equal(p.clientSubmittedArrangement, true);
   assert.equal(engine.addTime(io, table, 42, 2002), false);
   engine.tick(io, table, table.hand.deadline);

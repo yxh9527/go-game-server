@@ -2,8 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { TestContext } from "node:test";
 import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { stripTypeScriptTypes } from "node:module";
 import { parse } from "acorn";
 import vm from "node:vm";
@@ -11,22 +9,16 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import express from "express";
 import { WebSocket, WebSocketServer } from "ws";
-import { createMatchStore, createRoomStore } from "../../hall/src/store.ts";
-import { proxyToClientWeb, isGameStaticHost, isHallApiPath } from "../../hall/src/static-proxy.ts";
-import { attachGameProxy } from "../../hall/src/game-proxy.ts";
-import type {
-  HallAppExports,
-  HallBootRuntime,
-  HallProxyLogger,
-} from "../../hall/src/boot-types.ts";
-import type { HotWatchOptions } from "../../shared/hot-watch-types.ts";
+import { createMatchStore, createRoomStore } from "../../hall/src/store";
+import { proxyToClientWeb, isGameStaticHost, isHallApiPath } from "../../hall/src/static-proxy";
+import { attachGameProxy } from "../../hall/src/game-proxy";
+import type { HallBootRuntime, HallProxyLogger } from "../../hall/src/boot-types";
 
 async function bootstrap(t: TestContext) {
   const log: unknown[][] = [],
     signals = new Map<string, () => Promise<void>>(),
     exits: number[] = [];
   let runtime!: HallBootRuntime,
-    watch!: HotWatchOptions<HallAppExports>,
     server!: http.Server,
     subscriber!: (raw: unknown) => void,
     failPlayers = true,
@@ -54,17 +46,14 @@ async function bootstrap(t: TestContext) {
       },
     },
   };
-  const makeApp = (label: string): HallAppExports => ({
-    async createApp(raw) {
-      runtime = raw as HallBootRuntime;
-      const app = express();
-      app.get("/health", (_req, res) =>
-        res.json({ label, players: runtime.matchStore.getPlayers(7).length }),
-      );
-      return app;
-    },
-  });
-  let module = makeApp("original");
+  const createApp: typeof import("../../hall/src/create-app").createApp = async (raw) => {
+    runtime = raw as HallBootRuntime;
+    const app = express();
+    app.get("/health", (_req, res) =>
+      res.json({ players: runtime.matchStore.getPlayers(7).length }),
+    );
+    return app;
+  };
   let source = stripTypeScriptTypes(
     fs.readFileSync(new URL("../../hall/src/boot.ts", import.meta.url), "utf8"),
     { mode: "strip" },
@@ -73,14 +62,9 @@ async function bootstrap(t: TestContext) {
   for (const node of [...ast.body].reverse())
     if (node.type === "ImportDeclaration" || node === ast.body.at(-1))
       source = source.slice(0, node.start) + source.slice(node.end);
-  source = source.replaceAll(
-    "import.meta.url",
-    JSON.stringify(new URL("../../hall/src/boot.ts", import.meta.url).href),
-  );
+  source = source.replace('import("./create-app")', "loadApp()");
   const context = vm.createContext({
-    path,
-    fs,
-    fileURLToPath,
+    loadApp: async () => ({ createApp }),
     console: {
       info: (...args: unknown[]) => log.push(args),
       error: (...args: unknown[]) => log.push(args),
@@ -107,10 +91,6 @@ async function bootstrap(t: TestContext) {
         };
       },
     },
-    watchHot(options: HotWatchOptions<HallAppExports>) {
-      watch = options;
-      return (reason: string) => options.onReload(module, "boot-version", reason);
-    },
     attachGameProxy,
     isGameStaticHost,
     isHallApiPath,
@@ -136,7 +116,6 @@ async function bootstrap(t: TestContext) {
   return {
     entry,
     runtime,
-    watch,
     log,
     signals,
     exits,
@@ -150,11 +129,6 @@ async function bootstrap(t: TestContext) {
     enableSnapshots() {
       failPlayers = false;
       failTables = false;
-    },
-    module: makeApp,
-    async reload(next: HallAppExports) {
-      module = next;
-      await watch.onReload(next, "new-version", "test");
     },
   };
 }
@@ -181,42 +155,17 @@ test("typed boot retains partial snapshot fallback and the original cache object
     }),
   );
   assert.equal(matches.getMatch(7)!.state, 2);
-  const verify = (actual: typeof import("../../hall/src/create-app.ts")): HallAppExports => actual;
-  void verify;
   const negative = (runtime: HallBootRuntime) => {
     // @ts-expect-error Resident state uses the actual cache interface.
     runtime.matchStore = 42;
-    // @ts-expect-error Hot modules must supply an HTTP application factory.
-    const invalid: HallAppExports = { createApp: async () => 42 };
-    void invalid;
   };
   void negative;
 });
 
-test("typed boot keeps the listener and old application after a failed load and replaces only the app on success", async (t) => {
-  const f = await bootstrap(t),
-    get = async () => {
-      const response = await fetch("http://127.0.0.1:" + f.port + "/health");
-      return response.json() as Promise<{ label: string }>;
-    };
-  assert.equal((await get()).label, "original");
-  const port = f.port,
-    store = f.runtime.matchStore;
-  await assert.rejects(
-    f.reload({
-      createApp: async () => {
-        throw Error("broken edit");
-      },
-    }),
-    /broken edit/,
-  );
-  assert.equal((await get()).label, "original");
-  await f.reload(f.module("replacement"));
-  assert.equal((await get()).label, "replacement");
-  assert.equal(f.port, port);
-  assert.equal(f.runtime.matchStore, store);
-  for (const file of ["boot.ts", "store.ts", "hot.ts", "game-proxy.ts", "static-proxy.ts"])
-    assert.equal(f.watch.skip!(file), true);
+test("hall starts serving after snapshot initialization and closes RPC on shutdown", async (t) => {
+  const f = await bootstrap(t);
+  const response = await fetch("http://127.0.0.1:" + f.port + "/health");
+  assert.deepEqual(await response.json(), { players: 0 });
   await f.signals.get("SIGTERM")!();
   assert.equal(f.closed, 1);
   assert.deepEqual(f.exits, [0]);

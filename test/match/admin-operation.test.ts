@@ -1,22 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../fixtures/hot-history.mts";
 import {
   createAdminFields,
   createAdminOperationEditor,
-} from "../fixtures/legacy-match-ui/admin-forms.ts";
+} from "../fixtures/legacy-match-ui/admin-forms";
 import type {
   AdminFieldContext,
   AdminFieldData,
-} from "../fixtures/legacy-match-ui/admin-field-types.ts";
+} from "../fixtures/legacy-match-ui/admin-field-types";
 import type {
   AdminOperationContext,
   AdminOperationEditorState,
   AdminOperationElements,
   AdminIssueRequest,
-} from "../fixtures/legacy-match-ui/admin-operation-types.ts";
+} from "../fixtures/legacy-match-ui/admin-operation-types";
 
 class Element {
   children: Element[] = [];
@@ -208,36 +206,24 @@ test("replacing an unfinished schedule with another editor or closing it prevent
   assert.equal(x.elements.operationData.value, "");
 });
 
-test("real operation module replacement keeps original page accessors and rejects an old identity before installing schedule metadata", async () => {
-  const hot = historyFixture([
-      fileURLToPath(new URL("../fixtures/legacy-match-ui/admin-forms.ts", import.meta.url)),
-    ]),
-    x = fixture();
-  try {
-    hot.write(0);
-    const old: typeof import("../fixtures/legacy-match-ui/admin-forms.ts") = await hot.load(0, 0),
-      first = old.createAdminOperationEditor(x.context),
-      pending = first.openOperation({ id: 8 }),
-      rejected = assert.rejects(pending, { staleAdminRequest: true });
-    hot.write(1);
-    const next: typeof old = await hot.load(0, 1);
-    assert.notEqual(old.createAdminOperationEditor, next.createAdminOperationEditor);
-    x.reset();
-    const current = next.createAdminOperationEditor(x.context),
-      fresh = current.openOperation({ id: 9 });
-    x.metadata[0].resolve();
-    await rejected;
-    assert.equal(x.built.length, 0);
-    assert.equal(x.state.operationId, 9);
-    x.metadata[1].resolve();
-    await fresh;
-    assert.equal(x.built.length, 1);
-    assert.equal(JSON.parse(x.elements.operationData.value).id, 9);
-    assert.equal(x.state.originalOperation.id, 9);
-    assert.equal(x.randomCalls, 0);
-  } finally {
-    hot.close();
-  }
+test("operation editors keep original page accessors and rejects an old identity before installing schedule metadata", async () => {
+  const x = fixture();
+  const first = createAdminOperationEditor(x.context),
+    pending = first.openOperation({ id: 8 }),
+    rejected = assert.rejects(pending, { staleAdminRequest: true });
+  x.reset();
+  const current = createAdminOperationEditor(x.context),
+    fresh = current.openOperation({ id: 9 });
+  x.metadata[0].resolve();
+  await rejected;
+  assert.equal(x.built.length, 0);
+  assert.equal(x.state.operationId, 9);
+  x.metadata[1].resolve();
+  await fresh;
+  assert.equal(x.built.length, 1);
+  assert.equal(JSON.parse(x.elements.operationData.value).id, 9);
+  assert.equal(x.state.originalOperation.id, 9);
+  assert.equal(x.randomCalls, 0);
 });
 
 test("serialized issuance editor creates one original request key per explicit opening and leaves it intact while controls change", () => {

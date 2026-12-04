@@ -1,9 +1,9 @@
-import type { GameRuntime } from "../../shared/types.ts";
+import type { GameRuntime } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { createApp } from "../../hall/src/create-app.ts";
-import { createMatchStore, createRoomStore } from "../../hall/src/store.ts";
+import { createApp } from "../../hall/src/create-app";
+import { createMatchStore, createRoomStore } from "../../hall/src/store";
 
 test("production hall refuses missing and frozen financial game mappings before returning room credentials", async (t) => {
   let calls = 0,
@@ -14,7 +14,6 @@ test("production hall refuses missing and frozen financial game mappings before 
   ]);
   const runtime: GameRuntime = {
     env: "prod",
-    hotVersion: "route-entry",
     config: { game_server: "127.0.0.1:11041" },
     log: { error() {} },
     matchStore: createMatchStore(),
@@ -62,5 +61,5 @@ test("production hall refuses missing and frozen financial game mappings before 
   const body = await request();
   assert.equal(body.msgCode, 200);
   assert.equal(body.data.roomType, 61);
-  assert.equal(calls, 3, "each business reload loads a single trusted catalogue snapshot");
+  assert.equal(calls, 3, "each app initialization loads one trusted catalogue snapshot");
 });

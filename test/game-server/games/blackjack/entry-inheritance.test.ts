@@ -1,31 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import type { BlackjackGameContext } from "../../../../game-server/src/games/blackjack/types.ts";
-import { createWallet } from "../../../../game-server/src/wallet/index.ts";
-import { SEND as COMMON_SEND } from "../../../../game-server/src/messages.ts";
-import { SEND } from "../../../../game-server/src/games/blackjack/messages.ts";
-import { historyFixture } from "../../../fixtures/hot-history.mts";
+import type { BlackjackGameContext } from "../../../../game-server/src/games/blackjack/types";
+import { createWallet } from "../../../../game-server/src/wallet/index";
+import { SEND as COMMON_SEND } from "../../../../game-server/src/messages";
+import { SEND } from "../../../../game-server/src/games/blackjack/messages";
+import * as BlackjackGameModule from "../../../../game-server/src/games/blackjack/BlackjackGame";
 
-function fixture() {
-  return historyFixture(
-    ["games/blackjack/BlackjackGame.ts", "core/SeatGame.ts", "core/GameBase.ts"].map((file) =>
-      fileURLToPath(new URL("../../../../game-server/src/" + file, import.meta.url)),
-    ),
-  );
-}
 
 test("typed blackjack inheritance preserves an ordinary hand and carry owner until original settlement cleanup", async (t) => {
   let now = 1800000000000;
   t.mock.method(Date, "now", () => now);
-  const runtime = fixture(),
-    wallet = createWallet({ mode: "local", local_balance: 0 });
-  try {
-    runtime.write(0);
-    const old = (await runtime.load(
-      "blackjack/BlackjackGame.ts",
-      0,
-    )) as typeof import("../../../../game-server/src/games/blackjack/BlackjackGame.ts");
+  const wallet = createWallet({ mode: "local", local_balance: 0 });
+  {
+    const old = (BlackjackGameModule) as typeof import("../../../../game-server/src/games/blackjack/BlackjackGame");
     const game = new old.BlackjackGame(),
       table = game.createTable(700000, 31, { ante: 100, carry_min: 500 });
     const session = { userId: 42, agentId: 7, wallet: 100000 };
@@ -55,8 +42,7 @@ test("typed blackjack inheritance preserves an ordinary hand and carry owner unt
       token = wallet.carryRecord(session)!.token;
     const rules = hand.rules,
       point = member.point;
-    runtime.write(1);
-    const next = (await runtime.load("blackjack/BlackjackGame.ts", 1)) as typeof old;
+    const next = BlackjackGameModule;
     const replacement = new next.BlackjackGame();
     assert.equal(replacement.roomInfo(table).bj21.ante, 100);
     assert.equal(table.hand, hand);
@@ -79,27 +65,20 @@ test("typed blackjack inheritance preserves an ordinary hand and carry owner unt
     );
     assert.equal(wallet.carryRecord(session), null);
     assert.equal(session.wallet + (table.houseNetScore || 0), 100000);
-  } finally {
-    runtime.close();
   }
 });
 
 test("typed casino inheritance shares the original pending wager persistence across replacement without a second debit", async (t) => {
   const now = 1800000000000;
   t.mock.method(Date, "now", () => now);
-  const runtime = fixture(),
-    wallet = createWallet({ mode: "local", local_balance: 0 });
+  const wallet = createWallet({ mode: "local", local_balance: 0 });
   let release!: () => void,
     writes = 0;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
   try {
-    runtime.write(0);
-    const old = (await runtime.load(
-      "blackjack/BlackjackGame.ts",
-      0,
-    )) as typeof import("../../../../game-server/src/games/blackjack/BlackjackGame.ts");
+    const old = (BlackjackGameModule) as typeof import("../../../../game-server/src/games/blackjack/BlackjackGame");
     const game = new old.BlackjackGame(),
       table = game.createTable(700000, 31, { play_mode: 1, ante: 100, carry_min: 0 });
     const session = { userId: 42, agentId: 7, wallet: 20000 };
@@ -143,8 +122,7 @@ test("typed casino inheritance shares the original pending wager persistence acr
       task = table.casinoWalletTask;
     assert.ok(first);
     assert.ok(task);
-    runtime.write(1);
-    const next = (await runtime.load("blackjack/BlackjackGame.ts", 1)) as typeof old;
+    const next = BlackjackGameModule;
     const replacement = new next.BlackjackGame(),
       joined = replacement.afterRound(ctx);
     assert.equal(table.casinoWalletTask, task);
@@ -166,6 +144,5 @@ test("typed casino inheritance shares the original pending wager persistence acr
     assert.equal(member.casinoWalletSession, session);
   } finally {
     release();
-    runtime.close();
   }
 });

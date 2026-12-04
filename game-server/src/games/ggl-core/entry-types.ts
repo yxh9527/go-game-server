@@ -1,4 +1,4 @@
-import type { SlotsSettings, SlotsTable } from "../../core/slots-types.ts";
+import type { SlotsSettings, SlotsTable } from "../../core/slots-types";
 export interface ScratchReelProfile {
   readonly rows: number;
   readonly strips: readonly (readonly number[])[];

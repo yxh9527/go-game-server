@@ -7,19 +7,12 @@ import type {
   DevelopmentWalletCommon,
   AuthoritativeWalletFactory,
   RpcWallet,
-} from "./types.ts";
-import { env } from "../../../shared/rpc/env.ts";
-import { bindBalance, unavailable, walletOperation } from "./operations.ts";
-import { enableCarry } from "./carry.ts";
-import { rel } from "../rel.ts";
-import type { CashRpc } from "./authority-types.ts";
-const version = new URL(import.meta.url).searchParams.get("v") || "0";
-// Keep the original versioned factory dependency and its checked export type.
-const { createAuthoritativeWallet } = await rel<AuthoritativeWalletFactory>(
-  import.meta.url,
-  "./authoritative.ts",
-  version,
-);
+} from "./types";
+import { env } from "../../../shared/rpc/env";
+import { bindBalance, unavailable, walletOperation } from "./operations";
+import { enableCarry } from "./carry";
+import type { CashRpc } from "./authority-types";
+const { createAuthoritativeWallet } = ((await import("./authoritative")) as unknown as AuthoritativeWalletFactory);
 
 const accountsKey = Symbol.for("gogame.wallet.accounts");
 

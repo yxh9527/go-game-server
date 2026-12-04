@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { decodeUuid } from "../../scripts/sync-client-assets.ts";
+import { decodeUuid } from "../../scripts/sync-client-assets";
 
 test("Hall Dragon Tiger dealer 301 is the matching original client texture", () => {
   const root = new URL("../../static/client/2.0.1279/assets/Hundred/", import.meta.url);

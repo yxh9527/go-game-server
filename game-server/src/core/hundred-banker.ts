@@ -1,7 +1,7 @@
-import type { RoomState } from "../../../shared/types.ts";
-import type { WalletSession, CarryMember } from "../wallet/types.ts";
-import type { BankerTransfer } from "../wallet/authority-types.ts";
-import type { CardShoePrices } from "./card-shoe-types.ts";
+import type { RoomState } from "../../../shared/types";
+import type { WalletSession, CarryMember } from "../wallet/types";
+import type { BankerTransfer } from "../wallet/authority-types";
+import type { CardShoePrices } from "./card-shoe-types";
 import type {
   HundredBankerType,
   HundredBankerEntry,
@@ -17,18 +17,10 @@ import type {
   HundredBankerList,
   HundredBankerSettlement,
   HundredBankerResult,
-} from "./hundred-banker-types.ts";
-import { rel } from "../rel.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { debit, credit, walletOf, walletSucceeded, walletRejected } = await rel<
-  typeof import("../wallet/index.ts")
->(import.meta.url, "../wallet/index.ts", v);
-const { userInfoOf } = await rel<typeof import("./member.ts")>(import.meta.url, "./member.ts", v);
-const { financeRound } = await rel<typeof import("./hundred-finance.ts")>(
-  import.meta.url,
-  "./hundred-finance.ts",
-  v,
-);
+} from "./hundred-banker-types";
+const { debit, credit, walletOf, walletSucceeded, walletRejected } = await import("../wallet/index");
+const { userInfoOf } = await import("./member");
+const { financeRound } = await import("./hundred-finance");
 
 export const REQUESTS = [6133, 6134, 6135];
 const state = (table: RoomState): HundredBankerState =>

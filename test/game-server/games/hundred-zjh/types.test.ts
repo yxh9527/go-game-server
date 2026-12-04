@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../../../fixtures/hot-history.mts";
-import type { TableIO } from "../../../../game-server/src/core/game-types.ts";
-import type { BairenEngineIO } from "../../../../game-server/src/core/bairen-engine-types.ts";
-import type { BairenSession } from "../../../../game-server/src/core/bairen-entry-types.ts";
-import { visibleCards } from "../../../../game-server/src/games/hundred-zjh/hand.ts";
+import type { TableIO } from "../../../../game-server/src/core/game-types";
+import type { BairenEngineIO } from "../../../../game-server/src/core/bairen-engine-types";
+import type { BairenSession } from "../../../../game-server/src/core/bairen-entry-types";
+import { visibleCards } from "../../../../game-server/src/games/hundred-zjh/hand";
+import { HundredZjhGame } from "../../../../game-server/src/games/hundred-zjh/HundredZjhGame";
+import * as BairenGameModule from "../../../../game-server/src/core/BairenGame";
 
 for (const [mode, redCount, blackCount] of [
   [1, 1, 1],
@@ -17,25 +17,11 @@ for (const [mode, redCount, blackCount] of [
   test(
     "typed hundred zjh mode " +
       mode +
-      " preserves original cards, odds and completed settlement progress across wrapper replacement",
+      " preserves original cards, odds and completed settlement progress",
     async (t) => {
       let now = 1800000000000;
       t.mock.method(Date, "now", () => now);
       t.mock.method(Math, "random", () => 0.42);
-      const runtime = historyFixture(
-        [
-          "core/HundredGame",
-          "core/BairenGame",
-          "core/bairen-engine",
-          "games/hundred-zjh/config",
-          "games/hundred-zjh/hand",
-          "games/hundred-zjh/engine",
-          "games/hundred-zjh/HundredZjhGame",
-          "games/hundred-zjh/index",
-        ].map((name) =>
-          fileURLToPath(new URL("../../../../game-server/src/" + name + ".ts", import.meta.url)),
-        ),
-      );
       const first: BairenSession = { userId: 42, wallet: 100000 },
         second: BairenSession = { userId: 43, wallet: 100000 };
       let release!: () => void,
@@ -77,15 +63,8 @@ for (const [mode, redCount, blackCount] of [
         },
       };
       try {
-        runtime.write(0);
-        const { default: game } = (await runtime.load(
-          7,
-          0,
-        )) as typeof import("../../../../game-server/src/games/hundred-zjh/index.ts");
-        const { BairenGame } = (await runtime.load(
-          1,
-          0,
-        )) as typeof import("../../../../game-server/src/core/BairenGame.ts");
+        const game = new HundredZjhGame();
+        const { BairenGame } = (BairenGameModule) as typeof import("../../../../game-server/src/core/BairenGame");
         assert.equal(game.createTable, BairenGame.prototype.createTable);
         const table = game.createTable(700000, 51, {
           play_mode: mode,
@@ -125,13 +104,8 @@ for (const [mode, redCount, blackCount] of [
         assert.equal(first.wallet, 100000 + expected);
         assert.equal(second.wallet, 99000);
         assert.equal(road.length, 1);
-        runtime.write(1);
-        const { default: next } = (await runtime.load(
-          7,
-          1,
-        )) as typeof import("../../../../game-server/src/games/hundred-zjh/index.ts");
-        next.config = { ...next.config, betBalanceFactor: 9 };
-        assert.equal(next.tick(ctx), task);
+        game.config = { ...game.config, betBalanceFactor: 9 };
+        assert.equal(game.tick(ctx), task);
         assert.equal(table.hand, hand);
         assert.equal(hand.areaOdds, odds);
         assert.equal(hand.red, red);
@@ -147,7 +121,7 @@ for (const [mode, redCount, blackCount] of [
         assert.equal(hand.settled, undefined);
         assert.equal(hand.settlements!.get(42), receipt);
         reject = false;
-        const retry = next.tick(ctx);
+        const retry = game.tick(ctx);
         assert.ok(retry);
         await retry;
         assert.equal(first.wallet, 100000 + expected);
@@ -164,7 +138,6 @@ for (const [mode, redCount, blackCount] of [
         assert.equal(attempts, 3);
       } finally {
         release();
-        runtime.close();
       }
     },
   );

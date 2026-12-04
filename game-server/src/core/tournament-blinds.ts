@@ -1,1 +1,1 @@
-export { blindAt, tournamentRestSeconds } from "../../../shared/tournament-blinds.ts";
+export { blindAt, tournamentRestSeconds } from "../../../shared/tournament-blinds";

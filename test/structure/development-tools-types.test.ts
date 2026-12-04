@@ -14,10 +14,10 @@ import type {
   MessageGroup,
   SchemaAnalysis,
   JsonExample,
-} from "../../tools/client-analysis-types.ts";
-import type { HallDevelopmentRecordData } from "../../hall/src/http-types.ts";
-import type { DevelopmentTokenBinding } from "../../cache/rpc/sharedState.ts";
-import { getDevHoldemRecordDetail } from "../../cache/hall/record-detail.ts";
+} from "../../tools/client-analysis-types";
+import type { HallDevelopmentRecordData } from "../../hall/src/http-types";
+import type { DevelopmentTokenBinding } from "../../cache/rpc/sharedState";
+import { getDevHoldemRecordDetail } from "../../cache/hall/record-detail";
 
 function temporary(t: TestContext) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "gogame-typed-dev-tools-"));
@@ -68,9 +68,9 @@ test("typed message extractor keeps all six families and distinguishes examples 
   const root = temporary(t),
     tool = write(
       root,
-      "tools/extract-client-ws-messages.mts",
+      "tools/extract-client-ws-messages.ts",
       fs.readFileSync(
-        new URL("../../tools/extract-client-ws-messages.mts", import.meta.url),
+        new URL("../../tools/extract-client-ws-messages.ts", import.meta.url),
         "utf8",
       ),
     );
@@ -147,7 +147,7 @@ test("typed communication log porter keeps MQTT delivery and refuses ambiguous i
     ].join("");
   const input = write(root, "input.js", source),
     output = path.join(root, "out/patched.js"),
-    tool = fileURLToPath(new URL("../../tools/port-communication-logs.cts", import.meta.url));
+    tool = fileURLToPath(new URL("../../tools/port-communication-logs.ts", import.meta.url));
   const result = spawnSync(process.execPath, [tool, input, output], {
     encoding: "utf8",
     windowsHide: true,
@@ -281,15 +281,12 @@ test("typed development launcher retains four children, prefixed logs and signal
     },
     { timeout: 1000 },
   );
-  assert.deepEqual(
-    calls.map((call) => Array.from(call.args)),
-    [
-      ["match/src/boot.ts"],
-      ["game-server/src/boot.ts"],
-      ["client-web/src/boot.ts"],
-      ["hall/src/boot.ts"],
-    ],
-  );
+  assert.deepEqual(calls.map((call) => call.args.at(-1)), [
+    "match/src/boot.ts",
+    "game-server/src/boot.ts",
+    "client-web/src/boot.ts",
+    "hall/src/boot.ts",
+  ]);
   for (const call of calls) {
     assert.equal(call.exec, "fixture-node");
     assert.equal(call.options.env.GOGAME_ENV, "dev");

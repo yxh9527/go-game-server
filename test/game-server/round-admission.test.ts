@@ -1,20 +1,20 @@
-import { SeatGame } from "../../game-server/src/core/SeatGame.ts";
-import type { HoldemEntryTable } from "../../game-server/src/games/holdem/entry-types.ts";
-import type { ZjhCreatedTable, ZjhTable } from "../../game-server/src/games/zjh/types.ts";
-import type { GameRuntime, PlayerSession } from "../../shared/types.ts";
-import { fixtureHoldemHand } from "../fixtures/holdem-state.ts";
+import { SeatGame } from "../../game-server/src/core/SeatGame";
+import type { HoldemEntryTable } from "../../game-server/src/games/holdem/entry-types";
+import type { ZjhCreatedTable, ZjhTable } from "../../game-server/src/games/zjh/types";
+import type { GameRuntime, PlayerSession } from "../../shared/types";
+import { fixtureHoldemHand } from "../fixtures/holdem-state";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createHandler } from "../../game-server/src/create-handler.ts";
-import { createRegistry } from "../../game-server/src/registry.ts";
-import { encodeFrame, decodeFrame } from "../../game-server/src/codec.ts";
-import { SEND, PUSH } from "../../game-server/src/messages.ts";
-import { HoldemGame } from "../../game-server/src/games/holdem/HoldemGame.ts";
-import { ZjhGame } from "../../game-server/src/games/zjh/ZjhGame.ts";
-import { OP } from "../../game-server/src/games/holdem/op.ts";
-import { ZJH_OP, ZJH_PUSH, ZJH_SEND } from "../../game-server/src/games/zjh/messages.ts";
-import { ranking, recordCarryIn } from "../../game-server/src/core/room-features.ts";
-import { ROOM_LIFETIME_MS } from "../../game-server/src/core/room-lifecycle.ts";
+import { createHandler } from "../../game-server/src/create-handler";
+import { createRegistry } from "../../game-server/src/registry";
+import { encodeFrame, decodeFrame } from "../../game-server/src/codec";
+import { SEND, PUSH } from "../../game-server/src/messages";
+import { HoldemGame } from "../../game-server/src/games/holdem/HoldemGame";
+import { ZjhGame } from "../../game-server/src/games/zjh/ZjhGame";
+import { OP } from "../../game-server/src/games/holdem/op";
+import { ZJH_OP, ZJH_PUSH, ZJH_SEND } from "../../game-server/src/games/zjh/messages";
+import { ranking, recordCarryIn } from "../../game-server/src/core/room-features";
+import { ROOM_LIFETIME_MS } from "../../game-server/src/core/room-lifecycle";
 
 async function fixture(roomType = 19) {
   const game = (roomType === 25 ? new ZjhGame() : new HoldemGame()) as unknown as SeatGame<
@@ -25,7 +25,7 @@ async function fixture(roomType = 19) {
   table.botTarget = 0;
   registry.setTable(
     table.roomId,
-    table as unknown as import("../../shared/types.ts").RoomState,
+    table as unknown as import("../../shared/types").RoomState,
     1,
     game.id,
   );
@@ -33,7 +33,6 @@ async function fixture(roomType = 19) {
     errors = [],
     persisted = [];
   const runtime: GameRuntime = {
-    hotVersion: "admission-test",
     env: "dev",
     registry,
     configs: [],
@@ -187,7 +186,7 @@ test("post-hand check includes zero/low bots, keeps exact minimum and protects t
   assert.equal(table.currentInning, 1, "no next hand is dealt before the check");
 });
 
-test("concurrent ticks, disconnect and hot reload share one post-hand cash-out", async () => {
+test("concurrent ticks and disconnect share one post-hand cash-out", async () => {
   const { table, handler, runtime, connect, credits } = await fixture();
   const low = connect(1, 100);
   connect(2, 500);
@@ -208,9 +207,8 @@ test("concurrent ticks, disconnect and hot reload share one post-hand cash-out",
   };
   const first = handler.tick();
   await entered;
-  const next = await createHandler({ ...runtime, hotVersion: "admission-hot-reload" });
-  const second = next.tick();
-  const disconnect = next.onClose(low.ws);
+  const second = handler.tick();
+  const disconnect = handler.onClose(low.ws);
   assert.equal(table.currentInning, 1);
   assert.equal(credits.length, 1);
   finishPersist();

@@ -1,6 +1,6 @@
-import type { AdminMetadataKind, AdminMetadataOption } from "./admin-field-types.ts";
-import type { AdminIssueRequest } from "./admin-operation-types.ts";
-import type { AdminUiWork } from "./admin-ui-types.ts";
+import type { AdminMetadataKind, AdminMetadataOption } from "./admin-field-types";
+import type { AdminIssueRequest } from "./admin-operation-types";
+import type { AdminUiWork } from "./admin-ui-types";
 
 export interface AdminNavigationState {
   tab: string;

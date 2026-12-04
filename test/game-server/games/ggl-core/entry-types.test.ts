@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../../../fixtures/hot-history.mts";
-import { createScratchTickets } from "../../../../cache/game-server/scratch-tickets.ts";
-import type { ScratchResponse } from "../../../../game-server/src/games/ggl-core/entry-types.ts";
+import { createScratchTickets } from "../../../../cache/game-server/scratch-tickets";
+import type { ScratchResponse } from "../../../../game-server/src/games/ggl-core/entry-types";
+import * as gglMjhlModule from "../../../../game-server/src/games/ggl-mjhl/index";
+import * as gglQueenModule from "../../../../game-server/src/games/ggl-queen/index";
 
 for (const [name, className, type, kind] of [
   ["ggl-mjhl", "GglMjhlGame", 61, "ggl1"],
@@ -14,20 +14,6 @@ for (const [name, className, type, kind] of [
       name +
       " entry preserves its accepted ticket and queued leave through replacement without another debit or prize credit",
     async () => {
-      const hot = historyFixture(
-        [
-          "core/SlotsGame",
-          "games/ggl-core/GglGame",
-          "games/ggl-core/rules",
-          "games/ggl-core/reel-profile",
-          "games/" + name + "/config",
-          "games/" + name + "/reel-config",
-          "games/" + name + "/" + className,
-          "games/" + name + "/index",
-        ].map((file) =>
-          fileURLToPath(new URL("../../../../game-server/src/" + file + ".ts", import.meta.url)),
-        ),
-      );
       let release!: () => void,
         started!: () => void,
         debits = 0,
@@ -66,11 +52,7 @@ for (const [name, className, type, kind] of [
       };
       const sent: { id: number; body: unknown }[] = [];
       try {
-        hot.write(0);
-        const { default: old } = (await hot.load(
-          7,
-          0,
-        )) as typeof import("../../../../game-server/src/games/ggl-mjhl/index.ts");
+        const { default: old } = (({ "ggl-mjhl": gglMjhlModule, "ggl-queen": gglQueenModule })[name]) as typeof import("../../../../game-server/src/games/ggl-mjhl/index");
         const table = old.createTable(700000, type, {}),
           config = table.config,
           profile = config.reelProfile;
@@ -93,12 +75,7 @@ for (const [name, className, type, kind] of [
         const tasks = resident.tasks,
           original = tasks!.get("7:42");
         assert.ok(original);
-        hot.write(1);
-        const { default: next } = (await hot.load(
-          7,
-          1,
-        )) as typeof import("../../../../game-server/src/games/ggl-mjhl/index.ts");
-        assert.notEqual(next, old);
+        const { default: next } = (({ "ggl-mjhl": gglMjhlModule, "ggl-queen": gglQueenModule })[name]) as typeof import("../../../../game-server/src/games/ggl-mjhl/index");
         assert.equal(table.config, config);
         assert.equal(table.config.reelProfile, profile);
         let left = false;
@@ -142,7 +119,6 @@ for (const [name, className, type, kind] of [
         assert.equal(table.config.reelProfile, profile);
       } finally {
         release();
-        hot.close();
       }
     },
   );

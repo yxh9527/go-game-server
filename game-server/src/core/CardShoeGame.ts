@@ -1,7 +1,7 @@
-import type { RoomConfig } from "../../../shared/types.ts";
-import type { GameContext, TableContext } from "./game-types.ts";
-import type { RoomState, PlayerSession } from "../../../shared/types.ts";
-import type { HundredCreatedTable } from "./hundred-types.ts";
+import type { RoomConfig } from "../../../shared/types";
+import type { GameContext, TableContext } from "./game-types";
+import type { RoomState, PlayerSession } from "../../../shared/types";
+import type { HundredCreatedTable } from "./hundred-types";
 import type {
   CardShoeSettings,
   CardShoeEngine,
@@ -13,47 +13,25 @@ import type {
   CardShoeClockContext,
   CardShoeRequest,
   CardShoeBetInput,
-} from "./card-shoe-types.ts";
-import { rel } from "../rel.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { HundredGame } = await rel<typeof import("./HundredGame.ts")>(
-  import.meta.url,
-  "./HundredGame.ts",
-  v,
-);
-const { SEND, PUSH } = await rel<typeof import("../messages.ts")>(
-  import.meta.url,
-  "../messages.ts",
-  v,
-);
-const { configuredHundredRooms } = await rel<typeof import("./hundred-subscriptions.ts")>(
-  import.meta.url,
-  "./hundred-subscriptions.ts",
-  v,
-);
-const owner = await rel<typeof import("./hundred-table-owner.ts")>(
-  import.meta.url,
-  "./hundred-table-owner.ts",
-  v,
-);
-const bankers = await rel<typeof import("./hundred-banker.ts")>(
-  import.meta.url,
-  "./hundred-banker.ts",
-  v,
-);
+} from "./card-shoe-types";
+const { HundredGame } = await import("./HundredGame");
+const { SEND, PUSH } = await import("../messages");
+const { configuredHundredRooms } = await import("./hundred-subscriptions");
+const owner = await import("./hundred-table-owner");
+const bankers = await import("./hundred-banker");
 
 export class CardShoeGame<
   TTable extends HundredCreatedTable & CardShoeTable = CardShoeCreatedTable,
   TConfig extends CardShoeSettings = CardShoeSettings,
 > extends HundredGame {
   declare config: TConfig;
-  declare engine: CardShoeEngine<TConfig, TTable>;
+  declare engine: CardShoeEngine<TTable>;
   declare history: CardShoeHistory;
   declare createTable: (roomId: number, roomType: number, roomRow: RoomConfig) => TTable;
 
   constructor(
     config: TConfig,
-    engine: CardShoeEngine<TConfig, NoInfer<TTable>>,
+    engine: CardShoeEngine<NoInfer<TTable>>,
     history: CardShoeHistory,
   ) {
     super(config);
@@ -251,7 +229,6 @@ export class CardShoeGame<
 
   beforeTick(rawCtx: TableContext) {
     const ctx = rawCtx as unknown as CardShoeClockContext<TTable>;
-    this.engine.migrateTable(ctx.table, this.config);
     if (!ctx.table.preparedHand && !ctx.table.lastResult && [1, 2].includes(ctx.table.state)) {
       ctx.table.config = this.config;
       this.engine.prepareHand(ctx.io, ctx.table);

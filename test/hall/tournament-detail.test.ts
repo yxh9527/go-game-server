@@ -1,12 +1,12 @@
-import type { GameRuntime } from "../../shared/types.ts";
+import type { GameRuntime } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { createApp } from "../../hall/src/create-app.ts";
-import { createMatchStore, createRoomStore } from "../../hall/src/store.ts";
-import { createMetaService } from "../../match/src/services/meta.ts";
-import { createMemoryStore } from "../../cache/rpc/store.ts";
-import { toClientMatch } from "../../hall/src/to-client.ts";
+import { createApp } from "../../hall/src/create-app";
+import { createMatchStore, createRoomStore } from "../../hall/src/store";
+import { createMetaService } from "../../match/src/services/meta";
+import { createMemoryStore } from "../../cache/rpc/store";
+import { toClientMatch } from "../../hall/src/to-client";
 
 test("native hall rest state uses the cached authoritative clock and clears for finished matches", () => {
   const until = Date.now() + 60000;
@@ -50,7 +50,6 @@ test("native tournament detail serves all three tabs from resident caches withou
   ]);
   const runtime: GameRuntime = {
     env: "prod",
-    hotVersion: "detail-tabs",
     config: {},
     log: { error() {} },
     gateway,
@@ -130,7 +129,6 @@ test("reward and blind edits publish configured values through the existing matc
   const events = [],
     store = createMemoryStore();
   const service = await createMetaService({
-    hotVersion: "detail-tabs",
     store,
     bus: {
       publish: async (channel, value) => events.push({ channel, envelope: JSON.parse(value) }),
@@ -159,7 +157,7 @@ test("reward and blind edits publish configured values through the existing matc
 
 test("ticket rate configuration rejects zero, nondecimal and unsafe currency before persistence", async () => {
   const store = createMemoryStore(),
-    service = await createMetaService({ hotVersion: "ticket-rates", store });
+    service = await createMetaService({ store });
   for (const rate of ["0", "-1", "NaN", "1e2", "0.000000001"])
     await assert.rejects(
       () => service.upsertRate({ currency: "CNY", rate }),
@@ -181,7 +179,6 @@ test("native ticket query verifies login and delegates only the authoritative pl
     };
   const app = await createApp({
     env: "prod",
-    hotVersion: "ticket-credit-query",
     config: {},
     log: { error() {} },
     gateway,

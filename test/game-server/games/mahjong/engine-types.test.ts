@@ -1,15 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { MahjongGame } from "../../../../game-server/src/games/mahjong/MahjongGame.ts";
-import type { MahjongIO } from "../../../../game-server/src/games/mahjong/engine-types.ts";
-import { historyFixture } from "../../../fixtures/hot-history.mts";
-import { OP } from "../../../../game-server/src/games/mahjong/messages.ts";
+import { MahjongGame } from "../../../../game-server/src/games/mahjong/MahjongGame";
+import type { MahjongIO } from "../../../../game-server/src/games/mahjong/engine-types";
+import { OP } from "../../../../game-server/src/games/mahjong/messages";
+import * as engineModule from "../../../../game-server/src/games/mahjong/engine";
 
 test("typed mahjong engines share the original response window across replacement and a winning reply keeps priority over a queued pung", async () => {
-  const runtime = historyFixture([
-    fileURLToPath(new URL("../../../../game-server/src/games/mahjong/engine.ts", import.meta.url)),
-  ]);
   const game = new MahjongGame(),
     table = game.createTable(700000, 28, {
       room_type: 28,
@@ -20,12 +16,8 @@ test("typed mahjong engines share the original response window across replacemen
     });
   table.members = [1, 2, 3, 4].map((uid, pos) => ({ uid, pos, point: 10000 }));
   const io: MahjongIO = { env: "dev", broadcast() {}, forEachPlayer() {} };
-  try {
-    runtime.write(0);
-    const old = (await runtime.load(
-      0,
-      0,
-    )) as typeof import("../../../../game-server/src/games/mahjong/engine.ts");
+  {
+    const old = (engineModule) as typeof import("../../../../game-server/src/games/mahjong/engine");
     assert.equal(old.begin(io, table, 1000), true);
     const hand = table.hand!,
       [source, winner, pung] = hand.players,
@@ -48,8 +40,7 @@ test("typed mahjong engines share the original response window across replacemen
     assert.equal(old.action(io, table, pung.uid, { type: OP.PENG, card: 1 }, 7001), true);
     const reply = responses[pung.uid];
     assert.equal(table.hand, hand);
-    runtime.write(1);
-    const next = (await runtime.load(0, 1)) as typeof old;
+    const next = engineModule;
     assert.equal(next.action(io, table, pung.uid, { type: OP.PENG, card: 1 }, 7002), false);
     assert.equal(hand.offers, offers);
     assert.equal(hand.responses, responses);
@@ -73,7 +64,5 @@ test("typed mahjong engines share the original response window across replacemen
       balances.reduce((sum, point) => sum + point, 0),
       40000,
     );
-  } finally {
-    runtime.close();
   }
 });

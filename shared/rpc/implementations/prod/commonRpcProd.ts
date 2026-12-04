@@ -1,32 +1,32 @@
-import { getGogameStorageClient } from "../../utils/gogameStorageGrpc.ts";
-import { getLotteryClient } from "../../utils/lotteryGrpc.ts";
+import { getGogameStorageClient } from "../../utils/gogameStorageGrpc";
+import { getLotteryClient } from "../../utils/lotteryGrpc";
 import type {
   CommonProdOptions,
   ProductionFinanceMethod,
   ProductionFinanceRequest,
   ProductionFinanceResponse,
   ProductionPaymentOperation,
-} from "../../types/common-prod-types.ts";
+} from "../../types/common-prod-types";
 import type {
   FinanceMethod,
   FinanceRequest,
   FinanceResponse,
-} from "../../../../game-server/src/wallet/round-types.ts";
+} from "../../../../game-server/src/wallet/round-types";
 import type {
   CashIdentity,
   CashObservation,
   CashRequest,
   CashResponse,
-} from "../../../../game-server/src/wallet/authority-types.ts";
+} from "../../../../game-server/src/wallet/authority-types";
 import type {
   ScratchDecisionRequest,
   ScratchDecisionResponse,
-} from "../../../../game-server/src/games/ggl-core/control-plan.ts";
+} from "../../../../game-server/src/games/ggl-core/control-plan";
 import type {
   ScratchRpcInput,
   ScratchRpcOperation,
   ScratchRpcResponse,
-} from "../../../../game-server/src/games/ggl-core/rpc-ticket-types.ts";
+} from "../../../../game-server/src/games/ggl-core/rpc-ticket-types";
 
 function unavailable(): never {
   throw Object.assign(new Error("Authoritative wallet mutations are not configured"), {

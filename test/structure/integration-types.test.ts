@@ -38,7 +38,7 @@ test("typed backend application keeps unconsumed reviewed metadata in its backup
   };
   fs.writeFileSync(path.join(bundle, "manifest.json"), JSON.stringify(manifest));
   const script = fileURLToPath(
-    new URL("../../scripts/apply-backend-integration.mts", import.meta.url),
+    new URL("../../scripts/apply-backend-integration.ts", import.meta.url),
   );
   const run = (...args: string[]) =>
     spawnSync(process.execPath, [script, target, "--bundle", bundle, ...args], {

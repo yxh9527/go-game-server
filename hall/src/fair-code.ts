@@ -1,13 +1,6 @@
-import type { HallPoolRuntime } from "./room-pool-types.ts";
-import type { HallFairParams, HallForwardReply, HallForwardError } from "./forward-types.ts";
-import { rel } from "./rel.ts";
-
-const version = new URL(import.meta.url).searchParams.get("v") || "0";
-const { requestRoomPool } = await rel<typeof import("./room-pool.ts")>(
-  import.meta.url,
-  "./room-pool.ts",
-  version,
-);
+import type { HallPoolRuntime } from "./room-pool-types";
+import type { HallFairParams, HallForwardReply, HallForwardError } from "./forward-types";
+const { requestRoomPool } = await import("./room-pool");
 
 // Reuse the authenticated internal query transport on the existing listener.
 // This must never participate in player login ownership or room lifecycle.

@@ -2,7 +2,7 @@ import type {
   TournamentAdminRuntime,
   TournamentAdminAgent,
   TournamentAdminRequest,
-} from "../../shared/tournament-projection-types.ts";
+} from "../../shared/tournament-projection-types";
 import type { RequestHandler, Response, NextFunction } from "express";
 import { timingSafeEqual } from "node:crypto";
 

@@ -1,16 +1,12 @@
-import { importHotModule } from "../../shared/hot-import.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-const {
+import {
   normalizeTournamentLevels,
   blindAt,
   updateTournamentClock,
   tournamentRestSeconds,
   resumeTournamentClock,
-} = await importHotModule(
-  new URL("../../shared/tournament-blinds.ts", import.meta.url).href,
-  "tournament-regression",
-);
+} from "../../shared/tournament-blinds";
 
 const plan = () =>
   normalizeTournamentLevels([

@@ -6,10 +6,10 @@ import type {
   MahjongMessage,
   MahjongHuRecord,
   MahjongResult,
-} from "./entry-types.ts";
-import type { HuContext, HuResult } from "./hand.ts";
-import type { MahjongClaim } from "./scoring.ts";
-import type { GameSend } from "../../core/game-types.ts";
+} from "./entry-types";
+import type { HuContext, HuResult } from "./hand";
+import type { MahjongClaim } from "./scoring";
+import type { GameSend } from "../../core/game-types";
 import type {
   MahjongIO,
   MahjongSession,
@@ -20,40 +20,18 @@ import type {
   MahjongTingMap,
   MahjongHistoryExports,
   MahjongGroup,
-} from "./engine-types.ts";
+} from "./engine-types";
 import { randomInt } from "node:crypto";
-import { rel } from "../../rel.ts";
-import { env } from "../../../../shared/rpc/env.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const tiles = await rel<typeof import("./tiles.ts")>(import.meta.url, "./tiles.ts", v);
-const { evaluate, smallHu } = await rel<typeof import("./hand.ts")>(
-  import.meta.url,
-  "./hand.ts",
-  v,
-);
-const { OP, PROTOCOL } = await rel<typeof import("./messages.ts")>(
-  import.meta.url,
-  "./messages.ts",
-  v,
-);
-const { transfer } = await rel<typeof import("./scoring.ts")>(import.meta.url, "./scoring.ts", v);
-const robot = await rel<typeof import("./robot.ts")>(import.meta.url, "./robot.ts", v);
-const features = await rel<typeof import("../../core/room-features.ts")>(
-  import.meta.url,
-  "../../core/room-features.ts",
-  v,
-);
-const fair = await rel<typeof import("../../core/fair-code.ts")>(
-  import.meta.url,
-  "../../core/fair-code.ts",
-  v,
-);
+import { env } from "../../../../shared/rpc/env";
+const tiles = await import("./tiles");
+const { evaluate, smallHu } = await import("./hand");
+const { OP, PROTOCOL } = await import("./messages");
+const { transfer } = await import("./scoring");
+const robot = await import("./robot");
+const features = await import("../../core/room-features");
+const fair = await import("../../core/fair-code");
 const history = env.isDev
-  ? await rel<MahjongHistoryExports>(
-      import.meta.url,
-      "../../../../cache/game-server/mahjong-history.ts",
-      v,
-    )
+  ? ((await import("../../../../cache/game-server/mahjong-history")) as unknown as MahjongHistoryExports)
   : null;
 const rule = (table: MahjongTable) => table.hand?.rules || table.roomRules;
 const proto = (table: MahjongTable) => PROTOCOL[rule(table).family];
@@ -1712,7 +1690,7 @@ export function tick(io: MahjongIO, table: MahjongTable, now = Date.now()) {
 }
 export function historyPayload(
   table: MahjongTable,
-  body: import("./engine-types.ts").MahjongHistoryRequest,
+  body: import("./engine-types").MahjongHistoryRequest,
   uid: number | undefined,
 ) {
   return (

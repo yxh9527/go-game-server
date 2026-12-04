@@ -1,10 +1,6 @@
-import { importHotModule } from "../../shared/hot-import.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-const { lateRegistrationOpen } = await importHotModule(
-  new URL("../../shared/tournament-registration.ts", import.meta.url).href,
-  "tournament-regression",
-);
+import { lateRegistrationOpen } from "../../shared/tournament-registration";
 
 test("late registration closes at the first configured time or level limit and requires a trusted level", () => {
   const row = { state: 2, start_time: 100000, delay_register_level: 2, delay_register_time: 120 };

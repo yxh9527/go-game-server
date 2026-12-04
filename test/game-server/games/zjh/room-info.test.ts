@@ -1,12 +1,12 @@
-import { fixtureGameContext } from "../../../fixtures/game-context.ts";
-import type { RoomConfig } from "../../../../shared/types.ts";
+import { fixtureGameContext } from "../../../fixtures/game-context";
+import type { RoomConfig } from "../../../../shared/types";
 import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs";
 import vm from "node:vm";
-import { ZjhGame } from "../../../../game-server/src/games/zjh/ZjhGame.ts";
-import { ranking } from "../../../../game-server/src/core/room-features.ts";
-import { seedRooms } from "../../../../cache/rpc/seed.ts";
+import { ZjhGame } from "../../../../game-server/src/games/zjh/ZjhGame";
+import { ranking } from "../../../../game-server/src/core/room-features";
+import { seedRooms } from "../../../../cache/rpc/seed";
 
 const row = () => seedRooms().find((r) => r.game_room_config_id === 134);
 

@@ -5,7 +5,7 @@ import type {
   WalletResult,
   WalletBalanceResult,
   WalletMetadata,
-} from "./types.ts";
+} from "./types";
 export class WalletAdapter {
   declare log: WalletLog;
   declare available?: (session: WalletSession) => number;

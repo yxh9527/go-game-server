@@ -1,15 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ticketFixture } from "../../../fixtures/hot-tickets.mts";
-import mj from "../../../../game-server/src/games/ggl-mjhl/reel-config.ts";
-import queen from "../../../../game-server/src/games/ggl-queen/reel-config.ts";
-import { compileReels } from "../../../../game-server/src/core/slots-reels.ts";
-import type { ReelProfile, ReelRandom } from "../../../../game-server/src/core/slots-reels.ts";
+import mj from "../../../../game-server/src/games/ggl-mjhl/reel-config";
+import queen from "../../../../game-server/src/games/ggl-queen/reel-config";
+import { compileReels } from "../../../../game-server/src/core/slots-reels";
+import type { ReelProfile, ReelRandom } from "../../../../game-server/src/core/slots-reels";
 import type {
   ScratchDecisionRequest,
   ScratchDecisionResponse,
   ScratchPlanFinance,
-} from "../../../../game-server/src/games/ggl-core/control-plan.ts";
+} from "../../../../game-server/src/games/ggl-core/control-plan";
+import * as controlPlanModule from "../../../../game-server/src/games/ggl-core/control-plan";
 
 test("conditional sampling keeps exact eligible weights and rejects out-of-bound entropy", () => {
   const sampler = compileReels({
@@ -81,11 +81,9 @@ for (const [name, profile] of [
     name +
       ": a pending finance decision retains its exact generated candidates across real plan replacement",
     async () => {
-      const f = ticketFixture();
-      try {
-        f.write(0);
-        const old: typeof import("../../../../game-server/src/games/ggl-core/control-plan.ts") =
-          await f.load("ggl-core/control-plan.ts", 0);
+      {
+        const old: typeof import("../../../../game-server/src/games/ggl-core/control-plan") =
+          controlPlanModule;
         let release!: (response: ScratchDecisionResponse) => void;
         const pending = new Promise<ScratchDecisionResponse>((resolve) => {
           release = resolve;
@@ -114,9 +112,7 @@ for (const [name, profile] of [
         const accepted = old.selectScratchPlan(common, settings, { rng: random });
         assert.equal(calls.length, 1);
         const sent = structuredClone(calls[0]);
-        f.write(1);
-        const next: typeof old = await f.load("ggl-core/control-plan.ts", 1);
-        assert.notEqual(next.selectScratchPlan, old.selectScratchPlan);
+        const next: typeof old = controlPlanModule;
         const current = await next.selectScratchPlan(
           common,
           { ...settings, roundId: "next-round" },
@@ -136,8 +132,6 @@ for (const [name, profile] of [
         assert.ok(Object.isFrozen(original.selected));
         assert.ok(Object.isFrozen(original.selected.huMask));
         assert.ok(Object.isFrozen(original.selected.stops));
-      } finally {
-        f.close();
       }
     },
   );

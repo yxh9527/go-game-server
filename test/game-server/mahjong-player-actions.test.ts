@@ -1,12 +1,15 @@
-import type { RoomState, PlayerSession, GameRuntime } from "../../shared/types.ts";
+import type { RoomState, PlayerSession, GameRuntime } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mahjongDiscardActions, mahjongRecordActions } from "../../shared/native-player-actions.ts";
-import { playerPanelPersistedRecords, playerPanelStatistics } from "../../shared/player-panel.ts";
-import { createRegistry } from "../../game-server/src/registry.ts";
-import { installUserCenter } from "../../game-server/src/core/user-center.ts";
-import { createPlayerPanel } from "../../game-server/src/core/player-panel.ts";
-import { importHotModule } from "../../shared/hot-import.ts";
+import { mahjongDiscardActions, mahjongRecordActions } from "../../shared/native-player-actions";
+import { playerPanelPersistedRecords, playerPanelStatistics } from "../../shared/player-panel";
+import { createRegistry } from "../../game-server/src/registry";
+import { installUserCenter } from "../../game-server/src/core/user-center";
+import { createPlayerPanel } from "../../game-server/src/core/player-panel";
+import * as mahjongModule from "../../game-server/src/games/mahjong/index";
+import * as engineModule from "../../game-server/src/games/mahjong/engine";
+import * as tilesModule from "../../game-server/src/games/mahjong/tiles";
+import * as messagesModule from "../../game-server/src/games/mahjong/messages";
 
 function source(type, facts, more: Record<string, any> = {}) {
   return {
@@ -197,22 +200,10 @@ for (const [type, mode] of [
       " actual client discard and server timeout survive complete settlement",
     async () => {
       const version = "mahjong-discard-report";
-      const { default: game } = await importHotModule(
-        new URL("../../game-server/src/games/mahjong/index.ts", import.meta.url).href,
-        version,
-      );
-      const engine = await importHotModule(
-        new URL("../../game-server/src/games/mahjong/engine.ts", import.meta.url).href,
-        version,
-      );
-      const tiles = await importHotModule(
-        new URL("../../game-server/src/games/mahjong/tiles.ts", import.meta.url).href,
-        version,
-      );
-      const { OP } = await importHotModule(
-        new URL("../../game-server/src/games/mahjong/messages.ts", import.meta.url).href,
-        version,
-      );
+      const { default: game } = mahjongModule;
+      const engine = engineModule;
+      const tiles = tilesModule;
+      const { OP } = messagesModule;
       const table = game.createTable(700001, type, {
           room_type: type,
           play_mode: mode,
@@ -221,7 +212,7 @@ for (const [type, mode] of [
           tax_percent: 0,
         }),
         registry = createRegistry();
-      table.agentId = 7;
+      Object.assign(table, { agentId: 7 });
       table.members = Array.from({ length: table.roomRules.maxPeople }, (_, pos) => ({
         uid: 42 + pos,
         pos,
@@ -232,7 +223,7 @@ for (const [type, mode] of [
       }));
       const runtime: GameRuntime = { env: "dev", registry, log: { error() {} } };
       installUserCenter(runtime);
-      registry.setTable(table.roomId, table, 7, "mahjong");
+      registry.setTable(table.roomId, table as unknown as RoomState, 7, "mahjong");
       const io = { env: "dev", broadcast() {}, send() {}, sendUser() {}, forEachPlayer() {} };
       assert.equal(engine.begin(io, table, 1000, tiles.deckFor(table.roomRules)), true);
       for (let step = 0; step < 15 && table.hand?.stage !== "turn"; step++)

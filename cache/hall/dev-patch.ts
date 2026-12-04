@@ -1,4 +1,4 @@
-import type { HallDevWindow, HallDevMessage } from "./browser-types.ts";
+import type { HallDevWindow, HallDevMessage } from "./browser-types";
 
 // This function is serialized for the browser; keep its runtime dependencies
 // inside the function or in the original browser globals.

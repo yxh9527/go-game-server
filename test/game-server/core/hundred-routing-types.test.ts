@@ -1,29 +1,28 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
 import {
   createHundredRouting,
   createHundredSubscriptions,
-} from "../../../game-server/src/core/hundred-subscriptions.ts";
+} from "../../../game-server/src/core/hundred-subscriptions";
 import type {
   HundredRoutingContext,
   HundredRoutingGame,
   HundredRoutingSession,
-} from "../../../game-server/src/core/hundred-routing-types.ts";
+} from "../../../game-server/src/core/hundred-routing-types";
 import type {
   HundredSubscriptionGame,
   HundredSubscriptionTable,
-} from "../../../game-server/src/core/hundred-subscription-types.ts";
-import type { GameContext, TableIO } from "../../../game-server/src/core/game-types.ts";
+} from "../../../game-server/src/core/hundred-subscription-types";
+import type { GameContext, TableIO } from "../../../game-server/src/core/game-types";
 import type {
   MessageSession,
   MessageSocket,
-} from "../../../game-server/src/message-processing-types.ts";
-import type { GameRuntime, RoomConfig } from "../../../shared/types.ts";
-import { createRegistry } from "../../../game-server/src/registry.ts";
-import { SEND, PUSH } from "../../../game-server/src/messages.ts";
-import { assertHundredAgentOwner } from "../../../shared/game-server-routing.ts";
-import { historyFixture } from "../../fixtures/hot-history.mts";
+} from "../../../game-server/src/message-processing-types";
+import type { GameRuntime, RoomConfig } from "../../../shared/types";
+import { createRegistry } from "../../../game-server/src/registry";
+import { SEND, PUSH } from "../../../game-server/src/messages";
+import { assertHundredAgentOwner } from "../../../shared/game-server-routing";
+import * as hundredSubscriptionsModule from "../../../game-server/src/core/hundred-subscriptions";
 
 function fixture() {
   const registry = createRegistry(),
@@ -273,12 +272,7 @@ test("selected hundred history and bets require active membership while enter/ex
 });
 
 test("real routing replacement preserves subscription owners and old requests keep their original downstream callback after owner lookup waits", async () => {
-  const f = fixture(),
-    hot = historyFixture([
-      fileURLToPath(
-        new URL("../../../game-server/src/core/hundred-subscriptions.ts", import.meta.url),
-      ),
-    ]);
+  const f = fixture();
   let release!: () => void, entered!: () => void;
   const gate = new Promise<void>((resolve) => (release = resolve)),
     started = new Promise<void>((resolve) => (entered = resolve));
@@ -294,11 +288,7 @@ test("real routing replacement preserves subscription owners and old requests ke
     f.subscriptions.register(f.session, { roomType: 58, roomIds: [580000], customData: 2 });
     const map = f.session.hundredSubscriptions!,
       contexts = map.get(580000)!.contexts;
-    hot.write(0);
-    const old = (await hot.load(
-        0,
-        0,
-      )) as typeof import("../../../game-server/src/core/hundred-subscriptions.ts"),
+    const old = (hundredSubscriptionsModule) as typeof import("../../../game-server/src/core/hundred-subscriptions"),
       first = old.createHundredRouting({
         ...f.context,
         processRoomMessage() {
@@ -313,15 +303,13 @@ test("real routing replacement preserves subscription owners and old requests ke
       () => true,
     );
     await started;
-    hot.write(1);
-    const next = (await hot.load(0, 1)) as typeof old,
+    const next = hundredSubscriptionsModule,
       second = next.createHundredRouting({
         ...f.context,
         processRoomMessage() {
           versions.push("new");
         },
       });
-    assert.notEqual(old.createHundredRouting, next.createHundredRouting);
     await second.processGameMessage(
       f.socket,
       SEND.SEARCH_MY_POINT,
@@ -337,6 +325,5 @@ test("real routing replacement preserves subscription owners and old requests ke
     assert.deepEqual([...contexts], [2]);
   } finally {
     release();
-    hot.close();
   }
 });

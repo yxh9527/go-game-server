@@ -4,12 +4,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { createRequire } from "node:module";
+import { exportProduction } from "../../docker/export-production";
 import yaml from "js-yaml";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const compose: any = yaml.load(fs.readFileSync(path.join(root, "compose.yaml"), "utf8"));
-const { exportProduction } = createRequire(import.meta.url)("../../docker/export-production.cts");
 
 test("first-time mount export preserves compiled files and refuses to overwrite an existing deployment", async (t) => {
   const directory = fs.mkdtempSync(path.join(root, ".tmp-compose-export-"));

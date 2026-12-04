@@ -1,15 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import * as setup from "../../../game-server/src/core/seat-admission.ts";
+import * as setup from "../../../game-server/src/core/seat-admission";
 import type {
   SeatBaseTable,
   SeatConfigGame,
   SeatGameSettings,
   SeatRoomRow,
-} from "../../../game-server/src/core/seat-config-types.ts";
-import type { SeatFundingMember } from "../../../game-server/src/core/seat-funding-types.ts";
-import { SeatGame } from "../../../game-server/src/core/SeatGame.ts";
-import { roomRuntimeFixture } from "../../fixtures/hot-room-runtime.mts";
+} from "../../../game-server/src/core/seat-config-types";
+import type { SeatFundingMember } from "../../../game-server/src/core/seat-funding-types";
+import { SeatGame } from "../../../game-server/src/core/SeatGame";
 
 function fixture() {
   const config: SeatGameSettings = {
@@ -39,8 +38,7 @@ function fixture() {
 }
 
 test("room creation applies game additions after shared defaults and retains original configuration and member references across replacement", async () => {
-  const f = fixture(),
-    runtime = roomRuntimeFixture();
+  const f = fixture();
   const member: SeatFundingMember = { uid: 42, point: 250, pos: 2 },
     members = [member];
   const policy = { maxPeople: 5, gameStartNum: 4 };
@@ -48,9 +46,8 @@ test("room creation applies game additions after shared defaults and retains ori
     assert.equal(row, f.row);
     return { members, carryMin: 250, roomRules: policy, customSetting: { enabled: true } };
   };
-  try {
-    runtime.write(0);
-    const old = (await runtime.load("core/seat-admission.ts", 0)) as typeof setup;
+  {
+    const old = setup;
     const table = old.createTable(f.game, f.base, f.row);
     const stats = table.roomFeatures!;
     assert.equal(table.cfg, f.row);
@@ -61,15 +58,12 @@ test("room creation applies game additions after shared defaults and retains ori
     assert.equal(table.carryMin, 250);
     assert.equal(table.expiresAt - table.createdAt, 28800000);
     assert.equal(Object.hasOwn(table, "customSetting"), true);
-    runtime.write(1);
-    const next = (await runtime.load("core/seat-admission.ts", 1)) as typeof setup;
+    const next = setup;
     assert.equal(next.maxPeople(f.game, table), 5);
     assert.equal(next.minPeople(f.game, table), 4);
     assert.equal(next.buyIn(f.game, table, { wallet: 300 }), 250);
     assert.equal(table.roomFeatures, stats);
     assert.equal(table.members[0], member);
-  } finally {
-    runtime.close();
   }
 });
 

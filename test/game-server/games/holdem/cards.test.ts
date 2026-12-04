@@ -4,7 +4,7 @@ import {
   cardName,
   compareRank,
   evaluate7,
-} from "../../../../game-server/src/games/holdem/cards.ts";
+} from "../../../../game-server/src/games/holdem/cards";
 
 test("card names match protocol sample", () => {
   assert.equal(cardName(41), "SPADE_3");

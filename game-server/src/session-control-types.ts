@@ -1,5 +1,4 @@
-import type { LeaseSession } from "../../shared/rpc/types/session-store-types.ts";
-import type { RevocationListenerState } from "../../shared/session-revocation-types.ts";
+import type { LeaseSession } from "../../shared/rpc/types/session-store-types";
 
 export interface ControlSocket {
   readyState: number;
@@ -22,7 +21,7 @@ export interface ControlSocketState {
   actions?: Set<Promise<unknown>>;
 }
 export type ControlCoordinator = Pick<
-  ReturnType<typeof import("../../shared/rpc/game-session-store.ts").createGameSessionStore>,
+  ReturnType<typeof import("../../shared/rpc/game-session-store").createGameSessionStore>,
   | "instanceId"
   | "subscribe"
   | "beginAttempt"
@@ -34,7 +33,8 @@ export type ControlCoordinator = Pick<
   | "renew"
   | "updateRoom"
 >;
-export interface SessionControlState extends RevocationListenerState {
+export interface SessionControlState {
+  unsubscribe?: () => void;
   sequence: number;
   latest: Map<string, number>;
   queues: Map<string, Promise<unknown>>;

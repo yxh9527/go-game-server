@@ -1,23 +1,23 @@
-import type { GameRuntime } from "../../shared/types.ts";
+import type { GameRuntime } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import WebSocket, { WebSocketServer } from "ws";
-import { seedRooms } from "../../cache/rpc/seed.ts";
-import { createRoomLogic } from "../../hall/src/rooms.ts";
-import { createApp } from "../../hall/src/create-app.ts";
-import { requestRoomPool } from "../../hall/src/room-pool.ts";
-import * as decode from "../../hall/src/decode.ts";
-import { toClientRoom } from "../../hall/src/to-client.ts";
-import { createHandler } from "../../game-server/src/create-handler.ts";
-import { createRegistry, findConfig } from "../../game-server/src/registry.ts";
-import { HoldemGame } from "../../game-server/src/games/holdem/HoldemGame.ts";
+import { seedRooms } from "../../cache/rpc/seed";
+import { createRoomLogic } from "../../hall/src/rooms";
+import { createApp } from "../../hall/src/create-app";
+import { requestRoomPool } from "../../hall/src/room-pool";
+import * as decode from "../../hall/src/decode";
+import { toClientRoom } from "../../hall/src/to-client";
+import { createHandler } from "../../game-server/src/create-handler";
+import { createRegistry, findConfig } from "../../game-server/src/registry";
+import { HoldemGame } from "../../game-server/src/games/holdem/HoldemGame";
 import {
   createTexasTable,
   texasConf,
   holdemPlayMode,
-} from "../../game-server/src/games/holdem/engine.ts";
-import { holdemRoomSettings, holdemRoomKey } from "../../shared/holdem-room.ts";
+} from "../../game-server/src/games/holdem/engine";
+import { holdemRoomSettings, holdemRoomKey } from "../../shared/holdem-room";
 
 const rows = seedRooms(),
   rooms = createRoomLogic(decode);
@@ -142,7 +142,6 @@ test("real op38/op45 list all tiers, allocate correct ordinary rooms and reject 
   const registry = createRegistry(),
     runtime: GameRuntime = {
       env: "dev",
-      hotVersion: "holdem-catalog",
       configs: rows,
       registry,
       findConfig,
@@ -171,7 +170,6 @@ test("real op38/op45 list all tiers, allocate correct ordinary rooms and reject 
   );
   const hallRuntime = {
     env: "dev",
-    hotVersion: "holdem-catalog",
     config: {
       game_server: "127.0.0.1:" + (gameServer.address() as import("node:net").AddressInfo).port,
     },

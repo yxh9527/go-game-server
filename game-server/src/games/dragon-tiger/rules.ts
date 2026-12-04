@@ -1,5 +1,5 @@
-import type { HundredBet } from "../../core/hundred-types.ts";
-import type { DragonTigerWinner } from "./types.ts";
+import type { HundredBet } from "../../core/hundred-types";
+import type { DragonTigerWinner } from "./types";
 export const NORMAL_AREAS = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 15]);
 export const BRIGHT_AREAS = Object.freeze([1, 2, 3, 12, 13, 14, 15]);
 export const areaIds = (mode: unknown): readonly number[] =>

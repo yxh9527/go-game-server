@@ -5,8 +5,8 @@ import type {
   HundredHoldemRawRoom,
   HundredHoldemPayload,
   HundredHoldemRuleDefaults,
-} from "./types.ts";
-import type { BairenSettings } from "../../core/bairen-entry-types.ts";
+} from "./types";
+import type { BairenSettings } from "../../core/bairen-entry-types";
 const MODES: Readonly<Record<number, HundredHoldemMode>> = Object.freeze({
   1: { name: "暗五公牌", theme: ["牛仔", "美女"], boardCards: 0, privateCards: true },
   2: { name: "明三公牌", theme: ["冲浪男孩", "热辣美女"], boardCards: 3, privateCards: true },

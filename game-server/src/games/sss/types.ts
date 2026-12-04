@@ -1,11 +1,11 @@
-import type { RoomConfig } from "../../../../shared/types.ts";
-import type { GameContext, TableContext } from "../../core/game-types.ts";
-import type { SeatDisplayMember } from "../../core/member.ts";
-import type { Arrangement, HandResult, SpecialHand } from "./hand.ts";
-import type { roomRules } from "./config.ts";
-import type { SeatCreationState } from "../../core/room-types.ts";
-import type { SeatRoomInfo } from "../../core/seat-protocol-types.ts";
-import type { SssGame } from "./SssGame.ts";
+import type { RoomConfig } from "../../../../shared/types";
+import type { GameContext, TableContext } from "../../core/game-types";
+import type { SeatDisplayMember } from "../../core/member";
+import type { Arrangement, HandResult, SpecialHand } from "./hand";
+import type { roomRules } from "./config";
+import type { SeatCreationState } from "../../core/room-types";
+import type { SeatRoomInfo } from "../../core/seat-protocol-types";
+import type { SssGame } from "./SssGame";
 
 export type SssRules = ReturnType<typeof roomRules>;
 export interface SssPlan {

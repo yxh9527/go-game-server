@@ -8,16 +8,10 @@ import type {
   FairPersistence,
   StoredFairProof,
   FairSocket,
-} from "./fair-types.ts";
+} from "./fair-types";
 import { createCipheriv, randomBytes, createHash } from "node:crypto";
-import { rel } from "../rel.ts";
 
-const version = new URL(import.meta.url).searchParams.get("v") || "0";
-const { PUSH } = await rel<typeof import("../messages.ts")>(
-  import.meta.url,
-  "../messages.ts",
-  version,
-);
+const { PUSH } = await import("../messages");
 
 const TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_HANDS = 128;

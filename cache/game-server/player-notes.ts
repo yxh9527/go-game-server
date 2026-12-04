@@ -1,8 +1,8 @@
 import type {
   PanelScope,
   MemoryPlayerNotes,
-} from "../../game-server/src/core/player-panel-service-types.ts";
-import type { PlayerNote } from "../../shared/player-panel-types.ts";
+} from "../../game-server/src/core/player-panel-service-types";
+import type { PlayerNote } from "../../shared/player-panel-types";
 export function createMemoryPlayerNotes(): MemoryPlayerNotes {
   const notes = new Map<string, PlayerNote>(),
     used = new Map<string, number>(),

@@ -1,10 +1,10 @@
-import { RpcAdapter } from "./adapters/rpcAdapter.ts";
-import { env, loadEnv } from "./env.ts";
-import { prodDeps, setProdDeps } from "./implementations/prod/prodDeps.ts";
-import { closeGogameStorageClient } from "./utils/gogameStorageGrpc.ts";
-import { closeDataCenterClient } from "./utils/dataCenterGrpc.ts";
-import { closeLotteryClients } from "./utils/lotteryGrpc.ts";
-import type { ServiceConfig } from "../types.ts";
+import { RpcAdapter } from "./adapters/rpcAdapter";
+import { env, loadEnv } from "./env";
+import { prodDeps, setProdDeps } from "./implementations/prod/prodDeps";
+import { closeGogameStorageClient } from "./utils/gogameStorageGrpc";
+import { closeDataCenterClient } from "./utils/dataCenterGrpc";
+import { closeLotteryClients } from "./utils/lotteryGrpc";
+import type { ServiceConfig } from "../types";
 
 /**
  * 统一 RPC 入口，对齐 fgServer `core/rpc`。
@@ -50,5 +50,5 @@ export async function closeRpc() {
 }
 
 export { env, loadEnv, RpcAdapter };
-export { loadServiceConfig } from "./env.ts";
-export * from "./types/rpcTypes.ts";
+export { loadServiceConfig } from "./env";
+export * from "./types/rpcTypes";

@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { choose, decisionContext } from "../../../../game-server/src/games/sss/robot.ts";
-import { arrange, evaluate, validArrangement } from "../../../../game-server/src/games/sss/hand.ts";
-import { SssGame } from "../../../../game-server/src/games/sss/SssGame.ts";
-import * as engine from "../../../../game-server/src/games/sss/engine.ts";
+import { choose, decisionContext } from "../../../../game-server/src/games/sss/robot";
+import { arrange, evaluate, validArrangement } from "../../../../game-server/src/games/sss/hand";
+import { SssGame } from "../../../../game-server/src/games/sss/SssGame";
+import * as engine from "../../../../game-server/src/games/sss/engine";
 
 test("opponent-aware arrangement improves actual pile scores rather than always taking the first recommendation", () => {
   const hole = [18, 41, 42, 3, 51, 30, 37, 4, 50, 29, 21, 13, 6];

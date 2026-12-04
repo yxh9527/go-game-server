@@ -1,30 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../../fixtures/hot-history.mts";
-import { BairenGame } from "../../../game-server/src/core/BairenGame.ts";
+import { BairenGame } from "../../../game-server/src/core/BairenGame";
 import type {
   BairenAdapter,
   BairenEngineIO,
   BairenEngineTable,
-} from "../../../game-server/src/core/bairen-engine-types.ts";
-import type { BairenSession } from "../../../game-server/src/core/bairen-entry-types.ts";
-import type { WalletMetadata } from "../../../game-server/src/wallet/types.ts";
-import config, { roomRules } from "../../../game-server/src/games/hundred-holdem/config.ts";
-import adapter from "../../../game-server/src/games/hundred-holdem/hand.ts";
+} from "../../../game-server/src/core/bairen-engine-types";
+import type { BairenSession } from "../../../game-server/src/core/bairen-entry-types";
+import type { WalletMetadata } from "../../../game-server/src/wallet/types";
+import config, { roomRules } from "../../../game-server/src/games/hundred-holdem/config";
+import adapter from "../../../game-server/src/games/hundred-holdem/hand";
+import * as bairenEngineModule from "../../../game-server/src/core/bairen-engine";
 
 const reviewedAdapter: BairenAdapter = adapter;
-function fixture() {
-  return historyFixture([
-    fileURLToPath(new URL("../../../game-server/src/core/bairen-engine.ts", import.meta.url)),
-  ]);
-}
 
 test("typed shared engine retains the original cancellation responsibility across replacement and retries after deadline without a second wager", async (t) => {
   let now = 1800000000000;
   t.mock.method(Date, "now", () => now);
-  const hot = fixture(),
-    session = { userId: 42, agentId: 7, wallet: 10000 };
+  const session = { userId: 42, agentId: 7, wallet: 10000 };
   let release!: () => void,
     started!: () => void,
     attempts = 0,
@@ -64,11 +57,7 @@ test("typed shared engine retains the original cancellation responsibility acros
     },
   };
   try {
-    hot.write(0);
-    const old = (await hot.load(
-      0,
-      0,
-    )) as typeof import("../../../game-server/src/core/bairen-engine.ts");
+    const old = (bairenEngineModule) as typeof import("../../../game-server/src/core/bairen-engine");
     const engine = old.createBairenEngine(reviewedAdapter),
       game = new BairenGame({ ...config, kind: "hundred" }, engine, roomRules);
     const table = game.createTable(700000, 50, { play_mode: 1 }) as BairenEngineTable;
@@ -89,8 +78,7 @@ test("typed shared engine retains the original cancellation responsibility acros
     await began;
     const operation = hand.pendingCancel,
       task = hand.cancelTask;
-    hot.write(1);
-    const next = (await hot.load(0, 1)) as typeof old,
+    const next = bairenEngineModule,
       replacement = next.createBairenEngine(reviewedAdapter);
     assert.equal(replacement.tick(io, table, now + 20000), undefined);
     assert.equal(hand.cancelTask, task);
@@ -120,13 +108,11 @@ test("typed shared engine retains the original cancellation responsibility acros
     assert.equal(table.hand, hand);
   } finally {
     release();
-    hot.close();
   }
 });
 
 test("typed shared settlement preserves completed players and roads across replacement after a later payout rejection", async () => {
-  const hot = fixture(),
-    first = { userId: 42, agentId: 7, wallet: 9900 },
+  const first = { userId: 42, agentId: 7, wallet: 9900 },
     second = { userId: 43, agentId: 7, wallet: 9900 };
   const credits: number[] = [];
   let reject = true;
@@ -146,12 +132,8 @@ test("typed shared settlement preserves completed players and roads across repla
       visit(second);
     },
   };
-  try {
-    hot.write(0);
-    const old = (await hot.load(
-      0,
-      0,
-    )) as typeof import("../../../game-server/src/core/bairen-engine.ts");
+  {
+    const old = (bairenEngineModule) as typeof import("../../../game-server/src/core/bairen-engine");
     let roadUpdates = 0;
     const tracked: BairenAdapter = {
       ...reviewedAdapter,
@@ -188,8 +170,7 @@ test("typed shared settlement preserves completed players and roads across repla
     assert.deepEqual(credits, [42, 43]);
     assert.equal(first.wallet, 10100);
     assert.equal(second.wallet, 9900);
-    hot.write(1);
-    const next = (await hot.load(0, 1)) as typeof old,
+    const next = bairenEngineModule,
       replacement = next.createBairenEngine(tracked);
     reject = false;
     await replacement.settleRound({ table, io });
@@ -206,7 +187,5 @@ test("typed shared settlement preserves completed players and roads across repla
     assert.equal(table.hundredSettledInning, 1);
     assert.equal(await engine.settleRound({ table, io }), false);
     assert.deepEqual(credits, [42, 43, 43]);
-  } finally {
-    hot.close();
   }
 });

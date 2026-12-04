@@ -1,4 +1,4 @@
-import type { DragonTigerSettings } from "./types.ts";
+import type { DragonTigerSettings } from "./types";
 export default {
   id: "dragon-tiger",
   name: "百人龙虎斗",

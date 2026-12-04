@@ -1,4 +1,4 @@
-import type { ScratchEngineContext, ScratchTicketService } from "./engine-types.ts";
+import type { ScratchEngineContext, ScratchTicketService } from "./engine-types";
 import type {
   ScratchRpcRequest,
   ScratchRpcSnapshot,
@@ -10,18 +10,17 @@ import type {
   ScratchRpcResponse,
   ScratchRpcIssuedResponse,
   ScratchRpcGateway,
-  ScratchRpcOwner,
   ScratchRpcResident,
   ScratchRpcRoutes,
   ScratchRpcTable,
   ScratchRpcContext,
   ScratchRpcAccepted,
   ScratchRpcError,
-} from "./rpc-ticket-types.ts";
+} from "./rpc-ticket-types";
 import { randomUUID } from "node:crypto";
-import { scratchCandidates } from "./control-plan.ts";
-import { kindOf, ERROR, prizeFromMask } from "./rules.ts";
-import { list as persistedHistory } from "./history.ts";
+import { scratchCandidates } from "./control-plan";
+import { kindOf, ERROR, prizeFromMask } from "./rules";
+import { list as persistedHistory } from "./history";
 
 const ownerKey = Symbol.for("gogame.scratch.rpc.tasks.v1");
 const MAX_ACCOUNT_TASKS = 8,
@@ -102,11 +101,9 @@ export function createRpcScratchTickets(
   const common = rawCommon as ScratchRpcResident;
   const owner = (common[ownerKey] ||= {
     tasks: new Map<string, Promise<unknown>>(),
-  } as ScratchRpcOwner);
-  // Admission belongs to the same resident RPC owner as the original tails.
-  // Recreating an adapter must not grant an account another pending allowance.
-  owner.pendingCounts ||= new Map<string, number>();
-  owner.pendingTotal ??= 0;
+    pendingCounts: new Map<string, number>(),
+    pendingTotal: 0,
+  });
   function scope(ctx: ScratchRpcContext): ScratchRpcScope {
     const { table, session } = ctx,
       route = routes.resolve(table.cfg.game_type, table.roomType),
@@ -139,9 +136,7 @@ export function createRpcScratchTickets(
     const key = ctx.session.agentId + ":" + ctx.session.userId + ":" + ctx.session.currency,
       before = owner.tasks.get(key),
       count = owner.pendingCounts.get(key) || 0;
-    // An older adapter may still own an uncounted tail during hot replacement.
-    // Let it drain instead of starting a second queue or guessing its depth.
-    if ((before && !count) || count >= MAX_ACCOUNT_TASKS || owner.pendingTotal >= MAX_PENDING_TASKS)
+    if (count >= MAX_ACCOUNT_TASKS || owner.pendingTotal >= MAX_PENDING_TASKS)
       return Promise.reject(fail("刮奖请求处理中，请稍后重试"));
     let request: ScratchRpcSnapshot | undefined, admitted: string;
     try {

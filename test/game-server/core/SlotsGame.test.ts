@@ -1,9 +1,9 @@
-import { fixtureGameContext } from "../../fixtures/game-context.ts";
-import type { PlayerSession } from "../../../shared/types.ts";
+import { fixtureGameContext } from "../../fixtures/game-context";
+import type { PlayerSession } from "../../../shared/types";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SlotsGame } from "../../../game-server/src/core/SlotsGame.ts";
-import { SEND, PUSH } from "../../../game-server/src/messages.ts";
+import { SlotsGame } from "../../../game-server/src/core/SlotsGame";
+import { SEND, PUSH } from "../../../game-server/src/messages";
 
 class DemoSlots extends SlotsGame {
   constructor() {

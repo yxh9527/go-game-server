@@ -10,19 +10,13 @@ import type {
   CasinoSeatInput,
   CasinoStateInput,
   CasinoStateExtension,
-} from "./types.ts";
+} from "./types";
 import type {
   CasinoWalletFacade,
   CasinoFinanceResult,
   CasinoBankerAccount,
-} from "./wallet-contract.ts";
-import { rel } from "../../rel.ts";
-const version = new URL(import.meta.url).searchParams.get("v") || "0";
-const { debit, walletOf, walletSucceeded, walletBalance } = await rel<CasinoWalletFacade>(
-  import.meta.url,
-  "../../wallet/index.ts",
-  version,
-);
+} from "./wallet-contract";
+const { debit, walletOf, walletSucceeded, walletBalance } = ((await import("../../wallet/index")) as unknown as CasinoWalletFacade);
 
 // Native LiveBlackJack uses five fixed display seats, without Bjk rotation.
 // Keep storage positions contiguous for the shared seat/robot/lifecycle code.

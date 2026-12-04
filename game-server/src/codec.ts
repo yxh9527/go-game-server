@@ -1,5 +1,5 @@
 import { inflateSync } from "node:zlib";
-import type { WireValue } from "../../shared/wire-value.ts";
+import type { WireValue } from "../../shared/wire-value";
 export const MAX_FRAME_BODY_BYTES = 1024 * 1024;
 export const MAX_FRAME_BYTES = MAX_FRAME_BODY_BYTES + 8;
 

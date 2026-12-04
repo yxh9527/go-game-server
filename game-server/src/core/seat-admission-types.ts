@@ -1,5 +1,5 @@
-import type { RoomPerson, RoomStatsTable, RobotClock } from "./room-types.ts";
-import type { WalletSession } from "../wallet/types.ts";
+import type { RoomPerson, RoomStatsTable, RobotClock } from "./room-types";
+import type { WalletSession } from "../wallet/types";
 
 export interface SeatCashSession extends WalletSession {
   icon?: unknown;

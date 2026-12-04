@@ -14,11 +14,11 @@ import type {
   SmartSetTable,
   SmartGameOf,
   SmartAttempt,
-} from "./smart-bet-types.ts";
-import type { GameContext } from "./game-types.ts";
-import type { GameRuntime, RoomState } from "../../../shared/types.ts";
+} from "./smart-bet-types";
+import type { GameContext } from "./game-types";
+import type { GameRuntime, RoomState } from "../../../shared/types";
 import { randomUUID } from "node:crypto";
-import { financeRound } from "./hundred-finance.ts";
+import { financeRound } from "./hundred-finance";
 
 const fail = (status: number, message: string) => Object.assign(new Error(message), { status });
 const safe = (value: unknown, min: number, max: number): value is number =>

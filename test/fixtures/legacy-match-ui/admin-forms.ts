@@ -5,27 +5,27 @@ import type {
   AdminFieldData,
   AdminMetadataKind,
   AdminMetadataOption,
-} from "./admin-field-types.ts";
-import type { AdminMatchEditorContext, AdminEditorRow } from "./admin-editor-types.ts";
-import type { AdminOperationContext, AdminOperationRow } from "./admin-operation-types.ts";
+} from "./admin-field-types";
+import type { AdminMatchEditorContext, AdminEditorRow } from "./admin-editor-types";
+import type { AdminOperationContext, AdminOperationRow } from "./admin-operation-types";
 import type {
   AdminOperationSaveContext,
   AdminOperationSaveData,
   AdminSubmitEvent,
-} from "./admin-save-types.ts";
-import type { AdminMatchEventContext, AdminMatchEventHandlers } from "./admin-match-event-types.ts";
+} from "./admin-save-types";
+import type { AdminMatchEventContext, AdminMatchEventHandlers } from "./admin-match-event-types";
 import type {
   AdminUiContext,
   AdminUiError,
   AdminUiWork,
   AdminPollingContext,
-} from "./admin-ui-types.ts";
-import type { AdminRefreshTicket } from "./admin-client-types.ts";
-import type { AdminNavigationContext } from "./admin-navigation-types.ts";
-import type { AdminListContext, AdminListRow, AdminMatchListRow } from "./admin-list-types.ts";
-import type { AdminBootstrapContext, AdminPageElements } from "./admin-bootstrap-types.ts";
-import type { AdminRequestOptions } from "./admin-client-types.ts";
-import type { AdminIssueRequest } from "./admin-operation-types.ts";
+} from "./admin-ui-types";
+import type { AdminRefreshTicket } from "./admin-client-types";
+import type { AdminNavigationContext } from "./admin-navigation-types";
+import type { AdminListContext, AdminListRow, AdminMatchListRow } from "./admin-list-types";
+import type { AdminBootstrapContext, AdminPageElements } from "./admin-bootstrap-types";
+import type { AdminRequestOptions } from "./admin-client-types";
+import type { AdminIssueRequest } from "./admin-operation-types";
 
 export function createAdminFields({ document, getMetadata }: AdminFieldContext) {
   const fieldDefs: readonly AdminFieldDefinition[] = [

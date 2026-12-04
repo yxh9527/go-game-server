@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
-import { compileReels } from "../../core/slots-reels.ts";
-import { prizeFromMask, DENOMINATIONS, WIN_MULTIPLIERS } from "./rules.ts";
-import { scoreToMoney } from "../../wallet/money-format.ts";
-import type { ReelProfile, ReelRandom, ReelSpin } from "../../core/slots-reels.ts";
+import { compileReels } from "../../core/slots-reels";
+import { prizeFromMask, DENOMINATIONS, WIN_MULTIPLIERS } from "./rules";
+import { scoreToMoney } from "../../wallet/money-format";
+import type { ReelProfile, ReelRandom, ReelSpin } from "../../core/slots-reels";
 
 export type ScratchCandidateId = "natural" | "win" | "lose";
 export type ScratchCandidateMode = "NATURAL" | "PLAYER_WIN" | "PLAYER_LOSE";

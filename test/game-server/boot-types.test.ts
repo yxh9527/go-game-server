@@ -3,27 +3,24 @@ import { once } from "node:events";
 import test from "node:test";
 import type { TestContext } from "node:test";
 import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { stripTypeScriptTypes } from "node:module";
 import { parse } from "acorn";
 import vm from "node:vm";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { WebSocket } from "ws";
-import { createRegistry, findConfig } from "../../game-server/src/registry.ts";
-import { encodeFrame, MAX_FRAME_BYTES } from "../../game-server/src/codec.ts";
-import { runResidentTick } from "../../shared/resident-tick.ts";
-import { productionFinanceConfig, validateProductionFinance } from "../../shared/finance-policy.ts";
-import { listenGameWebSockets } from "../../game-server/src/websocket-server.ts";
+import { createRegistry, findConfig } from "../../game-server/src/registry";
+import { MAX_FRAME_BYTES } from "../../game-server/src/codec";
+import { runResidentTick } from "../../shared/resident-tick";
+import { productionFinanceConfig, validateProductionFinance } from "../../shared/finance-policy";
+import { listenGameWebSockets } from "../../game-server/src/websocket-server";
 import type {
   GameBootRuntime,
   GameBootHandler,
   GameHandlerExports,
-} from "../../game-server/src/boot-types.ts";
-import type { HotWatchOptions } from "../../shared/hot-watch-types.ts";
-import type { FaultOptions } from "../../shared/game-server-routing-types.ts";
-import type { acquireGameServerLease } from "../../shared/game-server-routing.ts";
+} from "../../game-server/src/boot-types";
+import type { FaultOptions } from "../../shared/game-server-routing-types";
+import type { acquireGameServerLease } from "../../shared/game-server-routing";
 
 const deferred = () => {
   let resolve!: () => void;
@@ -35,9 +32,11 @@ interface Timer {
   delay: number;
   unref(): void;
 }
-async function boot(t: TestContext, { failInitial = false } = {}) {
+async function boot(t: TestContext, {
+  failInitial = false,
+  handler = { onMessage() {}, tick() {} } as GameBootHandler,
+} = {}) {
   let runtime!: GameBootRuntime,
-    watch!: HotWatchOptions<GameHandlerExports>,
     server!: http.Server,
     wsPort = 0,
     closeWebSockets: (() => void) | undefined,
@@ -75,14 +74,12 @@ async function boot(t: TestContext, { failInitial = false } = {}) {
     gateway: {},
     bus: { redis: {} },
   };
-  const make = (handler: GameBootHandler): GameHandlerExports => ({
+  const importedHandler: GameHandlerExports = {
     async createHandler(raw) {
       runtime = raw as GameBootRuntime;
       return handler;
     },
-  });
-  const original: GameBootHandler = { onMessage: (ws) => ws.send("original"), tick() {} };
-  let module = make(original);
+  };
   let source = stripTypeScriptTypes(
     fs.readFileSync(new URL("../../game-server/src/boot.ts", import.meta.url), "utf8"),
     { mode: "strip" },
@@ -91,10 +88,7 @@ async function boot(t: TestContext, { failInitial = false } = {}) {
   for (const node of [...ast.body].reverse())
     if (node.type === "ImportDeclaration" || node === ast.body.at(-1))
       source = source.slice(0, node.start) + source.slice(node.end);
-  source = source.replaceAll(
-    "import.meta.url",
-    JSON.stringify(new URL("../../game-server/src/boot.ts", import.meta.url).href),
-  );
+  source = source.replace('import("./create-handler")', 'Promise.resolve(importedHandler)');
   const listenWebSockets: typeof listenGameWebSockets = (host, _port, handlers) => {
     const listener = listenGameWebSockets(host, 0, handlers);
     wsPort = listener.port;
@@ -105,8 +99,7 @@ async function boot(t: TestContext, { failInitial = false } = {}) {
     return { port: wsPort, close: closeWebSockets };
   };
   const context = vm.createContext({
-    path,
-    fileURLToPath,
+    importedHandler,
     listenGameWebSockets: listenWebSockets,
     createRegistry,
     findConfig,
@@ -149,10 +142,6 @@ async function boot(t: TestContext, { failInitial = false } = {}) {
     clearInterval(timer: Timer) {
       timers.delete(timer);
     },
-    watchHot(options: HotWatchOptions<GameHandlerExports>) {
-      watch = options;
-      return (reason: string) => options.onReload(module, "boot-version", reason);
-    },
     logGameServerFault(_runtime: unknown, error: unknown, options: FaultOptions) {
       faults.push({ error, options });
       faultWaiters.shift()?.();
@@ -182,7 +171,6 @@ async function boot(t: TestContext, { failInitial = false } = {}) {
   const wsOrigin = "ws://127.0.0.1:" + wsPort;
   return {
     runtime,
-    watch,
     server,
     origin,
     timers,
@@ -191,7 +179,6 @@ async function boot(t: TestContext, { failInitial = false } = {}) {
     exits,
     faults,
     renewals,
-    make,
     get closed() {
       return closed;
     },
@@ -212,10 +199,6 @@ async function boot(t: TestContext, { failInitial = false } = {}) {
       assert.ok(timer);
       return timer;
     },
-    async reload(next: GameHandlerExports) {
-      module = next;
-      await watch.onReload(next, "replacement-version", "test");
-    },
     async connect() {
       const ws = new WebSocket(wsOrigin);
       sockets.push(ws);
@@ -228,7 +211,7 @@ async function boot(t: TestContext, { failInitial = false } = {}) {
   };
 }
 
-test("typed game boot retains its initial failure log, same registry and config reload while checking actual handler exports", async (t) => {
+test("game boot logs an unavailable initial config source and serves health once its handler is ready", async (t) => {
   const f = await boot(t, { failInitial: true });
   assert.ok(
     f.logs.some(
@@ -236,18 +219,14 @@ test("typed game boot retains its initial failure log, same registry and config 
         values[0] === "load room config failed" && values[1] === "initial source unavailable",
     ),
   );
-  assert.equal(f.loads, 2);
-  assert.equal(f.runtime.configs[0].game_room_config_id, 70);
-  const registry = f.runtime.registry,
-    health = await (await fetch(f.origin)).json();
+  assert.equal(f.loads, 1);
+  assert.deepEqual(Array.from(f.runtime.configs), []);
+  const health = await (await fetch(f.origin)).json();
   assert.equal(health.data.service, "game-server");
   assert.equal(health.data.wallet, "online");
   assert.equal(f.renewals.length, 1);
-  await f.reload(f.make({ onMessage() {}, tick() {} }));
-  assert.equal(f.runtime.registry, registry);
-  assert.equal(f.loads, 3);
   const verify = (
-    actual: typeof import("../../game-server/src/create-handler.ts"),
+    actual: typeof import("../../game-server/src/create-handler"),
   ): GameHandlerExports => actual;
   void verify;
   const invalid = () => {
@@ -260,98 +239,49 @@ test("typed game boot retains its initial failure log, same registry and config 
   void invalid;
 });
 
-test("resident game boot preserves a pending tick and old socket request while a replacement updates the same listener", async (t) => {
-  const f = await boot(t),
-    tickGate = deferred(),
-    tickStarted = deferred(),
-    messageGate = deferred(),
-    messageStarted = deferred();
-  let oldTicks = 0,
-    newTicks = 0;
-  let retainedMessage: Buffer | undefined;
-  await f.reload(
-    f.make({
-      async tick() {
-        oldTicks++;
-        tickStarted.resolve();
-        await tickGate.promise;
-      },
-      async onMessage(ws, data) {
-        messageStarted.resolve();
-        await messageGate.promise;
-        retainedMessage = data;
-        ws.send("old request");
-      },
-    }),
-  );
+test("game boot does not overlap ticks while a WebSocket request arrives", async (t) => {
+  const tickGate = deferred(), tickStarted = deferred();
+  let ticks = 0;
+  const f = await boot(t, { handler: {
+    async tick() {
+      ticks++;
+      tickStarted.resolve();
+      await tickGate.promise;
+    },
+    onMessage(ws, data) { ws.send(String(data.length)); },
+  } });
   const timer = f.timer(1000);
   timer.work();
   await tickStarted.promise;
-  const pending = f.runtime.residentTick!.task,
-    ws = await f.connect(),
-    reply = new Promise<string>((resolve) => ws.once("message", (raw) => resolve(raw.toString())));
-  const request = encodeFrame(1105, { userId: 42 });
-  ws.send(request);
-  await messageStarted.promise;
+  const pending = f.runtime.residentTick!.task;
   try {
-    await assert.rejects(
-      f.reload({
-        createHandler: async () => {
-          throw Error("broken handler");
-        },
-      }),
-      /broken handler/,
-    );
-    assert.equal((await (await fetch(f.origin)).json()).data.service, "game-server");
-    await f.reload(
-      f.make({
-        onMessage: (peer) => peer.send("new handler"),
-        tick() {
-          newTicks++;
-        },
-      }),
-    );
     for (let count = 0; count < 10; count++) timer.work();
-    assert.equal(f.runtime.residentTick!.task, pending);
-    assert.equal(oldTicks, 1);
-    assert.equal(newTicks, 0);
-    tickGate.resolve();
-    await pending;
-    timer.work();
-    await f.runtime.residentTick!.task;
-    assert.equal(newTicks, 1);
-    messageGate.resolve();
-    assert.equal(await reply, "old request");
-    assert.deepEqual(retainedMessage, request);
-    const current = new Promise<string>((resolve) =>
-      ws.once("message", (raw) => resolve(raw.toString())),
-    );
-    ws.send("next");
-    assert.equal(await current, "new handler");
-    assert.equal(f.server.listening, true);
-    assert.equal(f.timer(1000), timer);
+    assert.equal(ticks, 1);
+    const ws = await f.connect();
+    const reply = once(ws, "message");
+    ws.send("request");
+    assert.equal((await reply)[0].toString(), "7");
   } finally {
     tickGate.resolve();
-    messageGate.resolve();
-    ws.close();
+    await pending;
   }
+  timer.work();
+  await f.runtime.residentTick!.task;
+  assert.equal(ticks, 2);
 });
 
 test(
   "native game sockets reject messages above the frame limit before dispatch",
   { timeout: 5000 },
   async (t) => {
-    const f = await boot(t);
     let messages = 0;
-    await f.reload(
-      f.make({
-        onMessage(peer, data) {
-          messages++;
-          peer.send(String(data.length));
-        },
-        tick() {},
-      }),
-    );
+    const f = await boot(t, { handler: {
+      onMessage(peer, data) {
+        messages++;
+        peer.send(String(data.length));
+      },
+      tick() {},
+    } });
     const ws = await f.connect();
     const reply = once(ws, "message");
     ws.send(Buffer.alloc(MAX_FRAME_BYTES));
@@ -387,37 +317,24 @@ test("expired game lease blocks HTTP and socket actions and renewal failures kee
 });
 
 test("game tick faults preserve scoped table diagnostics and shutdown clears the original timers and RPC", async (t) => {
-  const f = await boot(t),
-    table = { roomId: 700000 },
+  const table = { roomId: 700000 },
     error = Object.assign(Error("table failure"), { gameTable: table });
-  await f.reload(
-    f.make({
-      onMessage() {},
-      tick() {
-        throw error;
-      },
-    }),
-  );
+  let tickError: Error = error;
+  const f = await boot(t, { handler: {
+    onMessage() {},
+    tick() { throw tickError; },
+  } });
   f.timer(1000).work();
   await f.runtime.residentTick!.task;
   assert.equal(f.faults[0].error, error);
   assert.equal(f.faults[0].options.table, table);
   assert.equal(f.faults[0].options.fatal, false);
   const global = Error("global tick failure");
-  await f.reload(
-    f.make({
-      onMessage() {},
-      tick() {
-        throw global;
-      },
-    }),
-  );
+  tickError = global;
   f.timer(1000).work();
   await f.runtime.residentTick!.task;
   assert.equal(f.faults[1].error, global);
   assert.equal(f.faults[1].options.fatal, true);
-  for (const file of ["boot.ts", "registry.ts", "hot.ts", "websocket-server.ts"])
-    assert.equal(f.watch.skip!(file), true);
   await f.signals.get("SIGTERM")!();
   assert.equal(f.timers.size, 0);
   assert.equal(f.closed, 1);

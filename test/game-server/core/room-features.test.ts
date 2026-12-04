@@ -1,22 +1,17 @@
-import { fixtureGameContext } from "../../fixtures/game-context.ts";
-import type { PlayerSession } from "../../../shared/types.ts";
-import { importHotModule } from "../../../shared/hot-import.ts";
+import { fixtureGameContext } from "../../fixtures/game-context";
+import type { PlayerSession } from "../../../shared/types";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SeatGame } from "../../../game-server/src/core/SeatGame.ts";
-const { beginHandStats, finishHandStats, observerList, ranking, pushRanking } =
-  await importHotModule(
-    new URL("../../../game-server/src/core/room-features.ts", import.meta.url).href,
-    "room-runtime-regression",
-  );
-import { HoldemGame } from "../../../game-server/src/games/holdem/HoldemGame.ts";
+import { SeatGame } from "../../../game-server/src/core/SeatGame";
+import { beginHandStats, finishHandStats, observerList, ranking, pushRanking } from "../../../game-server/src/core/room-features";
+import { HoldemGame } from "../../../game-server/src/games/holdem/HoldemGame";
 import {
   createTexasTable,
   beginHand,
   onTexasAction,
-} from "../../../game-server/src/games/holdem/engine.ts";
-import { OP } from "../../../game-server/src/games/holdem/op.ts";
-import { PUSH, SEND } from "../../../game-server/src/messages.ts";
+} from "../../../game-server/src/games/holdem/engine";
+import { OP } from "../../../game-server/src/games/holdem/op";
+import { PUSH, SEND } from "../../../game-server/src/messages";
 
 function fixture() {
   const game = new SeatGame({
@@ -161,15 +156,11 @@ test("new game inherits robot, ranking and observer integration with room-local 
   );
   assert.ok(before.userList.every((row) => row.onTableFlag === 0 && row.totalHands === 1));
 
-  const { SeatGame: Reloaded } = await import(
-    new URL("../../../game-server/src/core/SeatGame.ts?v=shared-capabilities-test", import.meta.url)
-      .href
-  );
-  const updated = new Reloaded(game.config);
+  const updated = new SeatGame(game.config);
   const ledger = table.roomFeatures;
   messages.length = 0;
   assert.equal(
-    updated.onMessage(ctx, SEND.DATA_REPORT, { buttonCode: "realtime_rank_main_btn" }),
+    updated.onMessage(fixtureGameContext(ctx), SEND.DATA_REPORT, { buttonCode: "realtime_rank_main_btn" }),
     true,
   );
   assert.deepEqual(
@@ -179,7 +170,7 @@ test("new game inherits robot, ranking and observer integration with room-local 
   assert.deepEqual(messages[0].payload, before);
   assert.equal(table.roomFeatures, ledger);
   const other = updated.createTable(9870001, 987, {});
-  updated.onJoin({ ...ctx, table: other });
+  updated.onJoin(fixtureGameContext({ ...ctx, table: other }));
   assert.notEqual(other.roomFeatures, ledger);
   assert.equal(ranking(other).userList.length, 0);
   assert.equal(
@@ -294,30 +285,6 @@ test("empty and live ranking requests always return all client numeric fields", 
   assert.equal(ranking(table).totalTakeIn, 500);
 });
 
-test("statistics survive hot loading and message dependencies use the new version", async () => {
-  const { table, game, ctx } = fixture();
-  game.onSitDown(fixtureGameContext(ctx));
-  game.onCarryScore(fixtureGameContext({ ...ctx, body: { carryIn: 5 } }));
-  const before = ranking(table, 100);
-  for (const version of ["shared-feature-1", "shared-feature-2"]) {
-    const features = await import("../../../game-server/src/core/room-features.ts?v=" + version);
-    const messages = await import("../../../game-server/src/messages.ts?v=" + version);
-    const originalId = messages.PUSH.DZPK_PUSH_RANKINGLIST;
-    try {
-      // Mimic a version with an updated constant while the old one is cached.
-      messages.PUSH.DZPK_PUSH_RANKINGLIST = 50000;
-      const emitted = [];
-      features.handleRoomFeature(
-        { ...ctx, send: (id) => emitted.push(id) },
-        SEND.SEND_GAME_RANKING_REQ,
-      );
-      assert.equal(emitted[0], 50000);
-      assert.deepEqual(features.ranking(table, 100), before);
-    } finally {
-      messages.PUSH.DZPK_PUSH_RANKINGLIST = originalId;
-    }
-  }
-});
 
 test("ranking counts down eight hours from creation regardless of older configuration", () => {
   const { table } = fixture();
@@ -331,7 +298,7 @@ test("ranking counts down eight hours from creation regardless of older configur
   assert.equal(ranking(table, 700000).lastTime, 28200);
 });
 
-test("room ranking keeps all players through leaving, re-entry and hot reload for its entire lifetime", async () => {
+test("room ranking keeps all players through leaving, re-entry for its entire lifetime", async () => {
   const game = new HoldemGame();
   const table = game.createTable(700003, 19, { small_blind: 10, big_blind: 20 });
   const ledger = table.roomFeatures;
@@ -361,13 +328,7 @@ test("room ranking keeps all players through leaving, re-entry and hot reload fo
   assert.equal(table.observers.length, 0);
   assert.equal(table.roomFeatures, ledger);
 
-  const reloaded = await import(
-    new URL(
-      "../../../game-server/src/core/room-features.ts?v=whole-room-ledger-test",
-      import.meta.url,
-    ).href
-  );
-  const afterLeave = reloaded.ranking(table, table.createdAt + 4 * 3600000);
+  const afterLeave = ranking(table, table.createdAt + 4 * 3600000);
   assert.equal(afterLeave.userList.length, 2, "empty room retains both players");
   assert.equal(afterLeave.lastTime, 14400);
   assert.equal(afterLeave.totalTakeIn, 2000);
@@ -379,17 +340,17 @@ test("room ranking keeps all players through leaving, re-entry and hot reload fo
   const watcher = { userId: 3, name: "Watcher", wallet: 1000 };
   game.onJoin(fixtureGameContext(context(watcher)));
   assert.equal(
-    reloaded.ranking(table).userList.some((row) => row.uid === 3),
+    ranking(table).userList.some((row) => row.uid === 3),
     false,
   );
-  assert.equal(reloaded.ranking(table).obMemberList[0].uid, 3);
+  assert.equal(ranking(table).obMemberList[0].uid, 3);
   for (const session of [a, b]) {
     game.onJoin(fixtureGameContext(context(session)));
     game.onSitDown(fixtureGameContext(context(session)));
     game.onCarryScore(fixtureGameContext({ ...context(session), body: { carryIn: 10 } }));
   }
   finishByFolding();
-  const report = reloaded.ranking(table, table.expiresAt);
+  const report = ranking(table, table.expiresAt);
   assert.equal(report.lastTime, 0);
   assert.equal(report.totalHands, 2);
   assert.equal(report.totalTakeIn, 4000);
@@ -405,5 +366,5 @@ test("room ranking keeps all players through leaving, re-entry and hot reload fo
   assert.equal(table.roomFeatures, ledger);
   const another = createTexasTable(700004, 19, {});
   assert.notEqual(another.roomFeatures, ledger);
-  assert.deepEqual(reloaded.ranking(another).userList, [], "new rooms have independent rankings");
+  assert.deepEqual(ranking(another).userList, [], "new rooms have independent rankings");
 });

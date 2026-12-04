@@ -6,7 +6,7 @@ import {
   adaptRoomUiResponse,
   preventSeatedRoomExit,
   transferTournamentRoom,
-} from "../../client-web/src/room-ui-response.ts";
+} from "../../client-web/src/room-ui-response";
 
 const main = fs.readFileSync(
   new URL("../../static/client/2.0.1279/assets/main/index.88f4e.js", import.meta.url),

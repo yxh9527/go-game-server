@@ -1,4 +1,4 @@
-import type { GameContext } from "../../game-server/src/core/game-types.ts";
+import type { GameContext } from "../../game-server/src/core/game-types";
 
 /** Unit fixtures supply only dependencies exercised by that test. Production
  * handlers construct the full context; this adapter never enters production. */

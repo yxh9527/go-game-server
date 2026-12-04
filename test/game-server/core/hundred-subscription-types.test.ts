@@ -1,30 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../../fixtures/hot-history.mts";
-import { fixtureGameContext } from "../../fixtures/game-context.ts";
-import { createRegistry } from "../../../game-server/src/registry.ts";
-import { BaccaratGame } from "../../../game-server/src/games/baccarat/BaccaratGame.ts";
-import { seedRooms } from "../../../cache/rpc/seed.ts";
-import type { GameRuntime, RoomState } from "../../../shared/types.ts";
-import type { TableIO } from "../../../game-server/src/core/game-types.ts";
+import { fixtureGameContext } from "../../fixtures/game-context";
+import { createRegistry } from "../../../game-server/src/registry";
+import { BaccaratGame } from "../../../game-server/src/games/baccarat/BaccaratGame";
+import { seedRooms } from "../../../cache/rpc/seed";
+import type { GameRuntime, RoomState } from "../../../shared/types";
+import type { TableIO } from "../../../game-server/src/core/game-types";
 import type {
   HundredSubscriptionSession,
   HundredSubscriptionGame,
   HundredSubscriptionGameLookup,
-} from "../../../game-server/src/core/hundred-subscription-types.ts";
+} from "../../../game-server/src/core/hundred-subscription-types";
+import * as hundredSubscriptionsModule from "../../../game-server/src/core/hundred-subscriptions";
 
-function fixture() {
-  return historyFixture([
-    fileURLToPath(
-      new URL("../../../game-server/src/core/hundred-subscriptions.ts", import.meta.url),
-    ),
-  ]);
-}
 
 test("typed subscriptions preserve independent panel contexts, the selected room and unsettled bets across replacement", async () => {
-  const hot = fixture(),
-    game = new BaccaratGame(),
+  const game = new BaccaratGame(),
     registry = createRegistry(),
     configs = seedRooms();
   const runtime: GameRuntime = { env: "dev", registry, configs };
@@ -56,12 +47,8 @@ test("typed subscriptions preserve independent panel contexts, the selected room
   const gameOf: HundredSubscriptionGameLookup = (type) =>
     type === 58 ? (game as unknown as HundredSubscriptionGame) : null;
   const ioFor = (_table: RoomState) => io;
-  try {
-    hot.write(0);
-    const old = (await hot.load(
-      0,
-      0,
-    )) as typeof import("../../../game-server/src/core/hundred-subscriptions.ts");
+  {
+    const old = (hundredSubscriptionsModule) as typeof import("../../../game-server/src/core/hundred-subscriptions");
     const control = old.createHundredSubscriptions(runtime, gameOf, ioFor, () => {});
     const rooms = control.rooms(session, { roomType: 58 });
     assert.equal(rooms.length, 5);
@@ -77,8 +64,7 @@ test("typed subscriptions preserve independent panel contexts, the selected room
     const ctx = fixtureGameContext({ table, session, io, runtime, send() {} });
     assert.equal(game.placeBet(ctx, { params: [{ areaId: 1, total: 100 }] }), true);
     const bets = (table as ReturnType<typeof game.createTable>).playerBets;
-    hot.write(1);
-    const next = (await hot.load(0, 1)) as typeof old;
+    const next = hundredSubscriptionsModule;
     const replacement = next.createHundredSubscriptions(runtime, gameOf, ioFor, () => {});
     assert.equal(session.hundredSubscriptions, subscriptions);
     assert.equal(subscriptions.get(auxiliary.roomId), entry);
@@ -110,14 +96,11 @@ test("typed subscriptions preserve independent panel contexts, the selected room
     assert.equal(session.hundredInRoom, false);
     assert.equal(subscriptions.size, 0);
     assert.equal((main as ReturnType<typeof game.createTable>).visitors.has(42), false);
-  } finally {
-    hot.close();
   }
 });
 
 test("typed room discovery maps legacy duplicates onto the original active game and isolates agents across replacement", async () => {
-  const hot = fixture(),
-    game = new BaccaratGame(),
+  const game = new BaccaratGame(),
     registry = createRegistry(),
     configs = seedRooms();
   const runtime: GameRuntime = { env: "dev", registry, configs };
@@ -132,20 +115,15 @@ test("typed room discovery maps legacy duplicates onto the original active game 
   const hand = table.preparedHand,
     deck = table.deck,
     bets = table.playerBets;
-  try {
-    hot.write(0);
-    const old = (await hot.load(
-      0,
-      0,
-    )) as typeof import("../../../game-server/src/core/hundred-subscriptions.ts");
+  {
+    const old = (hundredSubscriptionsModule) as typeof import("../../../game-server/src/core/hundred-subscriptions");
     const first = old.configuredHundredRooms(runtime, game, { agentId: 7 });
     assert.equal(first.filter((room) => room.playMode === 0).length, 1);
     assert.equal(
       first.find((room) => room.playMode === 0),
       table,
     );
-    hot.write(1);
-    const next = (await hot.load(0, 1)) as typeof old;
+    const next = hundredSubscriptionsModule;
     assert.equal(
       next
         .configuredHundredRooms(runtime, game, { agentId: 7 })
@@ -181,7 +159,5 @@ test("typed room discovery maps legacy duplicates onto the original active game 
       /不属于当前实例/,
     );
     assert.equal(registry.tables.size, count);
-  } finally {
-    hot.close();
   }
 });

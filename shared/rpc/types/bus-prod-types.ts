@@ -1,4 +1,4 @@
-import type { BusListener } from "./rpcTypes.ts";
+import type { BusListener } from "./rpcTypes";
 
 export interface RedisSubscriber {
   on(event: "message", listener: (channel: string, message: string) => void): unknown;

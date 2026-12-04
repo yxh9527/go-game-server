@@ -1,5 +1,5 @@
-import type { StorageMatchDocument } from "../../shared/rpc/types/storage-transport-types.ts";
-import type { createMemoryStore } from "../rpc/store.ts";
+import type { StorageMatchDocument } from "../../shared/rpc/types/storage-transport-types";
+import type { createMemoryStore } from "../rpc/store";
 
 export interface DevelopmentSchedule extends Record<string, unknown> {
   id: number;

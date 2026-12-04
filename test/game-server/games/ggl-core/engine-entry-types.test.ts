@@ -1,18 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import type { RoomState } from "../../../../shared/types.ts";
-import type { GameContext } from "../../../../game-server/src/core/game-types.ts";
-import type { SlotsTable } from "../../../../game-server/src/core/slots-types.ts";
+import type { RoomState } from "../../../../shared/types";
+import type { GameContext } from "../../../../game-server/src/core/game-types";
+import type { SlotsTable } from "../../../../game-server/src/core/slots-types";
 import type {
   ScratchEngineContext,
   ScratchEngineOptions,
   ScratchEngineSession,
   ScratchRequest,
   ScratchTicketService,
-} from "../../../../game-server/src/games/ggl-core/engine-types.ts";
-import * as engine from "../../../../game-server/src/games/ggl-core/engine.ts";
-import { GglMjhlGame } from "../../../../game-server/src/games/ggl-mjhl/GglMjhlGame.ts";
-import { GglQueenGame } from "../../../../game-server/src/games/ggl-queen/GglQueenGame.ts";
+} from "../../../../game-server/src/games/ggl-core/engine-types";
+import * as engine from "../../../../game-server/src/games/ggl-core/engine";
+import { GglMjhlGame } from "../../../../game-server/src/games/ggl-mjhl/GglMjhlGame";
+import { GglQueenGame } from "../../../../game-server/src/games/ggl-queen/GglQueenGame";
 
 test("actual scratch engine exports require concrete ticket tables and services while keeping client requests unknown", () => {
   const verify = (

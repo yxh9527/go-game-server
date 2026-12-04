@@ -1,5 +1,5 @@
 import type { EventEmitter } from "node:events";
-import type { SessionRedis, RedisSubscriber } from "./bus-prod-types.ts";
+import type { SessionRedis, RedisSubscriber } from "./bus-prod-types";
 
 export interface LeaseAccount {
   agentId?: number;

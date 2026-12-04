@@ -3,9 +3,9 @@ import type {
   MatchLifecycleState,
   MatchLifecycleResponse,
   MatchStartContext,
-} from "./lifecycle-types.ts";
-import type { MatchPaymentEntry } from "./registration-types.ts";
-import type { TournamentTermination } from "../../shared/tournament-projection-types.ts";
+} from "./lifecycle-types";
+import type { MatchPaymentEntry } from "./registration-types";
+import type { TournamentTermination } from "../../shared/tournament-projection-types";
 
 /** Pause/archive are invoked with the already authenticated scope. Terminate
  * additionally retains its original runtime actor/reason validator. */
@@ -32,7 +32,7 @@ export interface MatchManagementTransaction {
     work: (row: MatchLifecycleRow, state: MatchManagementState) => T | PromiseLike<T>,
   ): Promise<T>;
 }
-export type MatchManagementView = ReturnType<typeof import("./admin-match.ts").adminMatch>;
+export type MatchManagementView = ReturnType<typeof import("./admin-match").adminMatch>;
 export interface MatchManagementContext {
   withMatch: MatchManagementTransaction;
   now(): number;

@@ -9,7 +9,7 @@ import {
   importFiles,
   nativeExtension,
   syncAssets,
-} from "../../scripts/sync-client-assets.ts";
+} from "../../scripts/sync-client-assets";
 
 async function fixture(t, { responseOverrides = {} }: Record<string, any> = {}) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "gogame-assets-"));

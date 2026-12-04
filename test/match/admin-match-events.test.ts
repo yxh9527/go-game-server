@@ -1,16 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../fixtures/hot-history.mts";
-import { createAdminMatchEvents } from "../fixtures/legacy-match-ui/admin-forms.ts";
-import { createAdminSubmissions } from "../fixtures/legacy-match-ui/admin-submissions.ts";
+import { createAdminMatchEvents } from "../fixtures/legacy-match-ui/admin-forms";
+import { createAdminSubmissions } from "../fixtures/legacy-match-ui/admin-submissions";
 import type {
   AdminMatchEventContext,
   AdminMatchEventElements,
   AdminMatchEventState,
-} from "../fixtures/legacy-match-ui/admin-match-event-types.ts";
-import type { AdminFieldData } from "../fixtures/legacy-match-ui/admin-field-types.ts";
+} from "../fixtures/legacy-match-ui/admin-match-event-types";
+import type { AdminFieldData } from "../fixtures/legacy-match-ui/admin-field-types";
 
 function fixture() {
   const state: AdminMatchEventState = {
@@ -195,39 +193,27 @@ test("blind saves retain original name and parsed plan, keep the form lock, and 
   assert.equal(x.locks.stats().pendingForms, 0);
 });
 
-test("a pending match save across real module replacement keeps the original form lock and cannot close a newer editor", async () => {
-  const hot = historyFixture([
-      fileURLToPath(new URL("../fixtures/legacy-match-ui/admin-forms.ts", import.meta.url)),
-    ]),
-    x = fixture();
-  try {
-    hot.write(0);
-    const old: typeof import("../fixtures/legacy-match-ui/admin-forms.ts") = await hot.load(0, 0),
-      first = old.createAdminMatchEvents(x.context);
-    first.submitMatch(x.event);
-    assert.equal(x.requests[0].path, "/matches/9");
-    hot.write(1);
-    const next: typeof old = await hot.load(0, 1);
-    assert.notEqual(old.createAdminMatchEvents, next.createAdminMatchEvents);
-    const current = next.createAdminMatchEvents(x.context);
-    current.closeMatch();
-    x.state.matchId = 10;
-    current.submitMatch(x.event);
-    assert.equal(x.requests.length, 1);
-    x.requests[0].resolve({ saved: true });
-    await assert.rejects(x.pending[0], { staleAdminRequest: true });
-    assert.deepEqual(x.hidden, ["match"]);
-    assert.equal(x.loads, 0);
-    current.submitMatch(x.event);
-    assert.equal(x.requests[1].path, "/matches/10");
-    x.requests[1].resolve({ saved: true });
-    await x.pending[1];
-    assert.equal(x.loads, 1);
-    assert.equal(x.locks.stats().pendingForms, 0);
-    assert.equal(x.requests.length, 2);
-  } finally {
-    hot.close();
-  }
+test("a pending match save keeps the original form lock and cannot close a newer editor", async () => {
+  const x = fixture();
+  const first = createAdminMatchEvents(x.context);
+  first.submitMatch(x.event);
+  assert.equal(x.requests[0].path, "/matches/9");
+  const current = createAdminMatchEvents(x.context);
+  current.closeMatch();
+  x.state.matchId = 10;
+  current.submitMatch(x.event);
+  assert.equal(x.requests.length, 1);
+  x.requests[0].resolve({ saved: true });
+  await assert.rejects(x.pending[0], { staleAdminRequest: true });
+  assert.deepEqual(x.hidden, ["match"]);
+  assert.equal(x.loads, 0);
+  current.submitMatch(x.event);
+  assert.equal(x.requests[1].path, "/matches/10");
+  x.requests[1].resolve({ saved: true });
+  await x.pending[1];
+  assert.equal(x.loads, 1);
+  assert.equal(x.locks.stats().pendingForms, 0);
+  assert.equal(x.requests.length, 2);
 });
 
 test("identity changes and close actions reject old responses while original match changes are forwarded without rewriting them", async () => {

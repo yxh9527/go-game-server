@@ -7,7 +7,7 @@ import {
   hallCardAssets,
   hallRoomTileAssets,
   syncHallCardAssets,
-} from "../../scripts/sync-hall-card-assets.ts";
+} from "../../scripts/sync-hall-card-assets";
 
 const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jB9kAAAAASUVORK5CYII=",

@@ -1,23 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import express from "express";
 import type { RequestHandler } from "express";
-import { historyFixture } from "../fixtures/hot-history.mts";
 import {
   tournamentEliminationOrder,
   validateTournamentFinalRanks,
-} from "../../shared/tournament-ranking.ts";
-import { terminationRequest } from "../../match/src/termination-request.ts";
+} from "../../shared/tournament-ranking";
+import { terminationRequest } from "../../match/src/termination-request";
 import type {
   TournamentSnapshotEntry,
   TournamentAdminActor,
   TournamentProjectionState,
   TournamentAdminRuntime,
   TournamentAdminRequest,
-} from "../../shared/tournament-projection-types.ts";
+} from "../../shared/tournament-projection-types";
+import { tournamentSnapshot } from "../../shared/tournament-snapshot";
+import { adminMatch } from "../../match/src/admin-match";
+import { createAdminScope } from "../../match/src/admin-scope";
 
 test("tournament contracts preserve ranked object identity and reject invalid input without normalizing numeric strings", () => {
   const a = { uid: 10, point: 0, openingPoint: 100, owner: { key: "retained" } },
@@ -49,12 +50,7 @@ test("tournament contracts preserve ranked object identity and reject invalid in
   void verify;
 });
 
-test("real projection module replacement reads current registration status while retaining original state and receipt ownership", async () => {
-  const hot = historyFixture(
-    ["../../shared/tournament-snapshot.ts", "../../match/src/admin-match.ts"].map((file) =>
-      fileURLToPath(new URL(file, import.meta.url)),
-    ),
-  );
+test("tournament projection reads current registration status while retaining original state and receipt ownership", async () => {
   const receipt = { key: "original-charge", paidGold: 100 },
     entry = {
       userId: 11,
@@ -90,50 +86,35 @@ test("real projection module replacement reads current registration status while
     registrations = state.registrations,
     tables = state.tables,
     clock = state.clock;
-  try {
-    hot.write(0);
-    const old: typeof import("../../shared/tournament-snapshot.ts") = await hot.load(0, 0),
-      oldAdmin: typeof import("../../match/src/admin-match.ts") = await hot.load(1, 0);
-    assert.deepEqual(
-      old.tournamentSnapshot(row, state).players.map((player) => player.player_id),
-      [11],
-    );
-    assert.equal(oldAdmin.adminMatch(row, state, 200).admin.refundsPending, 1);
-    hot.write(1);
-    const next: typeof old = await hot.load(0, 1),
-      nextAdmin: typeof oldAdmin = await hot.load(1, 1);
-    assert.notEqual(old.tournamentSnapshot, next.tournamentSnapshot);
-    entry.status = "refunded";
-    pending.status = "registered";
-    state.seq = 5;
-    const current = next.tournamentSnapshot(row, state),
-      retained = old.tournamentSnapshot(row, state);
-    assert.deepEqual(current, retained);
-    assert.deepEqual(
-      current.players.map((player) => player.player_id),
-      [12],
-    );
-    assert.equal(current.sequence, 5);
-    assert.equal(current.tables, tables);
-    assert.equal(current.match.tournament_clock, clock);
-    assert.equal(current.match.privateMarker, row.privateMarker);
-    assert.equal(nextAdmin.adminMatch(row, state, 200).admin.refundsPending, 0);
-    assert.equal(oldAdmin.adminMatch(row, state, 200).admin.refundsCompleted, 1);
-    assert.equal(state.registrations, registrations);
-    assert.equal(state.registrations?.[11], entry);
-    assert.equal(entry.receipt, receipt);
-    assert.equal(row.state, 2);
-    assert.equal("receipt" in current.players[0], false);
-    assert.equal("tournament_clock" in row, false);
-  } finally {
-    hot.close();
-  }
+  assert.deepEqual(
+    tournamentSnapshot(row, state).players.map((player) => player.player_id),
+    [11],
+  );
+  assert.equal(adminMatch(row, state, 200).admin.refundsPending, 1);
+  entry.status = "refunded";
+  pending.status = "registered";
+  state.seq = 5;
+  const current = tournamentSnapshot(row, state);
+
+  assert.deepEqual(
+    current.players.map((player) => player.player_id),
+    [12],
+  );
+  assert.equal(current.sequence, 5);
+  assert.equal(current.tables, tables);
+  assert.equal(current.match.tournament_clock, clock);
+  assert.equal(current.match.privateMarker, row.privateMarker);
+  assert.equal(adminMatch(row, state, 200).admin.refundsPending, 0);
+  assert.equal(adminMatch(row, state, 200).admin.refundsCompleted, 1);
+  assert.equal(state.registrations, registrations);
+  assert.equal(state.registrations?.[11], entry);
+  assert.equal(entry.receipt, receipt);
+  assert.equal(row.state, 2);
+  assert.equal("receipt" in current.players[0], false);
+  assert.equal("tournament_clock" in row, false);
 });
 
-test("real admin-scope replacement keeps an accepted HTTP request scope while new requests use the new configured agent key", async () => {
-  const hot = historyFixture([
-    fileURLToPath(new URL("../../match/src/admin-scope.ts", import.meta.url)),
-  ]);
+test("admin scope keeps an accepted HTTP request scope while new requests use the new configured agent key", async () => {
   const config = { admin_agents: [{ agent_id: 7, token: "first-agent-key" }] },
     runtime: TournamentAdminRuntime = { env: "prod", config };
   let active!: RequestHandler,
@@ -163,9 +144,7 @@ test("real admin-scope replacement keeps an accepted HTTP request scope while ne
   );
   const server = http.createServer(app);
   try {
-    hot.write(0);
-    const old: typeof import("../../match/src/admin-scope.ts") = await hot.load(0, 0);
-    active = old.createAdminScope(runtime);
+    active = createAdminScope(runtime);
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const origin = "http://127.0.0.1:" + (server.address() as AddressInfo).port;
     const pending = fetch(origin + "/matches", {
@@ -173,10 +152,7 @@ test("real admin-scope replacement keeps an accepted HTTP request scope while ne
     });
     await entered;
     config.admin_agents = [{ agent_id: 8, token: "second-agent-key" }];
-    hot.write(1);
-    const next: typeof old = await hot.load(0, 1);
-    assert.notEqual(old.createAdminScope, next.createAdminScope);
-    active = next.createAdminScope(runtime);
+    active = createAdminScope(runtime);
     const current = await fetch(origin + "/matches", {
       headers: { "X-Admin-Token": "second-agent-key" },
     });
@@ -196,6 +172,5 @@ test("real admin-scope replacement keeps an accepted HTTP request scope while ne
     release();
     server.closeAllConnections();
     if (server.listening) await new Promise<void>((resolve) => server.close(() => resolve()));
-    hot.close();
   }
 });

@@ -1,5 +1,5 @@
-import type { createAdminSubmissions } from "./admin-submissions.ts";
-import type { AdminRefreshTicket } from "./admin-client-types.ts";
+import type { createAdminSubmissions } from "./admin-submissions";
+import type { AdminRefreshTicket } from "./admin-client-types";
 
 export interface AdminUiError {
   staleAdminRequest?: unknown;

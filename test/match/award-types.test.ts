@@ -1,18 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../fixtures/hot-history.mts";
-import { processTournamentAwards } from "../../match/src/payments.ts";
-import { validateTournamentFinalRanks } from "../../shared/tournament-ranking.ts";
-import { isTournamentParticipant } from "../../shared/tournament-snapshot.ts";
+import { processTournamentAwards } from "../../match/src/payments";
+import { validateTournamentFinalRanks } from "../../shared/tournament-ranking";
+import { isTournamentParticipant } from "../../shared/tournament-snapshot";
 import type {
   MatchAwardContext,
   MatchAwardRow,
   MatchAwardState,
   MatchAwardTransaction,
   MatchPrize,
-} from "../../match/src/award-types.ts";
-import type { MatchAwardPlan, MatchPaymentReceipt } from "../../match/src/registration-types.ts";
+} from "../../match/src/award-types";
+import type { MatchAwardPlan, MatchPaymentReceipt } from "../../match/src/registration-types";
 
 function fixture() {
   const row: MatchAwardRow = {
@@ -78,11 +76,8 @@ test("award contracts constrain prize amounts, statuses and unverified receipts"
   assert.equal(typeof processTournamentAwards, "function");
 });
 
-test("real award replacement retains original paid prizes after lost notification and cleanup replies without another authority payment", async () => {
-  const hot = historyFixture([
-      fileURLToPath(new URL("../../match/src/payments.ts", import.meta.url)),
-    ]),
-    x = fixture();
+test("award retries retain original paid prizes after lost notification and cleanup replies without another authority payment", async () => {
+  const x = fixture();
   let release!: () => void,
     started!: () => void,
     delivery = 0,
@@ -134,17 +129,12 @@ test("real award replacement retains original paid prizes after lost notificatio
   };
   const tables = x.state.tables;
   try {
-    hot.write(0);
-    const old: typeof import("../../match/src/payments.ts") = await hot.load(0, 0);
-    const pending = old.processTournamentAwards(9, x.context);
+    const pending = processTournamentAwards(9, x.context);
     const rejected = assert.rejects(pending, /lost award notification/);
     await accepted;
     const prizes = x.state.prizes!,
       originalPlans = prizes.map((prize) => prize.plan);
     assert.equal(prizes[0].status, "pending");
-    hot.write(1);
-    const next: typeof old = await hot.load(0, 1);
-    assert.notEqual(old.processTournamentAwards, next.processTournamentAwards);
     release();
     await rejected;
     assert.equal(x.state.prizes, prizes);
@@ -154,13 +144,13 @@ test("real award replacement retains original paid prizes after lost notificatio
     );
     assert.equal(prizes[0].receipt, receipts[0]);
     assert.equal(x.state.awardsNotified, undefined);
-    await assert.rejects(next.processTournamentAwards(9, x.context), /lost cleanup reply/);
+    await assert.rejects(processTournamentAwards(9, x.context), /lost cleanup reply/);
     assert.equal(x.state.awardsNotified, true);
     assert.equal(x.state.awardsDeliveryVersion, 2);
     assert.equal(x.state.tables, tables);
     assert.equal(x.state.tablesReleased, undefined);
-    await old.processTournamentAwards(9, x.context);
-    await next.processTournamentAwards(9, x.context);
+    await processTournamentAwards(9, x.context);
+    await processTournamentAwards(9, x.context);
     assert.equal(plans.length, 2);
     assert.equal(delivery, 2);
     assert.equal(cleanups, 2);
@@ -182,7 +172,6 @@ test("real award replacement retains original paid prizes after lost notificatio
     assert.deepEqual(x.notices, [{ released: true }]);
   } finally {
     release();
-    hot.close();
   }
 });
 

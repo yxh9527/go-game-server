@@ -1,7 +1,7 @@
-import type { RoomState, GameDefinition } from "../../../shared/types.ts";
-import type { WalletSession } from "../wallet/types.ts";
-import type { GameSend } from "./game-types.ts";
-import type { HundredBet } from "./hundred-types.ts";
+import type { RoomState, GameDefinition } from "../../../shared/types";
+import type { WalletSession } from "../wallet/types";
+import type { GameSend } from "./game-types";
+import type { HundredBet } from "./hundred-types";
 
 export interface TableOwnerSettings {
   betTime: number;

@@ -1,22 +1,22 @@
-import { fixtureGameContext } from "../../../fixtures/game-context.ts";
-import type { GameRuntime } from "../../../../shared/types.ts";
-import type { ScratchHistoryContext } from "../../../../game-server/src/games/ggl-core/history-types.ts";
+import { fixtureGameContext } from "../../../fixtures/game-context";
+import type { GameRuntime } from "../../../../shared/types";
+import type { ScratchHistoryContext } from "../../../../game-server/src/games/ggl-core/history-types";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadGames } from "../../../../game-server/src/games/catalog.ts";
+import { loadGames } from "../../../../game-server/src/games/catalog";
 import {
   prizeFromMask,
   WIN_MULTIPLIERS,
   ERROR,
-} from "../../../../game-server/src/games/ggl-core/rules.ts";
-import { createScratchTickets } from "../../../../cache/game-server/scratch-tickets.ts";
-import { LocalWallet } from "../../../../cache/wallet/LocalWallet.ts";
-import type { FaultWallet } from "../../../fixtures/fault-wallet.ts";
-import { list } from "../../../../game-server/src/games/ggl-core/history.ts";
-import { createHandler } from "../../../../game-server/src/create-handler.ts";
-import { createRegistry } from "../../../../game-server/src/registry.ts";
-import { encodeFrame, decodeFrame } from "../../../../game-server/src/codec.ts";
-const games = await loadGames("scratch-tests");
+} from "../../../../game-server/src/games/ggl-core/rules";
+import { createScratchTickets } from "../../../../cache/game-server/scratch-tickets";
+import { LocalWallet } from "../../../../cache/wallet/LocalWallet";
+import type { FaultWallet } from "../../../fixtures/fault-wallet";
+import { list } from "../../../../game-server/src/games/ggl-core/history";
+import { createHandler } from "../../../../game-server/src/create-handler";
+import { createRegistry } from "../../../../game-server/src/registry";
+import { encodeFrame, decodeFrame } from "../../../../game-server/src/codec";
+const games = await loadGames();
 const mask = (n) => [...Array(n).fill(1), ...Array(20 - n).fill(8)];
 function fixture(type = 61, wins = 9) {
   const game = games.byRoomType.get(type),
@@ -352,15 +352,6 @@ test("production history queries scoped ES through data-center and caches the re
   assert.equal((await list(historyCtx)).winInfo.length, 1);
   assert.equal(queries, 1);
 });
-test("versioned scratch game and base reload while preserving resident inventory", async () => {
-  for (const version of ["scratch-hot-1", "scratch-hot-2"]) {
-    const { SlotsGame } = await import(
-      "../../../../game-server/src/core/SlotsGame.ts?v=" + version
-    );
-    for (const type of [61, 63])
-      assert.ok((await loadGames(version)).byRoomType.get(type) instanceof SlotsGame);
-  }
-});
 
 test("concurrent sessions and both games share one account wallet queue", async () => {
   const f = fixture(61, 0),
@@ -484,7 +475,6 @@ test("native handler routes 6121 correctly and every scratch wallet push is nume
       registry,
       configs: [row],
       findConfig: () => row,
-      hotVersion: "scratch-handler-" + type,
       gateway: {
         async getUserInfo() {
           return { userId: 9, agentId: 1, nickName: "scratch-player" };

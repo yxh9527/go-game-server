@@ -2,15 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../fixtures/hot-history.mts";
 import {
   panelGameStatRows,
   renderPanelGameStats,
   updatePanelGameTab,
   adaptPlayerPanelResponse,
-} from "../../client-web/src/player-panel-response.ts";
-import * as panelHelpers from "../../client-web/src/player-panel-response.ts";
+} from "../../client-web/src/player-panel-response";
+import * as panelHelpers from "../../client-web/src/player-panel-response";
 import type {
   NativePanelNode,
   NativePanelLabel,
@@ -21,7 +19,7 @@ import type {
   NativeAvatarTarget,
   NativePanelRateKey,
   NativePanelCountKey,
-} from "../../client-web/src/player-panel-types.ts";
+} from "../../client-web/src/player-panel-types";
 
 const data = {
   playerId: 42,
@@ -347,97 +345,73 @@ test("native panel contracts preserve additional profile fields and constrain av
   void verify;
 });
 
-test("real panel helper replacement retains avatar revision ownership and rejects delayed callbacks for the same or another player", async () => {
-  const hot = historyFixture([
-    fileURLToPath(new URL("../../client-web/src/player-panel-response.ts", import.meta.url)),
-  ]);
+test("panel avatar loading retains avatar revision ownership and rejects delayed callbacks for the same or another player", async () => {
   const panel: NativeAvatarPanel = { data: { playerId: 42 }, node: { active: true } },
     sprite: NativeAvatarSprite<string> = { spriteFrame: "initial", isValid: true };
   const loads: { url: string; target: NativeAvatarTarget<string> }[] = [],
     load = (url: string, target: NativeAvatarTarget<string>) => {
       loads.push({ url, target });
     };
-  try {
-    hot.write(0);
-    const old: typeof panelHelpers = await hot.load(0, 0);
-    old.loadPanelAvatar(panel, sprite, "same-player-old", load);
-    hot.write(1);
-    const next: typeof panelHelpers = await hot.load(0, 1);
-    assert.notEqual(old.loadPanelAvatar, next.loadPanelAvatar);
-    next.loadPanelAvatar(panel, sprite, "same-player-new", load);
-    assert.equal(panel.__avatarRevision, 2);
-    loads[1].target.spriteFrame = "new-frame";
-    loads[0].target.spriteFrame = "late-old-frame";
-    assert.equal(sprite.spriteFrame, "new-frame");
-    assert.equal(loads[0].target.isValid, false);
-    panel.data = { playerId: 43 };
-    next.loadPanelAvatar(panel, sprite, "other-player", load);
-    assert.equal(sprite.spriteFrame, null);
-    loads[1].target.spriteFrame = "late-previous-player";
-    assert.equal(sprite.spriteFrame, null);
-    loads[2].target.spriteFrame = "other-frame";
-    assert.equal(sprite.spriteFrame, "other-frame");
-    panel.node!.active = false;
-    loads[2].target.spriteFrame = "after-close";
-    assert.equal(sprite.spriteFrame, "other-frame");
-    assert.equal(loads[2].target.isValid, false);
-    panel.data = null;
-    assert.equal(loads[2].target.isValid, null);
-    loads[2].target.spriteFrame = "after-clear";
-    assert.equal(sprite.spriteFrame, "other-frame");
-    assert.deepEqual(
-      loads.map((item) => item.url),
-      ["same-player-old", "same-player-new", "other-player"],
-    );
-  } finally {
-    hot.close();
-  }
+  panelHelpers.loadPanelAvatar(panel, sprite, "same-player-old", load);
+  panelHelpers.loadPanelAvatar(panel, sprite, "same-player-new", load);
+  assert.equal(panel.__avatarRevision, 2);
+  loads[1].target.spriteFrame = "new-frame";
+  loads[0].target.spriteFrame = "late-old-frame";
+  assert.equal(sprite.spriteFrame, "new-frame");
+  assert.equal(loads[0].target.isValid, false);
+  panel.data = { playerId: 43 };
+  panelHelpers.loadPanelAvatar(panel, sprite, "other-player", load);
+  assert.equal(sprite.spriteFrame, null);
+  loads[1].target.spriteFrame = "late-previous-player";
+  assert.equal(sprite.spriteFrame, null);
+  loads[2].target.spriteFrame = "other-frame";
+  assert.equal(sprite.spriteFrame, "other-frame");
+  panel.node!.active = false;
+  loads[2].target.spriteFrame = "after-close";
+  assert.equal(sprite.spriteFrame, "other-frame");
+  assert.equal(loads[2].target.isValid, false);
+  panel.data = null;
+  assert.equal(loads[2].target.isValid, null);
+  loads[2].target.spriteFrame = "after-clear";
+  assert.equal(sprite.spriteFrame, "other-frame");
+  assert.deepEqual(
+    loads.map((item) => item.url),
+    ["same-player-old", "same-player-new", "other-player"],
+  );
 });
 
-test("real panel helper replacement reuses original cells and scroll state, then destroys only its obsolete owned root", async () => {
-  const hot = historyFixture([
-    fileURLToPath(new URL("../../client-web/src/player-panel-response.ts", import.meta.url)),
-  ]);
+test("panel rendering reuses original cells and scroll state, then destroys only its obsolete owned root", async () => {
   const { cc, panel, content } = scene(),
     state: typeof panel & NativeStatsPanel = panel;
-  try {
-    hot.write(0);
-    const old: typeof panelHelpers = await hot.load(0, 0);
-    assert.equal(old.renderPanelGameStats(state, cc, 24, old.panelGameStatRows), true);
-    const owned = state.__gogameNativeStats!,
-      root = owned.root,
-      cells = [...owned.items],
-      scroll = owned.scroll,
-      title = cells[0].getChildByName("title")!.getComponent(cc.Label)! as NativePanelLabel;
-    const oldCaption = title.beforI18nStringChangeFunc;
-    owned.content.setPosition(0, 158);
-    hot.write(1);
-    const next: typeof panelHelpers = await hot.load(0, 1);
-    assert.notEqual(old.renderPanelGameStats, next.renderPanelGameStats);
-    state.data = { ...data, manualBetHands: 3, manualBetPercent: 100 };
-    next.renderPanelGameStats(state, cc, 24, next.panelGameStatRows);
-    assert.equal(state.__gogameNativeStats, owned);
-    assert.equal(owned.root, root);
-    assert.equal(owned.scroll, scroll);
-    assert.deepEqual(owned.items, cells);
-    assert.equal((owned.content as typeof content).y, 158);
-    assert.equal((scroll as InstanceType<ReturnType<typeof scene>["cc"]["ScrollView"]>).tops, 1);
-    assert.notEqual(title.beforI18nStringChangeFunc, oldCaption);
-    assert.equal(owned.items[2].getChildByName("value")!.getComponent(cc.Label)!.string, "100%");
-    const replacement = new cc.Node("base_info"),
-      original = new cc.Node("content");
-    original.addChild(new cc.Node("item_0"));
-    replacement.addChild(original);
-    panel.menu_views_0.children[0].children[0] = replacement;
-    next.renderPanelGameStats(state, cc, 26, next.panelGameStatRows);
-    assert.equal(root.isValid, false);
-    assert.notEqual(state.__gogameNativeStats!.root, root);
-    assert.equal(state.__gogameNativeStats!.base, replacement);
-    assert.equal(original.active, false);
-    assert.equal(next.renderPanelGameStats(state, cc, 19, next.panelGameStatRows), false);
-    assert.equal(original.active, true);
-    assert.equal(state.__gogameNativeStats!.root.active, false);
-  } finally {
-    hot.close();
-  }
+  assert.equal(panelHelpers.renderPanelGameStats(state, cc, 24, panelHelpers.panelGameStatRows), true);
+  const owned = state.__gogameNativeStats!,
+    root = owned.root,
+    cells = [...owned.items],
+    scroll = owned.scroll,
+    title = cells[0].getChildByName("title")!.getComponent(cc.Label)! as NativePanelLabel;
+  const oldCaption = title.beforI18nStringChangeFunc;
+  owned.content.setPosition(0, 158);
+  state.data = { ...data, manualBetHands: 3, manualBetPercent: 100 };
+  panelHelpers.renderPanelGameStats(state, cc, 24, panelHelpers.panelGameStatRows);
+  assert.equal(state.__gogameNativeStats, owned);
+  assert.equal(owned.root, root);
+  assert.equal(owned.scroll, scroll);
+  assert.deepEqual(owned.items, cells);
+  assert.equal((owned.content as typeof content).y, 158);
+  assert.equal((scroll as InstanceType<ReturnType<typeof scene>["cc"]["ScrollView"]>).tops, 1);
+  assert.notEqual(title.beforI18nStringChangeFunc, oldCaption);
+  assert.equal(owned.items[2].getChildByName("value")!.getComponent(cc.Label)!.string, "100%");
+  const replacement = new cc.Node("base_info"),
+    original = new cc.Node("content");
+  original.addChild(new cc.Node("item_0"));
+  replacement.addChild(original);
+  panel.menu_views_0.children[0].children[0] = replacement;
+  panelHelpers.renderPanelGameStats(state, cc, 26, panelHelpers.panelGameStatRows);
+  assert.equal(root.isValid, false);
+  assert.notEqual(state.__gogameNativeStats!.root, root);
+  assert.equal(state.__gogameNativeStats!.base, replacement);
+  assert.equal(original.active, false);
+  assert.equal(panelHelpers.renderPanelGameStats(state, cc, 19, panelHelpers.panelGameStatRows), false);
+  assert.equal(original.active, true);
+  assert.equal(state.__gogameNativeStats!.root.active, false);
 });

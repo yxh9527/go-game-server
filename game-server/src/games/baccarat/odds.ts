@@ -1,7 +1,7 @@
 // Enumerate rank/value counts, never future shoe order. First-card baccarat
 // exposes one card on each side; all unexposed cards remain unknown to pricing.
-import type { BaccaratExposed, BaccaratSettings } from "./types.ts";
-import type { CardShoePrices } from "../../core/card-shoe-types.ts";
+import type { BaccaratExposed, BaccaratSettings } from "./types";
+import type { CardShoePrices } from "../../core/card-shoe-types";
 const value = (rank: number): number => (rank >= 9 ? 0 : rank + 1);
 const tiers = [0, 1, 1, 1, 1, 1, 2, 2, 3, 1];
 

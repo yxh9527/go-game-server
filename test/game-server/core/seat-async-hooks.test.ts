@@ -1,13 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { importHotModule } from "../../../shared/hot-import.ts";
-const { SeatGame } = await importHotModule(
-  new URL("../../../game-server/src/core/SeatGame.ts", import.meta.url).href,
-  "seat-async-hooks",
-);
+import { SeatGame } from "../../../game-server/src/core/SeatGame";
+import type { GameTable } from "../../../shared/types";
+import type { SeatTickTable } from "../../../game-server/src/core/seat-tick-types";
+import { fixtureGameContext } from "../../fixtures/game-context";
 
 function fixture(mode) {
-  const game = new SeatGame({
+  const game = new SeatGame<GameTable & Pick<SeatTickTable, "mtt">>({
       id: "async-seat",
       kind: "normal",
       roomTypes: [19],
@@ -51,7 +50,7 @@ for (const mode of ["cash-play", "cash-start", "expired-play", "mtt-play", "mtt-
       calls++;
       return task;
     };
-    const pending = f.game.tick(f.ctx);
+    const pending = f.game.tick(fixtureGameContext(f.ctx));
     assert.equal(pending, task, "seat parent discarded async hook");
     assert.equal(calls, 1);
     release();
@@ -65,6 +64,6 @@ test("pending seat admission and paused matches still prevent engine hooks from 
     else f.table.admissionTask = Promise.resolve();
     f.game.playTick = () => assert.fail("blocked hand advanced");
     f.game.startRound = () => assert.fail("blocked hand started");
-    assert.equal(f.game.tick(f.ctx), undefined);
+    assert.equal(f.game.tick(fixtureGameContext(f.ctx)), undefined);
   }
 });

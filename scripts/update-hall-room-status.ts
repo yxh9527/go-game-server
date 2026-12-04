@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createRoomStatusView, hallCardImagePath } from "../hall/src/room-status-view.ts";
+import { createRoomStatusView, hallCardImagePath } from "../hall/src/room-status-view";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const chunks = path.join(root, "static/hall/_next/static/chunks");

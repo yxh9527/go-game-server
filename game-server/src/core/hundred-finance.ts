@@ -1,17 +1,17 @@
-import type { RoomState } from "../../../shared/types.ts";
-import type { HundredBet } from "./hundred-types.ts";
-import type { ResolvedWallet } from "../wallet/types.ts";
+import type { RoomState } from "../../../shared/types";
+import type { HundredBet } from "./hundred-types";
+import type { ResolvedWallet } from "../wallet/types";
 import type {
   AuthorityTable,
   AuthorityMetadata,
   AuthorityRound,
-} from "../wallet/authority-types.ts";
+} from "../wallet/authority-types";
 interface HundredFinanceTable {
   inning?: unknown;
   lotteryRound?: AuthorityRound & { inning: number };
 }
 // Shared by card, incremental-card and wheel games. Bots keep their room-only
-// wallet. Financial identity stays on the actual inning through hot updates.
+// wallet. Financial identity stays on the actual inning through settlement retries.
 export function financeRound(rawTable: RoomState) {
   const table = rawTable as unknown as HundredFinanceTable;
   const inning = Number(table.inning);

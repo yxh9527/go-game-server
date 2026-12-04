@@ -5,7 +5,7 @@ import type {
   HallCardSyncOptions,
   HallCardSyncReport,
   AssetSyncError,
-} from "./asset-sync-types.ts";
+} from "./asset-sync-types";
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // Matches the original hall's card preloader (module 2127), including jokers

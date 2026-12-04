@@ -2,45 +2,19 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
-import { rel } from "../../shared/hot-import.ts";
-import { env } from "../../shared/rpc/env.ts";
-import { installHotResolver } from "../../shared/hot-loader.ts";
-import { clientVersion, clientEndpointScript } from "../../shared/client-version.ts";
+import { env } from "../../shared/rpc/env";
+import { clientVersion, clientEndpointScript } from "../../shared/client-version";
 import type { Application, Response } from "express";
-import type { ClientDevelopmentPatch, ClientLanguageModule } from "./service-types.ts";
+import type { ClientLanguageModule } from "./service-types";
 export { clientVersion };
-installHotResolver();
-
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
 const CLIENT_DEV_PATCH = env.isDev
-  ? (await rel<ClientDevelopmentPatch>(import.meta.url, "../../cache/client-web/dev-patch.ts", v))
-      .CLIENT_DEV_PATCH
+  ? (await import("../../cache/client-web/dev-patch")).CLIENT_DEV_PATCH
   : "";
-const { adaptScratchMultiResponse } = await rel<typeof import("./scratch-multi-response.ts")>(
-  import.meta.url,
-  "./scratch-multi-response.ts",
-  v,
-);
-const { adaptHoldemReplayResponse } = await rel<typeof import("./holdem-replay-response.ts")>(
-  import.meta.url,
-  "./holdem-replay-response.ts",
-  v,
-);
-const { adaptPlayerPanelResponse } = await rel<typeof import("./player-panel-response.ts")>(
-  import.meta.url,
-  "./player-panel-response.ts",
-  v,
-);
-const { adaptRoomUiResponse } = await rel<typeof import("./room-ui-response.ts")>(
-  import.meta.url,
-  "./room-ui-response.ts",
-  v,
-);
-const { adaptHundredCleanupResponse } = await rel<typeof import("./hundred-cleanup-response.ts")>(
-  import.meta.url,
-  "./hundred-cleanup-response.ts",
-  v,
-);
+const { adaptScratchMultiResponse } = await import("./scratch-multi-response");
+const { adaptHoldemReplayResponse } = await import("./holdem-replay-response");
+const { adaptPlayerPanelResponse } = await import("./player-panel-response");
+const { adaptRoomUiResponse } = await import("./room-ui-response");
+const { adaptHundredCleanupResponse } = await import("./hundred-cleanup-response");
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const staticRoot = path.resolve(here, "../../static");

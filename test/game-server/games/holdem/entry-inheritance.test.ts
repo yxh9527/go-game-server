@@ -1,24 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import type { HoldemGameContext } from "../../../../game-server/src/games/holdem/entry-types.ts";
-import { createWallet } from "../../../../game-server/src/wallet/index.ts";
-import { historyFixture } from "../../../fixtures/hot-history.mts";
-import { SEND } from "../../../../game-server/src/messages.ts";
+import type { HoldemGameContext } from "../../../../game-server/src/games/holdem/entry-types";
+import { createWallet } from "../../../../game-server/src/wallet/index";
+import { SEND } from "../../../../game-server/src/messages";
+import * as HoldemGameModule from "../../../../game-server/src/games/holdem/HoldemGame";
 
 test("typed holdem inheritance retains the existing seats, carry reservations and concrete room response after replacement", async () => {
-  const runtime = historyFixture(
-    ["games/holdem/HoldemGame.ts", "core/SeatGame.ts", "core/GameBase.ts"].map((file) =>
-      fileURLToPath(new URL("../../../../game-server/src/" + file, import.meta.url)),
-    ),
-  );
   const wallet = createWallet({ mode: "local", local_balance: 0 });
-  try {
-    runtime.write(0);
-    const old = (await runtime.load(
-      "holdem/HoldemGame.ts",
-      0,
-    )) as typeof import("../../../../game-server/src/games/holdem/HoldemGame.ts");
+  {
+    const old = (HoldemGameModule) as typeof import("../../../../game-server/src/games/holdem/HoldemGame");
     const game = new old.HoldemGame();
     const row = { small_blind: 10, big_blind: 20, carry_min: 500 };
     const table = game.createTable(700000, 19, row),
@@ -52,8 +42,7 @@ test("typed holdem inheritance retains the existing seats, carry reservations an
     const seats = [...table.members],
       tokens = sessions.map((session) => wallet.carryRecord(session)!.token);
     assert.equal(table.phase, "starting");
-    runtime.write(1);
-    const next = (await runtime.load("holdem/HoldemGame.ts", 1)) as typeof old;
+    const next = HoldemGameModule;
     const replacement = new next.HoldemGame();
     const info = replacement.roomInfo(table);
     assert.equal(info.dzpk.bigBlind, 20);
@@ -69,7 +58,5 @@ test("typed holdem inheritance retains the existing seats, carry reservations an
     }
     assert.equal(table.hand, null);
     assert.equal(table.history, undefined);
-  } finally {
-    runtime.close();
   }
 });

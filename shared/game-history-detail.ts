@@ -1,14 +1,14 @@
-import type { ReplayReadRuntime } from "./holdem-replay-store-types.ts";
+import type { ReplayReadRuntime } from "./holdem-replay-store-types";
 import type {
   HistoryDetailIdentity,
   GameHistoryAccount,
   GameHistoryRequest,
   NativeHistoryDetail,
-} from "./game-history-detail-types.ts";
-import type { ReplayDetail } from "./holdem-replay-types.ts";
-import { queryHistory } from "./history-query.ts";
-import { queryHoldemReplay } from "./holdem-replay-store.ts";
-import { nativeHistorySnapshot } from "./native-history-snapshot.ts";
+} from "./game-history-detail-types";
+import type { ReplayDetail } from "./holdem-replay-types";
+import { queryHistory } from "./history-query";
+import { queryHoldemReplay } from "./holdem-replay-store";
+import { nativeHistorySnapshot } from "./native-history-snapshot";
 
 // The history transport validates the container; this existing record view is
 // used only to match the authenticated identity before rendering its detail.

@@ -1,12 +1,6 @@
-import { rel } from "../../rel.ts";
-import reelProfile from "./reel-config.ts";
-import type { ScratchSettings } from "../ggl-core/entry-types.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { DENOMINATIONS, WIN_MULTIPLIERS } = await rel<typeof import("../ggl-core/rules.ts")>(
-  import.meta.url,
-  "../ggl-core/rules.ts",
-  v,
-);
+import reelProfile from "./reel-config";
+import type { ScratchSettings } from "../ggl-core/entry-types";
+const { DENOMINATIONS, WIN_MULTIPLIERS } = await import("../ggl-core/rules");
 export default {
   id: "ggl-queen",
   name: "赏金女王",

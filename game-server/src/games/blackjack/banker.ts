@@ -13,32 +13,14 @@ import type {
   CasinoPlayerContext,
   CasinoBankerRequest,
   CasinoBankerList,
-} from "./types.ts";
-import type { GameSend } from "../../core/game-types.ts";
-import type { CasinoWalletFacade } from "./wallet-contract.ts";
-import type { WalletOutcome } from "../../wallet/types.ts";
-import { rel } from "../../rel.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { debit, credit, walletOf, walletSucceeded, walletBalance } = await rel<CasinoWalletFacade>(
-  import.meta.url,
-  "../../wallet/index.ts",
-  v,
-);
-const features = await rel<typeof import("../../core/room-features.ts")>(
-  import.meta.url,
-  "../../core/room-features.ts",
-  v,
-);
-const lifecycle = await rel<typeof import("../../core/room-lifecycle.ts")>(
-  import.meta.url,
-  "../../core/room-lifecycle.ts",
-  v,
-);
-const { userInfoOf } = await rel<typeof import("../../core/member.ts")>(
-  import.meta.url,
-  "../../core/member.ts",
-  v,
-);
+} from "./types";
+import type { GameSend } from "../../core/game-types";
+import type { CasinoWalletFacade } from "./wallet-contract";
+import type { WalletOutcome } from "../../wallet/types";
+const { debit, credit, walletOf, walletSucceeded, walletBalance } = ((await import("../../wallet/index")) as unknown as CasinoWalletFacade);
+const features = await import("../../core/room-features");
+const lifecycle = await import("../../core/room-lifecycle");
+const { userInfoOf } = await import("../../core/member");
 
 // Authority: original LiveBlackJack layout/scripts/banker/readMe TextAsset.
 export const REQUEST = { APPLY: 4509, CANCEL: 4510, CHANGE: 4511 };

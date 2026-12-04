@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadServiceConfig } from "../shared/rpc/env.ts";
+import { loadServiceConfig } from "../shared/rpc/env";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const publicConfig =
@@ -58,7 +58,7 @@ function prefix(
 }
 
 for (const svc of services) {
-  const child = spawn(process.execPath, [svc.file], {
+  const child = spawn(process.execPath, ["--import", "tsx", svc.file], {
     cwd: root,
     env: { ...process.env, GOGAME_ENV: "dev", IS_DEV: "1" },
     stdio: ["ignore", "pipe", "pipe"],

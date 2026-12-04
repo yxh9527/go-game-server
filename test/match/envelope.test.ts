@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { newEnvelope } from "../../match/src/envelope.ts";
+import { newEnvelope } from "../../match/src/envelope";
 
 test("envelope data is a json string", () => {
   const raw = newEnvelope("match_state", { id: 1, state: 1 });

@@ -1,4 +1,4 @@
-import type { CriticalTable } from "./types.ts";
+import type { CriticalTable } from "./types";
 import { randomInt } from "node:crypto";
 
 // Original GameCriticalHelpPanel: one mandatory-ante hand every configured
@@ -43,8 +43,8 @@ export function nextHandRules(table: CriticalTable, now = Date.now()) {
   const critical = Boolean(table.criticalFlag && now >= table.criticalAt!);
   if (critical) {
     const rules = criticalRules(table);
-    // Do not replay missed intervals after a room wakes up. Hot reload, joining
-    // and ordinary hands never reset this room-owned timestamp.
+    // Do not replay missed intervals after a room wakes up. Joining and
+    // ordinary hands do not reset this room-owned timestamp.
     table.criticalAt = now + randomInt(rules.minMs, rules.maxMs + 1);
   }
   return {

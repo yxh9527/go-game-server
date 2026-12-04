@@ -1,14 +1,14 @@
-import type { TournamentPaymentPlan } from "../../shared/tournament-payment-types.ts";
+import type { TournamentPaymentPlan } from "../../shared/tournament-payment-types";
 import type {
   ServiceConfig,
   GameRuntime,
   GameServerNode,
   RedisCommands,
-} from "../../shared/types.ts";
-import type { TournamentBlindLevel } from "../../shared/tournament-blinds-types.ts";
-import type { TournamentClock as SharedTournamentClock } from "../../shared/tournament-blinds-types.ts";
-export type { TournamentBlindLevel } from "../../shared/tournament-blinds-types.ts";
-import type { FinanceGameRoute } from "../../shared/rpc/game-routes.ts";
+} from "../../shared/types";
+import type { TournamentBlindLevel } from "../../shared/tournament-blinds-types";
+import type { TournamentClock as SharedTournamentClock } from "../../shared/tournament-blinds-types";
+export type { TournamentBlindLevel } from "../../shared/tournament-blinds-types";
+import type { FinanceGameRoute } from "../../shared/rpc/game-routes";
 
 export interface TournamentTableRow extends Record<string, unknown> {
   id: number;
@@ -94,7 +94,6 @@ export interface TournamentTableResponse extends Record<string, unknown> {
 }
 export interface TournamentTableRuntime {
   env?: string;
-  hotVersion?: string | number;
   config?: ServiceConfig & {
     match_control_secret?: string;
     game_server_directory?: boolean;
@@ -137,35 +136,6 @@ export interface TournamentTablesService {
   release?(row: TournamentTableRow): Promise<void>;
 }
 export type TournamentTablePaymentPlan = TournamentPaymentPlan;
-export interface TournamentControlExports {
-  requestControl<T = Record<string, unknown>>(
-    address: string,
-    secret: string,
-    payload: unknown,
-  ): Promise<T>;
-  controlError(status: unknown, message: string): Error;
-}
-export interface TournamentRoutingExports {
-  normalizeGameServers(
-    config?: ServiceConfig,
-  ): readonly Readonly<import("../../shared/types.ts").GameServerNode>[];
-  selectGameServer(
-    config: ServiceConfig,
-    key: string,
-  ): Readonly<import("../../shared/types.ts").GameServerNode>;
-}
-export interface TournamentBlindExports {
-  normalizeTournamentLevels(levels: unknown): TournamentBlindLevel[];
-}
-export interface TournamentDistributedExports {
-  createDistributedTournamentTables(
-    runtime: GameRuntime & { config: ServiceConfig },
-    options: {
-      requestControl: TournamentControlExports["requestControl"];
-      blindPlan: (row: TournamentTableRow) => Promise<TournamentBlindLevel[]>;
-    },
-  ): DistributedTournamentTablesService;
-}
 export interface DistributedPlayer {
   uid: number;
   point: number;
@@ -198,7 +168,7 @@ export interface DistributedMatchConfig extends Record<string, unknown> {
   forceShowCard: boolean;
   currency: string;
   name: string;
-  levels: import("../../shared/tournament-blinds-types.ts").TournamentBlindLevel[];
+  levels: import("../../shared/tournament-blinds-types").TournamentBlindLevel[];
   startedAt: number;
   rebuyLimit: number;
   lateLevel: number;

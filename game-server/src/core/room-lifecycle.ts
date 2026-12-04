@@ -1,17 +1,16 @@
-import type { RoomTickContext, TickRuntime, TickTable, TickResult } from "./room-tick-types.ts";
-import type { RoomState } from "../../../shared/types.ts";
-import type { FaultRoom } from "../../../shared/game-server-routing-types.ts";
+import type { RoomTickContext, TickRuntime, TickTable, TickResult } from "./room-tick-types";
+import type { RoomState } from "../../../shared/types";
+import type { FaultRoom } from "../../../shared/game-server-routing-types";
 import type {
   ExpiryTable,
   ExpirySession,
   ExpiryClosure,
   RoomExpiryContext,
-} from "./room-expiry-types.ts";
-import type { RoomLifecycle, RoomPerson, RoomClosure, RoomClosurePayout } from "./room-types.ts";
+} from "./room-expiry-types";
+import type { RoomLifecycle, RoomPerson, RoomClosure, RoomClosurePayout } from "./room-types";
 const finiteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
-// Cash-table capacity and lifetime policy. State belongs to the persistent room,
-// so a business-module reload cannot restart its clock.
+// Cash-table capacity and lifetime policy. The creation clock belongs to the room.
 export const ROOM_LIFETIME_MS = 8 * 60 * 60 * 1000;
 export const ROOM_LIFETIME_SECONDS = ROOM_LIFETIME_MS / 1000;
 export const EMPTY_ROOM_SETTLED_HANDS = 3;
@@ -28,9 +27,6 @@ export function initializeLifetime<T extends RoomLifecycle>(
       : now;
   }
   table.expiresAt = table.createdAt + ROOM_LIFETIME_MS;
-  // Remove the former last-human-left policy when adopting an existing table.
-  delete table.retireWhenHandEnds;
-  if (!table.closing) delete table.retired;
   // Both dates have been initialized on the original resident object above.
   return table as T & { createdAt: number; expiresAt: number };
 }
@@ -54,15 +50,13 @@ export function hasHumanPresence(table: RoomLifecycle): boolean {
   );
 }
 
-// Only gameplay clocks pause. The room's creation/expiry clock, ranking and
-// wallet persistence continue to use real time and survive module reloads.
+// Only gameplay clocks pause. Expiry, ranking and wallet persistence use real time.
 export function syncActivity(table: RoomLifecycle, now = Date.now()): boolean {
   if (table.kind !== "normal" || Number(table.roomType) === 101) return true;
   if (table.closing) return false;
   const hasHuman = hasHumanPresence(table);
   const completed = table.roomFeatures?.totalHands || 0;
-  // Adopt resident rooms from the immediate-suspension version. Never-started
-  // empty reserves still wait for their first real visitor.
+  // Never-started reserves wait for their first real visitor.
   if (table.humanPresenceSeen === undefined) {
     table.humanPresenceSeen =
       hasHuman || completed > 0 || (table.currentInning ?? 0) > 0 || Boolean(table.robotTraffic);
@@ -423,11 +417,11 @@ export function createRoomTick({
         // Keep accepted hands settling, but stop adding new reporting work if
         // data-center has not durably acknowledged the existing backlog.
         if (runtime.env === "prod" && table.fairPersistence?.pending.size) {
-          void fair.flushFairProof(table as unknown as import("./fair-types.ts").FairTable);
+          void fair.flushFairProof(table as unknown as import("./fair-types").FairTable);
           continue;
         }
         try {
-          cashWallet.guardCashTable(table as import("../wallet/types.ts").CarryTable);
+          cashWallet.guardCashTable(table as import("../wallet/types").CarryTable);
         } catch (error) {
           logGameServerFault(rawRuntime, error, {
             event: "cash-table-paused",
@@ -460,7 +454,7 @@ export function createRoomTick({
                 await game.tick(context);
                 if (!currentTable()) return;
                 playerPanel.syncRoomBots(
-                  table as unknown as import("./player-panel-service-types.ts").PanelServiceTable,
+                  table as unknown as import("./player-panel-service-types").PanelServiceTable,
                 );
                 await game.afterRound?.(context);
                 if (currentTable() && table.retired)
@@ -476,7 +470,7 @@ export function createRoomTick({
                 async () => {
                   if (!currentTable()) return;
                   playerPanel.syncRoomBots(
-                    table as unknown as import("./player-panel-service-types.ts").PanelServiceTable,
+                    table as unknown as import("./player-panel-service-types").PanelServiceTable,
                   );
                   const settled = game.afterRound?.(context);
                   if (settled) {
@@ -504,7 +498,7 @@ export function createRoomTick({
             continue;
           }
           playerPanel.syncRoomBots(
-            table as unknown as import("./player-panel-service-types.ts").PanelServiceTable,
+            table as unknown as import("./player-panel-service-types").PanelServiceTable,
           );
           const settled = game.afterRound?.(context);
           if (settled) {

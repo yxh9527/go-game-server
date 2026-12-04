@@ -6,8 +6,8 @@ import type {
   SeatRoomRow,
   SeatCapacityPolicy,
   SeatTableExtras,
-} from "./seat-config-types.ts";
-import type { SeatTickGame, SeatTickTable, SeatTickContext } from "./seat-tick-types.ts";
+} from "./seat-config-types";
+import type { SeatTickGame, SeatTickTable, SeatTickContext } from "./seat-tick-types";
 import type {
   SeatProtocolGame,
   SeatProtocolTable,
@@ -15,14 +15,14 @@ import type {
   SeatProtocolTableContext,
   SeatRoomInfo,
   SeatRoomExtras,
-} from "./seat-protocol-types.ts";
-import type { SeatDisplayMember } from "./member.ts";
+} from "./seat-protocol-types";
+import type { SeatDisplayMember } from "./member";
 import type {
   SeatDepartureGame,
   SeatDepartureContext,
   SeatDepartureTable,
   SeatDepartureSession,
-} from "./seat-departure-types.ts";
+} from "./seat-departure-types";
 import type {
   SeatFundingGame,
   SeatFundingTable,
@@ -31,31 +31,17 @@ import type {
   SeatFundingOptions,
   SeatFundingContext,
   SeatFundingTableContext,
-} from "./seat-funding-types.ts";
-import type { SeatAdmissionGame, SeatAdmissionContext } from "./seat-admission-types.ts";
-import type { RoomConfig } from "../../../shared/types.ts";
-import type { GameContext, TableContext, GameTask } from "./game-types.ts";
-import type { SeatCreationState } from "./room-types.ts";
-import type { GameTable, PlayerSession } from "../../../shared/types.ts";
-import { GameBase } from "./GameBase.ts";
-import { rel } from "../rel.ts";
+} from "./seat-funding-types";
+import type { SeatAdmissionGame, SeatAdmissionContext } from "./seat-admission-types";
+import type { RoomConfig } from "../../../shared/types";
+import type { GameContext, TableContext, GameTask } from "./game-types";
+import type { SeatCreationState } from "./room-types";
+import type { GameTable, PlayerSession } from "../../../shared/types";
+import { GameBase } from "./GameBase";
 
-const version = new URL(import.meta.url).searchParams.get("v") || "0";
-const { publicSeat } = await rel<typeof import("./member.ts")>(
-  import.meta.url,
-  "./member.ts",
-  version,
-);
-const features = await rel<typeof import("./room-features.ts")>(
-  import.meta.url,
-  "./room-features.ts",
-  version,
-);
-const admission = await rel<typeof import("./seat-admission.ts")>(
-  import.meta.url,
-  "./seat-admission.ts",
-  version,
-);
+const { publicSeat } = await import("./member");
+const features = await import("./room-features");
+const admission = await import("./seat-admission");
 
 export class SeatGame<TTable extends object = GameTable> extends GameBase<TTable> {
   declare config: SeatGameSettings;

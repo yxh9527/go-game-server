@@ -1,15 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../fixtures/hot-history.mts";
-import { createMatchService } from "../../match/src/services/match.ts";
+import { createMatchService } from "../../match/src/services/match";
 import type {
   MatchInput,
   MatchPreparedTemplate,
   MatchServiceRow,
   MatchTemplateRuntime,
   MatchTemplateStore,
-} from "../../match/src/services/match-types.ts";
+} from "../../match/src/services/match-types";
 
 function fixture() {
   const rows = new Map<number, MatchServiceRow>(),
@@ -38,7 +36,6 @@ function fixture() {
   };
   const runtime: MatchTemplateRuntime & { env: "prod" } = {
     env: "prod",
-    hotVersion: "match-service-types",
     clock: () => Date.UTC(2026, 11, 3),
     store,
     bus: {
@@ -126,11 +123,8 @@ test("invalid fees, chip limits and initial states fail before store writes or p
   assert.equal(x.publications.length, 0);
 });
 
-test("real service replacement completes the original hanging insert once and retains stored row identity and event publication", async () => {
-  const hot = historyFixture([
-      fileURLToPath(new URL("../../match/src/services/match.ts", import.meta.url)),
-    ]),
-    x = fixture();
+test("match services complete the original hanging insert once and retains stored row identity and event publication", async () => {
+  const x = fixture();
   let release!: () => void, accepted!: () => void;
   const gate = new Promise<void>((resolve) => {
       release = resolve;
@@ -147,15 +141,10 @@ test("real service replacement completes the original hanging insert once and re
     return originalInsert(row);
   };
   try {
-    hot.write(0);
-    const old: typeof import("../../match/src/services/match.ts") = await hot.load(0, 0),
-      service = await old.createMatchService(x.runtime),
+    const service = await createMatchService(x.runtime),
       pending = service.create({ ...x.spec, state: 1 });
     await started;
-    hot.write(1);
-    const next: typeof old = await hot.load(0, 1);
-    assert.notEqual(old.createMatchService, next.createMatchService);
-    const current = await next.createMatchService(x.runtime);
+    const current = await createMatchService(x.runtime);
     release();
     const created = await pending;
     assert.equal(attempts, 1);
@@ -173,7 +162,6 @@ test("real service replacement completes the original hanging insert once and re
     assert.equal(x.publications.length, 2);
   } finally {
     release();
-    hot.close();
   }
 });
 

@@ -1,7 +1,7 @@
-import type { GameContext, TableContext } from "./game-types.ts";
-import type { RoomState, PlayerSession } from "../../../shared/types.ts";
-import type { RoomConfig } from "../../../shared/types.ts";
-import type { HundredBet } from "./hundred-types.ts";
+import type { GameContext, TableContext } from "./game-types";
+import type { RoomState, PlayerSession } from "../../../shared/types";
+import type { RoomConfig } from "../../../shared/types";
+import type { HundredBet } from "./hundred-types";
 import type {
   BairenSettings,
   BairenTable,
@@ -11,31 +11,13 @@ import type {
   BairenSession,
   BairenEntryEngine,
   BairenRulesForRoom,
-} from "./bairen-entry-types.ts";
-import type { NativeHistoryContext } from "../../../shared/native-history-types.ts";
-import type { BairenEnginePlayerHost, BairenEngineIO } from "./bairen-engine-types.ts";
-import { rel } from "../rel.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { HundredGame } = await rel<typeof import("./HundredGame.ts")>(
-  import.meta.url,
-  "./HundredGame.ts",
-  v,
-);
-const { SEND, PUSH } = await rel<typeof import("../messages.ts")>(
-  import.meta.url,
-  "../messages.ts",
-  v,
-);
-const { configuredHundredRooms } = await rel<typeof import("./hundred-subscriptions.ts")>(
-  import.meta.url,
-  "./hundred-subscriptions.ts",
-  v,
-);
-const { queryHundredHistory } = await rel<typeof import("./game-history.ts")>(
-  import.meta.url,
-  "./game-history.ts",
-  v,
-);
+} from "./bairen-entry-types";
+import type { NativeHistoryContext } from "../../../shared/native-history-types";
+import type { BairenEnginePlayerHost, BairenEngineIO } from "./bairen-engine-types";
+const { HundredGame } = await import("./HundredGame");
+const { SEND, PUSH } = await import("../messages");
+const { configuredHundredRooms } = await import("./hundred-subscriptions");
+const { queryHundredHistory } = await import("./game-history");
 
 export class BairenGame<
   TTable extends BairenTable = BairenTable,

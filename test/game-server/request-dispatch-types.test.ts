@@ -1,18 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { createRequestDispatcher } from "../../game-server/src/session-control.ts";
+import { createRequestDispatcher } from "../../game-server/src/session-control";
 import type {
   RequestDispatchContext,
   RequestDispatchRuntime,
-} from "../../game-server/src/request-dispatch-types.ts";
+} from "../../game-server/src/request-dispatch-types";
 import type {
   ControlSocket,
   ControlSocketState,
-} from "../../game-server/src/session-control-types.ts";
-import { MAX_FRAME_BYTES, encodeFrame } from "../../game-server/src/codec.ts";
-import { SEND } from "../../game-server/src/messages.ts";
-import { historyFixture } from "../fixtures/hot-history.mts";
+} from "../../game-server/src/session-control-types";
+import { MAX_FRAME_BYTES, encodeFrame } from "../../game-server/src/codec";
+import { SEND } from "../../game-server/src/messages";
+import * as sessionControlModule from "../../game-server/src/session-control";
 
 const deferred = () => {
   let resolve!: () => void;
@@ -107,10 +106,7 @@ test("dispatch contracts retain the original raw message reference, exclude logi
 
 test("real dispatcher replacement shares full instance admission and older requests release only their original pending counters", async () => {
   const f = fixture(),
-    gate = deferred(),
-    hot = historyFixture([
-      fileURLToPath(new URL("../../game-server/src/session-control.ts", import.meta.url)),
-    ]);
+    gate = deferred();
   let queued = 0;
   f.runtime.wallet.run = async (work) => {
     queued++;
@@ -118,8 +114,7 @@ test("real dispatcher replacement shares full instance admission and older reque
     return work();
   };
   try {
-    hot.write(0);
-    const old: typeof import("../../game-server/src/session-control.ts") = await hot.load(0, 0),
+    const old: typeof import("../../game-server/src/session-control") = sessionControlModule,
       first = old.createRequestDispatcher(f.context),
       sockets = Array.from({ length: 5 }, socket),
       pending: Promise<unknown>[] = [];
@@ -129,8 +124,7 @@ test("real dispatcher replacement shares full instance admission and older reque
     const owner = f.runtime.cashRequestAdmission!;
     assert.equal(owner.pending, 256);
     assert.equal(queued, 256);
-    hot.write(1);
-    const next: typeof import("../../game-server/src/session-control.ts") = await hot.load(0, 1),
+    const next: typeof import("../../game-server/src/session-control") = sessionControlModule,
       second = next.createRequestDispatcher(f.context);
     await second.onMessage(sockets[4], encodeFrame(SEND.SEARCH_MY_POINT));
     assert.equal(f.runtime.cashRequestAdmission, owner);
@@ -153,22 +147,17 @@ test("real dispatcher replacement shares full instance admission and older reque
     assert.equal(owner.pending, 0);
   } finally {
     gate.resolve();
-    hot.close();
   }
 });
 
 test("replacement close wrappers return the original close task and wait for accepted local actions before the original cleanup", async () => {
   const f = fixture(false),
     gate = deferred(),
-    ws = socket(),
-    hot = historyFixture([
-      fileURLToPath(new URL("../../game-server/src/session-control.ts", import.meta.url)),
-    ]);
+    ws = socket();
   let newCloses = 0;
   f.context.processMessage = async () => gate.promise;
   try {
-    hot.write(0);
-    const old: typeof import("../../game-server/src/session-control.ts") = await hot.load(0, 0),
+    const old: typeof import("../../game-server/src/session-control") = sessionControlModule,
       first = old.createRequestDispatcher(f.context),
       pending = first.onMessage(ws, encodeFrame(SEND.SEARCH_MY_POINT)),
       closing = first.onClose(ws),
@@ -177,8 +166,7 @@ test("replacement close wrappers return the original close task and wait for acc
     assert.equal(state.closeTask, closing);
     await Promise.resolve();
     assert.equal(f.closes, 0);
-    hot.write(1);
-    const next: typeof import("../../game-server/src/session-control.ts") = await hot.load(0, 1),
+    const next: typeof import("../../game-server/src/session-control") = sessionControlModule,
       second = next.createRequestDispatcher({
         ...f.context,
         closeSession() {
@@ -199,7 +187,6 @@ test("replacement close wrappers return the original close task and wait for acc
     assert.equal(state.pendingMessages, 0);
   } finally {
     gate.resolve();
-    hot.close();
   }
 });
 

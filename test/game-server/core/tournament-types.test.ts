@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createTournamentControl } from "../../../game-server/src/core/tournament.ts";
+import { createTournamentControl } from "../../../game-server/src/core/tournament";
 import type {
   TournamentGame,
   TournamentGameIoOf,
@@ -8,11 +8,12 @@ import type {
   TournamentGameMatch,
   TournamentDevPayment,
   TournamentDevSecret,
-} from "../../../game-server/src/core/tournament-types.ts";
-import { tournamentRuntime, tournamentFixture } from "../../fixtures/hot-tournament.mts";
-import { signControl } from "../../../shared/tournament-control.ts";
-import * as devWallet from "../../../cache/match/wallet.ts";
-import * as devSecret from "../../../cache/match/control.ts";
+} from "../../../game-server/src/core/tournament-types";
+import { tournamentRuntime } from "../../fixtures/tournament-runtime";
+import { signControl } from "../../../shared/tournament-control";
+import * as devWallet from "../../../cache/match/wallet";
+import * as devSecret from "../../../cache/match/control";
+import * as tournamentModule from "../../../game-server/src/core/tournament";
 
 type Controller = Awaited<ReturnType<typeof createTournamentControl>>;
 async function call(control: Controller, secret: string, payload: unknown) {
@@ -71,15 +72,10 @@ test("tournament contracts expose resident numeric progress and actual developme
   }
 });
 
-test("faulted matches reject snapshots and invalidation preserves the tombstone across real module replacement", async () => {
-  const x = tournamentRuntime(),
-    hot = tournamentFixture();
+test("faulted matches reject snapshots and invalidation preserves the tombstone", async () => {
+  const x = tournamentRuntime();
   try {
-    hot.write(0);
-    const old: typeof import("../../../game-server/src/core/tournament.ts") = await hot.load(
-        "core/tournament.ts",
-        0,
-      ),
+    const old: typeof import("../../../game-server/src/core/tournament") = tournamentModule,
       first = await old.createTournamentControl(x.runtime, gameOf(x), ioOf(x));
     assert.equal((await call(first, x.secret, x.start())).code, 200);
     const owner = runtimeView(x).tournamentRooms!,
@@ -95,11 +91,7 @@ test("faulted matches reject snapshots and invalidation preserves the tombstone 
     assert.ok(tombstone);
     assert.equal(owner.matches.size, 0);
     assert.equal(x.runtime.registry!.tables.size, 0);
-    hot.write(1);
-    const module: typeof import("../../../game-server/src/core/tournament.ts") = await hot.load(
-        "core/tournament.ts",
-        1,
-      ),
+    const module: typeof import("../../../game-server/src/core/tournament") = tournamentModule,
       next = await module.createTournamentControl(x.runtime, gameOf(x), ioOf(x));
     const late = await call(next, x.secret, {
       ...x.start(),
@@ -115,24 +107,18 @@ test("faulted matches reject snapshots and invalidation preserves the tombstone 
     assert.equal(x.runtime.registry!.tables.size, 0);
   } finally {
     x.close();
-    hot.close();
   }
 });
 
 test("distributed checkpoint prepare and commit survive controller replacement and moves are sent only on the original release once", async () => {
-  const x = tournamentRuntime(),
-    hot = tournamentFixture();
+  const x = tournamentRuntime();
   try {
     const start = x.start(),
       config = { ...start.config, distributed: true },
       tables = [
         { room_id: 81000001, room_index: 1, gameServerId: "game-server-1", players: start.players },
       ];
-    hot.write(0);
-    const old: typeof import("../../../game-server/src/core/tournament.ts") = await hot.load(
-        "core/tournament.ts",
-        0,
-      ),
+    const old: typeof import("../../../game-server/src/core/tournament") = tournamentModule,
       first = await old.createTournamentControl(x.runtime, gameOf(x), ioOf(x));
     assert.equal(
       (
@@ -175,11 +161,7 @@ test("distributed checkpoint prepare and commit survive controller replacement a
     );
     assert.equal(match.revision, 0);
     assert.equal(match.preparedDigest, checkpoint.digest);
-    hot.write(1);
-    const module: typeof import("../../../game-server/src/core/tournament.ts") = await hot.load(
-        "core/tournament.ts",
-        1,
-      ),
+    const module: typeof import("../../../game-server/src/core/tournament") = tournamentModule,
       next = await module.createTournamentControl(x.runtime, gameOf(x), ioOf(x));
     assert.equal(
       (await call(next, x.secret, payload("distributed-commit", { checkpoint, controlVersion: 2 })))
@@ -217,7 +199,6 @@ test("distributed checkpoint prepare and commit survive controller replacement a
     );
   } finally {
     x.close();
-    hot.close();
   }
 });
 

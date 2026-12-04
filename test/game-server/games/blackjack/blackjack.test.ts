@@ -1,28 +1,28 @@
-import { fixtureGameContext } from "../../../fixtures/game-context.ts";
-import type { PlayerSession } from "../../../../shared/types.ts";
+import { fixtureGameContext } from "../../../fixtures/game-context";
+import type { PlayerSession } from "../../../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
-import { BlackjackGame } from "../../../../game-server/src/games/blackjack/BlackjackGame.ts";
-import { roomRules } from "../../../../game-server/src/games/blackjack/config.ts";
-import * as engine from "../../../../game-server/src/games/blackjack/engine.ts";
+import { BlackjackGame } from "../../../../game-server/src/games/blackjack/BlackjackGame";
+import { roomRules } from "../../../../game-server/src/games/blackjack/config";
+import * as engine from "../../../../game-server/src/games/blackjack/engine";
 import {
   evaluate,
   compare,
   profit,
   makeShoe,
-} from "../../../../game-server/src/games/blackjack/hand.ts";
-import { choose } from "../../../../game-server/src/games/blackjack/robot.ts";
-import { SEND, PUSH, STATE } from "../../../../game-server/src/games/blackjack/messages.ts";
-import { fairCodeDetail } from "../../../../game-server/src/core/fair-code.ts";
-import { ranking } from "../../../../game-server/src/core/room-features.ts";
-import { seedRooms } from "../../../../cache/rpc/seed.ts";
-import { createRoomLogic } from "../../../../hall/src/rooms.ts";
+} from "../../../../game-server/src/games/blackjack/hand";
+import { choose } from "../../../../game-server/src/games/blackjack/robot";
+import { SEND, PUSH, STATE } from "../../../../game-server/src/games/blackjack/messages";
+import { fairCodeDetail } from "../../../../game-server/src/core/fair-code";
+import { ranking } from "../../../../game-server/src/core/room-features";
+import { seedRooms } from "../../../../cache/rpc/seed";
+import { createRoomLogic } from "../../../../hall/src/rooms";
 import {
   projectSeatMessage,
   restoreSeatRequest,
-} from "../../../../game-server/src/core/seat-view.ts";
+} from "../../../../game-server/src/core/seat-view";
 
 function fixture(deck = [9, 6, 7, 20, 2, 3, 9, 9], members = 1) {
   const game = new BlackjackGame(),
@@ -222,14 +222,13 @@ test("hole card stays masked in broadcasts/recovery/actions/fair code until deal
   assert.equal(detail.pokerList.filter((c) => c.secretKey).length, f.table.hand.cursor);
   assert.ok(detail.pokerList.slice(f.table.hand.cursor).every((c) => !c.secretKey));
 });
-test("settlement animation, replay pages, stats, hot reload and shared pending departure retain liabilities", () => {
+test("settlement and pending departure preserve liabilities, replay pages and stats", () => {
   const f = fixture();
   toPlayer(f);
-  const oldHand = f.table.hand,
-    reloaded = new BlackjackGame();
-  assert.equal(reloaded.holdSeatUntilRoundEnd(f.table, f.table.members[0]), true);
+  const oldHand = f.table.hand;
+  assert.equal(f.game.holdSeatUntilRoundEnd(f.table, f.table.members[0]), true);
   assert.equal(
-    reloaded.onLeave(
+    f.game.onLeave(
       fixtureGameContext({ table: f.table, session: { userId: 1, wallet: 20 }, io: f.io }),
     ),
     0,
@@ -387,7 +386,7 @@ test("robot basic strategy uses own cards and the dealer up-card, with coherent 
   assert.equal(choose([4, 4], 0, ["HIT", "STAND", "DOUBLE"]), "HIT");
 });
 
-test("sustained bot hands consume one real shoe across hot loads, cut between hands and balance against dealer", () => {
+test("sustained bot hands consume one real shoe, cut between hands and balance against dealer", () => {
   const f = fixture(undefined, 3);
   // Keep test players funded for an extended strategy run; no wallet mints
   // or top-ups during the run, and all bots use the same action validator.
@@ -467,14 +466,14 @@ test("observer bottom chair uses the real player and all native action/recovery 
   const f = fixture(),
     session: PlayerSession = { userId: 99 };
   const room = projectSeatMessage(
-    f.table as unknown as import("../../../../shared/types.ts").RoomState,
+    f.table as unknown as import("../../../../shared/types").RoomState,
     session,
     2206,
     f.game.roomInfo(f.table),
   ) as { memberList: { userInfo: { uid: number } }[] };
   assert.equal(room.memberList[2].userInfo.uid, 1);
   const state = projectSeatMessage(
-    f.table as unknown as import("../../../../shared/types.ts").RoomState,
+    f.table as unknown as import("../../../../shared/types").RoomState,
     session,
     4553,
     engine.snapshot(f.table, 99),
@@ -484,7 +483,7 @@ test("observer bottom chair uses the real player and all native action/recovery 
   assert.equal(
     (
       restoreSeatRequest(
-        f.table as unknown as import("../../../../shared/types.ts").RoomState,
+        f.table as unknown as import("../../../../shared/types").RoomState,
         session,
         5003,
         { position: 0 },
@@ -494,7 +493,7 @@ test("observer bottom chair uses the real player and all native action/recovery 
   );
   const seated = { userId: 1 };
   projectSeatMessage(
-    f.table as unknown as import("../../../../shared/types.ts").RoomState,
+    f.table as unknown as import("../../../../shared/types").RoomState,
     seated,
     2206,
     f.game.roomInfo(f.table),
@@ -502,7 +501,7 @@ test("observer bottom chair uses the real player and all native action/recovery 
   advance(f);
   const action = f.messages.find((m) => m.id === 4554).data;
   const projected = projectSeatMessage(
-    f.table as unknown as import("../../../../shared/types.ts").RoomState,
+    f.table as unknown as import("../../../../shared/types").RoomState,
     session,
     4554,
     action,

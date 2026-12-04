@@ -1,10 +1,10 @@
-import type { GameRuntime } from "../../shared/types.ts";
+import type { GameRuntime } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createTournaments } from "../../match/src/tournaments.ts";
-import { createMatchService } from "../../match/src/services/match.ts";
-import { createMemoryStore } from "../../cache/rpc/store.ts";
-import { dailyInstant, scheduleSlot } from "../../match/src/schedule.ts";
+import { createTournaments } from "../../match/src/tournaments";
+import { createMatchService } from "../../match/src/services/match";
+import { createMemoryStore } from "../../cache/rpc/store";
+import { dailyInstant, scheduleSlot } from "../../match/src/schedule";
 
 const user = (id = 10001, agentId = 1) => ({ userId: id, agentId, name: "player" + id });
 async function fixture(options: Record<string, any> = {}) {
@@ -17,7 +17,6 @@ async function fixture(options: Record<string, any> = {}) {
     errors = [];
   const runtime: GameRuntime = {
     env: "dev",
-    hotVersion: "tests",
     config: {},
     clock: () => time,
     store: createMemoryStore(),
@@ -330,7 +329,7 @@ test("insufficient players cancel at the deadline and refund entry and service f
   assert.equal((await f.t.inspect(m.id)).state.registrations[10001].status, "refunded");
   await assert.rejects(() => f.t.register(m.id, user(10002)), /截止/);
 });
-test("failed cancellation refunds persist across hot reload and retry without duplicate credits", async () => {
+test("failed cancellation refunds persist across service recreation and retry without duplicate credits", async () => {
   const f = await fixture(),
     m = await f.create();
   await f.t.register(m.id, user());
@@ -485,7 +484,7 @@ test("brief game outages recover without invalidation; sustained failures invali
   assert.deepEqual(f.credits, [110, 110]);
 });
 
-test("game process replacement invalidates instead of rebuilding seats; failed refunds survive hot update", async () => {
+test("game process replacement invalidates instead of rebuilding seats; failed refunds survive service recreation", async () => {
   let processId = "first";
   const adapter = {
     start: async (_r, players) => [{ room_id: 81000000, players: players.map((p) => p.userId) }],
@@ -582,7 +581,7 @@ test("paid late registrations wait for the next checkpoint, add chips once, and 
   assert.equal(f.charges.length, 3);
 });
 
-test("lost late-admission reply retains the original checkpoint across hot reload", async () => {
+test("lost late-admission reply retains the original checkpoint across service recreation", async () => {
   let lost = true,
     ready = false;
   const requests = [],
@@ -872,7 +871,7 @@ test("rebuy remains closed for active players, missing players, and expired wind
   assert.deepEqual(f.charges, [110, 110]);
 });
 
-test("admin termination persists its original audit, cleanup and refund failures retry across reload without extra credits", async () => {
+test("admin termination persists its original audit, cleanup and refund failures retry across service recreation without extra credits", async () => {
   let cleanupFails = true;
   const adapter = {
     start: async () => [{ room_id: 81000000, players: [10001, 10002] }],

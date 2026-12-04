@@ -1,10 +1,6 @@
-import { importHotModule } from "../../../shared/hot-import.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-const { createGameRouteIndex, bindRoundGameRoute, loadGameRoutes } = await importHotModule(
-  new URL("../../../shared/rpc/game-routes.ts", import.meta.url).href,
-  "financial-route-selected-tests",
-);
+import { createGameRouteIndex, bindRoundGameRoute, loadGameRoutes } from "../../../shared/rpc/game-routes";
 const row = (gameType, roomType, number, symbol) => ({
   gameType,
   roomType,
@@ -29,7 +25,7 @@ test("client pairs map to financial numbers independently from catalogue IDs and
     (error: any) => error.code === "GAME_ROUTE_MISSING",
   );
   assert.throws(() => {
-    index.resolve(19, 19).number = 19;
+    Object.assign(index.resolve(19, 19), { number: 19 });
   }, TypeError);
 });
 

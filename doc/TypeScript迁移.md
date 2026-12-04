@@ -2,15 +2,16 @@
 
 2026-12-01，按用户要求将自有源码迁为 TypeScript，并适配运行时/生产模块编译。重新检查确认：此前虽然补充了部分接口并通过全项目 tsc，但大量函数参数、动态导入和游戏状态仍失去类型约束，迁移并未完成。不能以扩展名或宽松模式 tsc 通过作为完整迁移的依据。最新可复现盘点见 [TypeScript类型质量盘点.md](TypeScript类型质量盘点.md)。
 
+当前服务端不再热替换业务代码；下文涉及 `rel()` 和模块热替换的迁移记录描述当时状态。已知测试依赖使用静态导入，生产代码按需加载模块，新代码随进程重启生效。
+
 ## 源码范围
 
-- hall、game-server、match、client-web、shared：`.ts`。
-- 开发模拟 cache、启动器、测试与资源同步脚本：`.ts/.mts`；CommonJS 部署及运行时工具：`.cts`。
-- 集中配置：`ecosystem.config.cts`；根 `ecosystem.config.cjs` 只有转发 require，用于 PM2 支持的文件后缀。
+- hall、game-server、match、client-web、shared、开发模拟、测试、脚本与部署工具统一为 `.ts`。
+- 集中配置：`ecosystem.config.ts`；根 `ecosystem.config.cjs` 只向 PM2 转发配置。
 - 原版 static、node_modules 和下载的 `tools/migration-candidate` 客户端资源不转换，也不编辑其业务代码。
 - doc/待应用 是待应用到其他仓库的既有补丁/哈希包，不因本次源码重命名修改其有效载荷或哈希。
 
-TypeScript 编译器固定 5.9.3，类型声明安装在根 devDependencies。Node.js 要求 24.14.1+，与 Docker 的构建/运行版本一致。Node 直接运行可擦除类型的源码，不在 node_modules 下加载 TypeScript 源包，也不使用 ts-node、tsx 或路径别名。
+TypeScript 编译器固定 5.9.3，类型声明安装在根 devDependencies。Node.js 要求 24.14.1+，与 Docker 的构建/运行版本一致。源码通过 `node --import tsx` 启动，不使用路径别名；生产不依赖 `tsx`。
 
 ## 类型检查
 
@@ -22,13 +23,13 @@ npm test
 npm run build:prod
 ```
 
-tsconfig.json 包含服务、共享、cache、测试、脚本、部署工具和自有 tools。noEmit、NodeNext、verbatimModuleSyntax、erasableSyntaxOnly 启用；源码显式 `.ts/.mts/.cts` 导入。测试替身、原版浏览器 VM 以及可扩展游戏/热模块边界保留显式 any；当前为渐进类型方案，strict 尚未全开，不宣称已消除全部动态类型。没有通过 @ts-nocheck、@ts-ignore 或关闭 tsc 绕过错误。
+`tsconfig.json` 包含服务、共享、cache、测试、脚本、部署工具和自有 tools。类型检查使用 `module: ESNext`、`moduleResolution: Bundler`、`noEmit`、`verbatimModuleSyntax` 和 `erasableSyntaxOnly`。内部 TypeScript 模块导入省略文件后缀；JSON 等资源和直接执行的入口文件名仍保留实际后缀。测试替身、原版浏览器 VM 以及可扩展游戏边界保留显式 any；严格类型检查由 `tsconfig.strict-core.json` 覆盖已迁移范围。
 
 `shared/types.ts` 定义 ServiceConfig、GameServerNode、GameRegistry、GameRuntime、GameTable、GameSession、RoomConfig、FinanceOperation、RoundFinanceState 等。协议边界先做既有运行时校验，再使用类型合同；类型断言不替代鉴权、资金校验或状态确认。
 
 本轮补充了游戏钩子的 GameContext、TableIO、RoomConfig 和消息号参数类型，RPC 的实际 TypeScript 接口及网关 implements 检查，消息帧的输入/返回类型、JSON 载荷类型守卫，以及金额校验的 unknown 收窄。独立 tsconfig.strict-core.json 对基础游戏合同、消息帧、房间注册、金额校验、RPC 合同及大厅参数解析执行 strict 检查；npm run typecheck 会同时运行全仓兼容检查和此严格检查，生产构建也执行两者。尚未把所有玩法、比赛和 RPC 实现纳入 strict。
 
-GameContext 中沿用的 GameTable/PlayerSession 仍存在旧扩展 any。rel() 已支持以 `rel<typeof import('./hand.ts')>(...)` 保留模块类型，本轮接入了 35 处牌型/比赛辅助调用；仅做类型导入，运行时仍经过原版本化热加载器。尚未转换的调用保留动态兼容返回，因此接口文件的存在不代表全部字段和调用已经安全。剩余模块必须按实际状态继续收紧，不能通过批量补 any、强制断言或取消检查掩盖问题。测试专用 fixtureGameContext 只用于刻意缺省/非法的单元测试依赖，不作为业务实现的转换工具。
+GameContext 中沿用的 GameTable/PlayerSession 仍存在旧扩展 any。标准 `import()` 使用被导入模块的实际导出类型；接口文件的存在不代表全部字段和调用已经安全。剩余模块必须按实际状态继续收紧，不能通过批量补 any、强制断言或取消检查掩盖问题。测试专用 fixtureGameContext 只用于刻意缺省/非法的单元测试依赖，不作为业务实现的转换工具。
 
 后续补充的严格检查范围包括德州、炸金花、牛牛、三公、十三水、21 点和麻将牌型；麻将牌墙与配置；麻将、三公、十三水结算辅助；比赛排期、奖励校验、状态流转、错误及常驻定时器；大厅人数计算、浏览器对外地址配置。牌型结果、推荐牌组、番型、转账对象、奖金分配结果和赛程字段均由实际函数使用，不是另放一份未接入业务的类型声明。范围以 tsconfig.strict-core.json 为准，全仓仍未全部开启 strict。
 
@@ -147,17 +148,15 @@ npm run match
 npm run client-web
 ```
 
-入口为 cache/dev.ts 和各服务 src/boot.ts。PM2 使用源码时仍是 `pm2 start ecosystem.config.cjs --env development`，其薄入口加载 .cts。源码切换后旧 JS 启动器不会自动变成 TS 启动器；现有运行环境需安排相应启动基础设施更新，不借本次迁移强行重启有活动牌局的服务。
+入口为 `cache/dev.ts` 和各服务 `src/boot.ts`。PM2 启动源码仍使用 `pm2 start ecosystem.config.cjs --env development`，薄入口加载 `ecosystem.config.ts`。
 
-## 热更新
+## 模块加载
 
-watcher 监测 `.ts`，内容解析器识别 `.ts/.mts`。可回收工厂在解析 AST 前擦除类型；native load hook 将 module-typescript 转为普通 module 后执行既有延迟依赖绑定。旧图版本、常驻 registry/transport、连接、手牌、资金队列及 pending 任务仍由原对象持有。
-
-类型导入没有运行时依赖，不因新增 interface 复制服务对象。辅助回归工具读取带类型源码时先擦除类型，再运行原隔离复制和回收测试；临时生成的纯 JavaScript 测试 fixture 不是业务源码。
+源码通过 `tsx` 解析无后缀内部导入，按需依赖继续使用 `import()`；生产构建将内部导入映射到 `.cjs`。类型导入没有运行时依赖。进程不会因源文件变化加载新版本；历史迁移记录中的热替换机制已停用。
 
 ## 生产构建和 Docker
 
-`npm run build:prod` 先执行 tsc，再把服务端 `.ts` 编译为异步 CommonJS 工厂。自有 `.cts` 配置和运行时/部署工具去除类型后输出 `.cjs`，保持原生产路径：
+`npm run build:prod` 先执行 tsc，再把服务端源码编译为异步 CommonJS 工厂；PM2 配置和部署工具输出可同步加载的 `.cjs`，保持原生产路径：
 
 ```text
 dist/production/ecosystem.config.cjs
@@ -170,9 +169,9 @@ dist/production/shared/cjs-manifest.json
 dist/production/docker/*.cjs
 ```
 
-产物不含 .ts/.mts/.cts/.d.ts，不依赖 TypeScript 编译器；生产安装仍是 npm ci --omit=dev。static 原资源保持 .js。Dockerfile 从 builder 阶段复制编译后的部署工具，Compose 挂载和 pm2-runtime 的命令保持 .cjs，旧完整部署示例的线上配置步骤继续适用。
+产物不含 TypeScript 源码，不依赖 TypeScript 编译器或 tsx；生产安装仍是 `npm ci --omit=dev`。原版 static 不变。Dockerfile 复制编译后的部署工具，Compose 挂载和 pm2-runtime 命令保持 `.cjs`。
 
-业务多文件更新发布匹配的 CJS、运行时和 manifest；首次从旧源码格式/加载器切换时安排维护。不要把 TypeScript 文件直接改名为 .cjs 后发布。
+发布时使用同一构建的 CJS 产物，并安排受影响进程的维护。不要把 TypeScript 文件直接改名为 .cjs 后发布。
 
 入座和首次带入随后继续迁移：sit/watch、carryPanel、onSitDown/onCarryIn/onCarryScore 及 expirePendingCarry 共 7 个方法移入原版本化 seat-admission 模块，新增 seat-funding-types，strict 明确文件数达到 136 个。已鉴权会话、座位、游戏钩子、面板响应、到期时间和过期玩家 Set 使用具体类型；请求的原金额和位置保持 unknown，经原流程转换校验。基类的委派仍保留旧上下文及虚方法兼容断言，不能算整个 SeatGame 已完成 strict。
 
@@ -833,9 +832,9 @@ GglGame的SlotsGame泛型改为实际ScratchEngineTable；公共GameContext/Room
 ## 验证
 
 ```sh
-node test/fixtures/typescript-service-smoke.mts
-node test/fixtures/typescript-service-smoke.mts --browser
-node --test test/structure/typescript.test.ts
+node --import tsx test/fixtures/typescript-service-smoke.ts
+node --import tsx test/fixtures/typescript-service-smoke.ts --browser
+node --import tsx --test test/structure/typescript.test.ts
 ```
 
 隔离启动器为四个 TS 服务选择独立回环端口，开发内存模式、不连接业务后端、不改现有常驻进程。验证 HTTP 健康及原 WS 心跳；浏览器模式使用真实 Chrome，在同一 iframe 顺序进入/退出德州、麻将胡了、赏金女王、再次麻将胡了，只查询入场状态，不购买票据。完整自动化另覆盖牌局、资金确认、百人代理路由、跨实例比赛、旧调用版本和模块回收；实际部署机镜像及正式资金联调仍按既有验收边界执行。

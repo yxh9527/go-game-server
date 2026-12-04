@@ -1,18 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../../fixtures/hot-history.mts";
-import type { BaccaratTable } from "../../../game-server/src/games/baccarat/types.ts";
-import type { TableIO } from "../../../game-server/src/core/game-types.ts";
+import { BaccaratGame } from "../../../game-server/src/games/baccarat/BaccaratGame";
+import type { TableIO } from "../../../game-server/src/core/game-types";
+import * as engineModule from "../../../game-server/src/games/baccarat/engine";
 
-test("typed baccarat engines retain a frozen hand and the original pending payout across hot replacement", async () => {
-  const runtime = historyFixture(
-    ["engine", "rules", "odds", "config"].map((name) =>
-      fileURLToPath(
-        new URL("../../../game-server/src/games/baccarat/" + name + ".ts", import.meta.url),
-      ),
-    ),
-  );
+test("Baccarat retains its frozen hand and coalesces a pending payout", async () => {
   let release!: () => void,
     started!: () => void,
     credits = 0,
@@ -45,18 +37,11 @@ test("typed baccarat engines retain a frozen hand and the original pending payou
     },
   };
   try {
-    runtime.write(0);
-    const old = (await runtime.load(
-      0,
-      0,
-    )) as typeof import("../../../game-server/src/games/baccarat/engine.ts");
-    const seed = old.createBaccaratTable(700000, 58, {
+    const old = (engineModule) as typeof import("../../../game-server/src/games/baccarat/engine");
+    const table = new BaccaratGame().createTable(700000, 58, {
       play_mode: 0,
       robot_behavior: { enabled: false },
     });
-    old.migrateTable(seed);
-    // The standalone seed acquires its original sessions/visitors in migrate.
-    const table = seed as BaccaratTable;
     table.playerSessions.set(42, session);
     table.visitors.add(42);
     table.deck = [3, 4, 26, 39, ...Array<number>(50).fill(9)];
@@ -75,9 +60,8 @@ test("typed baccarat engines retain a frozen hand and the original pending payou
     const first = old.applyCycle(io, table, 6);
     assert.ok(first);
     await began;
-    runtime.write(1);
-    const next = (await runtime.load(0, 1)) as typeof old;
-    next.migrateTable(table, { ...table.config, odds: { 1: 9 }, sideOdds: {} });
+    const next = engineModule;
+    table.config = { ...table.config, odds: { 1: 9 }, sideOdds: {} };
     assert.equal(next.prepareHand(io, table), hand);
     assert.equal(next.currentOdds(table), prices);
     assert.equal(next.applyCycle(io, table, 6), first);
@@ -101,6 +85,5 @@ test("typed baccarat engines retain a frozen hand and the original pending payou
     assert.equal(table.playerBets, bets);
   } finally {
     release();
-    runtime.close();
   }
 });

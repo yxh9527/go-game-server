@@ -1,5 +1,5 @@
-import type { WalletSession, WalletMetadata, WalletAccount } from "./types.ts";
-// Keep receipts on the resident wallet/RPC object, including across hot imports.
+import type { WalletSession, WalletMetadata, WalletAccount } from "./types";
+// Keep receipts on the wallet or RPC owner across requests.
 const stateKey = Symbol.for("gogame.wallet.operations");
 interface Receipt {
   amount: number;

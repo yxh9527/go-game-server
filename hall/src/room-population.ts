@@ -1,5 +1,3 @@
-import { rel } from "./rel.ts";
-
 // Common per-room display ceiling, including configuration overrides.
 const MAX_PEOPLE = 100;
 const ENTRY_FIELDS = [
@@ -59,13 +57,8 @@ function randomUnit(key: string, bucket: number): number {
   return (hash >>> 0) / 4294967295;
 }
 
-export async function createRoomPopulation(
-  overrides: Record<string, unknown> = {},
-  version: number | string = 0,
-) {
-  const { roomPopulationConfig: defaults } = await rel<
-    typeof import("./room-population-config.ts")
-  >(import.meta.url, "./room-population-config.ts", version);
+export async function createRoomPopulation(overrides: Record<string, unknown> = {}) {
+  const { roomPopulationConfig: defaults } = await import("./room-population-config");
   const input = overrides && typeof overrides === "object" ? overrides : {};
   const minPeople = Math.round(bounded(input.minPeople, defaults.minPeople, 0, MAX_PEOPLE));
   const refreshSeconds = bounded(input.refreshSeconds, defaults.refreshSeconds, 1, 3600);
@@ -144,7 +137,7 @@ export async function createRoomPopulation(
     const fraction = phase - bucket;
     const smooth = fraction * fraction * (3 - 2 * fraction);
     // One fluctuation per game: higher entry cannot overtake lower entry.
-    // Derived from time, so repeated requests, multiple halls and hot reloads
+    // Derived from time, so repeated requests, multiple halls and restarts
     // with identical configuration produce the same count, without a timer/map.
     const key = settings.seed + ":" + String(row.game_type ?? room.gameType ?? room.roomType);
     const start = randomUnit(key, bucket);

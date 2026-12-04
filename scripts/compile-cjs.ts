@@ -1,7 +1,7 @@
 import path from "node:path";
 import { parse } from "acorn";
 import { stripTypeScriptTypes } from "node:module";
-import { applySourceEdits } from "../shared/hot-source-pins.ts";
+import ts from "typescript";
 import type {
   AnyNode,
   Property,
@@ -11,8 +11,24 @@ import type {
   FunctionDeclaration,
   ClassDeclaration,
 } from "acorn";
-import type { HotSourceEdit } from "../shared/hot-loader-types.ts";
-import type { CjsCompileOptions } from "./cjs-types.cts";
+import type { CjsCompileOptions } from "./cjs-types";
+
+interface SourceEdit {
+  start: number;
+  end: number;
+  text: string;
+}
+
+function applySourceEdits(source: string, edits: SourceEdit[]): string {
+  const parts: string[] = [];
+  let offset = 0;
+  for (const { start, end, text } of edits.sort((a, b) => a.start - b.start || a.end - b.end)) {
+    parts.push(source.slice(offset, start), text);
+    offset = end;
+  }
+  parts.push(source.slice(offset));
+  return parts.join("");
+}
 
 function visit(node: AnyNode, callback: (node: AnyNode) => void | boolean): void {
   if (callback(node) === false) return;
@@ -23,6 +39,39 @@ function visit(node: AnyNode, callback: (node: AnyNode) => void | boolean): void
     } else if ((value as AnyNode | null)?.type) visit(value as AnyNode, callback);
   }
 }
+
+// PM2 configuration and deployment helpers expose synchronous CommonJS exports.
+export function compileSyncCjs(source: string, fileName: string): string {
+  const js = stripTypeScriptTypes(source, { mode: "strip" });
+  const replacements: Record<string, string> = {
+    dirname: "__dirname",
+    url: 'require("node:url").pathToFileURL(__filename).href',
+    main: "(require.main === module)",
+  };
+  const edits: SourceEdit[] = [];
+  visit(parse(js, { ecmaVersion: "latest", sourceType: "module" }), (node) => {
+    if (
+      node.type !== "MemberExpression" ||
+      node.object.type !== "MetaProperty" ||
+      node.object.meta.name !== "import"
+    ) {
+      return;
+    }
+    const name = !node.computed && node.property.type === "Identifier" ? node.property.name : "";
+    if (!Object.hasOwn(replacements, name)) throw new Error("Unsupported import.meta in " + fileName);
+    edits.push({ start: node.start, end: node.end, text: replacements[name]! });
+    return false;
+  });
+  return ts.transpileModule(applySourceEdits(js, edits), {
+    fileName,
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2023,
+      esModuleInterop: true,
+    },
+  }).outputText;
+}
+
 function boundNames(node: AnyNode | null | undefined, result: string[] = []): string[] {
   if (!node) return result;
   if (node.type === "Identifier") result.push(node.name);
@@ -36,8 +85,7 @@ function boundNames(node: AnyNode | null | undefined, result: string[] = []): st
   return result;
 }
 
-// Each artifact is actual CommonJS. An async factory preserves top-level await
-// and gives the resident loader ownership of versions instead of require.cache.
+// CommonJS stores the module definition; its asynchronous body supports top-level await.
 export function compileCjs(
   source: string,
   file: string,
@@ -45,7 +93,7 @@ export function compileCjs(
 ): string {
   if (/\.[cm]?ts$/.test(file)) source = stripTypeScriptTypes(source, { mode: "strip" });
   const ast = parse(source, { ecmaVersion: "latest", sourceType: "module" });
-  const edits: HotSourceEdit[] = [],
+  const edits: SourceEdit[] = [],
     imports: string[] = [],
     exports: [string, string][] = [],
     stars: number[] = [],
@@ -60,12 +108,11 @@ export function compileCjs(
     defaultName = prefix + "Default";
   const scope = prefix + "Scope";
   const rewrite = (value: string): string => {
-    if (value === ".ts" || value === ".js") return ".cjs";
-    if (value === "src/boot.ts") return "src/boot.cjs";
-    if (!/\.[jt]s$/.test(value)) return value;
-    const local = path.resolve(path.dirname(file), value);
-    const rooted = path.resolve(root, value);
-    return files.has(local) || files.has(rooted) ? value.slice(0, -3) + ".cjs" : value;
+    if (!/^\.{1,2}\//.test(value)) return value;
+    const resolved = path.resolve(path.dirname(file), value);
+    if (files.has(resolved + ".ts")) return value + ".cjs";
+    if (files.has(path.join(resolved, "index.ts"))) return value.replace(/\/$/, "") + "/index.cjs";
+    return value;
   };
   for (const statement of ast.body) {
     if (statement.type === "ImportDeclaration") {
@@ -80,12 +127,7 @@ export function compileCjs(
           item.type === "ImportDefaultSpecifier"
             ? "default"
             : ((item.imported as Identifier).name ?? (item.imported as Literal).value);
-        const rel =
-          field === "rel" && /\/(?:rel|hot-import)\.[jt]s$/.test(statement.source.value as string);
-        bindings.push([
-          item.local.name,
-          rel ? dynamic + ".rel" : modules + "[" + index + "][" + JSON.stringify(field) + "]",
-        ]);
+        bindings.push([item.local.name, `${modules}[${index}][${JSON.stringify(field)}]`]);
       }
       edits.push({ start: statement.start, end: statement.end, text: "" });
     } else if (statement.type === "ExportNamedDeclaration") {
@@ -140,8 +182,15 @@ export function compileCjs(
   }
   visit(ast, (node) => {
     if (removed.has(node)) return false;
-    if (node.type === "ImportExpression")
+    if (node.type === "ImportExpression") {
       edits.push({ start: node.start, end: node.start + 6, text: dynamic });
+      const specifier = node.source;
+      if (specifier.type === "Literal" && typeof specifier.value === "string") {
+        const value = rewrite(specifier.value);
+        if (value !== specifier.value)
+          edits.push({ start: specifier.start, end: specifier.end, text: JSON.stringify(value) });
+      }
+    }
     if (
       node.type === "MemberExpression" &&
       node.object?.type === "MetaProperty" &&
@@ -151,11 +200,6 @@ export function compileCjs(
         throw new Error("Unsupported import.meta in " + file);
       edits.push({ start: node.start, end: node.end, text: meta });
       return false;
-    }
-    if (node.type === "Literal" && typeof node.value === "string") {
-      const value = rewrite(node.value);
-      if (value !== node.value)
-        edits.push({ start: node.start, end: node.end, text: JSON.stringify(value) });
     }
   });
   if (source.startsWith("#!")) edits.push({ start: 0, end: source.indexOf("\n"), text: "" });
@@ -177,16 +221,13 @@ export function compileCjs(
     .relative(path.dirname(outputFile), path.join(root, "shared/cjs-runtime.cjs"))
     .replaceAll("\\", "/");
   if (!runtime.startsWith(".")) runtime = "./" + runtime;
-  // PM2 may require() its entry from a container rather than setting it as the
-  // Node main module. Native boot modules must start in either case, while the
-  // runtime's private factory evaluation must never recursively bootstrap.
+  // PM2 and its cluster workers require the boot entry instead of making it the Node main module.
+  const runtimeSpecifier = JSON.stringify(runtime);
   const entryCondition =
     path.basename(file) === "boot.ts"
-      ? "require.main===module||require.cache[__filename]===module"
+      ? `module.parent?.filename!==require.resolve(${runtimeSpecifier})`
       : "require.main===module";
-  // A private getter scope preserves ESM live imports, including bindings read
-  // after initRpc(). Native lexical scopes still handle parameter shadowing
-  // and shorthand properties correctly. Only the outer factory uses `with`;
-  // the original module body remains strict and exposes no mutable import API.
-  return `module.exports={imports:${JSON.stringify(imports)},execute:function(${modules},${dynamic},${meta}){\nconst ${scope}=Object.create(null);Object.defineProperties(${scope},{${importGetters}});\nwith(${scope})return (async function(){"use strict";\n${body}\nconst ${namespace}=Object.create(null);Object.defineProperties(${namespace},{${descriptors}});\n${starExports}\nObject.defineProperty(${namespace},Symbol.toStringTag,{value:"Module"});return Object.freeze(${namespace});\n})();\n}};\nif(${entryCondition})require(${JSON.stringify(runtime)}).start(__filename);\n`;
+  // The getter scope preserves live imports while lexical scopes in the strict
+  // body still handle parameter shadowing and shorthand properties naturally.
+  return `module.exports={imports:${JSON.stringify(imports)},nativeImport:(specifier,options)=>import(specifier,options),execute:function(${modules},${dynamic},${meta}){\nconst ${scope}=Object.create(null);Object.defineProperties(${scope},{${importGetters}});\nwith(${scope})return (async function(){"use strict";\n${body}\nconst ${namespace}=Object.create(null);Object.defineProperties(${namespace},{${descriptors}});\n${starExports}\nObject.defineProperty(${namespace},Symbol.toStringTag,{value:"Module"});return Object.freeze(${namespace});\n}).call(undefined);\n}};\nif(${entryCondition})require(${runtimeSpecifier}).start(__filename);\n`;
 }

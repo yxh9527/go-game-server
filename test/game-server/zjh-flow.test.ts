@@ -1,16 +1,16 @@
-import type { GameRuntime } from "../../shared/types.ts";
+import type { GameRuntime } from "../../shared/types";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createHandler } from "../../game-server/src/create-handler.ts";
-import { createRegistry, findConfig } from "../../game-server/src/registry.ts";
-import { createRoomPool } from "../../game-server/src/core/room-pool.ts";
-import zjh from "../../game-server/src/games/zjh/ZjhGame.ts";
-import { seedRooms } from "../../cache/rpc/seed.ts";
-import { encodeFrame, decodeFrame } from "../../game-server/src/codec.ts";
-import { SEND, PUSH } from "../../game-server/src/messages.ts";
-import { ZJH_SEND, ZJH_PUSH, ZJH_OP } from "../../game-server/src/games/zjh/messages.ts";
+import { createHandler } from "../../game-server/src/create-handler";
+import { createRegistry, findConfig } from "../../game-server/src/registry";
+import { createRoomPool } from "../../game-server/src/core/room-pool";
+import zjh from "../../game-server/src/games/zjh/ZjhGame";
+import { seedRooms } from "../../cache/rpc/seed";
+import { encodeFrame, decodeFrame } from "../../game-server/src/codec";
+import { SEND, PUSH } from "../../game-server/src/messages";
+import { ZJH_SEND, ZJH_PUSH, ZJH_OP } from "../../game-server/src/games/zjh/messages";
 
-test("Zjh binary flow: spectator, seat, carry, circle, reconnect, hot reload, settle, replay and exit", async () => {
+test("Zjh binary flow: spectator, seat, carry, circle, reconnect, settle, replay and exit", async () => {
   const configs = seedRooms(),
     registry = createRegistry();
   const runtime: GameRuntime = {
@@ -18,7 +18,6 @@ test("Zjh binary flow: spectator, seat, carry, circle, reconnect, hot reload, se
     registry,
     configs,
     findConfig,
-    hotVersion: "zjh-before",
     gateway: {
       async getLoginData(userId) {
         return { userId, agentId: 7, userName: "player-" + userId };
@@ -46,7 +45,7 @@ test("Zjh binary flow: spectator, seat, carry, circle, reconnect, hot reload, se
       },
     },
   };
-  let handler = await createHandler(runtime);
+  const handler = await createHandler(runtime);
   const pool = createRoomPool(runtime, () => zjh);
   const row = configs.find((c) => c.game_room_config_id === 2501);
   const allocation = pool.allocate(7, row),
@@ -105,8 +104,6 @@ test("Zjh binary flow: spectator, seat, carry, circle, reconnect, hot reload, se
   assert.ok(
     !peers[2].messages.some((m) => m.msgid === ZJH_PUSH.SEE_CARD || m.msgid === ZJH_PUSH.OPERATION),
   );
-  runtime.hotVersion = "zjh-after";
-  handler = await createHandler(runtime);
   assert.equal(table.hand, hand);
   assert.equal(table.createdAt, createdAt);
   assert.equal(pool.allocate(7, row).roomId, table.roomId);
@@ -125,8 +122,6 @@ test("Zjh binary flow: spectator, seat, carry, circle, reconnect, hot reload, se
   await request(actor, SEND.SEND_NEXT_ROUND_STANDUP);
   assert.equal(table.members.find((p) => p.uid === actor.uid).standAfterRound, true);
   assert.ok(!actor.messages.some((m) => m.msgid === ZJH_PUSH.INNING_RESULT));
-  runtime.hotVersion = "zjh-comparing";
-  handler = await createHandler(runtime);
   assert.equal(table.hand, hand, "pending comparison and cash-out survive hot loading");
   table.hand.comparisonPause.until = 0;
   await handler.tick();

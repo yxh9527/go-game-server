@@ -1,5 +1,5 @@
-import type { LoginProfile } from "./rpcTypes.ts";
-import type { PanelStatisticsRecord } from "../../player-panel-types.ts";
+import type { LoginProfile } from "./rpcTypes";
+import type { PanelStatisticsRecord } from "../../player-panel-types";
 
 export interface GatewayEnvelope {
   code?: unknown;

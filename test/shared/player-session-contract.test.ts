@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import type { GameSession, PlayerSession, GameRuntime } from "../../shared/types.ts";
-import { createRegistry } from "../../game-server/src/registry.ts";
-import { createHandler } from "../../game-server/src/create-handler.ts";
-import { HoldemGame } from "../../game-server/src/games/holdem/HoldemGame.ts";
-import { onTexasJoin } from "../../game-server/src/games/holdem/engine.ts";
-import { encodeFrame, decodeFrame } from "../../game-server/src/codec.ts";
-import { SEND, PUSH } from "../../game-server/src/messages.ts";
+import type { GameSession, PlayerSession, GameRuntime } from "../../shared/types";
+import { createRegistry } from "../../game-server/src/registry";
+import { createHandler } from "../../game-server/src/create-handler";
+import { HoldemGame } from "../../game-server/src/games/holdem/HoldemGame";
+import { onTexasJoin } from "../../game-server/src/games/holdem/engine";
+import { encodeFrame, decodeFrame } from "../../game-server/src/codec";
+import { SEND, PUSH } from "../../game-server/src/messages";
 
 test("shared session contracts constrain owned identity, pending work, notes and subscriptions without an arbitrary extension index", () => {
   const notes = new Map([[43, { remarkName: "private note" }]]),
@@ -73,14 +73,13 @@ test("real holdem observer admission keeps unknown names and the original shared
   assert.equal(session.wallet, 1000);
 });
 
-test("real handler replacement preserves session notes, selected views, subscription contexts and an older pending join", async () => {
+test("pending room join keeps session notes, selected views and subscriptions while handling other requests", async () => {
   let finish!: () => void;
   const task = new Promise<void>((resolve) => (finish = resolve)),
     registry = createRegistry(),
     errors: unknown[][] = [];
   const runtime: GameRuntime = {
     env: "dev",
-    hotVersion: "shared-session-before",
     registry,
     configs: [],
     findConfig: () => null,
@@ -114,23 +113,21 @@ test("real handler replacement preserves session notes, selected views, subscrip
     };
   registry.bind(socket, session);
   try {
-    const before = await createHandler(runtime);
-    runtime.hotVersion = "shared-session-after";
-    const after = await createHandler(runtime);
+    const handler = await createHandler(runtime);
     assert.equal(registry.session(socket), session);
     assert.equal(session.playerPanelNotes, notes);
     assert.equal(session.seatView, view);
     assert.equal(session.hundredSubscriptions, subscriptions);
     assert.equal(subscriptions.get(580000)!.contexts, contexts);
     assert.equal(session.roomJoinTask, task);
-    await before.onMessage(socket, encodeFrame(SEND.PING));
-    await after.onMessage(socket, encodeFrame(SEND.ROOM_PING));
+    await handler.onMessage(socket, encodeFrame(SEND.PING));
+    await handler.onMessage(socket, encodeFrame(SEND.ROOM_PING));
     assert.deepEqual(
       frames.map((frame) => frame.msgid),
       [PUSH.PING, PUSH.ROOM_PING],
     );
     assert.equal(session.roomJoinTask, task);
-    const pending = after.onMessage(socket, encodeFrame(SEND.SEARCH_MY_POINT));
+    const pending = handler.onMessage(socket, encodeFrame(SEND.SEARCH_MY_POINT));
     await Promise.resolve();
     assert.equal(session.roomJoinTask, task);
     finish();

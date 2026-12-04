@@ -3,10 +3,10 @@ import type {
   MatchCheckpointState,
   MatchCheckpointTable,
   MatchCheckpointResponse,
-} from "./checkpoint-types.ts";
-import type { MatchPaymentEntry } from "./registration-types.ts";
-import type { MatchPrize } from "./award-types.ts";
-import type { TournamentTermination } from "../../shared/tournament-projection-types.ts";
+} from "./checkpoint-types";
+import type { MatchPaymentEntry } from "./registration-types";
+import type { MatchPrize } from "./award-types";
+import type { TournamentTermination } from "../../shared/tournament-projection-types";
 
 export interface MatchLifecycleRow extends MatchCheckpointRow {
   min_player?: unknown;

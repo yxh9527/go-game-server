@@ -1,13 +1,13 @@
-import type { GameRuntime } from "../../shared/types.ts";
+import type { GameRuntime } from "../../shared/types";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createRoomLogic } from "../../hall/src/rooms.ts";
-import * as decode from "../../hall/src/decode.ts";
-import { seedRooms } from "../../cache/rpc/seed.ts";
+import { createRoomLogic } from "../../hall/src/rooms";
+import * as decode from "../../hall/src/decode";
+import { seedRooms } from "../../cache/rpc/seed";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { handleLocalRequest } from "../../cache/game-server/http.ts";
-import { getDevHoldemRecordDetail } from "../../cache/hall/record-detail.ts";
+import { handleLocalRequest } from "../../cache/game-server/http";
+import { getDevHoldemRecordDetail } from "../../cache/hall/record-detail";
 
 test("Zjh hall config matches ante, mode and buy-in, with the original five-part key", () => {
   const logic = createRoomLogic(decode),

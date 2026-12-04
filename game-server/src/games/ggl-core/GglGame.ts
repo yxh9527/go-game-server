@@ -1,24 +1,14 @@
-import type { GameContext } from "../../core/game-types.ts";
-import type { RoomState, RoomConfig } from "../../../../shared/types.ts";
-import type { ScratchSettings, ScratchMethod } from "./entry-types.ts";
+import type { GameContext } from "../../core/game-types";
+import type { RoomState, RoomConfig } from "../../../../shared/types";
+import type { ScratchSettings, ScratchMethod } from "./entry-types";
 import type {
   ScratchEngineTable,
   ScratchEngineContext,
   ScratchEngineOptions,
-} from "./engine-types.ts";
-import { rel } from "../../rel.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { SlotsGame } = await rel<typeof import("../../core/SlotsGame.ts")>(
-  import.meta.url,
-  "../../core/SlotsGame.ts",
-  v,
-);
-const engine = await rel<typeof import("./engine.ts")>(import.meta.url, "./engine.ts", v);
-const { SEND, PUSH } = await rel<typeof import("../../messages.ts")>(
-  import.meta.url,
-  "../../messages.ts",
-  v,
-);
+} from "./engine-types";
+const { SlotsGame } = await import("../../core/SlotsGame");
+const engine = await import("./engine");
+const { SEND, PUSH } = await import("../../messages");
 export class GglGame extends SlotsGame<ScratchEngineTable> {
   declare config: ScratchSettings;
   createTable(roomId: number, roomType: number, row: RoomConfig) {

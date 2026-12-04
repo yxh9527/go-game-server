@@ -1,2 +1,2 @@
 'use strict';
-module.exports = require('./ecosystem.config.cts');
+module.exports = require('./ecosystem.config.ts');

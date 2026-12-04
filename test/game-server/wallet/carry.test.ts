@@ -1,15 +1,9 @@
-import { importHotModule } from "../../../shared/hot-import.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-const { createWallet, createRpcWallet } = await importHotModule(
-  new URL("../../../game-server/src/wallet/index.ts", import.meta.url).href,
-  "carry-facade-regression",
-);
-const { CARRY_TTL_MS, cashTableKey } = await importHotModule(
-  new URL("../../../game-server/src/wallet/carry.ts", import.meta.url).href,
-  "carry-facade-regression",
-);
-import { SeatGame } from "../../../game-server/src/core/SeatGame.ts";
+import { createWallet, createRpcWallet } from "../../../game-server/src/wallet/index";
+import { CARRY_TTL_MS, cashTableKey } from "../../../game-server/src/wallet/carry";
+import { SeatGame } from "../../../game-server/src/core/SeatGame";
+import * as rpcWalletModule from "../../../game-server/src/wallet/rpcWallet";
 
 const table = (roomId) => ({ agentId: 5, gameId: "holdem", kind: "normal", roomType: 19, roomId });
 async function fixture() {
@@ -51,10 +45,7 @@ test("all non-seat purchases and multi-table wagers can spend only balance minus
     Promise.resolve().then(() => f.wallet.debit(f.a, 150)),
     Promise.resolve().then(() => f.wallet.debit(f.b, 150)),
   ]);
-  assert.deepEqual(
-    results.map((r) => r.ok),
-    [true, false],
-  );
+  assert.partialDeepStrictEqual(results, [{ ok: true }, { ok: false }]);
   assert.equal((f.a as any).wallet, 850);
   assert.equal(f.member.point, 800);
   assert.equal((f.b as any).availableBalance, 50);
@@ -135,7 +126,7 @@ test("partial carry-out unlocks only the requested reservation and never credits
   assert.equal((f.a as any).availableBalance, 500);
 });
 
-test("RPC wallet replacement retains the same carry across hot updates and fresh connections", async () => {
+test("RPC wallets share the same carry across fresh connections", async () => {
   let balance = 1000;
   const rpc = {
     common: {
@@ -158,13 +149,11 @@ test("RPC wallet replacement retains the same carry across hot updates and fresh
   const before = createRpcWallet(rpc);
   await before.load(a);
   before.reserveCarry(a, member, table(700000), 600);
-  const { createRpcWallet: updated } = await import(
-    new URL("../../../game-server/src/wallet/rpcWallet.ts?v=carry-test", import.meta.url).href
-  );
+  const { createRpcWallet: updated } = rpcWalletModule;
   const after = updated(rpc);
   await after.load(b);
   assert.equal(b.carryAmount, 600);
-  assert.equal(after.debit(b, 401).ok, false);
+  assert.partialDeepStrictEqual(await after.debit(b, 401), { ok: false });
   member.point -= 100;
   assert.equal(b.wallet, 900);
   assert.equal(b.carryAmount, 500);

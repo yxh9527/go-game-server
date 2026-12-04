@@ -1,28 +1,17 @@
-import type {
-  GameBootRuntime,
-  GameHandlerExports,
-  GameBootHandler,
-  GameBootError,
-} from "./boot-types.ts";
-import type { RoomState } from "../../shared/types.ts";
+import type { GameBootRuntime, GameBootHandler, GameBootError } from "./boot-types";
+import type { RoomState } from "../../shared/types";
 import http from "node:http";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { closeRpc, env, initRpc, loadServiceConfig } from "../../shared/rpc/index.ts";
-import { watchHot } from "./hot.ts";
-import { createRegistry, findConfig } from "./registry.ts";
-import { createRpcWallet } from "./wallet/rpcWallet.ts";
-import { listenGameWebSockets } from "./websocket-server.ts";
-import { runResidentTick } from "../../shared/resident-tick.ts";
-import { validateProductionFinance } from "../../shared/finance-policy.ts";
+import { closeRpc, env, initRpc, loadServiceConfig } from "../../shared/rpc/index";
+import { createRegistry, findConfig } from "./registry";
+import { createRpcWallet } from "./wallet/rpcWallet";
+import { listenGameWebSockets } from "./websocket-server";
+import { runResidentTick } from "../../shared/resident-tick";
+import { validateProductionFinance } from "../../shared/finance-policy";
 import {
   acquireGameServerLease,
   gameServerSlot,
   logGameServerFault,
-} from "../../shared/game-server-routing.ts";
-
-const here = path.dirname(fileURLToPath(import.meta.url));
-const root = path.resolve(here, "..");
+} from "../../shared/game-server-routing";
 
 function loadConfig() {
   return loadServiceConfig("game-server");
@@ -41,7 +30,7 @@ async function main() {
     if (!env.isDev) {
       lease = await acquireGameServerLease(
         config,
-        rpc.bus?.redis as import("../../shared/types.ts").RedisCommands,
+        rpc.bus?.redis as import("../../shared/types").RedisCommands,
       );
       let renewing = false;
       leaseTimer = setInterval(async () => {
@@ -67,7 +56,6 @@ async function main() {
     registry,
     findConfig,
     configs: [],
-    hotVersion: 0,
     rpc,
     wallet: createRpcWallet(rpc),
     store: rpc.lobby,
@@ -106,51 +94,13 @@ async function main() {
     log.error("load room config failed", (err as GameBootError).message);
   }
 
-  let handler: GameBootHandler = {
-    async onMessage(..._extra: unknown[]) {},
-    tick() {},
-  };
-
-  async function apply(mod: GameHandlerExports, version: string, reason: string) {
-    runtime.hotVersion = version;
-    try {
-      runtime.configs = await rpc.lobby.listRooms();
-    } catch (err) {
-      log.error("reload room config failed", (err as GameBootError).message);
-    }
-    handler = await mod.createHandler(runtime);
-    handlerReady = true;
-    runtime.getDevHoldemRecordDetail = handler.getDevHoldemRecordDetail;
-    log.info(`[game-server] hot loaded v=${version} reason=${reason || "boot"}`);
-  }
-
-  const reload = watchHot({
-    dir: here,
-    extraDirs: [
-      path.resolve(here, "../../shared"),
-      ...(env.isDev
-        ? [
-            path.resolve(here, "../../cache/holdem"),
-            path.resolve(here, "../../cache/zjh"),
-            path.resolve(here, "../../cache/game-server"),
-            path.resolve(here, "../../cache/rpc"),
-          ]
-        : []),
-    ],
-    entry: path.join(here, "create-handler.ts"),
-    skip: (rel) =>
-      rel.endsWith("boot.ts") ||
-      rel.endsWith(".test.ts") ||
-      rel.endsWith("hot.ts") ||
-      rel.endsWith("websocket-server.ts") ||
-      rel.endsWith("registry.ts"),
-    onReload: apply,
-    log,
-  });
-  await reload("boot");
+  const { createHandler } = await import("./create-handler");
+  const handler: GameBootHandler = await createHandler(runtime);
+  runtime.getDevHoldemRecordDetail = handler.getDevHoldemRecordDetail;
+  handlerReady = true;
 
   const server = http.createServer((req, res) => {
-    if (!handlerReady || (lease && !lease.isValid())) {
+    if (lease && !lease.isValid()) {
       res.statusCode = 503;
       res.end("game-server unavailable");
       return;
@@ -164,7 +114,6 @@ async function main() {
         data: {
           service: "game-server",
           env: runtime.env,
-          hotVersion: runtime.hotVersion,
           tables: runtime.registry.tables.size,
           wallet: runtime.wallet.mode,
         },
@@ -175,7 +124,7 @@ async function main() {
   const wsPort = config.game_ws_port ?? 11045;
   const sockets = listenGameWebSockets(host, wsPort, {
     async onMessage(ws, data) {
-      if (!handlerReady || (lease && !lease.isValid())) {
+      if (lease && !lease.isValid()) {
         ws.close?.(1013, "game-server unavailable");
         return;
       }
@@ -202,7 +151,7 @@ async function main() {
 
   const tickLoop = (runtime.residentTick ||= { task: null });
   const tickTimer = setInterval(() => {
-    if (!handlerReady || (lease && !lease.isValid())) return;
+    if (lease && !lease.isValid()) return;
     void runResidentTick(
       tickLoop,
       () => handler.tick(),

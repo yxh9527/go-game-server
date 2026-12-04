@@ -6,9 +6,9 @@ import {
   createTexasTable,
   texasHistoryDetail,
   texasHistoryPayload,
-} from "../../game-server/src/games/holdem/engine.ts";
-import { evaluate7 } from "../../game-server/src/games/holdem/cards.ts";
-import { adaptHoldemReplayResponse } from "../../client-web/src/holdem-replay-response.ts";
+} from "../../game-server/src/games/holdem/engine";
+import { evaluate7 } from "../../game-server/src/games/holdem/cards";
+import { adaptHoldemReplayResponse } from "../../client-web/src/holdem-replay-response";
 
 // The current historyContent prefab uses these main-bundle components, not
 // DzpkHistoryDetail in the older Holdem-bundle panel. Exercise the real parser

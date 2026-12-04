@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { TestContext } from "node:test";
 import fs from "node:fs";
-import path from "node:path";
+import { fileURLToPath } from "node:url";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import express from "express";
@@ -15,16 +15,15 @@ import {
   gameServerNodeForMatch,
   withLoginQuery,
   adaptClientOrigin,
-} from "../../hall/src/web.ts";
-import { adaptRoomListRefresh } from "../../hall/src/room-list-refresh.ts";
+} from "../../hall/src/web";
+import { adaptRoomListRefresh } from "../../hall/src/room-list-refresh";
 import type {
   HallWebRequest,
   HallWebRuntime,
   HallWebDevelopmentPatch,
-} from "../../hall/src/web-types.ts";
-import * as developmentPatch from "../../cache/hall/dev-patch.ts";
-import type { ServiceConfig } from "../../shared/types.ts";
-import { hallWebFixture } from "../fixtures/hot-hall-web.mts";
+} from "../../hall/src/web-types";
+import * as developmentPatch from "../../cache/hall/dev-patch";
+import type { ServiceConfig } from "../../shared/types";
 
 async function listen(t: TestContext, currentApp: () => Application) {
   const server = http.createServer((req, res) => currentApp()(req, res));
@@ -120,41 +119,32 @@ test("actual typed hall routes preserve duplicate-query coercion, issued tokens 
   assert.deepEqual(JSON.parse(data.body), { pageProps: {}, __N_SSG: true });
 });
 
-test("actual web replacements keep pending routes and each iframe origin while refreshing changed asset copies", async (t) => {
-  const hot = hallWebFixture();
-  t.after(() => hot.close());
-  const entry = hot.sources.find((item) => item.file.endsWith("web.ts")) as {
-    file: string;
-    source: string;
-    copy: string;
-  };
-  const assets = path.join(path.dirname(entry.copy), "static"),
-    pages = path.join(assets, "hall/_next/static/chunks/pages"),
-    chunks = path.dirname(pages);
-  fs.mkdirSync(pages, { recursive: true });
-  fs.mkdirSync(path.join(assets, "hall/21/0"), { recursive: true });
-  fs.writeFileSync(
-    path.join(assets, "hall/21/0/index.html"),
-    "<!doctype html><head></head><body>isolated hall</body>",
-  );
-  const originalChunks = new URL("../../static/hall/_next/static/chunks/", import.meta.url),
-    originalPages = new URL("pages/", originalChunks);
-  const pageName = fs.readdirSync(originalPages).find((name) => /^_app[-.].*\.js$/.test(name))!,
-    chunkName = fs.readdirSync(originalChunks).find((name) => /^434[.-][a-f0-9]+\.js$/.test(name))!;
-  const pageSource = fs.readFileSync(new URL(pageName, originalPages), "utf8"),
-    chunkSource = fs.readFileSync(new URL(chunkName, originalChunks), "utf8");
-  fs.writeFileSync(path.join(pages, pageName), pageSource);
-  fs.writeFileSync(path.join(chunks, chunkName), chunkSource);
-  entry.source = entry.source.replace(
-    /^const staticRoot = .*;$/m,
-    "const staticRoot = " + JSON.stringify(assets) + ";",
-  );
+test("independent hall apps adapt refreshed assets for their own iframe origins", async (t) => {
+  const chunks = new URL("../../static/hall/_next/static/chunks/", import.meta.url),
+    pages = new URL("pages/", chunks);
+  const pageName = fs.readdirSync(pages).find((name) => /^_app[-.].*\.js$/.test(name))!,
+    chunkName = fs.readdirSync(chunks).find((name) => /^434[.-][a-f0-9]+\.js$/.test(name))!;
+  const pageFile = fileURLToPath(new URL(pageName, pages)),
+    chunkFile = fileURLToPath(new URL(chunkName, chunks));
+  const read = fs.readFileSync, stat = fs.statSync;
+  let changed = false;
+  t.mock.method(fs, "readFileSync", (...args: Parameters<typeof read>) => {
+    const original = read(...args);
+    return changed && typeof original === "string"
+      ? (args[0] === pageFile ? "/* changed asset */\n" : args[0] === chunkFile ? "/* changed list */\n" : "") + original
+      : original;
+  });
+  t.mock.method(fs, "statSync", (...args: Parameters<typeof stat>) => {
+    const original = stat(...args);
+    if (changed && original && (args[0] === pageFile || args[0] === chunkFile)) {
+      original.mtimeMs = typeof original.mtimeMs === "bigint" ? original.mtimeMs + 1n : original.mtimeMs + 1;
+    }
+    return original;
+  });
   const config = (origin: string): HallWebRuntime => ({
     config: { public: { hall_url: "http://hall.example", client_url: origin } },
   });
-  hot.write(0);
-  const old: typeof import("../../hall/src/web.ts") = await hot.load("web.ts", 0),
-    first = express();
+  const first = express();
   let app = first,
     release!: () => void,
     started!: () => void,
@@ -172,7 +162,7 @@ test("actual web replacements keep pending routes and each iframe origin while r
       started();
     } else next();
   });
-  old.mountWeb(first, config("http://old.example:4000"));
+  mountWeb(first, config("http://old.example:4000"));
   const get = await listen(t, () => app),
     url = "/_next/static/chunks/pages/" + pageName;
   const before = await get(url);
@@ -181,18 +171,12 @@ test("actual web replacements keep pending routes and each iframe origin while r
   const pending = get(url + "?hold=yes");
   await pendingStarted;
   try {
-    hot.write(1);
-    const next: typeof import("../../hall/src/web.ts") = await hot.load("web.ts", 1),
-      second = express();
-    next.mountWeb(second, config("http://new.example:4001"));
+    const second = express();
+    mountWeb(second, config("http://new.example:4001"));
     app = second;
     const current = await get(url);
     assert.match(current.body, /let n=new URL\("http:\/\/new.example:4001"\)/);
-    fs.writeFileSync(path.join(pages, pageName), "/* changed asset */\n" + pageSource);
-    fs.writeFileSync(path.join(chunks, chunkName), "/* changed list */\n" + chunkSource);
-    const modified = new Date(Date.now() + 2000);
-    fs.utimesSync(path.join(pages, pageName), modified, modified);
-    fs.utimesSync(path.join(chunks, chunkName), modified, modified);
+    changed = true;
     assert.match((await get(url)).body, /changed asset/);
     const list = await get("/_next/static/chunks/" + chunkName);
     assert.match(list.body, /changed list/);
@@ -203,7 +187,6 @@ test("actual web replacements keep pending routes and each iframe origin while r
     assert.match(original.body, /let n=new URL\("http:\/\/old.example:4000"\)/);
     assert.doesNotMatch(original.body, /new\.example/);
     assert.equal(original.status, 200);
-    assert.equal(hot.loader.stats().pendingEntries, 0);
   } finally {
     resume();
     await pending;

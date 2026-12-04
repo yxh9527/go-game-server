@@ -1,185 +1,178 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-import { pathToFileURL, fileURLToPath } from "node:url";
-import { createCollectibleEntryLoader } from "../../shared/hot-entry-factory.ts";
-import { createHotResolver } from "../../shared/hot-loader.ts";
-import { compileCjs } from "../../scripts/compile-cjs.ts";
-import type { ServiceConfig, GameServerNode } from "../../shared/types.ts";
-import type { GameContext, TableIO } from "../../game-server/src/core/game-types.ts";
-import type { LoginProfile } from "../../shared/rpc/types/rpcTypes.ts";
-import { decodeFrame, encodeFrame } from "../../game-server/src/codec.ts";
-import { isWireObject } from "../../shared/wire-value.ts";
-import type { PokerRank } from "../../game-server/src/games/holdem/cards.ts";
-import type { NiuRules } from "../../game-server/src/games/niuniu/hand.ts";
-import type { MahjongFamily } from "../../game-server/src/games/mahjong/tiles.ts";
-import { rel as typedGameRel } from "../../game-server/src/rel.ts";
+import type { ServiceConfig, GameServerNode } from "../../shared/types";
+import type { GameContext, TableIO } from "../../game-server/src/core/game-types";
+import type { LoginProfile } from "../../shared/rpc/types/rpcTypes";
+import { decodeFrame, encodeFrame } from "../../game-server/src/codec";
+import { isWireObject } from "../../shared/wire-value";
+import * as cards from "../../game-server/src/games/holdem/cards";
+import type { PokerRank } from "../../game-server/src/games/holdem/cards";
+import type { NiuRules } from "../../game-server/src/games/niuniu/hand";
+import type { MahjongFamily } from "../../game-server/src/games/mahjong/tiles";
 import type {
   SgayTable,
   SgayPlayer,
   SgayHistoryAdapter,
-} from "../../game-server/src/games/sgay/types.ts";
-import * as sgayDevelopmentHistory from "../../cache/game-server/sgay-history.ts";
+} from "../../game-server/src/games/sgay/types";
+import * as sgayDevelopmentHistory from "../../cache/game-server/sgay-history";
 import type {
   NiuniuTable,
   NiuniuPlayer,
   NiuniuAutoRequest,
   NiuniuHistoryAdapter,
-} from "../../game-server/src/games/niuniu/types.ts";
-import * as niuniuDevelopmentHistory from "../../cache/game-server/niuniu-history.ts";
+} from "../../game-server/src/games/niuniu/types";
+import * as niuniuDevelopmentHistory from "../../cache/game-server/niuniu-history";
 import type {
   ZjhTable,
   ZjhPlayer,
   ZjhHistoryAdapter,
-} from "../../game-server/src/games/zjh/types.ts";
-import * as zjhDevelopmentHistory from "../../cache/zjh/history.ts";
-import { buildPots } from "../../game-server/src/games/holdem/pots.ts";
+} from "../../game-server/src/games/zjh/types";
+import * as zjhDevelopmentHistory from "../../cache/zjh/history";
+import { buildPots } from "../../game-server/src/games/holdem/pots";
 import type {
   SssTable,
   SssPlayer,
   SssComparison,
   SssHistoryAdapter,
-} from "../../game-server/src/games/sss/types.ts";
-import * as sssDevelopmentHistory from "../../cache/game-server/sss-history.ts";
+} from "../../game-server/src/games/sss/types";
+import * as sssDevelopmentHistory from "../../cache/game-server/sss-history";
 import type {
   BlackjackTable,
   BlackjackBetHand,
   BlackjackHistoryAdapter,
   BlackjackCasinoDisplay,
-} from "../../game-server/src/games/blackjack/types.ts";
-import * as blackjackDevelopmentHistory from "../../cache/game-server/blackjack-history.ts";
-import * as blackjackCasino from "../../game-server/src/games/blackjack/casino.ts";
+} from "../../game-server/src/games/blackjack/types";
+import * as blackjackDevelopmentHistory from "../../cache/game-server/blackjack-history";
+import * as blackjackCasino from "../../game-server/src/games/blackjack/casino";
 import type {
   CasinoBankerEntry,
   CasinoRefund,
   CasinoBankerState,
-} from "../../game-server/src/games/blackjack/types.ts";
-import type { CasinoWalletFacade } from "../../game-server/src/games/blackjack/wallet-contract.ts";
-import * as sharedWalletFacade from "../../game-server/src/wallet/index.ts";
-import type { WalletSession, CarryRecord } from "../../game-server/src/wallet/types.ts";
-import type { RollbackSnapshot } from "../../game-server/src/wallet/transaction-state.ts";
-import { walletOperation } from "../../game-server/src/wallet/operations.ts";
+} from "../../game-server/src/games/blackjack/types";
+import type { CasinoWalletFacade } from "../../game-server/src/games/blackjack/wallet-contract";
+import * as sharedWalletFacade from "../../game-server/src/wallet/index";
+import type { WalletSession, CarryRecord } from "../../game-server/src/wallet/types";
+import type { RollbackSnapshot } from "../../game-server/src/wallet/transaction-state";
+import { walletOperation } from "../../game-server/src/wallet/operations";
 import type {
   DevelopmentWalletCommon,
   RpcWallet,
   CoreWallet,
-} from "../../game-server/src/wallet/types.ts";
-import { OnlineWallet } from "../../game-server/src/wallet/OnlineWallet.ts";
+} from "../../game-server/src/wallet/types";
+import { OnlineWallet } from "../../game-server/src/wallet/OnlineWallet";
 import type {
   FinanceRpc,
   FinanceBet,
   FinanceCarry,
   RoundState,
-} from "../../game-server/src/wallet/round-types.ts";
+} from "../../game-server/src/wallet/round-types";
 import type {
   CashTransaction,
   CachedCashAccount,
   CashStep,
   AuthorityRuntime,
-} from "../../game-server/src/wallet/authority-types.ts";
-import type { createAuthoritativeWallet } from "../../game-server/src/wallet/authoritative.ts";
+} from "../../game-server/src/wallet/authority-types";
+import type { createAuthoritativeWallet } from "../../game-server/src/wallet/authoritative";
 import type {
   DevelopmentWalletModule,
   ResolvedWallet,
-} from "../../game-server/src/wallet/types.ts";
-import { LocalWallet, sessionOnlyWallet } from "../../cache/wallet/LocalWallet.ts";
+} from "../../game-server/src/wallet/types";
+import { LocalWallet, sessionOnlyWallet } from "../../cache/wallet/LocalWallet";
 import type {
   RoomLifecycle,
   RoomStats,
   RoomClosure,
-} from "../../game-server/src/core/room-types.ts";
+} from "../../game-server/src/core/room-types";
 import type {
   FairProof,
   FairPersistence,
   StoredFairProof,
-} from "../../game-server/src/core/fair-types.ts";
+} from "../../game-server/src/core/fair-types";
 import type {
   RoomPanelHand,
   NativePanelRow,
-} from "../../game-server/src/core/player-panel-types.ts";
-import * as sharedPanel from "../../shared/player-panel.ts";
+} from "../../game-server/src/core/player-panel-types";
+import * as sharedPanel from "../../shared/player-panel";
 import type {
   PanelStatistics,
   PanelStatisticsRecord,
   PersistedPanelRecord,
   PlayerNote,
-} from "../../shared/player-panel-types.ts";
+} from "../../shared/player-panel-types";
 import type {
   PanelSession,
   PanelServiceTable,
   PanelGateway,
   PanelScope,
   MemoryPlayerNotesExports,
-} from "../../game-server/src/core/player-panel-service-types.ts";
-import * as developmentPlayerNotes from "../../cache/game-server/player-notes.ts";
-import { queryHistory } from "../../shared/history-query.ts";
+} from "../../game-server/src/core/player-panel-service-types";
+import * as developmentPlayerNotes from "../../cache/game-server/player-notes";
+import { queryHistory } from "../../shared/history-query";
 import type {
   HistoryRuntime,
   NormalizedHistoryQuery,
   HistoryQueryState,
-} from "../../shared/history-types.ts";
+} from "../../shared/history-types";
 import type {
   StoredReplayPlayer,
   ClientReplayPlayer,
   ReplayDetail,
   StoredReplayAction,
-} from "../../shared/holdem-replay-types.ts";
-import { queryHoldemReplay, captureHoldemReplay } from "../../shared/holdem-replay-store.ts";
+} from "../../shared/holdem-replay-types";
+import { queryHoldemReplay, captureHoldemReplay } from "../../shared/holdem-replay-store";
 import type {
   ReplayReadRuntime,
   ReplayAccount,
   ReplayQueryRequest,
   ReplayReadState,
   ReplayCaptureTable,
-} from "../../shared/holdem-replay-store-types.ts";
-import { projectUserCenter } from "../../shared/user-center.ts";
+} from "../../shared/holdem-replay-store-types";
+import { projectUserCenter } from "../../shared/user-center";
 import type {
   UserCenterRecord,
   UserCenterSource,
   UserCenterQuery,
   UserCenterMatchRow,
-} from "../../shared/user-center-types.ts";
+} from "../../shared/user-center-types";
 import type {
   HallCenterFilter,
   HallCenterGateway,
-  UserCenterProjectionState,
   HallCenterProfileResponse,
-} from "../../hall/src/user-center-types.ts";
+} from "../../hall/src/user-center-types";
 import type {
   UserCenterReportState,
   UserCenterReport,
   ReportResult,
   ReportGateway,
-} from "../../game-server/src/core/user-center-report-types.ts";
+} from "../../game-server/src/core/user-center-report-types";
 import type {
   NativeHistoryRow,
   NativeHistoryPlayer,
   NativeHistoryRecords,
   NativeHistorySnapshot,
-} from "../../shared/native-history-types.ts";
-import { nativeHistorySnapshot } from "../../shared/native-history-snapshot.ts";
+} from "../../shared/native-history-types";
+import { nativeHistorySnapshot } from "../../shared/native-history-snapshot";
 import type {
   NativeHistoryDetail,
   HistoryDetailIdentity,
-} from "../../shared/game-history-detail-types.ts";
-import * as developmentLegacyReports from "../../cache/game-server/user-center.ts";
-import * as developmentPanelRecords from "../../cache/game-server/player-panel.ts";
+} from "../../shared/game-history-detail-types";
+import * as developmentLegacyReports from "../../cache/game-server/user-center";
+import * as developmentPanelRecords from "../../cache/game-server/player-panel";
 import type {
   LegacyReportExports,
   LegacyUserCenterReport,
-} from "../../game-server/src/core/user-center-report-types.ts";
+} from "../../game-server/src/core/user-center-report-types";
 import type {
   DevelopmentPanelExports,
   PanelServiceRecord,
-} from "../../game-server/src/core/player-panel-service-types.ts";
+} from "../../game-server/src/core/player-panel-service-types";
 import type {
   HoldemTable,
   HoldemPlayer,
   HoldemHand,
   HoldemHistoryAdapter,
-} from "../../game-server/src/games/holdem/types.ts";
-import * as developmentHoldemHistory from "../../cache/holdem/history.ts";
+} from "../../game-server/src/games/holdem/types";
+import * as developmentHoldemHistory from "../../cache/holdem/history";
 import type {
   HoldemGameContext,
   HoldemTournamentView,
@@ -187,352 +180,351 @@ import type {
   HoldemBlindExports,
   HoldemEntryTable,
   HoldemRoomInfo,
-} from "../../game-server/src/games/holdem/entry-types.ts";
-import { HoldemGame as TypedHoldemGame } from "../../game-server/src/games/holdem/HoldemGame.ts";
-import { ZjhGame as TypedZjhGame } from "../../game-server/src/games/zjh/ZjhGame.ts";
-import type { ZjhCreatedTable, ZjhRoomInfo } from "../../game-server/src/games/zjh/types.ts";
-import { NiuniuGame as TypedNiuniuGame } from "../../game-server/src/games/niuniu/NiuniuGame.ts";
+} from "../../game-server/src/games/holdem/entry-types";
+import { HoldemGame as TypedHoldemGame } from "../../game-server/src/games/holdem/HoldemGame";
+import { ZjhGame as TypedZjhGame } from "../../game-server/src/games/zjh/ZjhGame";
+import type { ZjhCreatedTable, ZjhRoomInfo } from "../../game-server/src/games/zjh/types";
+import { NiuniuGame as TypedNiuniuGame } from "../../game-server/src/games/niuniu/NiuniuGame";
 import type {
   NiuniuCreatedTable,
   NiuniuRoomInfo,
-} from "../../game-server/src/games/niuniu/types.ts";
-import { SgayGame as TypedSgayGame } from "../../game-server/src/games/sgay/SgayGame.ts";
+} from "../../game-server/src/games/niuniu/types";
+import { SgayGame as TypedSgayGame } from "../../game-server/src/games/sgay/SgayGame";
 import type {
   SgayCreatedTable,
   SgayEntryRoomInfo,
-} from "../../game-server/src/games/sgay/types.ts";
-import { SssGame as TypedSssGame } from "../../game-server/src/games/sss/SssGame.ts";
-import type { SssCreatedTable, SssRoomInfo } from "../../game-server/src/games/sss/types.ts";
-import { BlackjackGame as TypedBlackjackGame } from "../../game-server/src/games/blackjack/BlackjackGame.ts";
+} from "../../game-server/src/games/sgay/types";
+import { SssGame as TypedSssGame } from "../../game-server/src/games/sss/SssGame";
+import type { SssCreatedTable, SssRoomInfo } from "../../game-server/src/games/sss/types";
+import { BlackjackGame as TypedBlackjackGame } from "../../game-server/src/games/blackjack/BlackjackGame";
 import type {
   BlackjackCreatedTable,
   BlackjackEntryRoomInfo,
-} from "../../game-server/src/games/blackjack/types.ts";
-import { MahjongGame as TypedMahjongGame } from "../../game-server/src/games/mahjong/MahjongGame.ts";
+} from "../../game-server/src/games/blackjack/types";
+import { MahjongGame as TypedMahjongGame } from "../../game-server/src/games/mahjong/MahjongGame";
 import type {
   MahjongCreatedTable,
   MahjongRoomInfo,
   MahjongMessage,
-} from "../../game-server/src/games/mahjong/entry-types.ts";
-import * as legacyMahjongEngine from "../../game-server/src/games/mahjong/engine.ts";
+} from "../../game-server/src/games/mahjong/entry-types";
+import * as legacyMahjongEngine from "../../game-server/src/games/mahjong/engine";
 import type {
   MahjongHand,
   MahjongPlayer,
   MahjongOption,
-} from "../../game-server/src/games/mahjong/entry-types.ts";
+} from "../../game-server/src/games/mahjong/entry-types";
 import type {
   MahjongHistoryExports,
   MahjongRobotInput,
   MahjongHistoryRow,
-} from "../../game-server/src/games/mahjong/engine-types.ts";
-import * as developmentMahjongHistory from "../../cache/game-server/mahjong-history.ts";
-import * as mahjongStrategy from "../../game-server/src/games/mahjong/robot.ts";
-import { gameOf as typedCatalogGameOf } from "../../game-server/src/games/catalog.ts";
-import type { GameCatalog, CatalogEntry } from "../../game-server/src/games/catalog-types.ts";
-import type { HundredTable, HundredSettings } from "../../game-server/src/core/hundred-types.ts";
-import * as hundredFinanceHelper from "../../game-server/src/core/hundred-finance.ts";
+} from "../../game-server/src/games/mahjong/engine-types";
+import * as developmentMahjongHistory from "../../cache/game-server/mahjong-history";
+import * as mahjongStrategy from "../../game-server/src/games/mahjong/robot";
+import { gameOf as typedCatalogGameOf } from "../../game-server/src/games/catalog";
+import type { GameCatalog, CatalogEntry } from "../../game-server/src/games/catalog-types";
+import type { HundredTable, HundredSettings } from "../../game-server/src/core/hundred-types";
+import * as hundredFinanceHelper from "../../game-server/src/core/hundred-finance";
 import type {
   CardShoeCreatedTable,
   CardShoeRequest,
   CardShoeEngine,
   CardShoeHistory,
-} from "../../game-server/src/core/card-shoe-types.ts";
-import type { CardShoeGame as TypedCardShoeGame } from "../../game-server/src/core/CardShoeGame.ts";
-import * as cardShoeBaccaratEngine from "../../game-server/src/games/baccarat/engine.ts";
-import * as cardShoeDragonTigerEngine from "../../game-server/src/games/dragon-tiger/engine.ts";
-import * as cardShoeHistory from "../../game-server/src/core/hundred-card-history.ts";
-import * as cardShoeOwners from "../../game-server/src/core/hundred-table-owner.ts";
-import * as cardShoeBankers from "../../game-server/src/core/hundred-banker.ts";
+} from "../../game-server/src/core/card-shoe-types";
+import type { CardShoeGame as TypedCardShoeGame } from "../../game-server/src/core/CardShoeGame";
+import * as cardShoeBaccaratEngine from "../../game-server/src/games/baccarat/engine";
+import * as cardShoeDragonTigerEngine from "../../game-server/src/games/dragon-tiger/engine";
+import * as cardShoeHistory from "../../game-server/src/core/hundred-card-history";
+import * as cardShoeOwners from "../../game-server/src/core/hundred-table-owner";
+import * as cardShoeBankers from "../../game-server/src/core/hundred-banker";
 import type {
   BaccaratTable,
   BaccaratResult,
   BaccaratPayment,
   BaccaratSettings,
-} from "../../game-server/src/games/baccarat/types.ts";
-import * as baccaratPayout from "../../game-server/src/core/hundred-card-payout.ts";
-import * as baccaratRules from "../../game-server/src/games/baccarat/rules.ts";
-import * as baccaratPrices from "../../game-server/src/games/baccarat/odds.ts";
+} from "../../game-server/src/games/baccarat/types";
+import * as baccaratPayout from "../../game-server/src/core/hundred-card-payout";
+import * as baccaratRules from "../../game-server/src/games/baccarat/rules";
+import * as baccaratPrices from "../../game-server/src/games/baccarat/odds";
 import type {
   DragonTigerTable,
   DragonTigerResult,
   DragonTigerPayment,
   DragonTigerPrices,
   DragonTigerSettings,
-} from "../../game-server/src/games/dragon-tiger/types.ts";
-import * as dragonTigerRules from "../../game-server/src/games/dragon-tiger/rules.ts";
-import * as dragonTigerPrices from "../../game-server/src/games/dragon-tiger/odds.ts";
-import baccaratWrappedGame from "../../game-server/src/games/baccarat/index.ts";
-import dragonTigerWrappedGame from "../../game-server/src/games/dragon-tiger/index.ts";
+} from "../../game-server/src/games/dragon-tiger/types";
+import * as dragonTigerRules from "../../game-server/src/games/dragon-tiger/rules";
+import * as dragonTigerPrices from "../../game-server/src/games/dragon-tiger/odds";
+import baccaratWrappedGame from "../../game-server/src/games/baccarat/index";
+import dragonTigerWrappedGame from "../../game-server/src/games/dragon-tiger/index";
 import type {
   CardPayoutPayment,
   CardPayoutResult,
   CardPayoutTable,
   CardPayoutIO,
   CardPayoutAdapter,
-} from "../../game-server/src/core/hundred-card-payout-types.ts";
+} from "../../game-server/src/core/hundred-card-payout-types";
 import type {
   HundredBankerState,
   HundredBankerEntry,
   HundredBankerRequest,
   HundredBankerHand,
-} from "../../game-server/src/core/hundred-banker-types.ts";
+} from "../../game-server/src/core/hundred-banker-types";
 import type {
   TableOwnerState,
   TableOwnerSettings,
   TableOwnerRequest,
   TableOwnerConfig,
-} from "../../game-server/src/core/hundred-table-owner-types.ts";
+} from "../../game-server/src/core/hundred-table-owner-types";
 import type {
   HundredHistoryRow,
   HundredHistoryResult,
   DevelopmentHundredHistoryExports,
-} from "../../game-server/src/core/hundred-history-types.ts";
-import * as developmentHundredHistory from "../../cache/game-server/hundred-history.ts";
+} from "../../game-server/src/core/hundred-history-types";
+import * as developmentHundredHistory from "../../cache/game-server/hundred-history";
 import type {
   HundredSubscriptionEntry,
   HundredSubscriptionSession,
   HundredSubscriptionRequest,
   HundredSubscriptionRuntime,
-} from "../../game-server/src/core/hundred-subscription-types.ts";
+} from "../../game-server/src/core/hundred-subscription-types";
 import type {
   RoutingRuntime,
   StoredDirectoryNode,
   RoomRouteRequest,
-} from "../../shared/game-server-routing-types.ts";
+} from "../../shared/game-server-routing-types";
 import type {
   BairenTable,
   BairenRules,
   BairenRequest,
   BairenEntryEngine,
-} from "../../game-server/src/core/bairen-entry-types.ts";
-import * as legacyHundredHoldemEngine from "../../game-server/src/games/hundred-holdem/engine.ts";
-import * as legacyHundredBlackjackEngine from "../../game-server/src/games/hundred-blackjack/engine.ts";
+} from "../../game-server/src/core/bairen-entry-types";
+import * as legacyHundredHoldemEngine from "../../game-server/src/games/hundred-holdem/engine";
+import * as legacyHundredBlackjackEngine from "../../game-server/src/games/hundred-blackjack/engine";
 import type {
   BairenEngineHand,
   BairenEngineTable,
   BairenAdapter,
   BairenBetRequest,
-} from "../../game-server/src/core/bairen-engine-types.ts";
-import holdemHundredAdapter from "../../game-server/src/games/hundred-holdem/hand.ts";
-import blackjackHundredAdapter from "../../game-server/src/games/hundred-blackjack/hand.ts";
-import niuniuHundredAdapter from "../../game-server/src/games/hundred-niuniu/hand.ts";
-import zjhHundredAdapter from "../../game-server/src/games/hundred-zjh/hand.ts";
-import mahjongHundredAdapter from "../../game-server/src/games/hundred-mahjong/hand.ts";
-import hundredHoldemWrappedGame from "../../game-server/src/games/hundred-holdem/index.ts";
+} from "../../game-server/src/core/bairen-engine-types";
+import holdemHundredAdapter from "../../game-server/src/games/hundred-holdem/hand";
+import blackjackHundredAdapter from "../../game-server/src/games/hundred-blackjack/hand";
+import niuniuHundredAdapter from "../../game-server/src/games/hundred-niuniu/hand";
+import zjhHundredAdapter from "../../game-server/src/games/hundred-zjh/hand";
+import mahjongHundredAdapter from "../../game-server/src/games/hundred-mahjong/hand";
+import hundredHoldemWrappedGame from "../../game-server/src/games/hundred-holdem/index";
 import type {
   HundredHoldemHand,
   HundredHoldemRules,
   HundredHoldemRawRoom,
-} from "../../game-server/src/games/hundred-holdem/types.ts";
-import hundredZjhWrappedGame from "../../game-server/src/games/hundred-zjh/index.ts";
+} from "../../game-server/src/games/hundred-holdem/types";
+import hundredZjhWrappedGame from "../../game-server/src/games/hundred-zjh/index";
 import type {
   HundredZjhHand,
   HundredZjhRules,
   RankedHundredZjhHand,
   AvailableHundredZjhHand,
-} from "../../game-server/src/games/hundred-zjh/types.ts";
-import hundredNiuWrappedGame from "../../game-server/src/games/hundred-niuniu/index.ts";
+} from "../../game-server/src/games/hundred-zjh/types";
+import hundredNiuWrappedGame from "../../game-server/src/games/hundred-niuniu/index";
 import type {
   HundredNiuHand,
   HundredNiuRules,
   HundredNiuVisible,
-} from "../../game-server/src/games/hundred-niuniu/types.ts";
-import hundredBlackjackWrappedGame from "../../game-server/src/games/hundred-blackjack/index.ts";
+} from "../../game-server/src/games/hundred-niuniu/types";
+import hundredBlackjackWrappedGame from "../../game-server/src/games/hundred-blackjack/index";
 import type {
   HundredBlackjackHand,
   HundredBlackjackShoe,
   HundredBlackjackRank,
-} from "../../game-server/src/games/hundred-blackjack/types.ts";
-import hundredMahjongWrappedGame from "../../game-server/src/games/hundred-mahjong/index.ts";
+} from "../../game-server/src/games/hundred-blackjack/types";
+import hundredMahjongWrappedGame from "../../game-server/src/games/hundred-mahjong/index";
 import type {
   HundredMahjongHand,
   HundredMahjongRank,
   HundredMahjongRawRoom,
-} from "../../game-server/src/games/hundred-mahjong/types.ts";
+} from "../../game-server/src/games/hundred-mahjong/types";
 import type {
   TurntableHand,
   TurntableRules,
   TurntablePayload,
-} from "../../game-server/src/core/turntable-types.ts";
-import bcbmWrappedGame from "../../game-server/src/games/arcade-bcbm/index.ts";
-import slwhWrappedGame from "../../game-server/src/games/arcade-slwh/index.ts";
-import fqzsWrappedGame from "../../game-server/src/games/arcade-fqzs/index.ts";
-import mjzlWrappedGame from "../../game-server/src/games/arcade-mjzl/index.ts";
-import qwbyWrappedGame from "../../game-server/src/games/arcade-qwby/index.ts";
-import scratchMjhlWrappedGame from "../../game-server/src/games/ggl-mjhl/index.ts";
-import scratchQueenWrappedGame from "../../game-server/src/games/ggl-queen/index.ts";
+} from "../../game-server/src/core/turntable-types";
+import bcbmWrappedGame from "../../game-server/src/games/arcade-bcbm/index";
+import slwhWrappedGame from "../../game-server/src/games/arcade-slwh/index";
+import fqzsWrappedGame from "../../game-server/src/games/arcade-fqzs/index";
+import mjzlWrappedGame from "../../game-server/src/games/arcade-mjzl/index";
+import qwbyWrappedGame from "../../game-server/src/games/arcade-qwby/index";
+import scratchMjhlWrappedGame from "../../game-server/src/games/ggl-mjhl/index";
+import scratchQueenWrappedGame from "../../game-server/src/games/ggl-queen/index";
 import type {
   ScratchSettings,
   ScratchResponse,
-} from "../../game-server/src/games/ggl-core/entry-types.ts";
-import * as legacyScratchEngine from "../../game-server/src/games/ggl-core/engine.ts";
+} from "../../game-server/src/games/ggl-core/entry-types";
+import * as legacyScratchEngine from "../../game-server/src/games/ggl-core/engine";
 import type {
   ReelProfile,
   ReelSpin,
   ReelRandom,
   ReelSampler,
-} from "../../game-server/src/core/slots-reels.ts";
+} from "../../game-server/src/core/slots-reels";
 import type {
   ScratchDecisionRequest,
   ScratchDecisionResponse,
   ScratchSamplingOptions,
-} from "../../game-server/src/games/ggl-core/control-plan.ts";
+} from "../../game-server/src/games/ggl-core/control-plan";
 import type {
   ScratchRpcSnapshot,
   ScratchRpcCandidate,
   ScratchRpcOwner,
   ScratchRpcResponse,
   ScratchRpcGateway,
-} from "../../game-server/src/games/ggl-core/rpc-ticket-types.ts";
-import { createRpcScratchTickets as typedScratchRpcTickets } from "../../game-server/src/games/ggl-core/rpc-tickets.ts";
+} from "../../game-server/src/games/ggl-core/rpc-ticket-types";
+import { createRpcScratchTickets as typedScratchRpcTickets } from "../../game-server/src/games/ggl-core/rpc-tickets";
 import type {
   DevelopmentScratchAccount,
   DevelopmentScratchTicket,
   DevelopmentScratchResident,
   DevelopmentScratchOptions,
-} from "../../cache/game-server/scratch-ticket-types.ts";
+} from "../../cache/game-server/scratch-ticket-types";
 import type {
   LotteryTransport,
   LotteryResponse,
   LotteryTransportOptions,
   LotteryEndpointConfig,
-} from "../../shared/rpc/types/lottery-transport-types.ts";
+} from "../../shared/rpc/types/lottery-transport-types";
 import type {
   StorageTransport,
   StorageMatchDocument,
   StorageTransportOptions,
-} from "../../shared/rpc/types/storage-transport-types.ts";
-import { CommonRpcProd as TypedCommonRpcProd } from "../../shared/rpc/implementations/prod/commonRpcProd.ts";
-import type { CashCommon } from "../../game-server/src/wallet/authority-types.ts";
+} from "../../shared/rpc/types/storage-transport-types";
+import { CommonRpcProd as TypedCommonRpcProd } from "../../shared/rpc/implementations/prod/commonRpcProd";
+import type { CashCommon } from "../../game-server/src/wallet/authority-types";
 import type {
   DataCenterTransport,
   DataCenterTransportOptions,
-} from "../../shared/rpc/types/data-center-transport-types.ts";
+} from "../../shared/rpc/types/data-center-transport-types";
 import type {
   GatewayLoginFields,
   GatewayReportRecord,
   GatewayReportReceipt,
-} from "../../shared/rpc/types/gateway-prod-types.ts";
-import { GatewayRpcProd as TypedGatewayRpcProd } from "../../shared/rpc/implementations/prod/gatewayRpcProd.ts";
+} from "../../shared/rpc/types/gateway-prod-types";
+import { GatewayRpcProd as TypedGatewayRpcProd } from "../../shared/rpc/implementations/prod/gatewayRpcProd";
 import type {
   DataCenterStore,
   DataCenterStoreResults,
-} from "../../shared/rpc/types/data-center-store-types.ts";
-import { LobbyRpcProd as TypedLobbyRpcProd } from "../../shared/rpc/implementations/prod/lobbyRpcProd.ts";
-import { BusRpcProd as TypedBusRpcProd } from "../../shared/rpc/implementations/prod/busRpcProd.ts";
+} from "../../shared/rpc/types/data-center-store-types";
+import { LobbyRpcProd as TypedLobbyRpcProd } from "../../shared/rpc/implementations/prod/lobbyRpcProd";
+import { BusRpcProd as TypedBusRpcProd } from "../../shared/rpc/implementations/prod/busRpcProd";
 import type {
   SessionBackend,
   SessionClaimResult,
   CashLeaseRecord,
-} from "../../shared/rpc/types/session-store-types.ts";
-import type { ProductionDependencies, BusRedisSet } from "../../shared/rpc/types/bus-prod-types.ts";
-import { RpcAdapter as TypedRpcAdapter } from "../../shared/rpc/adapters/rpcAdapter.ts";
-import type { DevelopmentRpcModules } from "../../shared/rpc/types/rpc-adapter-types.ts";
-import * as actualDevelopmentBus from "../../cache/rpc/busRpcDev.ts";
-import * as actualDevelopmentCommon from "../../cache/rpc/commonRpcDev.ts";
-import * as actualDevelopmentGateway from "../../cache/rpc/gatewayRpcDev.ts";
-import * as actualDevelopmentLobby from "../../cache/rpc/lobbyRpcDev.ts";
-import { createMemoryStore as typedDevelopmentStore } from "../../cache/rpc/store.ts";
+} from "../../shared/rpc/types/session-store-types";
+import type { ProductionDependencies, BusRedisSet } from "../../shared/rpc/types/bus-prod-types";
+import { RpcAdapter as TypedRpcAdapter } from "../../shared/rpc/adapters/rpcAdapter";
+import type { DevelopmentRpcModules } from "../../shared/rpc/types/rpc-adapter-types";
+import * as actualDevelopmentBus from "../../cache/rpc/busRpcDev";
+import * as actualDevelopmentCommon from "../../cache/rpc/commonRpcDev";
+import * as actualDevelopmentGateway from "../../cache/rpc/gatewayRpcDev";
+import * as actualDevelopmentLobby from "../../cache/rpc/lobbyRpcDev";
+import { createMemoryStore as typedDevelopmentStore } from "../../cache/rpc/store";
 import type {
   DevelopmentTicket,
   DevelopmentIssuance,
   DevelopmentRoomPayload,
   DevelopmentRoom,
-} from "../../cache/rpc/store-types.ts";
-import type { DevelopmentTournamentMemory } from "../../cache/match/store-types.ts";
-import type { DevelopmentRoomConfigRuntime } from "../../cache/rpc/room-config-types.ts";
+} from "../../cache/rpc/store-types";
+import type { DevelopmentTournamentMemory } from "../../cache/match/store-types";
 import type {
   DevelopmentTournamentExports,
   TournamentRepository,
-} from "../../shared/rpc/types/tournament-store-types.ts";
-import * as actualDevelopmentTournamentStore from "../../cache/match/store.ts";
+} from "../../shared/rpc/types/tournament-store-types";
+import * as actualDevelopmentTournamentStore from "../../cache/match/store";
 import type {
   TournamentChargePlan,
   TournamentChargeReceipt,
   TournamentPaymentAuthority,
-} from "../../shared/tournament-payment-types.ts";
-import type { TournamentDedupState } from "../../shared/tournament-dedup-types.ts";
-import { createMatchPayments as typedMatchPayments } from "../../match/src/payments.ts";
+} from "../../shared/tournament-payment-types";
+import type { TournamentDedupState } from "../../shared/tournament-dedup-types";
+import { createMatchPayments as typedMatchPayments } from "../../match/src/payments";
 import type {
   TournamentTablesService,
   DistributedTournamentPlan,
   DistributedRemoteSnapshot,
   DistributedCheckpoint,
   TournamentClockSnapshot,
-} from "../../match/src/table-service-types.ts";
-import { createTournamentTables as typedTournamentTables } from "../../match/src/tables.ts";
+} from "../../match/src/table-service-types";
+import { createTournamentTables as typedTournamentTables } from "../../match/src/tables";
 import type {
   TournamentBlindLevel,
   TournamentClock,
   TournamentClockMatch,
   TournamentRegistrationRow,
-} from "../../shared/tournament-blinds-types.ts";
+} from "../../shared/tournament-blinds-types";
 import {
   requestControl as typedRequestControl,
   verifyControl as typedVerifyControl,
-} from "../../shared/tournament-control.ts";
-import type { SignedTournamentControl } from "../../shared/tournament-control-types.ts";
+} from "../../shared/tournament-control";
+import type { SignedTournamentControl } from "../../shared/tournament-control-types";
 import type {
   DevelopmentPaymentPlan,
   DevelopmentPaymentResult,
   DevelopmentWalletState,
   RawDevelopmentPaymentPlan,
-} from "../../cache/match/payment-types.ts";
+} from "../../cache/match/payment-types";
 import type {
   ScratchHistoryReads,
   ScratchHistoryWin,
   ScratchHistoryRawLog,
   ScratchHistoryStoredRow,
   ScratchHistoryQuery,
-} from "../../game-server/src/games/ggl-core/history-types.ts";
+} from "../../game-server/src/games/ggl-core/history-types";
 import type {
   ScratchEngineTable,
   ScratchRequest,
   ScratchServiceResult,
   ScratchTicketService,
   DevelopmentScratchTicketsExports,
-} from "../../game-server/src/games/ggl-core/engine-types.ts";
-import * as legacyDevelopmentScratchTickets from "../../cache/game-server/scratch-tickets.ts";
-import zjhWrappedGame from "../../game-server/src/games/zjh/index.ts";
-import niuniuWrappedGame from "../../game-server/src/games/niuniu/index.ts";
-import sssWrappedGame from "../../game-server/src/games/sss/index.ts";
-import blackjackWrappedGame from "../../game-server/src/games/blackjack/index.ts";
-import sgayWrappedGame from "../../game-server/src/games/sgay/index.ts";
-import mahjongWrappedGame from "../../game-server/src/games/mahjong/index.ts";
-import * as tournamentBlindFacade from "../../game-server/src/core/tournament-blinds.ts";
+} from "../../game-server/src/games/ggl-core/engine-types";
+import * as legacyDevelopmentScratchTickets from "../../cache/game-server/scratch-tickets";
+import zjhWrappedGame from "../../game-server/src/games/zjh/index";
+import niuniuWrappedGame from "../../game-server/src/games/niuniu/index";
+import sssWrappedGame from "../../game-server/src/games/sss/index";
+import blackjackWrappedGame from "../../game-server/src/games/blackjack/index";
+import sgayWrappedGame from "../../game-server/src/games/sgay/index";
+import mahjongWrappedGame from "../../game-server/src/games/mahjong/index";
+import * as tournamentBlindFacade from "../../game-server/src/core/tournament-blinds";
 import type {
   RoundSeatPayout,
   PartialSeatPayout,
   SeatAdmissionTable,
-} from "../../game-server/src/core/seat-admission-types.ts";
+} from "../../game-server/src/core/seat-admission-types";
 import type {
   SeatFundingContext,
   SeatFundingMember,
   SeatCarryPanel,
-} from "../../game-server/src/core/seat-funding-types.ts";
+} from "../../game-server/src/core/seat-funding-types";
 import type {
   SeatDepartureContext,
   SeatDepartureHand,
-} from "../../game-server/src/core/seat-departure-types.ts";
+} from "../../game-server/src/core/seat-departure-types";
 import type {
   SeatProtocolContext,
   SeatRoomInfo,
   SeatRoomExtras,
-} from "../../game-server/src/core/seat-protocol-types.ts";
-import type { SeatTickTable } from "../../game-server/src/core/seat-tick-types.ts";
-import type { GameTask } from "../../game-server/src/core/game-types.ts";
-import * as sharedRoomRobots from "../../game-server/src/core/robot.ts";
+} from "../../game-server/src/core/seat-protocol-types";
+import type { SeatTickTable } from "../../game-server/src/core/seat-tick-types";
+import type { GameTask } from "../../game-server/src/core/game-types";
+import * as sharedRoomRobots from "../../game-server/src/core/robot";
 import type {
   SeatRoomRow,
   SeatCreatedTable,
   SeatTableExtras,
-} from "../../game-server/src/core/seat-config-types.ts";
-import { SeatGame as TypedSeatGame } from "../../game-server/src/core/SeatGame.ts";
+} from "../../game-server/src/core/seat-config-types";
+import { SeatGame as TypedSeatGame } from "../../game-server/src/core/SeatGame";
 import type {
   HundredRobotProfile,
   HundredRobotOptions,
   HundredRobotTable,
-} from "../../game-server/src/core/robot-types.ts";
+} from "../../game-server/src/core/robot-types";
 
 test("typed configuration rejects invalid production mode and instance identity at compile time", () => {
   const config: ServiceConfig = { env: "prod", wallet: { mode: "online" } };
@@ -570,51 +562,7 @@ test("game and RPC contracts reject invalid identities and require narrowing fra
   assert.equal(frame.payload.point, 7);
 });
 
-test("typed hot modules preserve old exports, strip type-only imports and reject unsupported runtime type syntax", async () => {
-  const root = fs.mkdtempSync(
-    fileURLToPath(new URL("../../cache/hot-typescript-", import.meta.url)),
-  );
-  const file = path.join(root, "entry.ts"),
-    url = pathToFileURL(file).href;
-  try {
-    const resolver = createHotResolver({
-        directories: [root],
-        residentFiles: [],
-        mode: () => "test",
-      }),
-      loader = createCollectibleEntryLoader({ entries: [file], resolver });
-    const source = (revision: number) =>
-      `import type {Absent} from './not-a-runtime-module.ts';interface Item {value:number} export class Holder {declare marker:string; constructor(value:number){this.value=value} value:number} export const item:Item={value:${revision}};export const read=():number=>item.value;`;
-    fs.writeFileSync(file, source(1));
-    const first = await loader.load(
-      resolver.resolve(url + "?v=first", {}, (value) => ({ url: value })).url,
-    );
-    fs.writeFileSync(file, source(2));
-    const second = await loader.load(
-      resolver.resolve(url + "?v=second", {}, (value) => ({ url: value })).url,
-    );
-    assert.equal(first.read(), 1);
-    assert.equal(second.read(), 2);
-    assert.equal(new second.Holder(5).value, 5);
-    const compiled = compileCjs(source(3), file, { root, files: new Set([file]) });
-    assert.ok(!compiled.includes("Absent"));
-    assert.ok(!compiled.includes("interface Item"));
-    fs.writeFileSync(file, "enum RuntimeValue {One} export const value=RuntimeValue.One;");
-    await assert.rejects(
-      loader.load(resolver.resolve(url + "?v=bad", {}, (value) => ({ url: value })).url),
-    );
-    assert.equal(second.read(), 2);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("typed hot rule imports preserve card and result contracts", async () => {
-  const cards = await typedGameRel<typeof import("../../game-server/src/games/holdem/cards.ts")>(
-    import.meta.url,
-    "../../game-server/src/games/holdem/cards.ts",
-    "typed-rules",
-  );
+test("typed game rules preserve card and result contracts", () => {
   const verifyRejectedInputs = (): void => {
     // @ts-expect-error A card identifier is numeric.
     cards.evaluate7(["ACE"]);
@@ -1091,17 +1039,14 @@ test("user-center projection types distinguish response kinds, checked scores an
   assert.equal(typeof projectUserCenter, "function");
 });
 
-test("hall center contracts require normalized filters and preserve resident projector task types", () => {
+test("hall center contracts require normalized filters and checked account identity", () => {
   const verify = async (
     filter: HallCenterFilter,
     gateway: HallCenterGateway,
-    state: UserCenterProjectionState,
     reply: HallCenterProfileResponse,
   ): Promise<void> => {
     // @ts-expect-error Normalized page values are numeric.
     filter.page = "2";
-    // @ts-expect-error A projector reload stores a promise, not a version string.
-    state.loading = "revision";
     // @ts-expect-error Successful profile names are normalized strings.
     reply.data!.name = 100;
     const auth = await gateway.authenticate?.("token", 42);
@@ -1630,9 +1575,8 @@ test("card-shoe entry contracts constrain shoe cards, quoted prices and unvalida
   void verify;
   // Compare trusted caller contracts with actual legacy implementations. These
   // checks do not claim the dependencies themselves are already strict.
-  const baccaratEngine: CardShoeEngine<BaccaratSettings, BaccaratTable> = cardShoeBaccaratEngine;
-  const dragonTigerEngine: CardShoeEngine<DragonTigerSettings, DragonTigerTable> =
-    cardShoeDragonTigerEngine;
+  const baccaratEngine: CardShoeEngine<BaccaratTable> = cardShoeBaccaratEngine;
+  const dragonTigerEngine: CardShoeEngine<DragonTigerTable> = cardShoeDragonTigerEngine;
   const engines = [baccaratEngine, dragonTigerEngine];
   const history: CardShoeHistory = cardShoeHistory;
   assert.equal(engines.length, 2);
@@ -2290,7 +2234,7 @@ test("production common facade matches actual finance/cash/ticket contracts whil
   const cash: CashCommon = common,
     finance: FinanceRpc = common,
     tickets: ScratchRpcGateway = common;
-  const legacy: import("../../shared/rpc/types/rpcTypes.ts").CommonRpcService = common;
+  const legacy: import("../../shared/rpc/types/rpcTypes").CommonRpcService = common;
   const verify = (
     transport: StorageTransport,
     document: StorageMatchDocument,
@@ -2326,9 +2270,9 @@ test("production common facade matches actual finance/cash/ticket contracts whil
 });
 
 test("data-center transport and gateway constrain actual auth/report capabilities while raw metadata remains unknown", () => {
-  const gateway: import("../../shared/rpc/types/rpcTypes.ts").GatewayRpcService =
+  const gateway: import("../../shared/rpc/types/rpcTypes").GatewayRpcService =
     new TypedGatewayRpcProd();
-  const history: import("../../game-server/src/games/ggl-core/history-types.ts").ScratchHistoryGateway =
+  const history: import("../../game-server/src/games/ggl-core/history-types").ScratchHistoryGateway =
     new TypedGatewayRpcProd();
   const verify = (
     transport: DataCenterTransport,
@@ -2356,7 +2300,7 @@ test("data-center transport and gateway constrain actual auth/report capabilitie
 });
 
 test("production lobby and repository expose finite operations and preserve transaction result types", () => {
-  const lobby: import("../../shared/rpc/types/rpcTypes.ts").LobbyRpcService =
+  const lobby: import("../../shared/rpc/types/rpcTypes").LobbyRpcService =
     new TypedLobbyRpcProd();
   const verify = (store: DataCenterStore, results: DataCenterStoreResults): void => {
     // @ts-expect-error Arbitrary SQL/operation names are not repository capabilities.
@@ -2388,7 +2332,7 @@ test("production bus and session state constrain subscription, original lease ow
     deps: ProductionDependencies,
     set: BusRedisSet,
   ): void => {
-    const contract: import("../../shared/rpc/types/rpcTypes.ts").BusRpcService = bus;
+    const contract: import("../../shared/rpc/types/rpcTypes").BusRpcService = bus;
     // @ts-expect-error Bus callbacks receive the original string payload.
     bus.subscribe("match", (message: number) => {});
     // @ts-expect-error Resident account tails remain promises.
@@ -2417,7 +2361,7 @@ test("RPC adapters preserve service-specific capabilities and development module
   const gateway: DevelopmentRpcModules["gateway"] = actualDevelopmentGateway,
     lobby: DevelopmentRpcModules["lobby"] = actualDevelopmentLobby;
   const verify = (rpc: TypedRpcAdapter): void => {
-    const auth: Promise<import("../../shared/rpc/types/rpcTypes.ts").AuthResult> = rpc
+    const auth: Promise<import("../../shared/rpc/types/rpcTypes").AuthResult> = rpc
       .getService("gateway")
       .authenticate("token", 42);
     // @ts-expect-error Bus access retains its own service type.
@@ -2461,18 +2405,17 @@ test("development configuration and ticket inventory implementations retain conc
   };
   void verify;
   const store = typedDevelopmentStore();
-  const missing: Promise<import("../../shared/wire-value.ts").WireObject | null> =
+  const missing: Promise<import("../../shared/wire-value").WireObject | null> =
     store.updateMatch(999999, {});
   void missing;
   const actual: DevelopmentRpcModules["lobby"] = actualDevelopmentLobby;
   void actual;
 });
 
-test("development transaction and config watcher state retain concrete queues, maps and unknown tournament contents", () => {
+test("development transaction state retains concrete queues, maps and unknown tournament contents", () => {
   const actual: DevelopmentTournamentExports = actualDevelopmentTournamentStore;
   const verify = (
     memory: DevelopmentTournamentMemory,
-    runtime: DevelopmentRoomConfigRuntime,
     repo: TournamentRepository,
   ): void => {
     // @ts-expect-error Resident queues retain actual promises.
@@ -2481,8 +2424,6 @@ test("development transaction and config watcher state retain concrete queues, m
     memory.occurrences.set("schedule:slot", "9");
     // @ts-expect-error State containers require the original outbox array.
     memory.docs.set(9, { registrations: {}, outbox: {} });
-    // @ts-expect-error A watcher is a concrete filesystem watcher.
-    runtime.devRoomConfigWatcher = 100;
     const committed: Promise<{ saved: true } | null> = repo.withMatch(9, (document) => {
       // @ts-expect-error Full tournament registrations still require interpretation.
       const entries: Record<string, object> = document.state.registrations;

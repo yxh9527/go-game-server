@@ -1,18 +1,12 @@
-import type { RoomState } from "../../../../shared/types.ts";
-import type { HundredBet } from "../../core/hundred-types.ts";
+import type { RoomState } from "../../../../shared/types";
+import type { HundredBet } from "../../core/hundred-types";
 import type {
   HundredMahjongRank,
   HundredMahjongHand,
   HundredMahjongVisible,
   HundredMahjongTable,
-} from "./types.ts";
-import { rel } from "../../rel.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { shuffle } = await rel<typeof import("../holdem/cards.ts")>(
-  import.meta.url,
-  "../holdem/cards.ts",
-  v,
-);
+} from "./types";
+const { shuffle } = await import("../holdem/cards");
 export const areaIds = Object.freeze(Array.from({ length: 11 }, (_, i) => i + 1));
 // Original atlas: 0..8 = one through nine dots, 29 = white dragon.
 export const WHITE = 29;

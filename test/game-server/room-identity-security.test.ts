@@ -1,12 +1,12 @@
-import type { GameRuntime, PlayerSession } from "../../shared/types.ts";
+import type { GameRuntime, PlayerSession } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHandler } from "../../game-server/src/create-handler.ts";
-import { createRegistry, findConfig } from "../../game-server/src/registry.ts";
-import { createWallet } from "../../game-server/src/wallet/index.ts";
-import { encodeFrame, decodeFrame } from "../../game-server/src/codec.ts";
-import { seedRooms } from "../../cache/rpc/seed.ts";
-import { SEND, PUSH } from "../../game-server/src/messages.ts";
+import { createHandler } from "../../game-server/src/create-handler";
+import { createRegistry, findConfig } from "../../game-server/src/registry";
+import { createWallet } from "../../game-server/src/wallet/index";
+import { encodeFrame, decodeFrame } from "../../game-server/src/codec";
+import { seedRooms } from "../../cache/rpc/seed";
+import { SEND, PUSH } from "../../game-server/src/messages";
 
 test("client room IDs cannot create unconfigured rooms or jump the room allocation sequence", async () => {
   const registry = createRegistry(),
@@ -14,7 +14,6 @@ test("client room IDs cannot create unconfigured rooms or jump the room allocati
     frames = [];
   const runtime: GameRuntime = {
     env: "dev",
-    hotVersion: "room-identity-security",
     registry,
     configs,
     findConfig,
@@ -43,7 +42,6 @@ test("already allocated Mahjong rooms cannot be entered as another Mahjong famil
     configs = seedRooms(),
     runtime: GameRuntime = {
       env: "dev",
-      hotVersion: "mahjong-room-identity",
       registry,
       configs,
       findConfig,

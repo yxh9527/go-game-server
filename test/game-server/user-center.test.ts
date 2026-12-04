@@ -1,25 +1,22 @@
-import type { GameRuntime, RoomState, PlayerSession } from "../../shared/types.ts";
-import { fixtureGameContext } from "../fixtures/game-context.ts";
-import { importHotModule } from "../../shared/hot-import.ts";
+import type { GameRuntime, RoomState, PlayerSession } from "../../shared/types";
+import type { UserCenterPlayer } from "../../shared/user-center-types";
+import { fixtureGameContext } from "../fixtures/game-context";
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import fs from "node:fs";
 import vm from "node:vm";
 import { WebSocketServer } from "ws";
-import { createHandler } from "../../game-server/src/create-handler.ts";
-import { createApp } from "../../hall/src/create-app.ts";
-import { createRegistry, findConfig } from "../../game-server/src/registry.ts";
-import { createWallet } from "../../game-server/src/wallet/index.ts";
-const { installUserCenter } = await importHotModule(
-  new URL("../../game-server/src/core/user-center.ts", import.meta.url).href,
-  "player-service-regression",
-);
-import { seedRooms } from "../../cache/rpc/seed.ts";
-import { encodeFrame, decodeFrame } from "../../game-server/src/codec.ts";
-import scratch from "../../game-server/src/games/ggl-mjhl/index.ts";
-import { createScratchTickets } from "../../cache/game-server/scratch-tickets.ts";
-import { legacyUserCenterRecords } from "../../cache/game-server/user-center.ts";
+import { createHandler } from "../../game-server/src/create-handler";
+import { createApp } from "../../hall/src/create-app";
+import { createRegistry, findConfig } from "../../game-server/src/registry";
+import { createWallet } from "../../game-server/src/wallet/index";
+import { installUserCenter } from "../../game-server/src/core/user-center";
+import { seedRooms } from "../../cache/rpc/seed";
+import { encodeFrame, decodeFrame } from "../../game-server/src/codec";
+import scratch from "../../game-server/src/games/ggl-mjhl/index";
+import { createScratchTickets } from "../../cache/game-server/scratch-tickets";
+import { legacyUserCenterRecords } from "../../cache/game-server/user-center";
 
 function nativeAPI(file, id, api): any {
   const root = { webpackChunk_N_E: [] };
@@ -122,12 +119,11 @@ test("production ES failures are logged once and remove the attempted batch with
   assert.equal(errors.length, 2);
   assert.equal(state.retryAt, undefined);
   assert.equal(state.failures, undefined);
-  installUserCenter(runtime);
-  await center.flush();
-  assert.equal(calls.length, 2, "hot reload must not resubmit failed reports");
+  await installUserCenter(runtime).flush();
+  assert.equal(calls.length, 2, "installing the reporter again must not resubmit failed reports");
 });
 
-test("real settled holdem hand appears through native battle and fund requests across hot reload", async (t) => {
+test("real settled holdem hand appears through native battle and fund requests", async (t) => {
   const registry = createRegistry(),
     wallet = createWallet({ mode: "local", local_balance: 1000000 });
   const gateway = {
@@ -148,7 +144,6 @@ test("real settled holdem hand appears through native battle and fund requests a
   }));
   const runtime: GameRuntime = {
     env: "dev",
-    hotVersion: "center-before",
     registry,
     wallet,
     gateway,
@@ -156,7 +151,7 @@ test("real settled holdem hand appears through native battle and fund requests a
     findConfig,
     log: { info() {}, error() {} },
   };
-  let handler = await createHandler(runtime);
+  const handler = await createHandler(runtime);
   const peer = (uid) => {
     const messages = [],
       ws = { readyState: 1, send: (raw) => messages.push(decodeFrame(raw)) };
@@ -181,8 +176,6 @@ test("real settled holdem hand appears through native battle and fund requests a
   const mine = records.find((r) => r.userId === 101);
   assert.ok(Number.isSafeInteger(mine.net));
   assert.equal(mine.balance, registry.session(peers[0].ws).wallet);
-  runtime.hotVersion = "center-after";
-  handler = await createHandler(runtime);
   const server = http.createServer(),
     wss = new WebSocketServer({ server });
   wss.on("connection", (ws) => {
@@ -201,7 +194,6 @@ test("real settled holdem hand appears through native battle and fund requests a
   );
   const hall = await createApp({
     env: "dev",
-    hotVersion: "center-http",
     gateway,
     config: {
       game_server: "127.0.0.1:" + (server.address() as import("node:net").AddressInfo).port,
@@ -305,7 +297,7 @@ test("real settled holdem hand appears through native battle and fund requests a
   assert.equal(spoof.msgCode, 403);
 });
 
-test("hot reload hydrates older display records from real replay without changing balance or time", () => {
+test("older display records hydrate from replay without changing balance or time", () => {
   const registry = createRegistry(),
     runtime: GameRuntime = { env: "dev", registry, wallet: {}, log: { error() {} } };
   const center = installUserCenter(runtime, legacyUserCenterRecords);
@@ -356,7 +348,11 @@ test("hot reload hydrates older display records from real replay without changin
   assert.deepEqual(result.detail.ownCards, [0, 12]);
   assert.deepEqual(result.detail.commonCards, [5, 6, 7]);
   assert.deepEqual(result.detail.winCards, [-1, 31]);
-  const opponent = result.detail.firstGameList.find((p) => p.uid === 43);
+  const players = result.detail.firstGameList as (UserCenterPlayer & {
+    operateList: { cards?: unknown }[];
+  })[];
+  const opponent = players.find((p) => p.uid === 43);
+  assert.ok(opponent);
   assert.deepEqual(opponent.handPais, [-1, 31]);
   assert.equal(opponent.operateList[0].cards, undefined);
   table.history.push({
@@ -402,7 +398,10 @@ test("display projections follow commit and never expose opponent account balanc
   deliveries.shift()();
   const record = center.query({ userId: 42, agentId: 7 }).records[0];
   assert.equal(record.balance, 1111);
-  assert.equal(record.detail.firstGameList.find((p) => p.uid === 43).walletAmount, undefined);
+  const players = record.detail.firstGameList as (UserCenterPlayer & { walletAmount?: unknown })[];
+  const opponent = players.find((p) => p.uid === 43);
+  assert.ok(opponent);
+  assert.equal(opponent.walletAmount, undefined);
 });
 
 test("new golden-flower settlements retain all three summary cards and mask an unrevealed winner", () => {

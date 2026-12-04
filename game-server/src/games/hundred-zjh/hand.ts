@@ -1,5 +1,5 @@
-import type { RoomState } from "../../../../shared/types.ts";
-import type { ZjhRank } from "../zjh/hand.ts";
+import type { RoomState } from "../../../../shared/types";
+import type { ZjhRank } from "../zjh/hand";
 import type {
   HundredZjhHand,
   HundredZjhTable,
@@ -7,19 +7,9 @@ import type {
   HundredZjhVisible,
   RankedHundredZjhHand,
   AvailableHundredZjhHand,
-} from "./types.ts";
-import { rel } from "../../rel.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { makeDeck, shuffle } = await rel<typeof import("../holdem/cards.ts")>(
-  import.meta.url,
-  "../holdem/cards.ts",
-  v,
-);
-const { evaluate3, compareWithSuit } = await rel<typeof import("../zjh/hand.ts")>(
-  import.meta.url,
-  "../zjh/hand.ts",
-  v,
-);
+} from "./types";
+const { makeDeck, shuffle } = await import("../holdem/cards");
+const { evaluate3, compareWithSuit } = await import("../zjh/hand");
 export const areaIds = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8]);
 
 export function special235(rank: ZjhRank) {

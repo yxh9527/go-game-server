@@ -1,14 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
-import { createRoomAccess, createRoomPool } from "../../../game-server/src/core/room-pool.ts";
-import { createRegistry, findConfig } from "../../../game-server/src/registry.ts";
-import * as routing from "../../../shared/game-server-routing.ts";
-import { resolveRoomGameRoute, createGameRouteIndex } from "../../../shared/rpc/game-routes.ts";
-import type { GameRuntime, RoomConfig } from "../../../shared/types.ts";
-import type { PoolGame, PoolTable } from "../../../game-server/src/core/room-pool-types.ts";
-import type { RoomAccessContext } from "../../../game-server/src/core/room-access-types.ts";
-import { historyFixture } from "../../fixtures/hot-history.mts";
+import { createRoomAccess, createRoomPool } from "../../../game-server/src/core/room-pool";
+import { createRegistry, findConfig } from "../../../game-server/src/registry";
+import * as routing from "../../../shared/game-server-routing";
+import { resolveRoomGameRoute, createGameRouteIndex } from "../../../shared/rpc/game-routes";
+import type { GameRuntime, RoomConfig } from "../../../shared/types";
+import type { PoolGame, PoolTable } from "../../../game-server/src/core/room-pool-types";
+import type { RoomAccessContext } from "../../../game-server/src/core/room-access-types";
+import * as roomPoolModule from "../../../game-server/src/core/room-pool";
 
 function fixture(
   configs: RoomConfig[] = [
@@ -174,7 +173,7 @@ test("hundred room selection retains default modes, canonical live room preferen
   legacy.agentId = 7;
   adopted.registry.setTable(
     510000,
-    legacy as unknown as import("../../../shared/types.ts").RoomState,
+    legacy as unknown as import("../../../shared/types").RoomState,
     7,
     "baccarat",
   );
@@ -188,24 +187,15 @@ test("hundred room selection retains default modes, canonical live room preferen
   assert.equal(f.made.filter((table) => table.agentId === 9).length, 0);
 });
 
-test("real access factory replacement shares the resident registry and original pool progress without reviving removed room identities", async () => {
-  const f = fixture(),
-    hot = historyFixture([
-      fileURLToPath(new URL("../../../game-server/src/core/room-pool.ts", import.meta.url)),
-    ]);
-  try {
-    hot.write(0);
-    const old = (await hot.load(
-        0,
-        0,
-      )) as typeof import("../../../game-server/src/core/room-pool.ts"),
+test("room access shares allocation progress without reviving removed room identities", async () => {
+  const f = fixture();
+  {
+    const old = (roomPoolModule) as typeof import("../../../game-server/src/core/room-pool"),
       before = old.createRoomAccess(f.context);
     const table = before.ensureTable(700000, 19, 7)!,
       owner = f.registry.roomPoolState;
-    hot.write(1);
-    const next = (await hot.load(0, 1)) as typeof old,
+    const next = roomPoolModule,
       after = next.createRoomAccess(f.context);
-    assert.notEqual(old.createRoomAccess, next.createRoomAccess);
     assert.equal(after.ensureTable(700000, 19, 7), table);
     assert.equal(before.ensureTable(700000, 19, 7), table);
     assert.equal(f.registry.roomPoolState, owner);
@@ -215,7 +205,5 @@ test("real access factory replacement shares the resident registry and original 
     assert.equal(before.ensureTable(700000, 19, 7), null);
     assert.equal(f.made.length, 1);
     assert.equal(f.registry.roomPoolState, owner);
-  } finally {
-    hot.close();
   }
 });

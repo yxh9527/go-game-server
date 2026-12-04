@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import type { MahjongGameContext } from "../../../../game-server/src/games/mahjong/entry-types.ts";
-import { createWallet } from "../../../../game-server/src/wallet/index.ts";
-import { SEND } from "../../../../game-server/src/messages.ts";
-import { historyFixture } from "../../../fixtures/hot-history.mts";
+import type { MahjongGameContext } from "../../../../game-server/src/games/mahjong/entry-types";
+import { createWallet } from "../../../../game-server/src/wallet/index";
+import { SEND } from "../../../../game-server/src/messages";
+import * as MahjongGameModule from "../../../../game-server/src/games/mahjong/MahjongGame";
 
 for (const [roomType, playMode] of [
   [26, 1],
@@ -17,18 +16,9 @@ for (const [roomType, playMode] of [
     async (t) => {
       let now = 1800000000000;
       t.mock.method(Date, "now", () => now);
-      const runtime = historyFixture(
-        ["games/mahjong/MahjongGame.ts", "core/SeatGame.ts", "core/GameBase.ts"].map((file) =>
-          fileURLToPath(new URL("../../../../game-server/src/" + file, import.meta.url)),
-        ),
-      );
       const wallet = createWallet({ mode: "local", local_balance: 0 });
-      try {
-        runtime.write(0);
-        const old = (await runtime.load(
-          "mahjong/MahjongGame.ts",
-          0,
-        )) as typeof import("../../../../game-server/src/games/mahjong/MahjongGame.ts");
+      {
+        const old = (MahjongGameModule) as typeof import("../../../../game-server/src/games/mahjong/MahjongGame");
         const game = new old.MahjongGame(),
           table = game.createTable(700000, roomType, {
             room_type: roomType,
@@ -71,8 +61,7 @@ for (const [roomType, playMode] of [
         const seats = [...table.members],
           tokens = sessions.map((session) => wallet.carryRecord(session)!.token);
         const balances = sessions.map((session) => session.wallet);
-        runtime.write(1);
-        const next = (await runtime.load("mahjong/MahjongGame.ts", 1)) as typeof old;
+        const next = MahjongGameModule;
         const replacement = new next.MahjongGame(),
           info = replacement.roomInfo(table);
         assert.equal(info[rules.family]!.diFen, 10);
@@ -108,8 +97,6 @@ for (const [roomType, playMode] of [
           sessions.reduce((sum, session) => sum + session.wallet, 0) + (table.taxCollected || 0),
           200000,
         );
-      } finally {
-        runtime.close();
       }
     },
   );

@@ -1,14 +1,14 @@
-import type { GameRuntime } from "../../shared/types.ts";
+import type { GameRuntime } from "../../shared/types";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createHandler } from "../../game-server/src/create-handler.ts";
-import { createRegistry, findConfig } from "../../game-server/src/registry.ts";
-import { createRoomPool } from "../../game-server/src/core/room-pool.ts";
-import holdem from "../../game-server/src/games/holdem/HoldemGame.ts";
-import { seedRooms } from "../../cache/rpc/seed.ts";
-import { encodeFrame, decodeFrame } from "../../game-server/src/codec.ts";
-import { OP } from "../../game-server/src/games/holdem/op.ts";
-import { SEND, PUSH } from "../../game-server/src/messages.ts";
+import { createHandler } from "../../game-server/src/create-handler";
+import { createRegistry, findConfig } from "../../game-server/src/registry";
+import { createRoomPool } from "../../game-server/src/core/room-pool";
+import holdem from "../../game-server/src/games/holdem/HoldemGame";
+import { seedRooms } from "../../cache/rpc/seed";
+import { encodeFrame, decodeFrame } from "../../game-server/src/codec";
+import { OP } from "../../game-server/src/games/holdem/op";
+import { SEND, PUSH } from "../../game-server/src/messages";
 
 test("no-show binary flow shares seats, buy-in, settlement, replay and exit across hot loading", async () => {
   const registry = createRegistry();
@@ -18,7 +18,6 @@ test("no-show binary flow shares seats, buy-in, settlement, replay and exit acro
     registry,
     configs,
     findConfig,
-    hotVersion: "no-show-before",
     gateway: {
       async getLoginData(userId) {
         return { userId, agentId: 7, userName: "player-" + userId };
@@ -46,7 +45,7 @@ test("no-show binary flow shares seats, buy-in, settlement, replay and exit acro
       },
     },
   };
-  let handler = await createHandler(runtime);
+  const handler = await createHandler(runtime);
   const pool = createRoomPool(runtime, () => holdem);
   const show = pool.allocate(
     7,
@@ -107,8 +106,6 @@ test("no-show binary flow shares seats, buy-in, settlement, replay and exit acro
   );
   assert.ok(!peers[2].messages.some((m) => m.msgid === PUSH.DZPK_HAND_CARD_RES));
   assert.ok(!peers[2].messages.some((m) => m.msgid === PUSH.DZPK_OPERATION_PUSH));
-  runtime.hotVersion = "no-show-after";
-  handler = await createHandler(runtime);
   assert.equal(table.hand, hand);
   assert.equal(table.createdAt, createdAt);
   assert.equal(

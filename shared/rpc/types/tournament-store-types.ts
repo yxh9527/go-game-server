@@ -1,6 +1,6 @@
-import type { GameRuntime } from "../../types.ts";
-import type { StoreRowInput } from "./data-center-store-types.ts";
-import type { StorageMatchDocument, StorageMatchWork } from "./storage-transport-types.ts";
+import type { GameRuntime } from "../../types";
+import type { StoreRowInput } from "./data-center-store-types";
+import type { StorageMatchDocument, StorageMatchWork } from "./storage-transport-types";
 
 /** The repository owns transaction/metadata containers. Full tournament state
  * is still interpreted by the existing match business modules. */

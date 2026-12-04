@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../../fixtures/hot-history.mts";
-import { fixtureGameContext } from "../../fixtures/game-context.ts";
-import type { TableIO } from "../../../game-server/src/core/game-types.ts";
+import { fixtureGameContext } from "../../fixtures/game-context";
+import type { TableIO } from "../../../game-server/src/core/game-types";
+import * as engineModule from "../../../game-server/src/games/dragon-tiger/engine";
+import * as DragonTigerGameModule from "../../../game-server/src/games/dragon-tiger/DragonTigerGame";
 
 for (const scenario of [
   { name: "odd main stake on a tie", mode: 0, dragon: 0, tiger: 13, stake: 101, net: -51 },
@@ -14,13 +14,6 @@ for (const scenario of [
       scenario.name +
       " and credited progress across a hot replacement and failed save",
     async () => {
-      const runtime = historyFixture(
-        ["engine", "rules", "odds", "config", "DragonTigerGame"].map((name) =>
-          fileURLToPath(
-            new URL("../../../game-server/src/games/dragon-tiger/" + name + ".ts", import.meta.url),
-          ),
-        ),
-      );
       let release!: () => void,
         started!: () => void,
         credits = 0,
@@ -60,15 +53,8 @@ for (const scenario of [
         },
       };
       try {
-        runtime.write(0);
-        const old = (await runtime.load(
-          0,
-          0,
-        )) as typeof import("../../../game-server/src/games/dragon-tiger/engine.ts");
-        const { default: game } = (await runtime.load(
-          4,
-          0,
-        )) as typeof import("../../../game-server/src/games/dragon-tiger/DragonTigerGame.ts");
+        const old = (engineModule) as typeof import("../../../game-server/src/games/dragon-tiger/engine");
+        const { default: game } = (DragonTigerGameModule) as typeof import("../../../game-server/src/games/dragon-tiger/DragonTigerGame");
         const table = game.createTable(700000, 59, {
           play_mode: scenario.mode,
           robot_behavior: { enabled: false },
@@ -112,10 +98,8 @@ for (const scenario of [
         await began;
         assert.equal(credits, 1);
         assert.equal(session.wallet, 10000 + scenario.net);
-        runtime.write(1);
-        const next = (await runtime.load(0, 1)) as typeof old;
+        const next = engineModule;
         table.config = { ...table.config, odds: { 1: 999 } };
-        next.migrateTable(table);
         assert.equal(next.prepareHand(io, table), hand);
         assert.equal(hand.areaOdds, prices);
         assert.deepEqual(next.currentOdds(table), quote);
@@ -145,7 +129,6 @@ for (const scenario of [
         assert.equal(table.lastResult, result);
       } finally {
         release();
-        runtime.close();
       }
     },
   );

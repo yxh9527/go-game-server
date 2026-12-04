@@ -4,7 +4,7 @@ import type {
   NativeNotifications,
   NativeUnregisterView,
   NativeUnregisterProtocol,
-} from "./browser-response-types.ts";
+} from "./browser-response-types";
 
 export function unavailableCleanupSocket(rawError: unknown): boolean {
   const error = rawError as { message?: unknown } | null | undefined;

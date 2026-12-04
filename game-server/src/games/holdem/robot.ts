@@ -3,10 +3,10 @@ import type {
   HoldemRobotSeat,
   HoldemAssessment,
   HoldemEstimate,
-} from "./types.ts";
-import gameConfig from "./config.ts";
-import { compareRank, evaluate7, makeDeck, rankValue } from "./cards.ts";
-import { OP } from "./op.ts";
+} from "./types";
+import gameConfig from "./config";
+import { compareRank, evaluate7, makeDeck, rankValue } from "./cards";
+import { OP } from "./op";
 
 export const BOT_UID = 90000001;
 const BOT_NAME = "Bot";

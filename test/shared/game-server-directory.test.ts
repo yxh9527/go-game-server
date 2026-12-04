@@ -1,13 +1,13 @@
-import type { RoomState, GameRuntime } from "../../shared/types.ts";
+import type { RoomState, GameRuntime } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { temporaryRedis } from "../fixtures/temporary-redis.ts";
+import { temporaryRedis } from "../fixtures/temporary-redis";
 import {
   acquireGameServerLease,
   createGameServerDirectory,
   discoverGameServers,
   logGameServerFault,
-} from "../../shared/game-server-routing.ts";
+} from "../../shared/game-server-routing";
 
 test("real Redis directory discovers scale-out, fences former owners and retains drain requests across renew/restart", async (t) => {
   const redis = await temporaryRedis(t);
@@ -90,7 +90,7 @@ test("ordinary-game exceptions include room/player/finance correlation without s
           totalBet: 200,
           hole: [1, 2],
           token: "private-token",
-        } as import("../../shared/types.ts").RoomMember & { token: string },
+        } as import("../../shared/types").RoomMember & { token: string },
       ],
       observers: [{ uid: 100 }],
       cfg: { password: "private-config" },

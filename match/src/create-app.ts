@@ -1,66 +1,34 @@
-import type { GameRuntime } from "../../shared/types.ts";
+import type { GameRuntime } from "../../shared/types";
 import type { Application, Request, Response, NextFunction } from "express";
 import type {
   MatchHttpRuntime,
   MatchRouteWork,
   MatchRouteHandler,
-  MatchDirectoryExports,
   MatchRoutingRuntime,
   MatchHttpError,
-} from "./http-types.ts";
+} from "./http-types";
 import express from "express";
-import { rel } from "../../shared/hot-import.ts";
-import { installHotSourcePins } from "../../shared/hot-source-pins.ts";
-import { ensureTournamentScheduler } from "./scheduler-loop.ts";
-installHotSourcePins();
+import { ensureTournamentScheduler } from "./scheduler-loop";
 
 export async function createApp(rawRuntime: GameRuntime): Promise<Application> {
   const runtime = rawRuntime as unknown as MatchHttpRuntime;
-  const v = runtime.hotVersion as string | number;
-  if (runtime.env === "prod") {
-    const { refreshDataAccess } = await rel<
-      typeof import("../../shared/rpc/adapters/rpcAdapter.ts")
-    >(import.meta.url, "../../shared/rpc/adapters/rpcAdapter.ts", v);
-    await refreshDataAccess(rawRuntime);
-  }
-  const { createMatchService } = await rel<typeof import("./services/match.ts")>(
-    import.meta.url,
-    "./services/match.ts",
-    v,
-  );
-  const { createMetaService } = await rel<typeof import("./services/meta.ts")>(
-    import.meta.url,
-    "./services/meta.ts",
-    v,
-  );
-  const { createAdminScope } = await rel<typeof import("./admin-scope.ts")>(
-    import.meta.url,
-    "./admin-scope.ts",
-    v,
-  );
+  const { createMatchService } = await import("./services/match");
+  const { createMetaService } = await import("./services/meta");
+  const { createAdminScope } = await import("./admin-scope");
   const matches = await createMatchService(rawRuntime);
   const meta = await createMetaService(rawRuntime);
-  const { createTournaments } = await rel<typeof import("./tournaments.ts")>(
-    import.meta.url,
-    "./tournaments.ts",
-    v,
-  );
+  const { createTournaments } = await import("./tournaments");
   const tournaments = await createTournaments(rawRuntime, matches);
-  if (!runtime.tournamentTables || runtime.managedTournamentTables) {
-    const { createTournamentTables } = await rel<typeof import("./tables.ts")>(
-      import.meta.url,
-      "./tables.ts",
-      v,
-    );
+  if (!runtime.tournamentTables) {
+    const { createTournamentTables } = await import("./tables");
     runtime.tournamentTables = await createTournamentTables(rawRuntime);
-    runtime.managedTournamentTables = true;
   }
 
   const app = express();
   app.locals.tournaments = tournaments;
   app.use(express.json({ limit: "2mb" }));
   app.get("/health", (_req, res) => {
-    res.json({ code: 0, msg: "ok", data: { service: "match", env: runtime.env, hotVersion: v } });
+    res.json({ code: 0, msg: "ok", data: { service: "match", env: runtime.env } });
   });
 
   const admin = express.Router();
@@ -71,11 +39,7 @@ export async function createApp(rawRuntime: GameRuntime): Promise<Application> {
     (req, res, next) => {
       Promise.resolve(fn(req, res, next)).catch(next);
     };
-  const { createGameServerDirectory } = await rel<MatchDirectoryExports>(
-    import.meta.url,
-    "../../shared/game-server-routing.ts",
-    v,
-  );
+  const { createGameServerDirectory } = await import("../../shared/game-server-routing");
   const instanceDirectory = () =>
     createGameServerDirectory(
       (runtime.bus?.redis || runtime.rpc?.bus?.redis)!,
@@ -396,19 +360,13 @@ export async function createApp(rawRuntime: GameRuntime): Promise<Application> {
     }
     res.status(status).json({ code: status, msg: err.message || "error" });
   });
-  // One resident timer; replace its callback on reload and never restart listeners.
+  // Keep at most one tournament scheduler per runtime.
   if (
     typeof runtime.store?.listMatches === "function" &&
     runtime.config.tournament_scheduler !== false
   ) {
-    const loop = (runtime.tournamentLoop ||= { busy: false });
-    loop.work = () => tournaments.tick();
-    ensureTournamentScheduler(
-      loop as import("./scheduler-loop.ts").TournamentScheduler,
-      runtime.log,
-    );
+    const loop = (runtime.tournamentLoop ||= { busy: false, work: () => tournaments.tick() });
+    ensureTournamentScheduler(loop, runtime.log);
   }
   return app;
 }
-import { installHotResolver } from "../../shared/hot-loader.ts";
-installHotResolver();

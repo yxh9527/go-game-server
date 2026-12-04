@@ -1,4 +1,4 @@
-// Shared by every game's op=38 room list. This file participates in hot reload.
+// Shared by every game's op=38 room list.
 // Amounts use the same protocol units as carryMin, with no currency conversion.
 export const roomPopulationConfig = {
   enabled: true,

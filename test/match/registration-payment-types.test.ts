@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../fixtures/hot-history.mts";
-import { processRegistrationPayment } from "../../match/src/payments.ts";
-import { registrationOpen } from "../../shared/tournament-registration.ts";
-import { verifyTournamentCharge } from "../../shared/tournament-payment.ts";
-import * as development from "../../cache/match/payments.ts";
+import { processRegistrationPayment } from "../../match/src/payments";
+import { registrationOpen } from "../../shared/tournament-registration";
+import { verifyTournamentCharge } from "../../shared/tournament-payment";
+import * as development from "../../cache/match/payments";
 import type {
   DevelopmentRegistrationPayments,
   MatchPaymentEntry,
@@ -16,7 +14,7 @@ import type {
   MatchRegistrationState,
   MatchRegistrationPaymentContext,
   MatchRegistrationTransaction,
-} from "../../match/src/registration-types.ts";
+} from "../../match/src/registration-types";
 
 function fixture(payments: MatchPaymentAuthority) {
   const plan: MatchRegistrationPlan = {
@@ -96,10 +94,7 @@ test("registration contracts bind the actual development factory and keep unveri
   void verify;
 });
 
-test("real payment workflow replacement completes an original in-flight charge then refunds its full original plan after cancellation", async () => {
-  const hot = historyFixture([
-    fileURLToPath(new URL("../../match/src/payments.ts", import.meta.url)),
-  ]);
+test("registration processing completes an original in-flight charge then refunds its full original plan after cancellation", async () => {
   let release!: () => void, started!: () => void;
   const gate = new Promise<void>((resolve) => {
       release = resolve;
@@ -126,15 +121,10 @@ test("real payment workflow replacement completes an original in-flight charge t
   const registrations = x.state.registrations,
     plan = x.entry.plan;
   try {
-    hot.write(0);
-    const old: typeof import("../../match/src/payments.ts") = await hot.load(0, 0);
-    const pending = old.processRegistrationPayment(9, 42, undefined, x.context);
+    const pending = processRegistrationPayment(9, 42, undefined, x.context);
     await accepted;
     x.row.state = 4;
     x.entry.status = "refund_pending";
-    hot.write(1);
-    const next: typeof old = await hot.load(0, 1);
-    assert.notEqual(old.processRegistrationPayment, next.processRegistrationPayment);
     release();
     const result = await pending;
     assert.equal(result?.status, "refunded");
@@ -150,14 +140,13 @@ test("real payment workflow replacement completes an original in-flight charge t
     assert.equal(calls[1].includeService, true);
     assert.deepEqual(x.events, ["refund_pending", "refunded"]);
     assert.equal(
-      (await next.processRegistrationPayment(9, 42, plan.key, x.context))?.status,
+      (await processRegistrationPayment(9, 42, plan.key, x.context))?.status,
       "refunded",
     );
     assert.equal(calls.length, 2);
     assert.equal(x.isLocked(), false);
   } finally {
     release();
-    hot.close();
   }
 });
 

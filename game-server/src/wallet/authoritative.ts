@@ -1,5 +1,5 @@
-import type { WalletSession, WalletResult, WalletBalanceResult } from "./types.ts";
-import type { FinanceCarry, FinanceSettlementInput, FinanceNetInput } from "./round-types.ts";
+import type { WalletSession, WalletResult, WalletBalanceResult } from "./types";
+import type { FinanceCarry, FinanceSettlementInput, FinanceNetInput } from "./round-types";
 import type {
   CashIdentity,
   CashCarry,
@@ -25,11 +25,11 @@ import type {
   FinanceController,
   SeatBook,
   SeatFinanceResult,
-} from "./authority-types.ts";
+} from "./authority-types";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
-import { captureGameState } from "./transaction-state.ts";
-import { MAX_CASH_ACCOUNTS, MAX_CASH_STEPS } from "../../../shared/cash-limits.ts";
+import { captureGameState } from "./transaction-state";
+import { MAX_CASH_ACCOUNTS, MAX_CASH_STEPS } from "../../../shared/cash-limits";
 
 const ownerKey = Symbol.for("gogame.authoritative.cash");
 const memberKey = Symbol.for("gogame.cash.carry.member");
@@ -842,7 +842,7 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
     ): void {
       if (runtime?.config?.finance?.banker_net === true) state.bankerNetEnabled = true;
       if (state.finance && finance === null)
-        throw new Error("Cannot remove active Lottery integration through hot update");
+        throw new Error("Cannot remove active Lottery integration");
       if (
         !Array.isArray(roomTypes as unknown) ||
         roomTypes.some(
@@ -858,9 +858,7 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
         JSON.stringify([...state.financeTypes!].sort()) !==
           JSON.stringify([...new Set(roomTypes)].sort())
       )
-        throw new Error(
-          "Cannot switch financial providers on active room types through hot update",
-        );
+        throw new Error("Cannot switch financial providers on active room types");
       if (!state.finance && runtime) {
         for (const table of runtime.registry!.tables.values())
           if (roomTypes.includes(Number(table.roomType))) {

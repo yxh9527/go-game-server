@@ -1,13 +1,12 @@
-import type { GameRuntime } from "../../shared/types.ts";
+import type { GameRuntime } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHandler } from "../../game-server/src/create-handler.ts";
-import { createRegistry } from "../../game-server/src/registry.ts";
+import { createHandler } from "../../game-server/src/create-handler";
+import { createRegistry } from "../../game-server/src/registry";
 
 async function fixture() {
   const runtime: GameRuntime = {
     env: "dev",
-    hotVersion: "async-tick-retirement",
     registry: createRegistry(),
     configs: [],
     findConfig: () => null,

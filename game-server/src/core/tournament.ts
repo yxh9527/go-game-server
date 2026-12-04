@@ -16,10 +16,9 @@ import type {
   TournamentDevPayment,
   TournamentDevIoOf,
   TournamentGameError,
-} from "./tournament-types.ts";
-import type { TournamentClockMatch } from "../../../shared/tournament-blinds-types.ts";
-import type { GameRuntime, RoomState, PlayerSession } from "../../../shared/types.ts";
-import { rel } from "../rel.ts";
+} from "./tournament-types";
+import type { TournamentClockMatch } from "../../../shared/tournament-blinds-types";
+import type { GameRuntime, RoomState, PlayerSession } from "../../../shared/types";
 import { randomUUID } from "node:crypto";
 
 export async function createTournamentControl(
@@ -28,47 +27,25 @@ export async function createTournamentControl(
   ioOf: TournamentGameIoOf,
 ) {
   const runtime = rawRuntime as unknown as TournamentGameRuntime;
-  const { verifyControl, controlError } = await rel<
-    typeof import("../../../shared/tournament-control.ts")
-  >(import.meta.url, "../../../shared/tournament-control.ts", runtime.hotVersion!);
-  const { normalizeGameServers, selectGameServer, gameServerSlot } = await rel<
-    typeof import("../../../shared/game-server-routing.ts")
-  >(import.meta.url, "../../../shared/game-server-routing.ts", runtime.hotVersion!);
-  const { PUSH } = await rel<typeof import("../messages.ts")>(
-    import.meta.url,
-    "../messages.ts",
-    runtime.hotVersion!,
-  );
+  const { verifyControl, controlError } = await import("../../../shared/tournament-control");
+  const { normalizeGameServers, selectGameServer, gameServerSlot } = await import("../../../shared/game-server-routing");
+  const { PUSH } = await import("../messages");
   const {
     normalizeTournamentLevels,
     blindAt,
     updateTournamentClock,
     tournamentRestSeconds,
     resumeTournamentClock,
-  } = await rel<typeof import("../../../shared/tournament-blinds.ts")>(
-    import.meta.url,
-    "../../../shared/tournament-blinds.ts",
-    runtime.hotVersion!,
-  );
-  const { lateRegistrationOpen } = await rel<
-    typeof import("../../../shared/tournament-registration.ts")
-  >(import.meta.url, "../../../shared/tournament-registration.ts", runtime.hotVersion!);
-  const { validateTournamentFinalRanks } = await rel<
-    typeof import("../../../shared/tournament-ranking.ts")
-  >(import.meta.url, "../../../shared/tournament-ranking.ts", runtime.hotVersion!);
-  const { createTournamentIdempotency, tournamentRequestKey } = await rel<
-    typeof import("../../../shared/tournament-idempotency.ts")
-  >(import.meta.url, "../../../shared/tournament-idempotency.ts", runtime.hotVersion!);
+  } = await import("../../../shared/tournament-blinds");
+  const { lateRegistrationOpen } = await import("../../../shared/tournament-registration");
+  const { validateTournamentFinalRanks } = await import("../../../shared/tournament-ranking");
+  const { createTournamentIdempotency, tournamentRequestKey } = await import("../../../shared/tournament-idempotency");
   const dedup = createTournamentIdempotency(runtime as unknown as GameRuntime);
   const secret =
     runtime.config?.match_control_secret ||
     (runtime.env === "dev"
       ? (
-          await rel<TournamentDevSecret>(
-            import.meta.url,
-            "../../../cache/match/control.ts",
-            runtime.hotVersion!,
-          )
+          ((await import("../../../cache/match/control")) as unknown as TournamentDevSecret)
         ).devControlSecret
       : "");
   const resident = (runtime.tournamentRooms ||= {
@@ -80,11 +57,7 @@ export async function createTournamentControl(
   const payment =
     runtime.env === "dev"
       ? (
-          await rel<TournamentDevPayment>(
-            import.meta.url,
-            "../../../cache/match/wallet.ts",
-            runtime.hotVersion!,
-          )
+          ((await import("../../../cache/match/wallet")) as unknown as TournamentDevPayment)
         ).createDevTournamentWallet(
           runtime as unknown as GameRuntime,
           ioOf as unknown as TournamentDevIoOf,

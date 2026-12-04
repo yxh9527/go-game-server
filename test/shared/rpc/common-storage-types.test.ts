@@ -2,17 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { EventEmitter } from "node:events";
 import { Metadata } from "@grpc/grpc-js";
-import { createStorageTransport } from "../../../shared/rpc/utils/gogameStorageGrpc.ts";
-import { createLotteryTransport } from "../../../shared/rpc/utils/lotteryGrpc.ts";
-import { CommonRpcProd } from "../../../shared/rpc/implementations/prod/commonRpcProd.ts";
+import { createStorageTransport } from "../../../shared/rpc/utils/gogameStorageGrpc";
+import { createLotteryTransport } from "../../../shared/rpc/utils/lotteryGrpc";
+import { CommonRpcProd } from "../../../shared/rpc/implementations/prod/commonRpcProd";
 import type {
   StorageClient,
   StorageMessage,
   StorageRequest,
   StorageRpcError,
   StorageMatchDocument,
-} from "../../../shared/rpc/types/storage-transport-types.ts";
-import type { LotteryUnaryMethod } from "../../../shared/rpc/types/lottery-transport-types.ts";
+} from "../../../shared/rpc/types/storage-transport-types";
+import type { LotteryUnaryMethod } from "../../../shared/rpc/types/lottery-transport-types";
 
 function fixture() {
   const events = new EventEmitter(),

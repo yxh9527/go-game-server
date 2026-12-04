@@ -1,16 +1,15 @@
-import type { GameRuntime } from "../../shared/types.ts";
+import type { GameRuntime } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { createApp } from "../../match/src/create-app.ts";
-import { createMemoryStore } from "../../cache/rpc/store.ts";
-import { createMatchStore, attachMatchMetadata } from "../../hall/src/store.ts";
+import { createApp } from "../../match/src/create-app";
+import { createMemoryStore } from "../../cache/rpc/store";
+import { createMatchStore } from "../../hall/src/store";
 
 test("blind administration validates plans, guards references and broadcasts deletion", async (t) => {
   const events = [],
     runtime: GameRuntime = {
       env: "dev",
-      hotVersion: "blind-admin",
       store: createMemoryStore(),
       config: {
         tournament_scheduler: false,
@@ -96,10 +95,9 @@ test("blind administration validates plans, guards references and broadcasts del
   assert.ok(events.some((e) => JSON.parse(e.data).row.deleted));
 });
 
-test("hall removes deleted blind metadata and preserves it across hot attachment", () => {
+test("hall removes deleted blind metadata from its snapshot", () => {
   const store = createMatchStore();
   store.replaceMetadata({ blinds: [{ id: 44, data: "[]" }] });
-  attachMatchMetadata(store);
   assert.equal(store.getBlinds(44).id, 44);
   store.applyEnvelope({
     event: "match_metadata",

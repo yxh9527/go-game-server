@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../../../fixtures/hot-history.mts";
-import type { TableIO } from "../../../../game-server/src/core/game-types.ts";
-import type { BairenEngineIO } from "../../../../game-server/src/core/bairen-engine-types.ts";
-import type { BairenSession } from "../../../../game-server/src/core/bairen-entry-types.ts";
-import { visibleCards, betNet } from "../../../../game-server/src/games/hundred-niuniu/hand.ts";
+import type { TableIO } from "../../../../game-server/src/core/game-types";
+import type { BairenEngineIO } from "../../../../game-server/src/core/bairen-engine-types";
+import type { BairenSession } from "../../../../game-server/src/core/bairen-entry-types";
+import { visibleCards, betNet } from "../../../../game-server/src/games/hundred-niuniu/hand";
+import { HundredNiuniuGame } from "../../../../game-server/src/games/hundred-niuniu/HundredNiuniuGame";
+import * as BairenGameModule from "../../../../game-server/src/core/BairenGame";
 
 for (const [mode, count, factor] of [
   [1, 3, 10],
@@ -20,25 +20,11 @@ for (const [mode, count, factor] of [
       mode +
       " preserves the original " +
       factor +
-      " stake reserve and payout responsibility across replacement",
+      " stake reserve and payout responsibility",
     async (t) => {
       let now = 1800000000000;
       t.mock.method(Date, "now", () => now);
       t.mock.method(Math, "random", () => 0.43);
-      const runtime = historyFixture(
-        [
-          "core/HundredGame",
-          "core/BairenGame",
-          "core/bairen-engine",
-          "games/hundred-niuniu/config",
-          "games/hundred-niuniu/hand",
-          "games/hundred-niuniu/engine",
-          "games/hundred-niuniu/HundredNiuniuGame",
-          "games/hundred-niuniu/index",
-        ].map((name) =>
-          fileURLToPath(new URL("../../../../game-server/src/" + name + ".ts", import.meta.url)),
-        ),
-      );
       const first: BairenSession = { userId: 42, wallet: 100000 },
         second: BairenSession = { userId: 43, wallet: 100000 };
       let release!: () => void,
@@ -80,15 +66,8 @@ for (const [mode, count, factor] of [
         },
       };
       try {
-        runtime.write(0);
-        const { default: game } = (await runtime.load(
-          7,
-          0,
-        )) as typeof import("../../../../game-server/src/games/hundred-niuniu/index.ts");
-        const { BairenGame } = (await runtime.load(
-          1,
-          0,
-        )) as typeof import("../../../../game-server/src/core/BairenGame.ts");
+        const game = new HundredNiuniuGame();
+        const { BairenGame } = (BairenGameModule) as typeof import("../../../../game-server/src/core/BairenGame");
         assert.equal(game.createTable, BairenGame.prototype.createTable);
         const table = game.createTable(700000, 52, {
           play_mode: mode,
@@ -130,15 +109,10 @@ for (const [mode, count, factor] of [
           road = table.ways[2].ways;
         assert.equal(first.wallet, 100000 + expected);
         assert.equal(second.wallet, 100000 - factor * 100);
-        runtime.write(1);
-        const { default: next } = (await runtime.load(
-          7,
-          1,
-        )) as typeof import("../../../../game-server/src/games/hundred-niuniu/index.ts");
-        next.config = { ...next.config, betBalanceFactor: 3 };
+        game.config = { ...game.config, betBalanceFactor: 3 };
         table.rules.specialPayoutMultiple = 1;
         table.rules.betAreaOdds = {};
-        assert.equal(next.tick(ctx), task);
+        assert.equal(game.tick(ctx), task);
         assert.equal(table.hand, hand);
         assert.equal(hand.areaOdds, odds);
         assert.equal(hand.cards, cards);
@@ -155,7 +129,7 @@ for (const [mode, count, factor] of [
         assert.equal(hand.settled, undefined);
         assert.equal(hand.settlements!.get(42), receipt);
         reject = false;
-        const retry = next.tick(ctx);
+        const retry = game.tick(ctx);
         assert.ok(retry);
         await retry;
         assert.equal(first.wallet, 100000 + expected);
@@ -175,7 +149,6 @@ for (const [mode, count, factor] of [
         assert.equal(payouts.length, 3);
       } finally {
         release();
-        runtime.close();
       }
     },
   );

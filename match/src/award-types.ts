@@ -1,9 +1,9 @@
-import type { TournamentTableRow, TournamentTablesService } from "./table-service-types.ts";
+import type { TournamentTableRow, TournamentTablesService } from "./table-service-types";
 import type {
   MatchPaymentAuthority,
   MatchPaymentReceipt,
   MatchAwardPlan,
-} from "./registration-types.ts";
+} from "./registration-types";
 
 /** Award JSON has already passed the template validator. Values retain the
  * original Number conversions; this view does not validate persisted JSON. */

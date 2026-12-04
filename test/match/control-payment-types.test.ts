@@ -1,19 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHmac } from "node:crypto";
-import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
-import { signControl, verifyControl, requestControl } from "../../shared/tournament-control.ts";
-import { historyFixture } from "../fixtures/hot-history.mts";
-import { TOURNAMENT_DEDUP_TTL_MS } from "../../shared/tournament-idempotency.ts";
-import type { GameRuntime } from "../../shared/types.ts";
-import type { TournamentDedupState } from "../../shared/tournament-dedup-types.ts";
+import { signControl, verifyControl, requestControl } from "../../shared/tournament-control";
+import { TOURNAMENT_DEDUP_TTL_MS } from "../../shared/tournament-idempotency";
+import type { GameRuntime } from "../../shared/types";
+import type { TournamentDedupState } from "../../shared/tournament-dedup-types";
 import type {
   DevelopmentPaymentLedgerEntry,
   DevelopmentWalletState,
   DevelopmentWalletIO,
-} from "../../cache/match/payment-types.ts";
-import type { WalletSession } from "../../game-server/src/wallet/types.ts";
+} from "../../cache/match/payment-types";
+import type { WalletSession } from "../../game-server/src/wallet/types";
+import { createDevMatchPayments } from "../../cache/match/payments";
+import { createDevTournamentWallet } from "../../cache/match/wallet";
 
 test("control signatures preserve exact freshness boundaries and leave authenticated payload fields uninterpreted", () => {
   const packet = signControl("isolated-secret", { action: "status", userId: "raw" }, 100000);
@@ -95,10 +95,7 @@ test(
   },
 );
 
-test("development match payment replacement keeps the original in-flight task and journal beyond response expiry", async () => {
-  const hot = historyFixture([
-    fileURLToPath(new URL("../../cache/match/payments.ts", import.meta.url)),
-  ]);
+test("development payment authorities share the original in-flight task and journal beyond response expiry", async () => {
   let at = 0,
     debits = 0,
     credits = 0,
@@ -142,18 +139,14 @@ test("development match payment replacement keeps the original in-flight task an
     total: 110,
   };
   try {
-    hot.write(0);
-    const old: typeof import("../../cache/match/payments.ts") = await hot.load(0, 0),
-      first = old.createDevMatchPayments(runtime);
+    const first = createDevMatchPayments(runtime);
     const pending = first.charge(plan);
     await started;
     const journal = runtime.tournamentPayments!,
       state = runtime.tournamentIdempotency!,
       tasks = state.pending,
       timer = state.timer;
-    hot.write(1);
-    const next: typeof old = await hot.load(0, 1);
-    let current = next.createDevMatchPayments(runtime);
+    let current = createDevMatchPayments(runtime);
     const duplicate = current.charge(plan);
     assert.equal(debits, 1);
     assert.equal(runtime.tournamentPayments, journal);
@@ -164,7 +157,7 @@ test("development match payment replacement keeps the original in-flight task an
     assert.equal((await duplicate).paidService, 10);
     assert.equal(journal.size, 1);
     at += TOURNAMENT_DEDUP_TTL_MS;
-    current = next.createDevMatchPayments(runtime);
+    current = createDevMatchPayments(runtime);
     assert.equal((await current.charge(plan)).paidGold, 100);
     assert.equal(debits, 1);
     assert.equal((await current.refund(plan, false)).refunded, 110);
@@ -177,17 +170,13 @@ test("development match payment replacement keeps the original in-flight task an
   } finally {
     release?.();
     if (runtime.tournamentIdempotency?.timer) clearInterval(runtime.tournamentIdempotency.timer);
-    hot.close();
   }
 });
 
 test(
-  "real development game wallet replacement retains a debited record after save failure and pays refund/prize once",
+  "development wallet retry retains a debited record after save failure and pays refund/prize once",
   { timeout: 15000 },
   async () => {
-    const hot = historyFixture([
-      fileURLToPath(new URL("../../cache/match/wallet.ts", import.meta.url)),
-    ]);
     let balance = 1000,
       debits = 0,
       credits = 0,
@@ -262,9 +251,7 @@ test(
       plan: selected,
     });
     try {
-      hot.write(0);
-      const old: typeof import("../../cache/match/wallet.ts") = await hot.load(0, 0),
-        first = old.createDevTournamentWallet(runtime, () => io);
+      const first = createDevTournamentWallet(runtime, () => io);
       const original = first(body("charge")),
         failed = assert.rejects(original, /isolated save failed/);
       await saving;
@@ -274,9 +261,7 @@ test(
         entry = ledger.get(plan.key)!;
       assert.equal(balance, 890);
       assert.equal(debits, 1);
-      hot.write(1);
-      const next: typeof old = await hot.load(0, 1),
-        current = next.createDevTournamentWallet(runtime, () => io);
+      const current = createDevTournamentWallet(runtime, () => io);
       const retry = current(body("charge"));
       assert.equal(runtime.localMatchWallet, state);
       assert.equal(state.ledger, ledger);
@@ -309,7 +294,6 @@ test(
       assert.equal(debits, 1);
     } finally {
       release?.();
-      hot.close();
     }
   },
 );

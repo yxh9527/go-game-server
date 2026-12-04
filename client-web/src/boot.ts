@@ -1,19 +1,8 @@
 import http from "node:http";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import cluster from "node:cluster";
 import { availableParallelism } from "node:os";
-import { watchHot } from "../../hall/src/hot.ts";
-import { env, loadEnv, loadServiceConfig } from "../../shared/rpc/env.ts";
-import type { RequestListener } from "node:http";
-import type {
-  ClientServiceConfig,
-  ClientAppExports,
-  ClientShutdownMessage,
-} from "./service-types.ts";
-
-const here = path.dirname(fileURLToPath(import.meta.url));
-const root = path.resolve(here, "../..");
+import { loadEnv, loadServiceConfig } from "../../shared/rpc/env";
+import type { ClientServiceConfig, ClientShutdownMessage } from "./service-types";
 
 function loadConfig(): ClientServiceConfig {
   return loadServiceConfig("client-web");
@@ -110,32 +99,13 @@ function startCluster(count: number) {
 async function main(config: ClientServiceConfig) {
   loadEnv(config);
   const log = console;
-  let app: RequestListener = (req, res) => {
-    res.statusCode = 503;
-    res.end("client-web loading");
-  };
-
-  async function apply(mod: ClientAppExports, version: string, reason: string) {
-    app = mod.createClientApp();
-    log.info(`[client-web] hot loaded v=${version} reason=${reason || "boot"}`);
-  }
-
-  const reload = watchHot<ClientAppExports>({
-    dir: here,
-    extraDirs: [
-      path.resolve(here, "../../shared"),
-      ...(env.isDev ? [path.resolve(here, "../../cache/client-web")] : []),
-    ],
-    entry: path.join(here, "app.ts"),
-    skip: (rel) => rel.endsWith("boot.ts") || rel.endsWith(".test.ts"),
-    onReload: apply,
-    log,
-  });
-  await reload("boot");
+  // Load the application after its development environment has been selected.
+  const { createClientApp } = await import("./app");
+  const app = createClientApp();
 
   const port = config.client_web_port || 4000;
   const host = config.server_ip || "0.0.0.0";
-  const server = http.createServer((req, res) => app(req, res));
+  const server = http.createServer(app);
   await new Promise<void>((resolve) => server.listen(port, host, resolve));
   log.info(`[client-web] listening http://${host}:${port}`);
   log.info(`[client-web] open http://localhost:${port}/`);
@@ -144,7 +114,7 @@ async function main(config: ClientServiceConfig) {
   const shutdown = () => {
     if (stopping) return;
     stopping = true;
-    // Drain current HTTP requests, then release hot-update watchers with exit.
+    // Drain active HTTP requests before exit.
     server.close(() => process.exit(0));
     setTimeout(() => {
       server.closeAllConnections();

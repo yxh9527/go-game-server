@@ -1,13 +1,13 @@
-import type { BaccaratTable } from "../../../game-server/src/games/baccarat/types.ts";
-import type { PlayerSession, GameRuntime } from "../../../shared/types.ts";
+import type { BaccaratTable } from "../../../game-server/src/games/baccarat/types";
+import type { PlayerSession, GameRuntime } from "../../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHandler } from "../../../game-server/src/create-handler.ts";
-import { createRegistry, findConfig } from "../../../game-server/src/registry.ts";
-import { encodeFrame, decodeFrame } from "../../../game-server/src/codec.ts";
-import { seedRooms } from "../../../cache/rpc/seed.ts";
-import { applyCycle } from "../../../game-server/src/games/baccarat/engine.ts";
-import { hundredContexts } from "../../../game-server/src/core/hundred-subscriptions.ts";
+import { createHandler } from "../../../game-server/src/create-handler";
+import { createRegistry, findConfig } from "../../../game-server/src/registry";
+import { encodeFrame, decodeFrame } from "../../../game-server/src/codec";
+import { seedRooms } from "../../../cache/rpc/seed";
+import { applyCycle } from "../../../game-server/src/games/baccarat/engine";
+import { hundredContexts } from "../../../game-server/src/core/hundred-subscriptions";
 
 async function fixture(type = 60, agentId = 7) {
   const registry = createRegistry(),
@@ -33,7 +33,6 @@ async function fixture(type = 60, agentId = 7) {
     registry,
     configs,
     findConfig,
-    hotVersion: "cross-shortcuts",
     log: { info() {}, error() {} },
     wallet: {
       debit(s, n) {
@@ -48,7 +47,7 @@ async function fixture(type = 60, agentId = 7) {
       async persist() {},
     },
   };
-  let handler = await createHandler(runtime);
+  const handler = await createHandler(runtime);
   const send = (id, data?: any) => handler.onMessage(ws, encodeFrame(id, data));
   await send(6105, { roomType: type, playMode: type === 60 ? 0 : 1 });
   const main = registry.getTable(session.hundredRoomId, agentId, session.hundredGameId);
@@ -62,9 +61,6 @@ async function fixture(type = 60, agentId = 7) {
     send,
     get handler() {
       return handler;
-    },
-    async reload() {
-      handler = await createHandler(runtime);
     },
   };
 }
@@ -107,7 +103,6 @@ test("Blackjack discovers and subscribes Baccarat shortcuts without replacing it
     f.messages.some((m) => m.msgid === 6202 && m.payload.roomType === 58),
     false,
   );
-  await f.reload();
   await f.send(6123, { roomType: 58, roomIds: selected.map((r) => r.roomId), customData: 2 });
   assert.equal(f.session.wallet, before - 100);
   assert.equal(table.people, 1);

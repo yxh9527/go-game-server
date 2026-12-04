@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createRoomLogic } from "../../hall/src/rooms.ts";
-import * as decode from "../../hall/src/decode.ts";
+import { createRoomLogic } from "../../hall/src/rooms";
+import * as decode from "../../hall/src/decode";
 import type {
   HallSelectionRow,
   HallRoomSelectors,
   HallEnterRoomPayload,
-} from "../../hall/src/room-selection-types.ts";
-import { hallRoomFixture } from "../fixtures/hot-hall-rooms.mts";
+} from "../../hall/src/room-selection-types";
 
 const logic = createRoomLogic(decode);
 const room = (patch: HallSelectionRow = {}) => ({
@@ -144,32 +143,21 @@ test("host payload interpretation and admission settings retain the original dis
     );
 });
 
-test("real selection factory versions retain the old decode capability and row references while new calls use new decoding", async () => {
-  const hot = hallRoomFixture(),
-    rows = [room()],
+test("room selectors retain their own decode policy without changing the source rows", () => {
+  const rows = [room()],
     before = structuredClone(rows);
-  try {
-    hot.write(0);
-    const old: typeof import("../../hall/src/rooms.ts") = await hot.load("rooms.ts", 0),
-      first = old.createRoomLogic(decode);
-    hot.write(1);
-    const next: typeof import("../../hall/src/rooms.ts") = await hot.load("rooms.ts", 1),
-      second = next.createRoomLogic({
-        ...decode,
-        truthy: (value) => value === "override" || decode.truthy(value),
-      });
-    assert.notEqual(first.findRoom, second.findRoom);
-    assert.equal(first.findRoom(rows, { roomType: 19, forceShowCard: "override" }), rows[0]);
-    assert.equal(second.findRoom(rows, { roomType: 19, forceShowCard: "override" }), null);
-    assert.equal(first.findRoom(rows, { roomType: 19 }), rows[0]);
-    assert.equal(second.findRoom(rows, { roomType: 19 }), rows[0]);
-    assert.deepEqual(
-      first.enterRoomPayload(rows[0], {}, {}),
-      second.enterRoomPayload(rows[0], {}, {}),
-    );
-    assert.deepEqual(rows, before);
-    assert.equal(hot.loader.stats().pendingEntries, 0);
-  } finally {
-    hot.close();
-  }
+  const first = createRoomLogic(decode);
+  const second = createRoomLogic({
+      ...decode,
+      truthy: (value) => value === "override" || decode.truthy(value),
+    });
+  assert.equal(first.findRoom(rows, { roomType: 19, forceShowCard: "override" }), rows[0]);
+  assert.equal(second.findRoom(rows, { roomType: 19, forceShowCard: "override" }), null);
+  assert.equal(first.findRoom(rows, { roomType: 19 }), rows[0]);
+  assert.equal(second.findRoom(rows, { roomType: 19 }), rows[0]);
+  assert.deepEqual(
+    first.enterRoomPayload(rows[0], {}, {}),
+    second.enterRoomPayload(rows[0], {}, {}),
+  );
+  assert.deepEqual(rows, before);
 });

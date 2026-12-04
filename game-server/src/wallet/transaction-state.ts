@@ -8,7 +8,7 @@ export interface RollbackSnapshot {
 }
 type SavedDescriptor = Omit<PropertyDescriptor, "value"> & { value?: unknown };
 // Preserve object identity: hands, members and pending payouts reference each
-// other. Replacing them with JSON copies would break hot-reload recovery.
+// other. The rollback must preserve those references.
 export function captureGameState(
   runtime: SnapshotRuntime,
   ignored: readonly unknown[] = [],

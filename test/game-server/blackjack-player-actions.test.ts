@@ -1,15 +1,16 @@
-import type { RoomState, PlayerSession, GameRuntime } from "../../shared/types.ts";
+import type { RoomState, PlayerSession, GameRuntime } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
   blackjackPlayerActions,
   blackjackRecordActions,
-} from "../../shared/native-player-actions.ts";
-import { playerPanelPersistedRecords, playerPanelStatistics } from "../../shared/player-panel.ts";
-import { createRegistry } from "../../game-server/src/registry.ts";
-import { installUserCenter } from "../../game-server/src/core/user-center.ts";
-import { createPlayerPanel } from "../../game-server/src/core/player-panel.ts";
-import { importHotModule } from "../../shared/hot-import.ts";
+} from "../../shared/native-player-actions";
+import { playerPanelPersistedRecords, playerPanelStatistics } from "../../shared/player-panel";
+import { createRegistry } from "../../game-server/src/registry";
+import { installUserCenter } from "../../game-server/src/core/user-center";
+import { createPlayerPanel } from "../../game-server/src/core/player-panel";
+import * as blackjackModule from "../../game-server/src/games/blackjack/index";
+import * as engineModule from "../../game-server/src/games/blackjack/engine";
 
 const action = (type, amount = 0, state = 6, uid = 42) => ({
   uid,
@@ -177,14 +178,8 @@ test("production blackjack profile validates aggregate counters without inferrin
 });
 
 test("real manually accepted and timeout blackjack bets produce different settled behavior facts", async () => {
-  const { default: game } = await importHotModule(
-    new URL("../../game-server/src/games/blackjack/index.ts", import.meta.url).href,
-    "blackjack-behavior",
-  );
-  const engine = await importHotModule(
-    new URL("../../game-server/src/games/blackjack/engine.ts", import.meta.url).href,
-    "blackjack-behavior",
-  );
+  const { default: game } = blackjackModule;
+  const engine = engineModule;
   for (const manual of [true, false]) {
     const table = game.createTable(31010000, 31, {
         game_room_config_id: 3101,
@@ -196,7 +191,7 @@ test("real manually accepted and timeout blackjack bets produce different settle
     table.members = [{ uid: 42, pos: 0, name: "real", point: 5000, bot: false, state: 2 }];
     const runtime: GameRuntime = { env: "dev", registry, log: { error() {} } };
     installUserCenter(runtime);
-    registry.setTable(table.roomId, table, 7, "blackjack");
+    registry.setTable(table.roomId, table as unknown as RoomState, 7, "blackjack");
     const io = { env: "dev", broadcast() {}, send() {}, sendUser() {}, forEachPlayer() {} };
     engine.begin(io, table, 1000, [9, 6, 7, 20, 2, 3, 9, 9]);
     if (manual) assert.equal(engine.act(io, table, 42, 4501, { betAmount: 100 }, 1001), true);

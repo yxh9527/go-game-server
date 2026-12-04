@@ -1,11 +1,11 @@
-import { userInfoOf } from "../../game-server/src/core/member.ts";
+import { userInfoOf } from "../../game-server/src/core/member";
 import type {
   SssTable,
   SssHand,
   SssSettlement,
   SssHistoryRequest,
   SssHistoryPayload,
-} from "../../game-server/src/games/sss/types.ts";
+} from "../../game-server/src/games/sss/types";
 
 export function record(table: SssTable, hand: SssHand, results: readonly SssSettlement[]): void {
   table.history ||= [];

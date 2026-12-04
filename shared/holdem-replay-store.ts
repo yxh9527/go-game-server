@@ -10,16 +10,16 @@ import type {
   ReplayQueryResult,
   ReplaySourceRecord,
   AuthorizedReplayRecord,
-} from "./holdem-replay-store-types.ts";
+} from "./holdem-replay-store-types";
 import type {
   StoredReplayHand,
   ReplayList,
   ReplayDetail,
   ReplayFormatTable,
-} from "./holdem-replay-types.ts";
-import type { HistoryGateway } from "./history-types.ts";
-import { formatHoldemReplayList, formatHoldemReplayDetail } from "./holdem-replay-format.ts";
-import { queryHistory } from "./history-query.ts";
+} from "./holdem-replay-types";
+import type { HistoryGateway } from "./history-types";
+import { formatHoldemReplayList, formatHoldemReplayDetail } from "./holdem-replay-format";
+import { queryHistory } from "./history-query";
 
 const fail = (status: number, message: string) =>
   Object.assign(new Error(message), { status, code: status });

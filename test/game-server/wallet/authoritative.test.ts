@@ -1,22 +1,23 @@
 type CashTestBairenEngine =
-  import("../../../game-server/src/core/bairen-entry-types.ts").BairenEntryEngine;
-type CashTestBairenHooks = import("../../../game-server/src/games/catalog-types.ts").CatalogGame & {
+  import("../../../game-server/src/core/bairen-entry-types").BairenEntryEngine;
+type CashTestBairenHooks = import("../../../game-server/src/games/catalog-types").CatalogGame & {
   engine: Omit<CashTestBairenEngine, "tick"> & {
     tick(...args: Parameters<CashTestBairenEngine["tick"]>): Promise<unknown>;
   };
-  tickRobots: import("../../../game-server/src/core/HundredGame.ts").HundredGame["tickRobots"];
+  tickRobots: import("../../../game-server/src/core/HundredGame").HundredGame["tickRobots"];
 };
-import type { PlayerSession, RoomState, GameRuntime } from "../../../shared/types.ts";
-import { importHotModule } from "../../../shared/hot-import.ts";
+import type { PlayerSession, RoomState, GameRuntime } from "../../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-const { createAuthoritativeWallet } = await importHotModule(
-  new URL("../../../game-server/src/wallet/authoritative.ts", import.meta.url).href,
-  "wallet-controller-regression",
-);
-import { createRegistry } from "../../../game-server/src/registry.ts";
-import { createSessionControl } from "../../../game-server/src/session-control.ts";
-import { createHandler } from "../../../game-server/src/create-handler.ts";
+import { createAuthoritativeWallet } from "../../../game-server/src/wallet/authoritative";
+import { createRegistry } from "../../../game-server/src/registry";
+import { createSessionControl } from "../../../game-server/src/session-control";
+import { createHandler } from "../../../game-server/src/create-handler";
+import { createRoundFinance } from "../../../game-server/src/wallet/round-finance";
+
+const unusedRoundFinance = createRoundFinance({
+  finance: () => assert.fail("unexpected Lottery RPC"),
+});
 
 async function fixture() {
   let stored = { balance: 1000, carry: null, revision: 0, ttlMs: 0 };
@@ -338,6 +339,7 @@ test("a delayed Lottery verification read cannot replace a newer balance or paus
     });
   f.wallet.configureLottery(
     {
+      ...unusedRoundFinance,
       async bet() {
         bets++;
         f.stored.balance -= 100;
@@ -400,6 +402,7 @@ test("Lottery verification latency does not extend a funded carry lease", async 
     });
   f.wallet.configureLottery(
     {
+      ...unusedRoundFinance,
       async bet() {
         f.stored.balance -= 100;
         f.stored.revision++;
@@ -667,7 +670,7 @@ test("online carry and gameplay use one authoritative batch; release never credi
 
 test("a hundred-only Lottery rollout preserves ordinary seat reservations and their original cash writer", async () => {
   const f = await fixture();
-  f.wallet.configureLottery({});
+  f.wallet.configureLottery(unusedRoundFinance);
   assert.equal(f.wallet.lotteryFor(f.table), null);
   await f.wallet.run(() => f.wallet.reserveCarry(f.session, f.member, f.table, 600), f.runtime);
   await f.wallet.run(() => {
@@ -718,6 +721,7 @@ test("Lottery-confirmed actions preserve balances and continue deliveries when a
   f.runtime.log = { error: (...args) => logs.push(args) };
   f.wallet.configureLottery(
     {
+      ...unusedRoundFinance,
       async bet() {
         bets++;
         f.stored.balance -= 100;
@@ -843,7 +847,6 @@ test("asynchronous ticks finish before post-round cleanup, and cash confirmation
     sent = [];
   Object.assign(f.runtime, {
     env: "dev",
-    hotVersion: "tick-cleanup-order",
     configs: [],
     findConfig: () => null,
     log: { info() {}, warn() {}, error() {} },
@@ -939,7 +942,6 @@ test("an asynchronously failed real game tick rolls back staged chips and never 
     delivered = [];
   Object.assign(f.runtime, {
     env: "dev",
-    hotVersion: "failed-tick-cash",
     configs: [],
     findConfig: () => null,
     log: { info() {}, warn() {}, error: (...args) => logs.push(args) },
@@ -1020,7 +1022,6 @@ test("cleanup rejected after an awaited engine tick rolls back both stages witho
     sent = [];
   Object.assign(f.runtime, {
     env: "dev",
-    hotVersion: "async-cleanup-fails",
     configs: [],
     findConfig: () => null,
     log: { info() {}, warn() {}, error() {} },
@@ -1081,7 +1082,6 @@ test("the real common seat tick keeps an asynchronous play hook inside the origi
       sent = [];
     Object.assign(f.runtime, {
       env: "dev",
-      hotVersion: "seat-hook-cash",
       configs: [],
       findConfig: () => null,
       log: { info() {}, warn() {}, error() {} },
@@ -1089,8 +1089,8 @@ test("the real common seat tick keeps an asynchronous play hook inside the origi
     const handler = await createHandler(f.runtime),
       game = handler.games.byRoomType.get(
         19,
-      ) as unknown as import("../../../game-server/src/games/catalog-types.ts").CatalogGame &
-        Pick<import("../../../game-server/src/games/holdem/HoldemGame.ts").HoldemGame, "playTick">,
+      ) as unknown as import("../../../game-server/src/games/catalog-types").CatalogGame &
+        Pick<import("../../../game-server/src/games/holdem/HoldemGame").HoldemGame, "playTick">,
       oldPlay = game.playTick,
       oldAfter = game.afterRound;
     const table = game.createTable(700001, 19, {
@@ -1156,7 +1156,6 @@ test("a failed asynchronous hundred preparation stays within cash rollback and d
     sent = [];
   Object.assign(f.runtime, {
     env: "dev",
-    hotVersion: "hundred-preparation-cash",
     configs: [],
     findConfig: () => null,
     log: { info() {}, warn() {}, error() {} },
@@ -1164,9 +1163,9 @@ test("a failed asynchronous hundred preparation stays within cash rollback and d
   const handler = await createHandler(f.runtime),
     game = handler.games.byRoomType.get(
       58,
-    ) as unknown as import("../../../game-server/src/games/catalog-types.ts").CatalogGame &
+    ) as unknown as import("../../../game-server/src/games/catalog-types").CatalogGame &
       Pick<
-        import("../../../game-server/src/games/baccarat/BaccaratGame.ts").BaccaratGame,
+        import("../../../game-server/src/games/baccarat/BaccaratGame").BaccaratGame,
         "beforeTick" | "phasesFor" | "onCycle" | "tickRobots" | "pushState"
       >,
     oldBefore = game.beforeTick,
@@ -1240,7 +1239,6 @@ test("real hundred-engine completion precedes robot scheduling and a robot failu
     sent = [];
   Object.assign(f.runtime, {
     env: "dev",
-    hotVersion: "hundred-engine-order",
     configs: [],
     findConfig: () => null,
     log: { info() {}, warn() {}, error() {} },
@@ -1331,7 +1329,6 @@ test("a rejected room tick does not commit its partial result or prevent a diffe
     delivered = [];
   Object.assign(f.runtime, {
     env: "dev",
-    hotVersion: "separate-tick-failure",
     configs: [],
     findConfig: () => null,
     log: { info() {}, warn() {}, error() {} },
@@ -1424,7 +1421,7 @@ test("session lease revocation while cash commit awaits cannot be reversed by de
     await f.wallet.run(() => f.wallet.reserveCarry(f.session, f.member, f.table, 500), f.runtime);
     const ws = [
       ...f.runtime.registry.sessions.keys(),
-    ][0] as import("../../../game-server/src/session-control-types.ts").ControlSocket;
+    ][0] as import("../../../game-server/src/session-control-types").ControlSocket;
     let kicks = 0,
       closed = 0,
       release;
@@ -1627,11 +1624,11 @@ test("lost acknowledgement after a committed payout cannot credit the same game 
   );
   f.table.playerSessions = new Map<any, any>([[42, f.session]]);
   assert.throws(() => f.wallet.guardCashTable(f.table), { code: "CASH_CONFIRMATION_REQUIRED" });
-  const hot = createAuthoritativeWallet({ common: f.common });
+  const second = createAuthoritativeWallet({ common: f.common });
   await assert.rejects(
-    hot.run(() => hot.credit(f.session, 200), { ...f.runtime, wallet: hot }),
+    second.run(() => second.credit(f.session, 200), { ...f.runtime, wallet: second }),
     { code: "CASH_CONFIRMATION_REQUIRED" },
-    "hot updates cannot silently unlock an uncertain account",
+    "another wallet over the same RPC must not unlock an uncertain account",
   );
 });
 

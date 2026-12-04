@@ -1,4 +1,4 @@
-import type { GameServerNode, RedisCommands, ServiceConfig } from "../../shared/types.ts";
+import type { GameServerNode, RedisCommands, ServiceConfig } from "../../shared/types";
 
 /** Existing JSON inputs. Numeric conversion and authentication remain at their original boundaries. */
 export interface HallPoolCredentials {

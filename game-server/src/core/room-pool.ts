@@ -6,14 +6,14 @@ import type {
   RoomQuerySocket,
   RoomQueryTable,
   RoomQueryError,
-} from "./room-query-types.ts";
+} from "./room-query-types";
 import type {
   RoomAccessContext,
   RoomAccessRuntime,
   RoomAccessSession,
   RoomAccessRequest,
-} from "./room-access-types.ts";
-import type { RoomState } from "../../../shared/types.ts";
+} from "./room-access-types";
+import type { RoomState } from "../../../shared/types";
 import type {
   PoolTable,
   PoolTemplate,
@@ -21,22 +21,15 @@ import type {
   PoolRuntime,
   PoolRoomSummary,
   PoolRange,
-} from "./room-pool-types.ts";
-import type { RoomLifecycle } from "./room-types.ts";
-import type { GameRuntime, RoomConfig } from "../../../shared/types.ts";
-import { rel } from "../rel.ts";
+} from "./room-pool-types";
+import type { RoomLifecycle } from "./room-types";
+import type { GameRuntime, RoomConfig } from "../../../shared/types";
 
-const version = new URL(import.meta.url).searchParams.get("v") || "0";
-const lifecycle = await rel<typeof import("./room-lifecycle.ts")>(
-  import.meta.url,
-  "./room-lifecycle.ts",
-  version,
-);
+const lifecycle = await import("./room-lifecycle");
 
 export function createRoomPool(rawRuntime: GameRuntime, gameOf: PoolGameLookup) {
   const runtime = rawRuntime as unknown as PoolRuntime;
   const registry = runtime.registry;
-  // registry.ts and the network listener stay resident during hot updates.
   const state = (registry.roomPoolState ||= {
     nextIndexes: new Map<string, number>(),
     partition: null,
@@ -356,7 +349,7 @@ export function createRoomAccess({
     }
     if (roomType !== 101 && game && game.kind !== "hundred") {
       const owner = gameServerForRoom(
-        runtime.config as import("../../../shared/types.ts").ServiceConfig,
+        runtime.config as import("../../../shared/types").ServiceConfig,
         { roomId, roomType: roomType || cfg?.room_type, agentId, gameId: game.id },
       );
       const current = gameServerSlot(runtime.config);
@@ -457,8 +450,6 @@ export function createRoomAccess({
 
 export function createRoomQuery({
   runtime: rawRuntime,
-  v,
-  rel,
   gameOf,
   pool,
   financeRoutes,
@@ -518,7 +509,7 @@ export function createRoomQuery({
                 agentId,
                 currency: profile.currency?.symbol || profile.currencyType || "CNY",
               },
-              (body.request || {}) as import("./smart-bet-types.ts").SmartRequest,
+              (body.request || {}) as import("./smart-bet-types").SmartRequest,
             ),
           });
         } catch (error) {
@@ -620,7 +611,7 @@ export function createRoomQuery({
         let data =
           candidates.length === 1
             ? fair.fairCodeDetail(
-                candidates[0] as unknown as import("./fair-types.ts").FairTable,
+                candidates[0] as unknown as import("./fair-types").FairTable,
                 uid,
                 inning,
               )
@@ -637,7 +628,7 @@ export function createRoomQuery({
             ? fair.fairCodeDetail(
                 {
                   currentInning: inning,
-                  fairCodes: new Map<number, import("./fair-types.ts").FairProof>([
+                  fairCodes: new Map<number, import("./fair-types").FairProof>([
                     [inning, fair.restoreFairProof(saved)],
                   ]),
                 },
@@ -662,16 +653,12 @@ export function createRoomQuery({
       if (body.action === "hundred-list") {
         await hundredOwner(agentId);
         assertHundredAgentOwner(rawRuntime, agentId);
-        const { listHundredLobbyRooms } = await rel<typeof import("./hundred-lobby.ts")>(
-          import.meta.url,
-          "./hundred-lobby.ts",
-          v,
-        );
+        const { listHundredLobbyRooms } = await import("./hundred-lobby");
         respond({
           code: 200,
           data: listHundredLobbyRooms(
             rawRuntime,
-            gameOf as import("./hundred-lobby-types.ts").HundredLobbyGameOf,
+            gameOf as import("./hundred-lobby-types").HundredLobbyGameOf,
             agentId,
             body,
           ),

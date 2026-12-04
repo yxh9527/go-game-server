@@ -1,4 +1,4 @@
-import type { RoomPerson, RoomStatsHand } from "./room-types.ts";
+import type { RoomPerson, RoomStatsHand } from "./room-types";
 import type {
   SeatFundingContext,
   SeatFundingGame,
@@ -6,7 +6,7 @@ import type {
   SeatFundingRequest,
   SeatFundingSession,
   SeatFundingTable,
-} from "./seat-funding-types.ts";
+} from "./seat-funding-types";
 
 /** Some engines retain the seat directly; others keep it under member. */
 export interface SeatHandParticipant extends RoomPerson {

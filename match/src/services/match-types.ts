@@ -36,7 +36,6 @@ export interface MatchTemplateStore {
 }
 export interface MatchTemplateRuntime {
   env?: string;
-  hotVersion?: string | number;
   clock?: () => number;
   store: MatchTemplateStore;
   bus: { publish(channel: string, payload: string): Promise<unknown> };

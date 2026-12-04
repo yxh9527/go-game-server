@@ -1,17 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../../fixtures/hot-history.mts";
-import { fixtureGameContext } from "../../fixtures/game-context.ts";
+import { fixtureGameContext } from "../../fixtures/game-context";
 import type {
   CardShoeEngine,
   CardShoeSettings,
-} from "../../../game-server/src/core/card-shoe-types.ts";
-import * as baccaratEngine from "../../../game-server/src/games/baccarat/engine.ts";
-import * as dragonTigerEngine from "../../../game-server/src/games/dragon-tiger/engine.ts";
-import baccaratConfig from "../../../game-server/src/games/baccarat/config.ts";
-import dragonTigerConfig from "../../../game-server/src/games/dragon-tiger/config.ts";
-import * as history from "../../../game-server/src/core/hundred-card-history.ts";
+} from "../../../game-server/src/core/card-shoe-types";
+import * as baccaratEngine from "../../../game-server/src/games/baccarat/engine";
+import * as dragonTigerEngine from "../../../game-server/src/games/dragon-tiger/engine";
+import baccaratConfig from "../../../game-server/src/games/baccarat/config";
+import dragonTigerConfig from "../../../game-server/src/games/dragon-tiger/config";
+import * as history from "../../../game-server/src/core/hundred-card-history";
+import * as CardShoeGameModule from "../../../game-server/src/core/CardShoeGame";
 
 const families: {
   engine: typeof baccaratEngine | typeof dragonTigerEngine;
@@ -30,11 +29,6 @@ for (const family of families)
     async (t) => {
       let now = 1800000000000;
       t.mock.method(Date, "now", () => now);
-      const runtime = historyFixture(
-        ["HundredGame", "CardShoeGame"].map((name) =>
-          fileURLToPath(new URL("../../../game-server/src/core/" + name + ".ts", import.meta.url)),
-        ),
-      );
       let release!: () => void,
         cycles = 0;
       const gate = new Promise<void>((resolve) => {
@@ -42,11 +36,7 @@ for (const family of families)
       });
       const broadcasts: number[] = [];
       try {
-        runtime.write(0);
-        const old = (await runtime.load(
-          1,
-          0,
-        )) as typeof import("../../../game-server/src/core/CardShoeGame.ts");
+        const old = (CardShoeGameModule) as typeof import("../../../game-server/src/core/CardShoeGame");
         // This shared-factory fixture selects one known engine and supplies its original shoe fields.
         const selected = family.engine as unknown as CardShoeEngine;
         const engine: CardShoeEngine = {
@@ -86,8 +76,7 @@ for (const family of families)
         assert.equal(cycles, 0);
         assert.equal(table.preparedHand, undefined);
         assert.deepEqual(broadcasts, []);
-        runtime.write(1);
-        const next = (await runtime.load(1, 1)) as typeof old;
+        const next = CardShoeGameModule;
         const replacement = new next.CardShoeGame(
           { ...family.config, odds: { 1: 9 }, cutIndex: 1 },
           selected,
@@ -117,7 +106,6 @@ for (const family of families)
         assert.equal(table.playerBets, bets);
       } finally {
         release();
-        runtime.close();
       }
     },
   );

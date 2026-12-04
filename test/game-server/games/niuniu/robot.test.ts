@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { choose, decisionContext } from "../../../../game-server/src/games/niuniu/robot.ts";
-import { roomRules } from "../../../../game-server/src/games/niuniu/config.ts";
-import { NiuniuGame } from "../../../../game-server/src/games/niuniu/NiuniuGame.ts";
-import * as engine from "../../../../game-server/src/games/niuniu/engine.ts";
+import { choose, decisionContext } from "../../../../game-server/src/games/niuniu/robot";
+import { roomRules } from "../../../../game-server/src/games/niuniu/config";
+import { NiuniuGame } from "../../../../game-server/src/games/niuniu/NiuniuGame";
+import * as engine from "../../../../game-server/src/games/niuniu/engine";
 
 test("banker strength changes both grab and bet decisions with the same visible cards", () => {
   const actor = { uid: 1, bot: true, openingPoint: 10000 },

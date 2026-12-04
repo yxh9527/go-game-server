@@ -1,4 +1,4 @@
-import type { RoomState, PlayerSession, GameRegistry, RoomConfig } from "../../shared/types.ts";
+import type { RoomState, PlayerSession, GameRegistry, RoomConfig } from "../../shared/types";
 export function createRegistry(): GameRegistry {
   const tables = new Map<string, RoomState>();
   const sessions = new Map<object, PlayerSession>();

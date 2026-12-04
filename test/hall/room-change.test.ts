@@ -1,16 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { createApp } from "../../hall/src/create-app.ts";
-import { createRoomLogic } from "../../hall/src/rooms.ts";
-import * as decode from "../../hall/src/decode.ts";
-import { seedRooms } from "../../cache/rpc/seed.ts";
+import { createApp } from "../../hall/src/create-app";
+import { createRoomLogic } from "../../hall/src/rooms";
+import * as decode from "../../hall/src/decode";
+import { seedRooms } from "../../cache/rpc/seed";
 
 test("native in-game list gets a positive club context, actual tiers and usable switch endpoints", async () => {
   const rows = seedRooms();
   const app = await createApp({
     env: "dev",
-    hotVersion: "room-change-hall",
     config: {},
     gateway: {
       async authenticate(token, uid) {

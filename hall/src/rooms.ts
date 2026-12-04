@@ -1,21 +1,15 @@
-import type { RoomConfig } from "../../shared/types.ts";
+import type { RoomConfig } from "../../shared/types";
 import type {
   HallSelectionRow,
   HallRoomSelectors,
   HallSelectionPayload,
   HallEntryConfig,
   HallEnterRoomPayload,
-} from "./room-selection-types.ts";
-import { rel } from "./rel.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { holdemRoomSettings, holdemRoomKey } = await rel<
-  typeof import("../../shared/holdem-room.ts")
->(import.meta.url, "../../shared/holdem-room.ts", v);
-const { canonicalHundredRows, canonicalHundredRoom, isHundredRoomType } = await rel<
-  typeof import("../../shared/game-server-routing.ts")
->(import.meta.url, "../../shared/game-server-routing.ts", v);
+} from "./room-selection-types";
+const { holdemRoomSettings, holdemRoomKey } = await import("../../shared/holdem-room");
+const { canonicalHundredRows, canonicalHundredRoom, isHundredRoomType } = await import("../../shared/game-server-routing");
 
-export function createRoomLogic(decode: Pick<typeof import("./decode.ts"), "num" | "truthy">) {
+export function createRoomLogic(decode: Pick<typeof import("./decode"), "num" | "truthy">) {
   const { num, truthy } = decode;
 
   function filterRooms<T extends HallSelectionRow>(

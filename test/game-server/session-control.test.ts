@@ -1,17 +1,17 @@
-import type { GameRuntime, PlayerSession } from "../../shared/types.ts";
+import type { GameRuntime, PlayerSession } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHandler } from "../../game-server/src/create-handler.ts";
-import { createRegistry, findConfig } from "../../game-server/src/registry.ts";
-import { createWallet } from "../../game-server/src/wallet/index.ts";
-import { encodeFrame, decodeFrame } from "../../game-server/src/codec.ts";
-import { SEND, PUSH } from "../../game-server/src/messages.ts";
-import { seedRooms } from "../../cache/rpc/seed.ts";
+import { createHandler } from "../../game-server/src/create-handler";
+import { createRegistry, findConfig } from "../../game-server/src/registry";
+import { createWallet } from "../../game-server/src/wallet/index";
+import { encodeFrame, decodeFrame } from "../../game-server/src/codec";
+import { SEND, PUSH } from "../../game-server/src/messages";
+import { seedRooms } from "../../cache/rpc/seed";
 import {
   createGameSessionStore,
   createInMemoryGameSessionBackend,
-} from "../../shared/rpc/game-session-store.ts";
-import { createSessionControl } from "../../game-server/src/session-control.ts";
+} from "../../shared/rpc/game-session-store";
+import { createSessionControl } from "../../game-server/src/session-control";
 
 function deferred() {
   let resolve;
@@ -24,7 +24,6 @@ function deferred() {
 }
 async function fixture(distributed = false) {
   const runtime: GameRuntime = {
-    hotVersion: "login-guard",
     registry: createRegistry(),
     configs: seedRooms(),
     findConfig,
@@ -37,7 +36,7 @@ async function fixture(distributed = false) {
   };
   if (distributed)
     runtime.bus = { gameSessions: createGameSessionStore({ instanceId: "session-regression" }) };
-  let handler = await createHandler(runtime);
+  const handler = await createHandler(runtime);
   function socket() {
     const frames = [];
     const ws = {
@@ -54,10 +53,6 @@ async function fixture(distributed = false) {
     socket,
     get handler() {
       return handler;
-    },
-    async reload() {
-      runtime.hotVersion += "-next";
-      handler = await createHandler(runtime);
     },
   };
 }
@@ -99,13 +94,6 @@ test("all normal seat-game native auxiliary logins preserve the joined main conn
       assert.equal(f.runtime.registry.session(aux.ws)?.loginRole, "hundred");
       if (distributed) {
         assert.equal(await f.runtime.bus.gameSessions.verify(primary), true);
-        f.runtime.bus.gameSessions.coordinationVersion = "native-sockets-2";
-        await f.reload();
-        assert.equal(
-          await f.runtime.bus.gameSessions.verify(primary),
-          true,
-          "hot update preserves the resident owner",
-        );
         assert.equal(main.ws.readyState, 1);
         assert.equal(aux.ws.readyState, 1);
       }
@@ -132,9 +120,6 @@ test("native initial login keeps its automatic hundred socket when both 1105 pay
   const reopened = f.socket();
   await reopened.send(SEND.ROOM_LOGIN, login);
   assert.equal(f.runtime.registry.session(reopened.ws)?.loginRole, "hundred");
-  assert.equal(main.ws.readyState, 1);
-  await f.reload();
-  await main.send(SEND.PING);
   assert.equal(main.ws.readyState, 1);
 });
 
@@ -291,47 +276,6 @@ test("marked auxiliaries may pair during the authenticated pre-join window, but 
   }
 });
 
-test("hot update upgrades the old private dev coordination store without kicking its valid primary and auxiliary", async () => {
-  const f = await fixture(true),
-    main = f.socket(),
-    overlay = f.socket();
-  const login = { ...credentials, openHundredGame: false };
-  await join(main, login);
-  await main.send(SEND.SEND_SITDOWN, { position: 0 });
-  await main.send(SEND.SEND_CARRY_SCORE, { carryIn: 5 });
-  await overlay.send(SEND.ROOM_LOGIN, login);
-  const primary = f.runtime.registry.session(main.ws),
-    secondary = f.runtime.registry.session(overlay.ws),
-    store = f.runtime.bus.gameSessions;
-  const snapshot = { wallet: primary.wallet, carry: primary.carryAmount, loginId: primary.loginId };
-  delete store.memoryBackend;
-  delete store.coordinationVersion;
-  await f.reload();
-  assert.notEqual(f.runtime.bus.gameSessions, store);
-  assert.equal(f.runtime.registry.session(main.ws), primary);
-  assert.equal(f.runtime.registry.session(overlay.ws), secondary);
-  assert.equal(await f.runtime.bus.gameSessions.verify(primary), true);
-  assert.equal(await f.runtime.bus.gameSessions.verify(secondary), true);
-  assert.equal(primary.wallet, snapshot.wallet);
-  assert.equal(primary.carryAmount, snapshot.carry);
-  assert.equal(primary.loginId, snapshot.loginId);
-  await main.send(SEND.PING);
-  await overlay.send(SEND.PING);
-  assert.equal(main.ws.readyState, 1);
-  assert.equal(overlay.ws.readyState, 1);
-  assert.equal(
-    main.frames.some((frame) => frame.msgid === PUSH.USER_LOGIN_KICKOUT),
-    false,
-  );
-  const next = f.socket();
-  await next.send(SEND.ROOM_LOGIN, {
-    ...credentials,
-    userToken: "replacement",
-    deviceId: "replacement",
-  });
-  assert.equal(main.ws.readyState, 3);
-  assert.equal(overlay.ws.readyState, 3, "new store events reach the current hot handler");
-});
 
 test("new login kicks the old login, refunds once, and late close cannot remove the replacement", async () => {
   const f = await fixture(),
@@ -343,7 +287,6 @@ test("new login kicks the old login, refunds once, and late close cannot remove 
   const previous = f.runtime.registry.session(old.ws);
   assert.equal(previous.wallet, 10000);
   assert.equal(previous.carryAmount, 500);
-  await f.reload();
   await join(next, { ...credentials, userToken: "session-b", deviceId: "device-b" });
   const current = f.runtime.registry.session(next.ws);
   assert.equal(old.frames.filter((m) => m.msgid === PUSH.USER_LOGIN_KICKOUT).length, 1);
@@ -361,14 +304,13 @@ test("new login kicks the old login, refunds once, and late close cannot remove 
   );
 });
 
-test("same-session primary and hundred socket coexist across hot update; new credentials kick both", async () => {
+test("same-session primary and hundred socket coexist; new credentials kick both", async () => {
   const f = await fixture(),
     main = f.socket(),
     hundred = f.socket(),
     next = f.socket();
   const login = { ...credentials, openHundredGame: true };
   await join(main, login);
-  await f.reload();
   await hundred.send(SEND.ROOM_LOGIN, login);
   await hundred.send(SEND.ENTER, { roomType: 50, playMode: 1 });
   assert.equal(f.runtime.registry.sessions.size, 2);
@@ -452,7 +394,7 @@ test("late authentication cannot replace a newer successful login or resurrect a
   assert.equal(f.runtime.registry.session(fast.ws).authenticated, true);
 });
 
-test("replacement login and duplicate close release carry once and await persistence across hot update", async () => {
+test("replacement login and duplicate close release carry once and await persistence", async () => {
   const f = await fixture(),
     old = f.socket(),
     next = f.socket();
@@ -470,7 +412,6 @@ test("replacement login and duplicate close release carry once and await persist
   };
   const leaving = f.handler.onClose(old.ws);
   await start.promise;
-  await f.reload();
   const replacing = next.send(SEND.ROOM_LOGIN, { ...credentials, userToken: "session-b" });
   const closing = f.handler.onClose(old.ws);
   assert.equal(f.runtime.registry.session(next.ws), null);

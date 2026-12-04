@@ -1,5 +1,5 @@
-import { fixtureGameContext } from "../../../fixtures/game-context.ts";
-import type { RoomConfig, PlayerSession } from "../../../../shared/types.ts";
+import { fixtureGameContext } from "../../../fixtures/game-context";
+import type { RoomConfig, PlayerSession } from "../../../../shared/types";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -11,11 +11,11 @@ import {
   texasHistoryDetail,
   texasHistoryPayload,
   texasRoomInfo,
-} from "../../../../game-server/src/games/holdem/engine.ts";
-import holdem from "../../../../game-server/src/games/holdem/HoldemGame.ts";
-import { fairCodeDetail } from "../../../../game-server/src/core/fair-code.ts";
-import { OP } from "../../../../game-server/src/games/holdem/op.ts";
-import { PUSH, SEND } from "../../../../game-server/src/messages.ts";
+} from "../../../../game-server/src/games/holdem/engine";
+import holdem from "../../../../game-server/src/games/holdem/HoldemGame";
+import { fairCodeDetail } from "../../../../game-server/src/core/fair-code";
+import { OP } from "../../../../game-server/src/games/holdem/op";
+import { PUSH, SEND } from "../../../../game-server/src/messages";
 
 function fixture(show = false, stacks = [2000, 2000, 2000]) {
   const cfg: RoomConfig = {

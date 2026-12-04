@@ -1,4 +1,4 @@
-import type { AdminRequestsOptions, AdminResponseEnvelope } from "./admin-client-types.ts";
+import type { AdminRequestsOptions, AdminResponseEnvelope } from "./admin-client-types";
 // Shared by the real browser page and isolated tests. No credentials persist
 // beyond the page, and mutation requests are never retried automatically.
 export function createAdminRequests({

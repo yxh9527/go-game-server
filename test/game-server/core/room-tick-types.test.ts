@@ -1,18 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { fileURLToPath } from "node:url";
-import * as lifecycle from "../../../game-server/src/core/room-lifecycle.ts";
+import * as lifecycle from "../../../game-server/src/core/room-lifecycle";
 import type {
   RoomTickContext,
   TickRuntime,
   TickTable,
   TickGame,
   TickSession,
-} from "../../../game-server/src/core/room-tick-types.ts";
-import type { GameRuntime } from "../../../shared/types.ts";
-import type { ControlSocket } from "../../../game-server/src/session-control-types.ts";
-import { historyFixture } from "../../fixtures/hot-history.mts";
+} from "../../../game-server/src/core/room-tick-types";
+import type { GameRuntime } from "../../../shared/types";
+import type { ControlSocket } from "../../../game-server/src/session-control-types";
 
 function deferred() {
   let resolve!: () => void;
@@ -151,10 +149,7 @@ test("actual tick replacement shares one authoritative cash batch and renewal wh
   const f = fixture(),
     gate = deferred(),
     entered = deferred(),
-    lease = deferred(),
-    hot = historyFixture([
-      fileURLToPath(new URL("../../../game-server/src/core/room-lifecycle.ts", import.meta.url)),
-    ]);
+    lease = deferred();
   f.runtime.wallet.authoritative = true;
   f.runtime.bus = { gameSessions: {} };
   let engines = 0,
@@ -169,18 +164,15 @@ test("actual tick replacement shares one authoritative cash batch and renewal wh
     await lease.promise;
   };
   try {
-    hot.write(0);
-    const old = (await hot.load(0, 0)) as typeof lifecycle,
+    const old = lifecycle,
       first = old.createRoomTick(f.context),
       pending = first.tick();
     await entered.promise;
     const renewal = f.runtime.sessionRenewTask;
     assert.ok(renewal);
     assert.equal(f.runtime.cashTickTask, pending);
-    hot.write(1);
-    const next = (await hot.load(0, 1)) as typeof lifecycle,
+    const next = lifecycle,
       second = next.createRoomTick(f.context);
-    assert.notEqual(old.createRoomTick, next.createRoomTick);
     assert.equal(second.tick(), pending);
     assert.equal(engines, 1);
     assert.equal(renewals, 1);
@@ -209,7 +201,6 @@ test("actual tick replacement shares one authoritative cash batch and renewal wh
   } finally {
     gate.resolve();
     lease.resolve();
-    hot.close();
   }
 });
 

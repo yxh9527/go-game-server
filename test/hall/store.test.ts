@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { attachMatchMetadata, createMatchStore } from "../../hall/src/store.ts";
+import { createMatchStore } from "../../hall/src/store";
 
 test("apply match envelope updates memory only", () => {
   const store = createMatchStore();
@@ -15,12 +15,9 @@ test("apply match envelope updates memory only", () => {
   assert.equal(store.getMatch(2).championship_name, "new");
 });
 
-test("reward and blind metadata updates preserve resident snapshot ordering and references", () => {
-  const store = createMatchStore(),
-    apply = store.applyEnvelope;
+test("reward and blind metadata updates preserve match snapshot ordering", () => {
+  const store = createMatchStore();
   store.replaceMetadata({ awards: [{ id: 1, detail: "old" }], blinds: [{ id: 2, data: "old" }] });
-  assert.equal(attachMatchMetadata(store), store);
-  assert.equal(store.applyEnvelope, apply);
   store.applyEnvelope({
     event: "match_snapshot",
     data: { sequence: 4, match: { id: 7 }, players: [], tables: [] },

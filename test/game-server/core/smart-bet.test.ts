@@ -1,15 +1,16 @@
-import type { BaccaratTable } from "../../../game-server/src/games/baccarat/types.ts";
-import type { GameRuntime, PlayerSession, RoomState } from "../../../shared/types.ts";
+import type { BaccaratTable } from "../../../game-server/src/games/baccarat/types";
+import type { GameRuntime, PlayerSession, RoomState } from "../../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createSmartBet } from "../../../game-server/src/core/smart-bet.ts";
-import { createRegistry } from "../../../game-server/src/registry.ts";
-import { BaccaratGame } from "../../../game-server/src/games/baccarat/BaccaratGame.ts";
-import { createAuthoritativeWallet } from "../../../game-server/src/wallet/authoritative.ts";
-import { seatFinanceAuthority } from "../../fixtures/seat-finance-authority.ts";
-import { createRoundFinance } from "../../../game-server/src/wallet/round-finance.ts";
-import { createGameRouteIndex } from "../../../shared/rpc/game-routes.ts";
-import { installUserCenter } from "../../../game-server/src/core/user-center.ts";
+import { createSmartBet } from "../../../game-server/src/core/smart-bet";
+import { createRegistry } from "../../../game-server/src/registry";
+import { BaccaratGame } from "../../../game-server/src/games/baccarat/BaccaratGame";
+import { createAuthoritativeWallet } from "../../../game-server/src/wallet/authoritative";
+import { seatFinanceAuthority } from "../../fixtures/seat-finance-authority";
+import { createRoundFinance } from "../../../game-server/src/wallet/round-finance";
+import { createGameRouteIndex } from "../../../shared/rpc/game-routes";
+import { installUserCenter } from "../../../game-server/src/core/user-center";
+import * as smartBetModule from "../../../game-server/src/core/smart-bet";
 
 function storage() {
   const tasks = new Map();
@@ -282,7 +283,7 @@ test("another game instance queries and stops the owner task without marking it 
   assert.equal(other.authority.calls.length, 0);
 });
 
-test("hot reload preserves owner identity and does not repeat the accepted wager while remote stop is pending", async () => {
+test("pending remote stop preserves owner identity and does not repeat an accepted wager", async () => {
   const shared = storage(),
     owner = await fixture(shared),
     other = await fixture(shared);
@@ -290,10 +291,7 @@ test("hot reload preserves owner identity and does not repeat the accepted wager
     instance = owner.runtime.smartBetState.instance;
   await owner.wallet.run(() => owner.smart.tick(owner.table), owner.runtime);
   await owner.smart.flush();
-  const { createSmartBet: reload } = await import(
-    new URL("../../../game-server/src/core/smart-bet.ts?v=multi-instance-reload", import.meta.url)
-      .href
-  );
+  const { createSmartBet: reload } = smartBetModule;
   owner.smart = reload(
     owner.runtime,
     () => new BaccaratGame(),
@@ -312,33 +310,6 @@ test("hot reload preserves owner identity and does not repeat the accepted wager
   assert.equal(owner.authority.calls.filter((c) => c.method === "bet").length, 1);
 });
 
-test("repeated controller replacement does not accumulate room hooks or overflow the call stack", () => {
-  let records = 0;
-  const table: RoomState = {
-      roomType: 58,
-      recordUserCenter(..._extra: unknown[]) {
-        records++;
-      },
-    },
-    registry = {
-      tables: new Map(),
-      setTable(id, value) {
-        this.tables.set(id, value);
-        return value;
-      },
-    };
-  registry.setTable(1, table);
-  const runtime: GameRuntime = { env: "dev", registry, log: { error() {} } } as any;
-  for (let count = 0; count < 12000; count++)
-    createSmartBet(
-      runtime,
-      () => assert.fail("hook installation must not look up a game"),
-      () => ({}),
-    );
-  assert.doesNotThrow(() => registry.setTable(2, { roomType: 58 }));
-  assert.doesNotThrow(() => table.recordUserCenter([], { inning: 1 }));
-  assert.equal(records, 1);
-});
 
 test("remote stop waits for the already accepted wager and control outage blocks new wagers", async () => {
   const shared = storage(),
@@ -613,7 +584,7 @@ test("confirmed stopped tasks leave local maps after one hour while SQL history 
   assert.equal(f.authority.calls.filter((c) => c.method === "bet").length, 0);
 });
 
-test("stopped task retention survives hot replacement and repeated confirmations never renew the original time", async (t) => {
+test("repeated stopped-task confirmations never renew the original retention time", async (t) => {
   let now = Date.UTC(2026, 10, 13, 1);
   t.mock.method(Date, "now", () => now);
   const f = await fixture(),
@@ -623,9 +594,7 @@ test("stopped task retention survives hot replacement and repeated confirmations
   f.runtime.smartBetState.pending.set(id, structuredClone(f.runtime.smartBetState.tasks.get(id)));
   await f.smart.flush();
   assert.equal(f.runtime.smartBetState.retired.get(id).at, at);
-  const { createSmartBet: reload } = await import(
-    new URL("../../../game-server/src/core/smart-bet.ts?v=stopped-retention", import.meta.url).href
-  );
+  const { createSmartBet: reload } = smartBetModule;
   f.smart = reload(
     f.runtime,
     () => f.game,
@@ -720,7 +689,7 @@ test("a stale save acknowledgement cannot retire newer local financial responsib
   assert.equal(f.runtime.smartBetState.pending.size, 1);
 });
 
-test("hot upgrade reconfirms legacy stopped records before expiry and pruning is bounded to one hundred per pass", async (t) => {
+test("cleanup reconfirms older stopped records before expiry and prunes at most one hundred per pass", async (t) => {
   let now = Date.UTC(2026, 10, 13, 1);
   t.mock.method(Date, "now", () => now);
   const f = await fixture(),

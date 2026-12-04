@@ -1,22 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
-import { createMessageProcessor } from "../../game-server/src/session-control.ts";
+import { createMessageProcessor } from "../../game-server/src/session-control";
 import type {
   MessageProcessingContext,
   MessageRuntime,
   MessageSocket,
   MessageSession,
   BusinessMessagePayload,
-} from "../../game-server/src/message-processing-types.ts";
+} from "../../game-server/src/message-processing-types";
 import type {
   ControlSocket,
   ControlSocketState,
-} from "../../game-server/src/session-control-types.ts";
-import type { GameRuntime } from "../../shared/types.ts";
-import { SEND, PUSH } from "../../game-server/src/messages.ts";
-import * as codec from "../../game-server/src/codec.ts";
-import { historyFixture } from "../fixtures/hot-history.mts";
+} from "../../game-server/src/session-control-types";
+import type { GameRuntime } from "../../shared/types";
+import { SEND, PUSH } from "../../game-server/src/messages";
+import * as codec from "../../game-server/src/codec";
+import * as sessionControlModule from "../../game-server/src/session-control";
 
 function deferred() {
   let resolve!: () => void;
@@ -261,14 +260,11 @@ test("pending login is reread and carry/join waits cannot dispatch after the ori
   gate.resolve();
 });
 
-test("actual processor replacement retains the old in-flight business closure and both versions consult the resident session identity", async () => {
+test("an in-flight message keeps its handler and processors consult the current session identity", async () => {
   const f = fixture(),
     gate = deferred(),
     entered = deferred(),
-    versions: string[] = [],
-    hot = historyFixture([
-      fileURLToPath(new URL("../../game-server/src/session-control.ts", import.meta.url)),
-    ]);
+    versions: string[] = [];
   const session: MessageSession = { userId: 42, authenticated: true };
   f.peers.set(f.socket, session);
   f.runtime.env = "prod";
@@ -282,8 +278,7 @@ test("actual processor replacement retains the old in-flight business closure an
   };
   let current: (() => boolean) | undefined;
   try {
-    hot.write(0);
-    const old = (await hot.load(0, 0)) as typeof import("../../game-server/src/session-control.ts"),
+    const old = (sessionControlModule) as typeof import("../../game-server/src/session-control"),
       first = old.createMessageProcessor({
         ...f.context,
         processGameMessage(_ws, _id, _payload, _session, isCurrent) {
@@ -293,15 +288,13 @@ test("actual processor replacement retains the old in-flight business closure an
       });
     const pending = first.processMessage(f.socket, codec.encodeFrame(SEND.SEARCH_MY_POINT));
     await entered.promise;
-    hot.write(1);
-    const next = (await hot.load(0, 1)) as typeof old,
+    const next = sessionControlModule,
       second = next.createMessageProcessor({
         ...f.context,
         processGameMessage() {
           versions.push("new");
         },
       });
-    assert.notEqual(old.createMessageProcessor, next.createMessageProcessor);
     await second.processMessage(f.socket, codec.encodeFrame(SEND.SEARCH_MY_POINT));
     gate.resolve();
     await pending;
@@ -312,6 +305,5 @@ test("actual processor replacement retains the old in-flight business closure an
     assert.equal(current!(), false);
   } finally {
     gate.resolve();
-    hot.close();
   }
 });

@@ -1,5 +1,5 @@
-import type { AdminFieldData } from "./admin-field-types.ts";
-import type { createAdminFields } from "./admin-forms.ts";
+import type { AdminFieldData } from "./admin-field-types";
+import type { createAdminFields } from "./admin-forms";
 
 export interface AdminIssueRequest {
   id: unknown;

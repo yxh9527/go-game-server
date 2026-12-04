@@ -1,4 +1,4 @@
-import type { ProductionDependencies } from "../../types/bus-prod-types.ts";
+import type { ProductionDependencies } from "../../types/bus-prod-types";
 export const prodDeps: ProductionDependencies = {
   redis: null,
 };

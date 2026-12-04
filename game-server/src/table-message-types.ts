@@ -1,10 +1,10 @@
-import type { GameRuntime, RoomState } from "../../shared/types.ts";
-import type { MessageSession, MessageSocket } from "./message-processing-types.ts";
-import type { RoomEntryTable } from "./room-entry-types.ts";
-import type { DepartureGame } from "./room-departure-types.ts";
-import type { CatalogGame } from "./games/catalog-types.ts";
-import type { GameContext, TableIO } from "./core/game-types.ts";
-import type { FairPersistence } from "./core/fair-types.ts";
+import type { GameRuntime, RoomState } from "../../shared/types";
+import type { MessageSession, MessageSocket } from "./message-processing-types";
+import type { RoomEntryTable } from "./room-entry-types";
+import type { DepartureGame } from "./room-departure-types";
+import type { CatalogGame } from "./games/catalog-types";
+import type { GameContext, TableIO } from "./core/game-types";
+import type { FairPersistence } from "./core/fair-types";
 
 export interface TableMessageTable extends RoomEntryTable {
   members?: { uid?: number }[];
@@ -32,8 +32,8 @@ export interface TableMessageRuntime {
 }
 export interface TableMessageContext {
   runtime: GameRuntime;
-  SEND: typeof import("./messages.ts").SEND;
-  PUSH: typeof import("./messages.ts").PUSH;
+  SEND: typeof import("./messages").SEND;
+  PUSH: typeof import("./messages").PUSH;
   gameOf(roomType: number): TableMessageGame | null | undefined;
   ctxOf(
     socket: MessageSocket,
@@ -42,15 +42,15 @@ export interface TableMessageContext {
     body?: unknown,
   ): GameContext<RoomState>;
   tableIo(table: RoomState): TableIO;
-  lifecycle: Pick<typeof import("./core/room-lifecycle.ts"), "isExpired">;
-  fair: Pick<typeof import("./core/fair-code.ts"), "flushFairProof">;
-  cashWallet: Pick<ReturnType<typeof import("./wallet/index.ts").walletOf>, "guardCashTable">;
+  lifecycle: Pick<typeof import("./core/room-lifecycle"), "isExpired">;
+  fair: Pick<typeof import("./core/fair-code"), "flushFairProof">;
+  cashWallet: Pick<ReturnType<typeof import("./wallet/index").walletOf>, "guardCashTable">;
   playerPanel: Pick<
-    Awaited<ReturnType<typeof import("./core/player-panel.ts").createPlayerPanel>>,
+    Awaited<ReturnType<typeof import("./core/player-panel").createPlayerPanel>>,
     "profile" | "quota" | "remark" | "gift"
   >;
-  seatView: Pick<typeof import("./core/seat-view.ts"), "restoreSeatRequest">;
-  pool: Pick<ReturnType<typeof import("./core/room-pool.ts").createRoomPool>, "expand">;
+  seatView: Pick<typeof import("./core/seat-view"), "restoreSeatRequest">;
+  pool: Pick<ReturnType<typeof import("./core/room-pool").createRoomPool>, "expand">;
   expireRoom(table: RoomState): Promise<unknown>;
   rejectSeatedExit(
     socket: MessageSocket,

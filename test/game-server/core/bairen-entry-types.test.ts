@@ -1,24 +1,24 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../../fixtures/hot-history.mts";
-import { fixtureGameContext } from "../../fixtures/game-context.ts";
-import { createRegistry } from "../../../game-server/src/registry.ts";
-import { seedRooms } from "../../../cache/rpc/seed.ts";
-import type { TableIO } from "../../../game-server/src/core/game-types.ts";
+import { fixtureGameContext } from "../../fixtures/game-context";
+import { createRegistry } from "../../../game-server/src/registry";
+import { seedRooms } from "../../../cache/rpc/seed";
+import type { TableIO } from "../../../game-server/src/core/game-types";
 import type {
   BairenSettings,
   BairenEntryEngine,
   BairenRulesForRoom,
-} from "../../../game-server/src/core/bairen-entry-types.ts";
+} from "../../../game-server/src/core/bairen-entry-types";
 import holdemConfig, {
   roomRules as holdemRules,
-} from "../../../game-server/src/games/hundred-holdem/config.ts";
+} from "../../../game-server/src/games/hundred-holdem/config";
 import blackjackConfig, {
   roomRules as blackjackRules,
-} from "../../../game-server/src/games/hundred-blackjack/config.ts";
-import * as holdemEngine from "../../../game-server/src/games/hundred-holdem/engine.ts";
-import * as blackjackEngine from "../../../game-server/src/games/hundred-blackjack/engine.ts";
+} from "../../../game-server/src/games/hundred-blackjack/config";
+import * as holdemEngine from "../../../game-server/src/games/hundred-holdem/engine";
+import * as blackjackEngine from "../../../game-server/src/games/hundred-blackjack/engine";
+import * as BairenGameModule from "../../../game-server/src/core/BairenGame";
+import * as HundredGameModule from "../../../game-server/src/core/HundredGame";
 
 const families: {
   config: BairenSettings;
@@ -51,11 +51,6 @@ for (const family of families)
     async (t) => {
       let now = 1800000000000;
       t.mock.method(Date, "now", () => now);
-      const runtime = historyFixture(
-        ["HundredGame", "BairenGame"].map((name) =>
-          fileURLToPath(new URL("../../../game-server/src/core/" + name + ".ts", import.meta.url)),
-        ),
-      );
       const session = { userId: 42, agentId: 7, wallet: 10000 };
       let release!: () => void,
         started!: () => void,
@@ -91,15 +86,8 @@ for (const family of families)
         },
       };
       try {
-        runtime.write(0);
-        const old = (await runtime.load(
-          1,
-          0,
-        )) as typeof import("../../../game-server/src/core/BairenGame.ts");
-        const base = (await runtime.load(
-          0,
-          0,
-        )) as typeof import("../../../game-server/src/core/HundredGame.ts");
+        const old = (BairenGameModule) as typeof import("../../../game-server/src/core/BairenGame");
+        const base = (HundredGameModule) as typeof import("../../../game-server/src/core/HundredGame");
         const game = new old.BairenGame(family.config, family.engine, family.rules);
         assert.equal(game.createTable, base.HundredGame.prototype.createTable);
         const row = seedRooms().find(
@@ -141,8 +129,7 @@ for (const family of families)
         const task = game.tick(ctx);
         assert.ok(task);
         await began;
-        runtime.write(1);
-        const next = (await runtime.load(1, 1)) as typeof old;
+        const next = BairenGameModule;
         const replacement = new next.BairenGame(
           { ...family.config, betBalanceFactor: 9 },
           family.engine,
@@ -175,21 +162,13 @@ for (const family of families)
         assert.equal(bets.get(42)![0].total, 100);
       } finally {
         release();
-        runtime.close();
       }
     },
   );
 
 test("typed bairen registration retains the selected room and keeps pending bettors through panel closure", async () => {
-  const runtime = historyFixture([
-    fileURLToPath(new URL("../../../game-server/src/core/BairenGame.ts", import.meta.url)),
-  ]);
-  try {
-    runtime.write(0);
-    const { BairenGame } = (await runtime.load(
-      0,
-      0,
-    )) as typeof import("../../../game-server/src/core/BairenGame.ts");
+  {
+    const { BairenGame } = (BairenGameModule) as typeof import("../../../game-server/src/core/BairenGame");
     const game = new BairenGame({ ...holdemConfig, kind: "hundred" }, holdemEngine, holdemRules);
     const rows = seedRooms(),
       row = rows.find((row) => row.room_type === 50 && row.play_mode === 1)!;
@@ -229,7 +208,5 @@ test("typed bairen registration retains the selected room and keeps pending bett
     assert.equal(other.visitors.has(42), false);
     assert.equal(other.playerSessions.get(42), session);
     assert.equal(other.playerBets.get(42)![0].total, 100);
-  } finally {
-    runtime.close();
   }
 });

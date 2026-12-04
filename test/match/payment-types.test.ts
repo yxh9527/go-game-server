@@ -1,20 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../fixtures/hot-history.mts";
-import { createMatchPayments } from "../../match/src/payments.ts";
+import { createMatchPayments } from "../../match/src/payments";
 import {
   verifyTournamentCharge,
   tournamentPaymentMode,
   ticketRateFraction,
-} from "../../shared/tournament-payment.ts";
+} from "../../shared/tournament-payment";
 import type {
   TournamentPaymentAuthority,
   TournamentPaymentOperation,
   TournamentPaymentPlan,
-} from "../../shared/tournament-payment-types.ts";
-import type { TournamentDedupState } from "../../shared/tournament-dedup-types.ts";
-import type { GameRuntime } from "../../shared/types.ts";
+} from "../../shared/tournament-payment-types";
+import type { TournamentDedupState } from "../../shared/tournament-dedup-types";
+import type { GameRuntime } from "../../shared/types";
+import { createTournamentIdempotency, TOURNAMENT_DEDUP_TTL_MS } from "../../shared/tournament-idempotency";
 
 for (const [operation, status, field] of [
   ["charge", "charged", "receipt"],
@@ -23,11 +22,8 @@ for (const [operation, status, field] of [
 ] as const) {
   test(
     operation +
-      ": an original lost payment reply confirms the same plan after real module replacement without a second money request",
+      ": an original lost payment reply confirms the same plan without a second money request",
     async () => {
-      const hot = historyFixture([
-        fileURLToPath(new URL("../../match/src/payments.ts", import.meta.url)),
-      ]);
       let release!: () => void, notify!: () => void;
       const gate = new Promise<void>((resolve) => {
           release = resolve;
@@ -54,15 +50,10 @@ for (const [operation, status, field] of [
         },
       };
       try {
-        hot.write(0);
-        const old: typeof import("../../match/src/payments.ts") = await hot.load(0, 0),
-          first = old.createMatchPayments(authority);
+        const first = createMatchPayments(authority);
         const pending = first[operation](plan);
         await started;
-        hot.write(1);
-        const next: typeof old = await hot.load(0, 1);
-        assert.notEqual(old.createMatchPayments, next.createMatchPayments);
-        const current = next.createMatchPayments(authority);
+        const current = createMatchPayments(authority);
         assert.ok(Object.isFrozen(current));
         assert.equal(await current.query(plan), state);
         release();
@@ -77,7 +68,6 @@ for (const [operation, status, field] of [
         assert.equal(calls[2].includeService, undefined);
       } finally {
         release?.();
-        hot.close();
       }
     },
   );
@@ -106,10 +96,7 @@ test("unconfirmed or failed payment queries rethrow the original error and busin
     }
 });
 
-test("real dedup replacement preserves original timer, pending task and fixed completion expiry without changing payment ownership", async () => {
-  const hot = historyFixture([
-    fileURLToPath(new URL("../../shared/tournament-idempotency.ts", import.meta.url)),
-  ]);
+test("independent dedup clients share original timer, pending task and fixed completion expiry without changing payment ownership", async () => {
   let at = 1000,
     release!: (value: { completed: number }) => void,
     calls = 0;
@@ -122,9 +109,7 @@ test("real dedup replacement preserves original timer, pending task and fixed co
     release = resolve;
   });
   try {
-    hot.write(0);
-    const old: typeof import("../../shared/tournament-idempotency.ts") = await hot.load(0, 0),
-      first = old.createTournamentIdempotency(runtime);
+    const first = createTournamentIdempotency(runtime);
     const pending = first.run("original-request", () => {
       calls++;
       return gate;
@@ -135,10 +120,8 @@ test("real dedup replacement preserves original timer, pending task and fixed co
       entries = state.entries,
       tasks = state.pending,
       task = tasks.get("original-request");
-    at += old.TOURNAMENT_DEDUP_TTL_MS * 2;
-    hot.write(1);
-    const next: typeof old = await hot.load(0, 1),
-      current = next.createTournamentIdempotency(runtime);
+    at += TOURNAMENT_DEDUP_TTL_MS * 2;
+    const current = createTournamentIdempotency(runtime);
     const duplicate = current.run("original-request", () => {
       calls++;
       return { completed: 99 };
@@ -154,7 +137,7 @@ test("real dedup replacement preserves original timer, pending task and fixed co
     assert.notEqual(a, b);
     a.completed = 99;
     const expiry = entries.get("original-request")!.expiresAt;
-    assert.equal(expiry, at + old.TOURNAMENT_DEDUP_TTL_MS);
+    assert.equal(expiry, at + TOURNAMENT_DEDUP_TTL_MS);
     at = expiry - 1;
     assert.deepEqual(await current.run("original-request", () => ({ completed: 88 })), {
       completed: 1,
@@ -177,7 +160,6 @@ test("real dedup replacement preserves original timer, pending task and fixed co
   } finally {
     release?.({ completed: 1 });
     if (runtime.tournamentIdempotency?.timer) clearInterval(runtime.tournamentIdempotency.timer);
-    hot.close();
   }
 });
 

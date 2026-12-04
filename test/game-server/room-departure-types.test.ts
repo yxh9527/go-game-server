@@ -1,17 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { createRoomDeparture } from "../../game-server/src/session-control.ts";
+import { createRoomDeparture } from "../../game-server/src/session-control";
 import type {
   DepartureSession,
   DepartureTable,
   DepartureRuntime,
   DepartureGame,
   RoomDepartureContext,
-} from "../../game-server/src/room-departure-types.ts";
-import type { ControlSocket } from "../../game-server/src/session-control-types.ts";
-import { PUSH } from "../../game-server/src/messages.ts";
-import { historyFixture } from "../fixtures/hot-history.mts";
+} from "../../game-server/src/room-departure-types";
+import type { ControlSocket } from "../../game-server/src/session-control-types";
+import { PUSH } from "../../game-server/src/messages";
+import * as sessionControlModule from "../../game-server/src/session-control";
 
 function deferred() {
   let resolve!: (value?: unknown) => void, reject!: (reason: unknown) => void;
@@ -152,9 +151,6 @@ test("join and leave waits retain unknown results and an older completion cannot
 
 test("real departure replacement joins the old cash-out and retains its exact ledger without repeating credit or detachment", async () => {
   const f = fixture(),
-    hot = historyFixture([
-      fileURLToPath(new URL("../../game-server/src/session-control.ts", import.meta.url)),
-    ]),
     gate = deferred(),
     started = deferred();
   let credits = 0;
@@ -167,8 +163,7 @@ test("real departure replacement joins the old cash-out and retains its exact le
     return { ok: true };
   };
   try {
-    hot.write(0);
-    const old: typeof import("../../game-server/src/session-control.ts") = await hot.load(0, 0),
+    const old: typeof import("../../game-server/src/session-control") = sessionControlModule,
       first = old.createRoomDeparture(f.context),
       pending = first.leaveTable(f.ws, f.session, f.table, f.game);
     await started.promise;
@@ -177,8 +172,7 @@ test("real departure replacement joins the old cash-out and retains its exact le
       status = owner!.get(f.session.leaveTask!)!;
     assert.equal(ledger.detached, true);
     assert.equal(ledger.credited, false);
-    hot.write(1);
-    const module: typeof import("../../game-server/src/session-control.ts") = await hot.load(0, 1),
+    const module: typeof import("../../game-server/src/session-control") = sessionControlModule,
       second = module.createRoomDeparture({
         ...f.context,
         gameOf: () => assert.fail("old cleanup must retain original game"),
@@ -200,7 +194,6 @@ test("real departure replacement joins the old cash-out and retains its exact le
     assert.equal(f.events.filter((event) => event.name === "persist").length, 1);
   } finally {
     gate.resolve();
-    hot.close();
   }
 });
 

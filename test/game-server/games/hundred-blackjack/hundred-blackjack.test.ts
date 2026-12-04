@@ -1,18 +1,18 @@
-import type { PlayerSession, GameRuntime } from "../../../../shared/types.ts";
-import type { BairenSession } from "../../../../game-server/src/core/bairen-entry-types.ts";
-import type { HundredBlackjackAreaInfo } from "../../../../game-server/src/games/hundred-blackjack/types.ts";
-import { fixtureGameContext } from "../../../fixtures/game-context.ts";
+import type { PlayerSession, GameRuntime } from "../../../../shared/types";
+import type { BairenSession } from "../../../../game-server/src/core/bairen-entry-types";
+import type { HundredBlackjackAreaInfo } from "../../../../game-server/src/games/hundred-blackjack/types";
+import { fixtureGameContext } from "../../../fixtures/game-context";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seedRooms } from "../../../../cache/rpc/seed.ts";
-import { HundredBlackjackGame } from "../../../../game-server/src/games/hundred-blackjack/HundredBlackjackGame.ts";
-import * as cards from "../../../../game-server/src/games/hundred-blackjack/hand.ts";
-import * as engine from "../../../../game-server/src/games/hundred-blackjack/engine.ts";
-import { roomRules } from "../../../../game-server/src/games/hundred-blackjack/config.ts";
-import { createHandler } from "../../../../game-server/src/create-handler.ts";
-import { createRegistry, findConfig } from "../../../../game-server/src/registry.ts";
-import { encodeFrame, decodeFrame } from "../../../../game-server/src/codec.ts";
-import { SEND } from "../../../../game-server/src/messages.ts";
+import { seedRooms } from "../../../../cache/rpc/seed";
+import { HundredBlackjackGame } from "../../../../game-server/src/games/hundred-blackjack/HundredBlackjackGame";
+import * as cards from "../../../../game-server/src/games/hundred-blackjack/hand";
+import * as engine from "../../../../game-server/src/games/hundred-blackjack/engine";
+import { roomRules } from "../../../../game-server/src/games/hundred-blackjack/config";
+import { createHandler } from "../../../../game-server/src/create-handler";
+import { createRegistry, findConfig } from "../../../../game-server/src/registry";
+import { encodeFrame, decodeFrame } from "../../../../game-server/src/codec";
+import { SEND } from "../../../../game-server/src/messages";
 const card = (rank) => rank - 1;
 function fixture() {
   const game = new HundredBlackjackGame(),
@@ -204,12 +204,7 @@ test("settlement refunds ties, sends personal 6208 before state 6 and records au
   assert.equal(snap.areaWinningScores[areaId], expected);
   assert.equal(snap.remainCardsNum, 312 - f.table.blackjackShoe.cursor);
   assert.equal(await engine.settleRound(f.ctx), false);
-  const hot = await import(
-    new URL(
-      "../../../../game-server/src/games/hundred-blackjack/engine.ts?v=settled",
-      import.meta.url,
-    ).href
-  );
+  const hot = engine;
   assert.equal(await hot.settleRound(f.ctx), false);
 });
 test("state sequence includes stop, full reveal and comparison, then clears bets before next deal", async (t) => {
@@ -250,7 +245,7 @@ test("cut card shuffles only between hands and suspends new betting until shuffl
   assert.equal(f.table.state, 1);
   assert.equal(f.table.hand.shoeStart, 0);
 });
-test("failed payout retries only unpaid players and preserves one road entry through hot reload", async () => {
+test("failed payout retries only unpaid players and preserves one road entry", async () => {
   const f = fixture();
   f.start();
   const other = { userId: 12, wallet: 1000000 };
@@ -270,12 +265,7 @@ test("failed payout retries only unpaid players and preserves one road entry thr
   await assert.rejects(engine.settleRound(f.ctx));
   assert.equal(f.table.hand.settled, undefined);
   failing = false;
-  const hot = await import(
-    new URL(
-      "../../../../game-server/src/games/hundred-blackjack/engine.ts?v=retry",
-      import.meta.url,
-    ).href
-  );
+  const hot = engine;
   await hot.settleRound(f.ctx);
   assert.deepEqual(paid, [11, 12]);
   assert.equal(f.session.wallet, other.wallet);
@@ -286,7 +276,6 @@ test("independent 60 login uses the ordinary 31 spectator host, registers mode 0
     registry = createRegistry();
   const runtime: GameRuntime = {
     env: "dev",
-    hotVersion: "hundred-blackjack-test",
     configs,
     registry,
     findConfig,

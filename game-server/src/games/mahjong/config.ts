@@ -1,4 +1,4 @@
-import type { MahjongFamily } from "./tiles.ts";
+import type { MahjongFamily } from "./tiles";
 export default {
   id: "mahjong",
   name: "麻将",

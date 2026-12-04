@@ -5,7 +5,7 @@ import type {
   TournamentControlDocument,
   TournamentControlResponse,
   SignedTournamentControl,
-} from "./tournament-control-types.ts";
+} from "./tournament-control-types";
 
 export const controlError = (status: unknown, message: string) =>
   Object.assign(new Error(message), { status });

@@ -1,35 +1,13 @@
-import type { GameRuntime, RoomConfig, RoomState, PlayerSession } from "../../shared/types.ts";
-import type { ControlSocket } from "./session-control-types.ts";
-import type { DepartureTable, DepartureGame } from "./room-departure-types.ts";
-import { rel } from "../../shared/hot-import.ts";
+import type { GameRuntime, RoomConfig, RoomState, PlayerSession } from "../../shared/types";
+import type { ControlSocket } from "./session-control-types";
+import type { DepartureTable, DepartureGame } from "./room-departure-types";
 import { randomUUID } from "node:crypto";
-import { installHotResolver } from "../../shared/hot-loader.ts";
-import { installHotSourcePins } from "../../shared/hot-source-pins.ts";
-installHotResolver();
-installHotSourcePins();
 
 export async function createHandler(rawRuntime: GameRuntime) {
-  const runtime = rawRuntime as unknown as import("./handler-runtime-types.ts").HandlerRuntime;
-  const v = runtime.hotVersion;
-  if (runtime.env === "prod") {
-    const { refreshDataAccess } = await rel<
-      typeof import("../../shared/rpc/adapters/rpcAdapter.ts")
-    >(import.meta.url, "../../shared/rpc/adapters/rpcAdapter.ts", v);
-    await refreshDataAccess(runtime);
-  }
-  const { loadGameRoutes, resolveRoomGameRoute } = await rel<
-    typeof import("../../shared/rpc/game-routes.ts")
-  >(import.meta.url, "../../shared/rpc/game-routes.ts", v);
+  const runtime = rawRuntime as unknown as import("./handler-runtime-types").HandlerRuntime;
+  const { loadGameRoutes, resolveRoomGameRoute } = await import("../../shared/rpc/game-routes");
   const financeRoutes = await loadGameRoutes(runtime);
-  if (runtime.env === "dev") {
-    const localConfigs = await rel<{ refreshRoomConfigs(runtime: GameRuntime): Promise<void> }>(
-      import.meta.url,
-      "../../cache/rpc/room-configs.ts",
-      v,
-    );
-    await localConfigs.refreshRoomConfigs(runtime);
-  }
-  const codec = await rel<typeof import("./codec.ts")>(import.meta.url, "./codec.ts", v);
+  const codec = await import("./codec");
   const {
     gameServerForRoom,
     gameServerSlot,
@@ -42,102 +20,35 @@ export async function createHandler(rawRuntime: GameRuntime) {
     isHundredRoomType,
     publicGameServerDomain,
     initializeHandlerRouting,
-  } = await rel<typeof import("../../shared/game-server-routing.ts")>(
-    import.meta.url,
-    "../../shared/game-server-routing.ts",
-    v,
-  );
+  } = await import("../../shared/game-server-routing");
   const { hundredOwner } = initializeHandlerRouting(runtime);
-  const messages = await rel<typeof import("./messages.ts")>(import.meta.url, "./messages.ts", v);
-  const catalog = await rel<typeof import("./games/catalog.ts")>(
-    import.meta.url,
-    "./games/catalog.ts",
-    v,
-  );
-  const holdemEngine = await rel<typeof import("./games/holdem/engine.ts")>(
-    import.meta.url,
-    "./games/holdem/engine.ts",
-    v,
-  );
-  const zjhEngine = await rel<typeof import("./games/zjh/engine.ts")>(
-    import.meta.url,
-    "./games/zjh/engine.ts",
-    v,
-  );
-  const sgayEngine = await rel<typeof import("./games/sgay/engine.ts")>(
-    import.meta.url,
-    "./games/sgay/engine.ts",
-    v,
-  );
-  const mahjongEngine = await rel<typeof import("./games/mahjong/engine.ts")>(
-    import.meta.url,
-    "./games/mahjong/engine.ts",
-    v,
-  );
-  const games = await catalog.loadGames(v);
-  const fair = await rel<typeof import("./core/fair-code.ts")>(
-    import.meta.url,
-    "./core/fair-code.ts",
-    v,
-  );
-  const lifecycle = await rel<typeof import("./core/room-lifecycle.ts")>(
-    import.meta.url,
-    "./core/room-lifecycle.ts",
-    v,
-  );
-  const poolModule = await rel<typeof import("./core/room-pool.ts")>(
-    import.meta.url,
-    "./core/room-pool.ts",
-    v,
-  );
-  const features = await rel<typeof import("./core/room-features.ts")>(
-    import.meta.url,
-    "./core/room-features.ts",
-    v,
-  );
-  const seatView = await rel<typeof import("./core/seat-view.ts")>(
-    import.meta.url,
-    "./core/seat-view.ts",
-    v,
-  );
-  const subscriptionsModule = await rel<typeof import("./core/hundred-subscriptions.ts")>(
-    import.meta.url,
-    "./core/hundred-subscriptions.ts",
-    v,
-  );
+  const messages = await import("./messages");
+  const catalog = await import("./games/catalog");
+  const holdemEngine = await import("./games/holdem/engine");
+  const zjhEngine = await import("./games/zjh/engine");
+  const sgayEngine = await import("./games/sgay/engine");
+  const mahjongEngine = await import("./games/mahjong/engine");
+  const games = await catalog.loadGames();
+  const fair = await import("./core/fair-code");
+  const lifecycle = await import("./core/room-lifecycle");
+  const poolModule = await import("./core/room-pool");
+  const features = await import("./core/room-features");
+  const seatView = await import("./core/seat-view");
+  const subscriptionsModule = await import("./core/hundred-subscriptions");
   const subscriptions = subscriptionsModule.createHundredSubscriptions(
     runtime,
-    gameOf as unknown as import("./core/hundred-subscription-types.ts").HundredSubscriptionGameLookup,
+    gameOf as unknown as import("./core/hundred-subscription-types").HundredSubscriptionGameLookup,
     tableIo,
     (cfg: RoomConfig) => resolveRoomGameRoute(financeRoutes, cfg),
   );
-  const { createTournamentControl } = await rel<typeof import("./core/tournament.ts")>(
-    import.meta.url,
-    "./core/tournament.ts",
-    v,
-  );
+  const { createTournamentControl } = await import("./core/tournament");
   const tournament = await createTournamentControl(
     runtime,
     gameOf as unknown as Parameters<typeof createTournamentControl>[1],
-    tableIo as unknown as import("./core/tournament-types.ts").TournamentGameIoOf,
+    tableIo as unknown as import("./core/tournament-types").TournamentGameIoOf,
   );
-  const localHttp =
-    runtime.env === "dev"
-      ? await rel<import("./core/handler-display-types.ts").DevelopmentHttpExports>(
-          import.meta.url,
-          "../../cache/game-server/http.ts",
-          v,
-        )
-      : null;
+  const localHttp = runtime.env === "dev" ? await import("../../cache/game-server/http") : null;
   const { SEND, PUSH } = messages;
-  // The RPC adapter may predate this hot update; attach the coordination store
-  // to its resident bus without replacing the bus or restarting connections.
-  if (runtime.bus) {
-    const { upgradeGameSessionStore } = await rel<
-      typeof import("../../shared/rpc/game-session-store.ts")
-    >(import.meta.url, "../../shared/rpc/game-session-store.ts", v);
-    await upgradeGameSessionStore({ runtime, rel, metaUrl: import.meta.url, v });
-  }
   const {
     createSessionControl,
     createRequestDispatcher,
@@ -146,102 +57,54 @@ export async function createHandler(rawRuntime: GameRuntime) {
     createMessageProcessor,
     createRoomEntry,
     createTableMessages,
-  } = await rel<typeof import("./session-control.ts")>(import.meta.url, "./session-control.ts", v);
+  } = await import("./session-control");
   const sessions = createSessionControl(runtime, {
     send,
     close: onClose,
     kickId: PUSH.USER_LOGIN_KICKOUT,
   });
-  if (runtime.rpc?.common && runtime.wallet) {
-    const { createRpcWallet } = await rel<typeof import("./wallet/rpcWallet.ts")>(
-      import.meta.url,
-      "./wallet/rpcWallet.ts",
-      v,
-    );
-    Object.defineProperties(
-      runtime.wallet,
-      Object.getOwnPropertyDescriptors(
-        createRpcWallet(runtime.rpc as unknown as import("./wallet/types.ts").WalletRpc),
-      ),
-    );
-  }
   if (runtime.env === "prod" && runtime.config?.finance?.provider === "lottery") {
-    const { createRoundFinance } = await rel<typeof import("./wallet/round-finance.ts")>(
-      import.meta.url,
-      "./wallet/round-finance.ts",
-      v,
-    );
+    const { createRoundFinance } = await import("./wallet/round-finance");
     runtime.wallet.configureLottery!(
       createRoundFinance(
-        runtime.rpc!.common as unknown as import("./wallet/round-types.ts").FinanceRpc,
+        runtime.rpc!.common as unknown as import("./wallet/round-types").FinanceRpc,
         { routes: financeRoutes },
       ),
       runtime.config.finance.room_types,
       runtime,
     );
-    const { createRpcScratchTickets } = await rel<typeof import("./games/ggl-core/rpc-tickets.ts")>(
-      import.meta.url,
-      "./games/ggl-core/rpc-tickets.ts",
-      v,
-    );
+    const { createRpcScratchTickets } = await import("./games/ggl-core/rpc-tickets");
     runtime.scratchTickets = createRpcScratchTickets(
-      runtime.rpc!.common as import("./games/ggl-core/rpc-ticket-types.ts").ScratchRpcGateway,
+      runtime.rpc!.common as import("./games/ggl-core/rpc-ticket-types").ScratchRpcGateway,
       { routes: financeRoutes! },
     );
   }
   const pool = poolModule.createRoomPool(
     runtime,
-    gameOf as unknown as import("./core/room-pool-types.ts").PoolGameLookup,
+    gameOf as unknown as import("./core/room-pool-types").PoolGameLookup,
   );
-  const { walletOf, hasCarry } = await rel<typeof import("./wallet/index.ts")>(
-    import.meta.url,
-    "./wallet/index.ts",
-    v,
-  );
+  const { walletOf, hasCarry } = await import("./wallet/index");
   const cashWallet = walletOf({ wallet: runtime.wallet });
-  const { installUserCenter } = await rel<typeof import("./core/user-center.ts")>(
-    import.meta.url,
-    "./core/user-center.ts",
-    v,
-  );
+  const { installUserCenter } = await import("./core/user-center");
   const legacyCenter =
-    runtime.env === "dev"
-      ? await rel<import("./core/user-center-report-types.ts").LegacyReportExports>(
-          import.meta.url,
-          "../../cache/game-server/user-center.ts",
-          v,
-        )
-      : null;
+    runtime.env === "dev" ? await import("../../cache/game-server/user-center") : null;
   const userCenter = installUserCenter(runtime, legacyCenter?.legacyUserCenterRecords);
-  const { createPlayerPanel } = await rel<typeof import("./core/player-panel.ts")>(
-    import.meta.url,
-    "./core/player-panel.ts",
-    v,
-  );
+  const { createPlayerPanel } = await import("./core/player-panel");
   const playerPanel = await createPlayerPanel(runtime);
-  const { createSmartBet } = await rel<typeof import("./core/smart-bet.ts")>(
-    import.meta.url,
-    "./core/smart-bet.ts",
-    v,
-  );
+  const { createSmartBet } = await import("./core/smart-bet");
   const smartBet = createSmartBet(
     runtime,
-    gameOf as unknown as import("./core/smart-bet-types.ts").SmartGameOf,
+    gameOf as unknown as import("./core/smart-bet-types").SmartGameOf,
     tableIo as unknown as Parameters<typeof createSmartBet>[2],
   );
-  const { projectPlayerNotes } = await rel<typeof import("../../shared/player-panel.ts")>(
-    import.meta.url,
-    "../../shared/player-panel.ts",
-    v,
-  );
-  catalog.adoptGameRooms({ runtime, gameOf, playerPanel, features });
+  const { projectPlayerNotes } = await import("../../shared/player-panel");
 
   function gameOf(roomType: unknown) {
     return catalog.gameOf(games, roomType);
   }
 
   const roomTransport = subscriptionsModule.createRoomTransport({
-    runtime: runtime as unknown as import("./core/room-transport-types.ts").RoomTransportRuntime,
+    runtime: runtime as unknown as import("./core/room-transport-types").RoomTransportRuntime,
     PUSH,
     codec,
     seatView,
@@ -251,7 +114,7 @@ export async function createHandler(rawRuntime: GameRuntime) {
   });
   function send<TSocket extends ControlSocket>(ws: TSocket, msgid: number, payload?: unknown) {
     return roomTransport.send(
-      ws as unknown as import("./core/room-transport-types.ts").RoomTransportSocket,
+      ws as unknown as import("./core/room-transport-types").RoomTransportSocket,
       msgid,
       payload,
     );
@@ -259,7 +122,7 @@ export async function createHandler(rawRuntime: GameRuntime) {
 
   function tableIo(table: RoomState) {
     return roomTransport.tableIo(
-      table as unknown as import("./core/room-transport-types.ts").RoomTransportTable,
+      table as unknown as import("./core/room-transport-types").RoomTransportTable,
     );
   }
 
@@ -268,7 +131,7 @@ export async function createHandler(rawRuntime: GameRuntime) {
     session: PlayerSession,
     table: RoomState,
     body?: unknown,
-  ): import("./core/game-types.ts").GameContext<RoomState> & { ws: ControlSocket } {
+  ): import("./core/game-types").GameContext<RoomState> & { ws: ControlSocket } {
     return {
       runtime,
       io: tableIo(table),
@@ -276,20 +139,20 @@ export async function createHandler(rawRuntime: GameRuntime) {
       ws,
       session,
       table,
-      body: body as import("./core/game-types.ts").GameContext["body"],
+      body: body as import("./core/game-types").GameContext["body"],
     };
   }
 
   function pushPoint(ws: ControlSocket, session: PlayerSession) {
     return roomTransport.pushPoint(
-      ws as import("./core/room-transport-types.ts").RoomTransportSocket,
+      ws as import("./core/room-transport-types").RoomTransportSocket,
       session,
     );
   }
 
   function sendWalletPoint(ws: ControlSocket, session: PlayerSession) {
     return roomTransport.sendWalletPoint(
-      ws as import("./core/room-transport-types.ts").RoomTransportSocket,
+      ws as import("./core/room-transport-types").RoomTransportSocket,
       session,
     );
   }
@@ -308,7 +171,7 @@ export async function createHandler(rawRuntime: GameRuntime) {
 
   const roomAccess = poolModule.createRoomAccess({
     runtime,
-    gameOf: gameOf as unknown as import("./core/room-pool-types.ts").PoolGameLookup,
+    gameOf: gameOf as unknown as import("./core/room-pool-types").PoolGameLookup,
     pool,
     financeRoutes,
     gameServerForRoom,
@@ -326,14 +189,14 @@ export async function createHandler(rawRuntime: GameRuntime) {
   }
   function hundredTable(
     session: PlayerSession,
-    body: import("./core/room-access-types.ts").RoomAccessRequest = {},
+    body: import("./core/room-access-types").RoomAccessRequest = {},
   ) {
     return roomAccess.hundredTable(session, body) as RoomState | null;
   }
 
   function leaveHundred(ws: ControlSocket, session: PlayerSession) {
     return hundredRouting.leaveHundred(
-      ws as import("./message-processing-types.ts").MessageSocket,
+      ws as import("./message-processing-types").MessageSocket,
       session,
     );
   }
@@ -342,8 +205,6 @@ export async function createHandler(rawRuntime: GameRuntime) {
   // It never binds a room session and never uses invented client message IDs.
   const roomQuery = poolModule.createRoomQuery({
     runtime,
-    v,
-    rel,
     gameOf,
     pool,
     financeRoutes,
@@ -359,14 +220,14 @@ export async function createHandler(rawRuntime: GameRuntime) {
     userCenter,
   });
   function internalRoomPool(
-    ws: import("./core/room-query-types.ts").RoomQuerySocket,
-    body: import("./core/room-query-types.ts").RoomQueryRequest,
+    ws: import("./core/room-query-types").RoomQuerySocket,
+    body: import("./core/room-query-types").RoomQueryRequest,
   ) {
     return roomQuery.internalRoomPool(ws, body);
   }
 
   const roomExpiry = lifecycle.createRoomExpiry({
-    runtime: runtime as unknown as import("./core/room-expiry-types.ts").ExpiryRuntime,
+    runtime: runtime as unknown as import("./core/room-expiry-types").ExpiryRuntime,
     lifecycle,
     features,
     sessions,
@@ -376,17 +237,17 @@ export async function createHandler(rawRuntime: GameRuntime) {
     pushPoint,
     send,
     logGameServerFault:
-      logGameServerFault as unknown as import("./core/room-expiry-types.ts").RoomExpiryContext["logGameServerFault"],
+      logGameServerFault as unknown as import("./core/room-expiry-types").RoomExpiryContext["logGameServerFault"],
   });
   function expireRoom(table: RoomState, now = Date.now()) {
     return roomExpiry.expireRoom(
-      table as unknown as import("./core/room-expiry-types.ts").ExpiryTable,
+      table as unknown as import("./core/room-expiry-types").ExpiryTable,
       now,
     );
   }
 
   const requestDispatcher = createRequestDispatcher({
-    runtime: runtime as unknown as import("./request-dispatch-types.ts").RequestDispatchRuntime,
+    runtime: runtime as unknown as import("./request-dispatch-types").RequestDispatchRuntime,
     sessions,
     codec,
     SEND,
@@ -394,7 +255,7 @@ export async function createHandler(rawRuntime: GameRuntime) {
     processMessage,
     closeSession,
   });
-  function onMessage<TSocket extends import("./session-control-types.ts").ControlSocket>(
+  function onMessage<TSocket extends import("./session-control-types").ControlSocket>(
     ws: TSocket,
     data: unknown,
   ) {
@@ -405,7 +266,7 @@ export async function createHandler(rawRuntime: GameRuntime) {
     return roomDeparture.finishPendingJoin(session);
   }
   const roomDeparture = createRoomDeparture({
-    runtime: runtime as unknown as import("./room-departure-types.ts").DepartureRuntime,
+    runtime: runtime as unknown as import("./room-departure-types").DepartureRuntime,
     PUSH,
     sessions,
     gameOf,
@@ -448,7 +309,7 @@ export async function createHandler(rawRuntime: GameRuntime) {
   });
   function processMessage(ws: ControlSocket, data: unknown) {
     return messageProcessor.processMessage(
-      ws as import("./message-processing-types.ts").MessageSocket,
+      ws as import("./message-processing-types").MessageSocket,
       data,
     );
   }
@@ -469,10 +330,10 @@ export async function createHandler(rawRuntime: GameRuntime) {
     processRoomMessage,
   });
   function processGameMessage(
-    ws: import("./message-processing-types.ts").MessageSocket,
+    ws: import("./message-processing-types").MessageSocket,
     msgid: number,
     payload: unknown,
-    session: import("./message-processing-types.ts").MessageSession,
+    session: import("./message-processing-types").MessageSession,
     currentSession: () => boolean,
   ) {
     return hundredRouting.processGameMessage(ws, msgid, payload, session, currentSession);
@@ -503,11 +364,7 @@ export async function createHandler(rawRuntime: GameRuntime) {
     processTableMessage,
   });
 
-  const { createHandlerDisplay } = await rel<typeof import("./core/game-history.ts")>(
-    import.meta.url,
-    "./core/game-history.ts",
-    v,
-  );
+  const { createHandlerDisplay } = await import("./core/game-history");
   const handlerDisplay = createHandlerDisplay({
     runtime,
     SEND,
@@ -522,10 +379,10 @@ export async function createHandler(rawRuntime: GameRuntime) {
     localHttp,
   });
   function processRoomMessage(
-    ws: import("./message-processing-types.ts").MessageSocket,
+    ws: import("./message-processing-types").MessageSocket,
     msgid: number,
     payload: unknown,
-    session: import("./message-processing-types.ts").MessageSession,
+    session: import("./message-processing-types").MessageSession,
     currentSession: () => boolean,
   ) {
     return handlerDisplay.processRoomMessage(ws, msgid, payload, session, currentSession);
@@ -553,10 +410,10 @@ export async function createHandler(rawRuntime: GameRuntime) {
     persist,
   });
   function processTableMessage(
-    ws: import("./message-processing-types.ts").MessageSocket,
+    ws: import("./message-processing-types").MessageSocket,
     msgid: number,
     payload: unknown,
-    session: import("./message-processing-types.ts").MessageSession,
+    session: import("./message-processing-types").MessageSession,
     currentSession: () => boolean,
   ) {
     return tableMessages.processTableMessage(ws, msgid, payload, session, currentSession);
@@ -605,11 +462,11 @@ export async function createHandler(rawRuntime: GameRuntime) {
   });
   function tick(onlyTable?: RoomState) {
     return roomTick.tick(
-      onlyTable as unknown as import("./core/room-tick-types.ts").TickTable | undefined,
+      onlyTable as unknown as import("./core/room-tick-types").TickTable | undefined,
     );
   }
 
-  function onClose<TSocket extends import("./session-control-types.ts").ControlSocket>(
+  function onClose<TSocket extends import("./session-control-types").ControlSocket>(
     ws: TSocket,
   ) {
     return requestDispatcher.onClose(ws);

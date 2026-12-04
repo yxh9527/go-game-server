@@ -1,6 +1,6 @@
-import type { RoomState } from "../../../../shared/types.ts";
-import type { HundredBet } from "../../core/hundred-types.ts";
-import type { BairenEngineIO } from "../../core/bairen-engine-types.ts";
+import type { RoomState } from "../../../../shared/types";
+import type { HundredBet } from "../../core/hundred-types";
+import type { BairenEngineIO } from "../../core/bairen-engine-types";
 import type {
   HundredBlackjackPosition,
   HundredBlackjackTable,
@@ -8,19 +8,9 @@ import type {
   HundredBlackjackRank,
   HundredBlackjackStep,
   HundredBlackjackVisible,
-} from "./types.ts";
-import { rel } from "../../rel.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { shuffle } = await rel<typeof import("../holdem/cards.ts")>(
-  import.meta.url,
-  "../holdem/cards.ts",
-  v,
-);
-const { PUSH } = await rel<typeof import("../../messages.ts")>(
-  import.meta.url,
-  "../../messages.ts",
-  v,
-);
+} from "./types";
+const { shuffle } = await import("../holdem/cards");
+const { PUSH } = await import("../../messages");
 export const areaIds = Object.freeze([1, 2, 3, 4, 5, 6]);
 export const positions = Object.freeze(["a", "b", "c", "banker"] as const);
 export const phases = Object.freeze({

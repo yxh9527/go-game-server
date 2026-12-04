@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import type { ServiceConfig } from "../../shared/types.ts";
-import { loadServiceConfig } from "../../shared/rpc/env.ts";
-import { resolveLotteryAddress } from "../../shared/rpc/utils/lotteryGrpc.ts";
-import { validateProductionFinance, productionFinanceConfig } from "../../shared/finance-policy.ts";
+import type { ServiceConfig } from "../../shared/types";
+import { loadServiceConfig } from "../../shared/rpc/env";
+import { resolveLotteryAddress } from "../../shared/rpc/utils/lotteryGrpc";
+import { validateProductionFinance, productionFinanceConfig } from "../../shared/finance-policy";
 
 test("service configuration names native endpoints while opaque extensions and unvalidated controls remain unknown", () => {
   const config: ServiceConfig = {

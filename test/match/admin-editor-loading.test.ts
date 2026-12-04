@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { adminPage } from "../fixtures/legacy-match-ui/admin-page.ts";
-import { createAdminSubmissions } from "../fixtures/legacy-match-ui/admin-submissions.ts";
+import { adminPage } from "../fixtures/legacy-match-ui/admin-page";
+import { createAdminSubmissions } from "../fixtures/legacy-match-ui/admin-submissions";
 
 function fixture() {
   const attrs = new Map(),

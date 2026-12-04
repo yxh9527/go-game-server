@@ -13,35 +13,21 @@ import type {
   SssHistoryAdapter,
   SssHistoryRequest,
   SssHistoryPayload,
-} from "./types.ts";
-import type { GameSend } from "../../core/game-types.ts";
-import type { HandResult } from "./hand.ts";
-import type { SssPair } from "./scoring.ts";
-import { rel } from "../../rel.ts";
-import { shuffle } from "../holdem/cards.ts";
-import { env } from "../../../../shared/rpc/env.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { PUSH } = await rel<typeof import("./messages.ts")>(import.meta.url, "./messages.ts", v);
-const handLogic = await rel<typeof import("./hand.ts")>(import.meta.url, "./hand.ts", v);
-const robot = await rel<typeof import("./robot.ts")>(import.meta.url, "./robot.ts", v);
-const { pair } = await rel<typeof import("./scoring.ts")>(import.meta.url, "./scoring.ts", v);
-const features = await rel<typeof import("../../core/room-features.ts")>(
-  import.meta.url,
-  "../../core/room-features.ts",
-  v,
-);
-const fair = await rel<typeof import("../../core/fair-code.ts")>(
-  import.meta.url,
-  "../../core/fair-code.ts",
-  v,
-);
-const { publicSeat } = await rel<typeof import("../../core/member.ts")>(
-  import.meta.url,
-  "../../core/member.ts",
-  v,
-);
+} from "./types";
+import type { GameSend } from "../../core/game-types";
+import type { HandResult } from "./hand";
+import type { SssPair } from "./scoring";
+import { shuffle } from "../holdem/cards";
+import { env } from "../../../../shared/rpc/env";
+const { PUSH } = await import("./messages");
+const handLogic = await import("./hand");
+const robot = await import("./robot");
+const { pair } = await import("./scoring");
+const features = await import("../../core/room-features");
+const fair = await import("../../core/fair-code");
+const { publicSeat } = await import("../../core/member");
 const history = env.isDev
-  ? await rel<SssHistoryAdapter>(import.meta.url, "../../../../cache/game-server/sss-history.ts", v)
+  ? ((await import("../../../../cache/game-server/sss-history")) as unknown as SssHistoryAdapter)
   : null;
 const rules = (table: SssTable) => table.hand?.rules || table.roomRules;
 const owner = (table: SssTable, uid: number | undefined) =>

@@ -1,10 +1,10 @@
-import { requestControl } from "../../shared/tournament-control.ts";
-import { devControlSecret } from "./control.ts";
+import { requestControl } from "../../shared/tournament-control";
+import { devControlSecret } from "./control";
 import {
   createTournamentIdempotency,
   tournamentRequestKey,
-} from "../../shared/tournament-idempotency.ts";
-import type { GameRuntime } from "../../shared/types.ts";
+} from "../../shared/tournament-idempotency";
+import type { GameRuntime } from "../../shared/types";
 import type {
   DevelopmentMatchPaymentRuntime,
   DevelopmentPaymentAuthority,
@@ -13,7 +13,7 @@ import type {
   DevelopmentPaymentResult,
   DevelopmentPaymentLedgerEntry,
   DevelopmentMoneyResult,
-} from "./payment-types.ts";
+} from "./payment-types";
 
 // Development-only idempotent payment simulator. Production must inject authority.
 export function createDevMatchPayments(rawRuntime: GameRuntime) {

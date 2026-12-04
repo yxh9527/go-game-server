@@ -1,5 +1,5 @@
-import type { HundredBet } from "./hundred-types.ts";
-import type { WalletSession } from "../wallet/types.ts";
+import type { HundredBet } from "./hundred-types";
+import type { WalletSession } from "../wallet/types";
 
 export interface CardPayoutSession extends WalletSession {
   ws?: unknown;

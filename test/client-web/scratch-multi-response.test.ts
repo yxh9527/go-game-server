@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
-import { adaptScratchMultiResponse } from "../../client-web/src/scratch-multi-response.ts";
+import { adaptScratchMultiResponse } from "../../client-web/src/scratch-multi-response";
 
 test("native scratch multi response dispatch matches room as well as denomination", () => {
   const raw = fs.readFileSync(

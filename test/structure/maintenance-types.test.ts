@@ -12,12 +12,12 @@ import type {
   DatabaseRenameOptions,
   DatabaseRenameReport,
   GoDeclaration,
-} from "../../scripts/maintenance-types.ts";
+} from "../../scripts/maintenance-types";
 import {
   backendServices,
   databaseConfigPatch,
   renameBackendDatabases,
-} from "../../scripts/rename-backend-databases.mts";
+} from "../../scripts/rename-backend-databases";
 
 function temporary(t: TestContext) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "gogame-typed-maintenance-"));
@@ -201,7 +201,7 @@ test("typed finance source migration preserves legacy methods and quoted/comment
     "package dao\n// original ledger regression\n",
   );
   const script = fileURLToPath(
-      new URL("../../scripts/integrate-unified-finance.mts", import.meta.url),
+      new URL("../../scripts/integrate-unified-finance.ts", import.meta.url),
     ),
     run = () =>
       spawnSync(process.execPath, [script, target, reference], {
@@ -262,18 +262,18 @@ test("typed hall status updater processes only an isolated copy and produces rep
       new URL("../../scripts/update-hall-room-status.ts", import.meta.url),
       "utf8",
     ),
-    anchor = /from\s+["']\.\.\/hall\/src\/room-status-view\.ts["']/;
+    anchor = /from\s+["']\.\.\/hall\/src\/room-status-view["']/;
   assert.match(source, anchor);
   write(
     root,
-    "scripts/update-hall-room-status.mts",
+    "scripts/update-hall-room-status.ts",
     source.replace(
       anchor,
       "from " + JSON.stringify(new URL("../../hall/src/room-status-view.ts", import.meta.url).href),
     ),
   );
   const run = () =>
-      spawnSync(process.execPath, [path.join(root, "scripts/update-hall-room-status.mts")], {
+      spawnSync(process.execPath, [path.join(root, "scripts/update-hall-room-status.ts")], {
         encoding: "utf8",
         windowsHide: true,
       }),

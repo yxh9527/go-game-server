@@ -13,14 +13,14 @@ import type {
   NotePayload,
   PanelMetric,
   NoteProjection,
-} from "./player-panel-types.ts";
+} from "./player-panel-types";
 import {
   zjhRecordActions,
   blackjackRecordActions,
   seatChoiceRecordActions,
   arrangementRecordActions,
   mahjongRecordActions,
-} from "./native-player-actions.ts";
+} from "./native-player-actions";
 const DAY = 86400000,
   OFFSET = 8 * 3600000;
 const raises = new Set([3, 4, 5, 8, 9, 12, 13, 14, 15]);

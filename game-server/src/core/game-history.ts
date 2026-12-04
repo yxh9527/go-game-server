@@ -5,7 +5,7 @@ import type {
   HandlerDisplaySession,
   HandlerDisplayRequest,
   DevelopmentRecordResult,
-} from "./handler-display-types.ts";
+} from "./handler-display-types";
 import type {
   NativeHistoryPlayer,
   NativeCaptureHand,
@@ -17,27 +17,15 @@ import type {
   NativeHistoryRecords,
   NativeHistoryRequest,
   NativeHistoryContext,
-} from "../../../shared/native-history-types.ts";
-import { rel } from "../rel.ts";
-const version = new URL(import.meta.url).searchParams.get("v") || "0";
-const { queryHistory } = await rel<typeof import("../../../shared/history-query.ts")>(
-  import.meta.url,
-  "../../../shared/history-query.ts",
-  version,
-);
-const { nativeHistorySnapshot } = await rel<
-  typeof import("../../../shared/native-history-snapshot.ts")
->(import.meta.url, "../../../shared/native-history-snapshot.ts", version);
+} from "../../../shared/native-history-types";
+const { queryHistory } = await import("../../../shared/history-query");
+const { nativeHistorySnapshot } = await import("../../../shared/native-history-snapshot");
 const {
   blackjackPlayerActions,
   seatChoiceActions,
   arrangementChoiceActions,
   mahjongDiscardActions,
-} = await rel<typeof import("../../../shared/native-player-actions.ts")>(
-  import.meta.url,
-  "../../../shared/native-player-actions.ts",
-  version,
-);
+} = await import("../../../shared/native-player-actions");
 const clone = <T>(value: T): T => (value == null ? value : structuredClone(value));
 const names: Readonly<Partial<Record<number, string>>> = {
   19: "dzpk",
@@ -464,10 +452,10 @@ export function createHandlerDisplay({
 }: HandlerDisplayContext) {
   const runtime = rawRuntime as unknown as HandlerDisplayRuntime;
   async function processRoomMessage(
-    ws: import("../message-processing-types.ts").MessageSocket,
+    ws: import("../message-processing-types").MessageSocket,
     msgid: number,
     rawPayload: unknown,
-    rawSession: import("../message-processing-types.ts").MessageSession,
+    rawSession: import("../message-processing-types").MessageSession,
     currentSession: () => boolean,
   ) {
     const payload = rawPayload as HandlerDisplayRequest,
@@ -482,9 +470,7 @@ export function createHandlerDisplay({
             (payload?.roomType == null || Number(item.roomType) === Number(payload.roomType)),
         );
       const table = candidates.length === 1 ? candidates[0] : null;
-      // Sessions established before this hot update have no authentication flag;
-      // newly created sessions always start false until login succeeds.
-      const allowed = session.authenticated !== false && table && !table.closing;
+      const allowed = session.authenticated === true && table && !table.closing;
       if (msgid === SEND.SEND_BLOCKCHAIN_VERIFY) {
         send(
           ws,

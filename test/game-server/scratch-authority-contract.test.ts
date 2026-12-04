@@ -1,13 +1,10 @@
-import { importHotModule } from "../../shared/hot-import.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-const { createRpcScratchTickets } = await importHotModule(
-  new URL("../../game-server/src/games/ggl-core/rpc-tickets.ts", import.meta.url).href,
-  "ticket-selected-test",
-);
-import { createGameRouteIndex } from "../../shared/rpc/game-routes.ts";
-import { ERROR } from "../../game-server/src/games/ggl-core/rules.ts";
-import config from "../../game-server/src/games/ggl-mjhl/config.ts";
+import { createRpcScratchTickets } from "../../game-server/src/games/ggl-core/rpc-tickets";
+import type { ScratchRpcContext } from "../../game-server/src/games/ggl-core/rpc-ticket-types";
+import { createGameRouteIndex } from "../../shared/rpc/game-routes";
+import { ERROR } from "../../game-server/src/games/ggl-core/rules";
+import config from "../../game-server/src/games/ggl-mjhl/config";
 import { createHash } from "node:crypto";
 
 function fixture() {
@@ -57,15 +54,24 @@ function fixture() {
   };
   const ctx = {
     table: {
+      gameId: config.id,
+      kind: config.kind,
+      roomIndex: config.defaultRoomIndex,
       roomId: 61010026,
       gameRoomId: 62010026,
       roomType: 61,
-      cfg: { game_type: 1004, finance_level: 1 },
+      cfg: {
+        game_type: 1004,
+        finance_level: 1,
+        state: 1,
+        game_room_config_id: config.defaultConfigId,
+        room_index: config.defaultRoomIndex,
+      },
       config,
     },
     session: { agentId: 7, userId: 42, currency: "CNY", wallet: 1000 },
-    runtime: { wallet: { guardExternalMoney() {}, async load() {} } },
-  };
+    runtime: { env: "prod", wallet: { guardExternalMoney() {}, async load() {} } },
+  } satisfies ScratchRpcContext;
   return { common, ctx, calls, service: createRpcScratchTickets(common, { routes }) };
 }
 test("production ticket adapter only submits three pre-generated reel candidates and uses authority ownership", async () => {
@@ -244,28 +250,6 @@ test("global scratch admission bounds many account closures while preserving ind
   assert.equal(owner.pendingCounts.size, 0);
   assert.equal(owner.tasks.size, 0);
   assert.equal((await f.service.state(context(300))).code, 0);
-});
-
-test("an uncounted pre-upgrade scratch tail drains before the new adapter can admit work", async () => {
-  const f = fixture(),
-    owner = f.common[Symbol.for("gogame.scratch.rpc.tasks.v1")];
-  let finish;
-  const old = new Promise<any>((resolve: (value?: any) => void) => {
-    finish = resolve;
-  });
-  owner.tasks.set("7:42:CNY", old);
-  old.then(() => {
-    if (owner.tasks.get("7:42:CNY") === old) owner.tasks.delete("7:42:CNY");
-  });
-  await assert.rejects(f.service.state(f.ctx), (error: any) => error.code === ERROR.STORAGE);
-  assert.equal(f.calls.length, 0);
-  assert.equal(owner.pendingTotal, 0);
-  assert.equal(owner.pendingCounts.size, 0);
-  finish();
-  await old;
-  assert.equal((await f.service.state(f.ctx)).code, 0);
-  assert.equal(owner.tasks.size, 0);
-  assert.equal(owner.pendingTotal, 0);
 });
 
 test("one slow scratch account does not block another and a wallet refresh failure releases its admission slot", async () => {

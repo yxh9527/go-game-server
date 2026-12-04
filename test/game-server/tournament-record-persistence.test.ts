@@ -1,20 +1,11 @@
-import type { GameRuntime } from "../../shared/types.ts";
-import { importHotModule } from "../../shared/hot-import.ts";
+import type { GameRuntime } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createRegistry } from "../../game-server/src/registry.ts";
-const { installUserCenter } = await importHotModule(
-  new URL("../../game-server/src/core/user-center.ts", import.meta.url).href,
-  "player-service-regression",
-);
-const { createTournamentControl } = await importHotModule(
-  new URL("../../game-server/src/core/tournament.ts", import.meta.url).href,
-  "tournament-regression",
-);
-const { signControl } = await importHotModule(
-  new URL("../../shared/tournament-control.ts", import.meta.url).href,
-  "tournament-regression",
-);
+import { createRegistry } from "../../game-server/src/registry";
+import { installUserCenter } from "../../game-server/src/core/user-center";
+import { createTournamentControl } from "../../game-server/src/core/tournament";
+import type { TournamentGame } from "../../game-server/src/core/tournament-types";
+import { signControl } from "../../shared/tournament-control";
 
 const secret = "tournament-record-test";
 async function fixture() {
@@ -22,7 +13,6 @@ async function fixture() {
     errors = [];
   const runtime: GameRuntime = {
     env: "prod",
-    hotVersion: "tournament-records",
     registry: createRegistry(),
     config: { match_control_secret: secret, tournament_cleanup_delay_ms: 0 },
     rpc: { lobby: { getMatch: async (id) => ({ id, agent_id: 7, state: 2 }) } },
@@ -33,7 +23,10 @@ async function fixture() {
     },
   };
   let center = installUserCenter(runtime);
-  const game = {
+  const game: TournamentGame = {
+    id: "holdem",
+    watch: () => assert.fail("record persistence does not seat players"),
+    roomInfo: () => assert.fail("record persistence does not query room info"),
     config: { maxPeople: 9 },
     queueStart: (table) => {
       table.phase = "starting";
@@ -105,10 +98,6 @@ async function fixture() {
     call,
     finish,
     center: () => center,
-    reload: async () => {
-      center = installUserCenter(runtime);
-      control = await createTournamentControl(runtime, () => game, io);
-    },
   };
 }
 
@@ -138,25 +127,6 @@ test("production tournament advances, awards and cleans up without saving indivi
   assert.equal(f.writes.length, 0);
 });
 
-test("hot replacement drops unsent tournament hands and obsolete barriers while retaining cash records", async () => {
-  const f = await fixture(),
-    state = f.runtime.userCenterState;
-  state.outgoing.set("old-hand", { id: "old-hand", roomType: 101, replayOnly: true });
-  state.outgoing.set("cash", { id: "cash", roomType: 19 });
-  state.records.set("old-hand", { id: "old-hand", roomType: 101 });
-  f.table[Symbol.for("gogame.tournament.completedReports")] = {
-    pending: new Map<any, any>([["old-hand", false]]),
-    error: true,
-  };
-  await f.reload();
-  assert.equal(state.outgoing.has("old-hand"), false);
-  assert.equal(state.records.has("old-hand"), false);
-  assert.equal(state.outgoing.has("cash"), true);
-  assert.equal(f.table.userCenterReportsReady(), true);
-  f.finish();
-  assert.equal((await f.call("status")).data.ready, true);
-  assert.equal(f.writes.length, 0);
-});
 
 test("a finished hand does not require participant replay capture before the next checkpoint", async () => {
   const f = await fixture();
@@ -167,7 +137,7 @@ test("a finished hand does not require participant replay capture before the nex
   f.table.startAt = 0;
   f.table.roomFeatures = {
     settledInning: 1,
-  } as import("../../game-server/src/core/room-types.ts").RoomStats;
+  } as import("../../game-server/src/core/room-types").RoomStats;
   assert.equal((await f.call("status")).data.reportingPending, false);
   assert.equal((await f.call("status")).data.ready, true);
   f.table.recordUserCenter([]);

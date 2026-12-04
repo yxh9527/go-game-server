@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { legacyUserCenterRecords } from "../../../cache/game-server/user-center.ts";
-import { localPlayerPanelRecords } from "../../../cache/game-server/player-panel.ts";
-import { playerPanelStatistics, publicPlayerHand } from "../../../shared/player-panel.ts";
+import { legacyUserCenterRecords } from "../../../cache/game-server/user-center";
+import { localPlayerPanelRecords } from "../../../cache/game-server/player-panel";
+import { playerPanelStatistics, publicPlayerHand } from "../../../shared/player-panel";
 import type {
   DevelopmentHistoryRuntime,
   DevelopmentHistoryTable,
-} from "../../../cache/game-server/history-types.ts";
-import type { UserCenterReport } from "../../../game-server/src/core/user-center-report-types.ts";
-import type { PanelHandRecord } from "../../../shared/player-panel-types.ts";
+} from "../../../cache/game-server/history-types";
+import type { UserCenterReport } from "../../../game-server/src/core/user-center-report-types";
+import type { PanelHandRecord } from "../../../shared/player-panel-types";
 
 function fixture() {
   const saved: UserCenterReport = {

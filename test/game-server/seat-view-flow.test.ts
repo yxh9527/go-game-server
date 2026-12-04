@@ -1,15 +1,15 @@
-import type { GameRuntime } from "../../shared/types.ts";
+import type { GameRuntime } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHandler } from "../../game-server/src/create-handler.ts";
-import { createRegistry } from "../../game-server/src/registry.ts";
-import { encodeFrame, decodeFrame } from "../../game-server/src/codec.ts";
-import { SEND, PUSH } from "../../game-server/src/messages.ts";
-import { ZjhGame } from "../../game-server/src/games/zjh/ZjhGame.ts";
-import { NiuniuGame } from "../../game-server/src/games/niuniu/NiuniuGame.ts";
+import { createHandler } from "../../game-server/src/create-handler";
+import { createRegistry } from "../../game-server/src/registry";
+import { encodeFrame, decodeFrame } from "../../game-server/src/codec";
+import { SEND, PUSH } from "../../game-server/src/messages";
+import { ZjhGame } from "../../game-server/src/games/zjh/ZjhGame";
+import { NiuniuGame } from "../../game-server/src/games/niuniu/NiuniuGame";
 
 for (const Game of [ZjhGame, NiuniuGame]) {
-  test(`${Game.name}: observer wire view survives reload, live join, seat requests and settlement`, async () => {
+  test(`${Game.name}: observer wire view remains correct through live join, seat requests and settlement`, async () => {
     const game = new Game(),
       registry = createRegistry(),
       roomType = game.roomTypes[0];
@@ -28,13 +28,12 @@ for (const Game of [ZjhGame, NiuniuGame]) {
     ];
     registry.setTable(
       table.roomId,
-      table as unknown as import("../../shared/types.ts").RoomState,
+      table as unknown as import("../../shared/types").RoomState,
       7,
       game.id,
     );
     const runtime: GameRuntime = {
       registry,
-      hotVersion: "view-before",
       configs: [],
       findConfig: () => row,
       gateway: {
@@ -63,7 +62,7 @@ for (const Game of [ZjhGame, NiuniuGame]) {
         },
       },
     };
-    let handler = await createHandler(runtime);
+    const handler = await createHandler(runtime);
     const peer = (uid) => {
       const messages = [];
       return {
@@ -92,8 +91,6 @@ for (const Game of [ZjhGame, NiuniuGame]) {
     assert.equal(roomInfo(a).memberList[0].userInfo.uid, 11);
     assert.equal(table.members[0].pos, 2);
     const offset = registry.session(a.ws).seatView.offset;
-    runtime.hotVersion = "view-after";
-    handler = await createHandler(runtime);
     assert.equal(registry.session(a.ws).seatView.offset, offset);
     table.startAt = 0;
     table.phase = "starting";

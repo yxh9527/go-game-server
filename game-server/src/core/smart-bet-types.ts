@@ -1,4 +1,4 @@
-import type { RoomState } from "../../../shared/types.ts";
+import type { RoomState } from "../../../shared/types";
 
 export interface SmartUser {
   userId: number;
@@ -164,6 +164,6 @@ export interface SmartGame {
   id: string;
   betState(): number;
   betOptions(table: RoomState): { areas: { areaId: number }[]; minBet: number; maxBet: number };
-  placeBet: typeof import("./HundredGame.ts").HundredGame.prototype.placeBet;
+  placeBet: typeof import("./HundredGame").HundredGame.prototype.placeBet;
 }
 export type SmartGameOf = (roomType: number) => SmartGame | null | undefined;

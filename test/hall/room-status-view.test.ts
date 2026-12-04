@@ -1,16 +1,16 @@
-import type { GameRuntime } from "../../shared/types.ts";
+import type { GameRuntime } from "../../shared/types";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
-import { createRoomStatusView, hallCardImagePath } from "../../hall/src/room-status-view.ts";
-import { loadGames, gameOf } from "../../game-server/src/games/catalog.ts";
-import { createRegistry } from "../../game-server/src/registry.ts";
+import { createRoomStatusView, hallCardImagePath } from "../../hall/src/room-status-view";
+import { loadGames, gameOf } from "../../game-server/src/games/catalog";
+import { createRegistry } from "../../game-server/src/registry";
 import {
   listHundredLobbyRooms,
   hundredLobbySnapshot,
-} from "../../game-server/src/core/hundred-lobby.ts";
-import { seedRooms } from "../../cache/rpc/seed.ts";
+} from "../../game-server/src/core/hundred-lobby";
+import { seedRooms } from "../../cache/rpc/seed";
 
 test("public card images preserve face zero and use the native back for hidden cards", () => {
   assert.equal(hallCardImagePath(0), "/l01/img/cards/small/0.webp");
@@ -146,7 +146,7 @@ test("static chunks render shared badges and visible cards for every hundred gam
       Object.defineProperty(target, key, { get });
   };
   require.n = (value) => () => value;
-  const games = await loadGames("hundred-hall-view"),
+  const games = await loadGames(),
     rows = seedRooms();
   const runtime: GameRuntime = { configs: rows, registry: createRegistry() };
   const cards = listHundredLobbyRooms(runtime, (type) => gameOf(games, type), 1);

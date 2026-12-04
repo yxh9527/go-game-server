@@ -1,4 +1,4 @@
-import type { WalletSession } from "../../game-server/src/wallet/types.ts";
+import type { WalletSession } from "../../game-server/src/wallet/types";
 
 export type DevelopmentPaymentOperation = "charge" | "refund" | "award";
 export interface DevelopmentPaymentPlan extends Record<string, unknown> {

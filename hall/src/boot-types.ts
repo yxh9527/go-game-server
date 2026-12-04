@@ -1,16 +1,15 @@
-import type { ServiceConfig, Environment } from "../../shared/types.ts";
-import type { RpcAdapter } from "../../shared/rpc/index.ts";
-import type { RpcWallet } from "../../game-server/src/wallet/types.ts";
-import type { HallMatchStore, HallRoomStore } from "./store-types.ts";
+import type { ServiceConfig, Environment } from "../../shared/types";
+import type { RpcAdapter } from "../../shared/rpc/index";
+import type { RpcWallet } from "../../game-server/src/wallet/types";
+import type { HallMatchStore, HallRoomStore } from "./store-types";
 
-/** The resident entry supplies these actual RPC/store instances to each app. */
+/** The service entry supplies these RPC and store instances to the app. */
 export interface HallBootConfig extends ServiceConfig {
   client_web?: string;
 }
 export interface HallBootRuntime {
   config: HallBootConfig;
   env: Environment;
-  hotVersion: string | number;
   log: Console;
   rpc: RpcAdapter;
   wallet: RpcWallet;
@@ -20,7 +19,6 @@ export interface HallBootRuntime {
   bus: RpcAdapter["bus"];
   gateway: RpcAdapter["gateway"];
 }
-export type HallAppExports = Pick<typeof import("./create-app.ts"), "createApp">;
 export interface HallProxyLogger {
   info?(...values: unknown[]): void;
   error?(...values: unknown[]): void;

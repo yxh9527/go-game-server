@@ -1,19 +1,19 @@
-import type { RoomConfig, GameRuntime } from "../../shared/types.ts";
+import type { RoomConfig, GameRuntime } from "../../shared/types";
 import assert from "node:assert/strict";
 import test from "node:test";
 import WebSocket, { WebSocketServer } from "ws";
 import http from "node:http";
-import { createApp } from "../../hall/src/create-app.ts";
-import { createHandler } from "../../game-server/src/create-handler.ts";
-import { createRegistry, findConfig } from "../../game-server/src/registry.ts";
+import { createApp } from "../../hall/src/create-app";
+import { createHandler } from "../../game-server/src/create-handler";
+import { createRegistry, findConfig } from "../../game-server/src/registry";
 import {
   createGameSessionStore,
   createInMemoryGameSessionBackend,
-} from "../../shared/rpc/game-session-store.ts";
-import { requestRoomPool } from "../../hall/src/room-pool.ts";
-import { encodeFrame, decodeFrame } from "../../game-server/src/codec.ts";
-import { SEND, PUSH } from "../../game-server/src/messages.ts";
-import { seedRooms } from "../../cache/rpc/seed.ts";
+} from "../../shared/rpc/game-session-store";
+import { requestRoomPool } from "../../hall/src/room-pool";
+import { encodeFrame, decodeFrame } from "../../game-server/src/codec";
+import { SEND, PUSH } from "../../game-server/src/messages";
+import { seedRooms } from "../../cache/rpc/seed";
 
 test("two real handlers keep same-table players and reconnects together and reject wrong-shard login before session takeover", async (t) => {
   const errors = [],
@@ -73,7 +73,6 @@ test("two real handlers keep same-table players and reconnects together and reje
   for (let slot = 0; slot < 2; slot++) {
     const runtime: GameRuntime = {
       env: "dev",
-      hotVersion: `real-shard-${slot}`,
       registry: createRegistry(),
       configs: [cfg, ...seedRooms().filter((row) => row.room_type !== 19)],
       findConfig,
@@ -180,7 +179,6 @@ test("two real handlers keep same-table players and reconnects together and reje
   assert.equal(another.roomId, second.roomId);
   const hallRuntime = {
     env: "dev",
-    hotVersion: "real-shard-hall",
     config: hall.config,
     roomStore: { list: () => [cfg] },
     matchStore: { listMatches: () => [] },

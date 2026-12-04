@@ -1,7 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { env } from "../env.ts";
-import { dataCenterTarget, redisGrpcChannelOptions } from "./dataCenterDiscovery.ts";
+import { env } from "../env";
+import { dataCenterTarget, redisGrpcChannelOptions } from "./dataCenterDiscovery";
 import type {
   DataCenterMethod,
   DataCenterRpcError,
@@ -11,7 +11,7 @@ import type {
   DataCenterTransport,
   DataCenterCached,
   DataCenterOpening,
-} from "../types/data-center-transport-types.ts";
+} from "../types/data-center-transport-types";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const protoDir = path.join(here, "../proto");

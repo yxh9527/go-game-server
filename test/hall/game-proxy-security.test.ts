@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { WebSocket, WebSocketServer } from "ws";
-import { attachGameProxy } from "../../hall/src/game-proxy.ts";
-import { MAX_FRAME_BYTES } from "../../game-server/src/codec.ts";
+import { attachGameProxy } from "../../hall/src/game-proxy";
+import { MAX_FRAME_BYTES } from "../../game-server/src/codec";
 
 async function fixture(t, delayUpgrade = false) {
   const target = http.createServer(),

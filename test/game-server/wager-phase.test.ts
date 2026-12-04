@@ -1,25 +1,21 @@
-import type { PlayerSession } from "../../shared/types.ts";
+import type { PlayerSession } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadGames } from "../../game-server/src/games/catalog.ts";
-import { seedRooms } from "../../cache/rpc/seed.ts";
-import { createWallet } from "../../game-server/src/wallet/index.ts";
-import { createRegistry } from "../../game-server/src/registry.ts";
-import { SEND } from "../../game-server/src/messages.ts";
-import { importHotModule } from "../../shared/hot-import.ts";
-import { OP } from "../../game-server/src/games/holdem/op.ts";
-import { ZJH_OP } from "../../game-server/src/games/zjh/messages.ts";
-import { STATE } from "../../game-server/src/games/blackjack/messages.ts";
-const [holdem, zjh, niuniu, sgay, blackjack] = await Promise.all(
-  ["holdem", "zjh", "niuniu", "sgay", "blackjack"].map((game) =>
-    importHotModule(
-      new URL("../../game-server/src/games/" + game + "/engine.ts", import.meta.url).href,
-      "wager-phase-engines",
-    ),
-  ),
-);
+import { loadGames } from "../../game-server/src/games/catalog";
+import { seedRooms } from "../../cache/rpc/seed";
+import { createWallet } from "../../game-server/src/wallet/index";
+import { createRegistry } from "../../game-server/src/registry";
+import { SEND } from "../../game-server/src/messages";
+import { OP } from "../../game-server/src/games/holdem/op";
+import { ZJH_OP } from "../../game-server/src/games/zjh/messages";
+import { STATE } from "../../game-server/src/games/blackjack/messages";
+import * as holdem from "../../game-server/src/games/holdem/engine";
+import * as zjh from "../../game-server/src/games/zjh/engine";
+import * as niuniu from "../../game-server/src/games/niuniu/engine";
+import * as sgay from "../../game-server/src/games/sgay/engine";
+import * as blackjack from "../../game-server/src/games/blackjack/engine";
 
-const games = await loadGames("wager-phase-checks"),
+const games = await loadGames(),
   rows = seedRooms(),
   covered = new Set();
 async function fixture(game, row) {
@@ -153,12 +149,23 @@ test("holdem permits only active betting streets before the actor deadline", (t)
       big_blind: 20,
       carry_min: 500,
     });
-    table.members = [
+    const participants = [
       { uid: 1, pos: 0, point: 1000, streetBet: 20, totalBet: 20, hole: [0, 1] },
       { uid: 2, pos: 1, point: 1000, streetBet: 20, totalBet: 20, hole: [2, 3] },
-    ];
+    ].map((seat) => ({ ...seat, openingPoint: 1020, lastOperation: 0, folded: false, allIn: false }));
+    table.members = participants;
     table.phase = "playing";
     table.hand = {
+      startTime: Date.now(),
+      deck: [],
+      deckPos: 0,
+      lastRaiseUid: 0,
+      smallBlindId: 1,
+      bigBlindId: 2,
+      bankerId: 1,
+      underTheGunUid: 1,
+      replayActions: [],
+      replayEvents: [],
       street: "BET_FLOP",
       deadline: clock + 1000,
       currentBet: 20,
@@ -167,7 +174,7 @@ test("holdem permits only active betting streets before the actor deadline", (t)
       actorUid: 1,
       board: [4, 5, 6],
       acted: new Set(),
-      participants: table.members,
+      participants,
     };
     return table;
   };
@@ -186,7 +193,8 @@ test("holdem permits only active betting streets before the actor deadline", (t)
   }
   for (const street of ["NONE", "DEAL", "SHOWDOWN", "SETTLE", "ENDED"]) {
     const table = make();
-    table.hand.street = street;
+    // Invalid resident state must not open a betting window.
+    table.hand.street = street as typeof table.hand.street;
     denied(table);
   }
   for (const deadline of [clock - 1, clock, 0, NaN, Infinity]) {
@@ -202,7 +210,7 @@ test("holdem permits only active betting streets before the actor deadline", (t)
   const closed = make();
   closed.closing = true;
   denied(closed);
-  for (const street of ["BET_PERFLOP", "BET_FLOP", "BET_TURN", "BET_RIVER"]) {
+  for (const street of ["BET_PERFLOP", "BET_FLOP", "BET_TURN", "BET_RIVER"] as const) {
     const table = make();
     table.hand.street = street;
     table.hand.deadline = clock + 1;

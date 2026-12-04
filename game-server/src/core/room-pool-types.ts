@@ -1,5 +1,5 @@
-import type { GameKind, RoomConfig, ServiceConfig } from "../../../shared/types.ts";
-import type { RoomLifecycle } from "./room-types.ts";
+import type { GameKind, RoomConfig, ServiceConfig } from "../../../shared/types";
+import type { RoomLifecycle } from "./room-types";
 
 export interface PoolTable extends RoomLifecycle {
   roomId: number;

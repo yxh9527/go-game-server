@@ -1,19 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { createRoomTransport } from "../../../game-server/src/core/hundred-subscriptions.ts";
+import { createRoomTransport } from "../../../game-server/src/core/hundred-subscriptions";
 import type {
   RoomTransportContext,
   RoomTransportRuntime,
   RoomTransportTable,
   RoomTransportSession,
   RoomTransportSocket,
-} from "../../../game-server/src/core/room-transport-types.ts";
-import type { FairProof } from "../../../game-server/src/core/fair-types.ts";
-import { PUSH } from "../../../game-server/src/messages.ts";
-import { encodeFrame, decodeFrame } from "../../../game-server/src/codec.ts";
-import { projectPlayerNotes } from "../../../shared/player-panel.ts";
-import { historyFixture } from "../../fixtures/hot-history.mts";
+} from "../../../game-server/src/core/room-transport-types";
+import type { FairProof } from "../../../game-server/src/core/fair-types";
+import { PUSH } from "../../../game-server/src/messages";
+import { encodeFrame, decodeFrame } from "../../../game-server/src/codec";
+import { projectPlayerNotes } from "../../../shared/player-panel";
+import * as hundredSubscriptionsModule from "../../../game-server/src/core/hundred-subscriptions";
 
 function fixture(kind: RoomTransportTable["kind"] = "normal") {
   const table: RoomTransportTable = {
@@ -205,12 +204,7 @@ test("hundred selected pushes and independent panel contexts retain their origin
 test("real transport replacement retains old encoded delivery and drops held frames after socket rebinding or table replacement", async () => {
   const f = fixture(),
     peer = f.peer(),
-    held: (() => void)[] = [],
-    hot = historyFixture([
-      fileURLToPath(
-        new URL("../../../game-server/src/core/hundred-subscriptions.ts", import.meta.url),
-      ),
-    ]);
+    held: (() => void)[] = [];
   f.table.fairPersistence = {
     pending: new Map([[1, {} as FairProof]]),
     messages: [],
@@ -220,15 +214,13 @@ test("real transport replacement retains old encoded delivery and drops held fra
   f.context.fair.deliverAfterFairProof = (_table, _ws, _frame, send) => {
     held.push(send);
   };
-  try {
-    hot.write(0);
-    const old: typeof import("../../../game-server/src/core/hundred-subscriptions.ts") =
-        await hot.load(0, 0),
+  {
+    const old: typeof import("../../../game-server/src/core/hundred-subscriptions") =
+        hundredSubscriptionsModule,
       first = old.createRoomTransport(f.context);
     first.send(peer.socket, 9999, { version: "old" });
-    hot.write(1);
-    const module: typeof import("../../../game-server/src/core/hundred-subscriptions.ts") =
-        await hot.load(0, 1),
+    const module: typeof import("../../../game-server/src/core/hundred-subscriptions") =
+        hundredSubscriptionsModule,
       next = module.createRoomTransport(f.context);
     next.send(peer.socket, 9999, { version: "new" });
     assert.equal(f.delivered.length, 0);
@@ -248,7 +240,5 @@ test("real transport replacement retains old encoded delivery and drops held fra
     held.shift()!();
     assert.equal(f.delivered.length, 2);
     assert.equal(f.sessions.get(peer.socket), peer.session);
-  } finally {
-    hot.close();
   }
 });

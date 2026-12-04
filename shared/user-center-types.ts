@@ -1,4 +1,4 @@
-import type { HistoryKind } from "./history-types.ts";
+import type { HistoryKind } from "./history-types";
 
 export interface UserCenterPlayer {
   uid?: unknown;

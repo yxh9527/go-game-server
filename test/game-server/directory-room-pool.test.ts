@@ -1,10 +1,10 @@
-import type { RoomConfig, GameRuntime } from "../../shared/types.ts";
+import type { RoomConfig, GameRuntime } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { temporaryRedis } from "../fixtures/temporary-redis.ts";
-import { createRegistry } from "../../game-server/src/registry.ts";
-import { HoldemGame } from "../../game-server/src/games/holdem/HoldemGame.ts";
-import { createRoomPool } from "../../game-server/src/core/room-pool.ts";
+import { temporaryRedis } from "../fixtures/temporary-redis";
+import { createRegistry } from "../../game-server/src/registry";
+import { HoldemGame } from "../../game-server/src/games/holdem/HoldemGame";
+import { createRoomPool } from "../../game-server/src/core/room-pool";
 
 test("global Redis room indexes survive concurrent scale-out, legacy reservations, restart and draining", async (t) => {
   const redis = await temporaryRedis(t);

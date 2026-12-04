@@ -1,18 +1,17 @@
-import type { GameRuntime } from "../../shared/types.ts";
+import type { GameRuntime } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { createApp } from "../../match/src/create-app.ts";
-import { createMemoryStore } from "../../cache/rpc/store.ts";
-import { temporaryRedis } from "../fixtures/temporary-redis.ts";
-import { createGameServerDirectory } from "../../shared/game-server-routing.ts";
+import { createApp } from "../../match/src/create-app";
+import { createMemoryStore } from "../../cache/rpc/store";
+import { temporaryRedis } from "../fixtures/temporary-redis";
+import { createGameServerDirectory } from "../../shared/game-server-routing";
 
 test("only platform administrators may list/drain game-server instances and assigned hundred owners are protected", async (t) => {
   const redis = await temporaryRedis(t);
   if (!redis) return;
   const runtime: GameRuntime = {
     env: "dev",
-    hotVersion: "instance-admin",
     config: {
       tournament_scheduler: false,
       admin_token: "platform",

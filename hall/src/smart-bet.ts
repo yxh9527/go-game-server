@@ -1,13 +1,13 @@
-import type { HallPoolRuntime } from "./room-pool-types.ts";
+import type { HallPoolRuntime } from "./room-pool-types";
 import type {
   HallSmartParams,
   HallSmartBusiness,
   HallForwardError,
   HallForwardReply,
   HallSmartFallbackReply,
-} from "./forward-types.ts";
+} from "./forward-types";
 // Native smart_net uses op=71. Even an empty market is an object, not [].
-import { requestRoomPool } from "./room-pool.ts";
+import { requestRoomPool } from "./room-pool";
 export async function smartBetRequest(
   runtime: HallPoolRuntime,
   params: HallSmartParams,

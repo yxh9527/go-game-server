@@ -1,23 +1,9 @@
-import { rel } from "../../rel.ts";
-import type { RoomConfig, RoomState, PlayerSession } from "../../../../shared/types.ts";
-import type { DragonTigerTable, DragonTigerSettings } from "./types.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { CardShoeGame } = await rel<typeof import("../../core/CardShoeGame.ts")>(
-  import.meta.url,
-  "../../core/CardShoeGame.ts",
-  v,
-);
-const { default: config } = await rel<typeof import("./config.ts")>(
-  import.meta.url,
-  "./config.ts",
-  v,
-);
-const engine = await rel<typeof import("./engine.ts")>(import.meta.url, "./engine.ts", v);
-const history = await rel<typeof import("../../core/hundred-card-history.ts")>(
-  import.meta.url,
-  "../../core/hundred-card-history.ts",
-  v,
-);
+import type { RoomConfig, RoomState, PlayerSession } from "../../../../shared/types";
+import type { DragonTigerTable, DragonTigerSettings } from "./types";
+const { CardShoeGame } = await import("../../core/CardShoeGame");
+const { default: config } = await import("./config");
+const engine = await import("./engine");
+const history = await import("../../core/hundred-card-history");
 
 export class DragonTigerGame extends CardShoeGame<DragonTigerTable, DragonTigerSettings> {
   declare config: DragonTigerSettings;

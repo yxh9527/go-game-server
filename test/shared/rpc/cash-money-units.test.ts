@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { currencyToScore } from "../../../shared/rpc/implementations/prod/commonRpcProd.ts";
+import { currencyToScore } from "../../../shared/rpc/implementations/prod/commonRpcProd";
 
 test("production display currency converts exactly to the integer units used by cash RPC", () => {
   for (const [input, expected] of [

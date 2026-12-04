@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createMatchPayments } from "../../match/src/payments.ts";
+import { createMatchPayments } from "../../match/src/payments";
 
 test("uncertain production payments query the original plan without issuing another money request", async () => {
   for (const [operation, status, field] of [

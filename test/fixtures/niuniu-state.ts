@@ -1,4 +1,4 @@
-import type { NiuHand } from "../../game-server/src/games/niuniu/hand.ts";
+import type { NiuHand } from "../../game-server/src/games/niuniu/hand";
 
 /** Payout-only fixtures omit unrelated display fields. Production evaluation
  * must still return the full hand result. */

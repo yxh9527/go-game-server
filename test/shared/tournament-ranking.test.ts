@@ -1,11 +1,10 @@
-import { importHotModule } from "../../shared/hot-import.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-const { tournamentEliminationGroups, tournamentEliminationOrder, validateTournamentFinalRanks } =
-  await importHotModule(
-    new URL("../../shared/tournament-ranking.ts", import.meta.url).href,
-    "tournament-regression",
-  );
+import {
+  tournamentEliminationGroups,
+  tournamentEliminationOrder,
+  validateTournamentFinalRanks,
+} from "../../shared/tournament-ranking";
 
 test("elimination grouping is independent of reply ordering and preserves the original settled stacks", () => {
   const players = [

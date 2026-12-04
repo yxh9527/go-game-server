@@ -14,7 +14,6 @@ export interface TournamentDedupState {
   pending: Map<string, Promise<unknown>>;
   sweep?: () => void;
   timer?: ReturnType<typeof setInterval> | null;
-  timerFormat?: number;
 }
 export interface TournamentDedupRuntime {
   clock?: () => number;

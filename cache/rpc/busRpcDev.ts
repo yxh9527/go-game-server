@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import {
   createGameSessionStore,
   createInMemoryGameSessionBackend,
-} from "../../shared/rpc/game-session-store.ts";
-import type { BusRpcService, BusListener } from "../../shared/rpc/types/rpcTypes.ts";
+} from "../../shared/rpc/game-session-store";
+import type { BusRpcService, BusListener } from "../../shared/rpc/types/rpcTypes";
 
 const gameSessionBackend = createInMemoryGameSessionBackend();
 

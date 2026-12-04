@@ -1,5 +1,5 @@
-import { prodDeps, setProdDeps } from "../../shared/rpc/implementations/prod/prodDeps.ts";
-import type { BusRedis } from "../../shared/rpc/types/bus-prod-types.ts";
+import { prodDeps, setProdDeps } from "../../shared/rpc/implementations/prod/prodDeps";
+import type { BusRedis } from "../../shared/rpc/types/bus-prod-types";
 
 // Transport tests use a real gRPC server and an isolated registry record.
 // Redis lease behavior itself is tested against a real local Redis process.

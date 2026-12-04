@@ -1,17 +1,17 @@
-import type { GameRuntime, PlayerSession } from "../../../shared/types.ts";
+import type { GameRuntime, PlayerSession } from "../../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seatFinanceAuthority, signedFinanceScore } from "../../fixtures/seat-finance-authority.ts";
-import { createRegistry } from "../../../game-server/src/registry.ts";
-import { createAuthoritativeWallet } from "../../../game-server/src/wallet/authoritative.ts";
-import { createRoundFinance } from "../../../game-server/src/wallet/round-finance.ts";
-import { createGameRouteIndex } from "../../../shared/rpc/game-routes.ts";
-import { BlackjackGame } from "../../../game-server/src/games/blackjack/BlackjackGame.ts";
-import * as engine from "../../../game-server/src/games/blackjack/engine.ts";
-import * as bank from "../../../game-server/src/games/blackjack/banker.ts";
-import * as casino from "../../../game-server/src/games/blackjack/casino.ts";
-import { SEND } from "../../../game-server/src/games/blackjack/messages.ts";
-import { installUserCenter } from "../../../game-server/src/core/user-center.ts";
+import { seatFinanceAuthority, signedFinanceScore } from "../../fixtures/seat-finance-authority";
+import { createRegistry } from "../../../game-server/src/registry";
+import { createAuthoritativeWallet } from "../../../game-server/src/wallet/authoritative";
+import { createRoundFinance } from "../../../game-server/src/wallet/round-finance";
+import { createGameRouteIndex } from "../../../shared/rpc/game-routes";
+import { BlackjackGame } from "../../../game-server/src/games/blackjack/BlackjackGame";
+import * as engine from "../../../game-server/src/games/blackjack/engine";
+import * as bank from "../../../game-server/src/games/blackjack/banker";
+import * as casino from "../../../game-server/src/games/blackjack/casino";
+import { SEND } from "../../../game-server/src/games/blackjack/messages";
+import { installUserCenter } from "../../../game-server/src/core/user-center";
 
 for (const withBanker of [false, true])
   test("casino unified wagers and settlement, banker=" + withBanker, async () => {
@@ -38,7 +38,7 @@ for (const withBanker of [false, true])
       };
     registry.setTable(
       table.roomId,
-      table as unknown as import("../../../shared/types.ts").RoomState,
+      table as unknown as import("../../../shared/types").RoomState,
       7,
       game.id,
     );

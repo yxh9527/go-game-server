@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 const script = fileURLToPath(
-  new URL("../../scripts/apply-backend-integration.mts", import.meta.url),
+  new URL("../../scripts/apply-backend-integration.ts", import.meta.url),
 );
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 function fixture(t) {
@@ -116,7 +116,7 @@ test("concurrent changes and unexpected deletion payloads prevent all mutations"
 test("a later write failure restores previously deleted and replaced files", (t) => {
   const f = fixture(t);
   addDeletion(f);
-  const hook = path.join(f.root, "fail-copy.mts");
+  const hook = path.join(f.root, "fail-copy.ts");
   fs.writeFileSync(
     hook,
     `import fs from 'node:fs';

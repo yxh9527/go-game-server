@@ -1,5 +1,5 @@
-import type { LeaseAccount, CashLeaseInput, CashLeaseRecord } from "./types/session-store-types.ts";
-import type { SessionRedis } from "./types/bus-prod-types.ts";
+import type { LeaseAccount, CashLeaseInput, CashLeaseRecord } from "./types/session-store-types";
+import type { SessionRedis } from "./types/bus-prod-types";
 // Cash-seat reservations are leases, not a wallet or a record of unsettled bets.
 // No expiry is ever applied to the financial ledger itself.
 export const CARRY_TTL_MS = 300_000;

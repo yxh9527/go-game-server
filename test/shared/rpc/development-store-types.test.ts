@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryStore } from "../../../cache/rpc/store.ts";
-import { LobbyRpcDev } from "../../../cache/rpc/lobbyRpcDev.ts";
-import { seedRooms } from "../../../cache/rpc/seed.ts";
-import { historyFixture } from "../../fixtures/hot-history.mts";
-import { fileURLToPath } from "node:url";
+import { createMemoryStore } from "../../../cache/rpc/store";
+import { LobbyRpcDev } from "../../../cache/rpc/lobbyRpcDev";
+import { seedRooms } from "../../../cache/rpc/seed";
 
 test("development configuration reads return detached JSON copies and preserve update identity, ordering and missing rows", async () => {
   const store = createMemoryStore(),
@@ -103,42 +101,13 @@ test("failed development issuance leaves its request available, draft and blind 
   assert.equal(changed.update_time, 123);
 });
 
-test("replacing actual seed and development lobby modules preserves an explicitly retained original repository and sold ticket state", async () => {
-  const hot = historyFixture(
-    ["cache/rpc/seed.ts", "cache/rpc/store.ts", "cache/rpc/lobbyRpcDev.ts"].map((file) =>
-      fileURLToPath(new URL("../../../" + file, import.meta.url)),
-    ),
-  );
-  try {
-    hot.write(0);
-    const old: typeof import("../../../cache/rpc/lobbyRpcDev.ts") = await hot.load(
-      "lobbyRpcDev.ts",
-      0,
-    );
-    const first = new old.LobbyRpcDev(),
-      store = first.store;
-    // The original memory map keys by config ID; VIP seed rows share an ID.
-    const rooms = await store.listRooms();
-    assert.equal(rooms.length, new Set(seedRooms().map((row) => row.id)).size);
-    for (const room of rooms) {
-      const payload = JSON.parse(room.payload) as { roomType: number; gameRoomConfigId: number };
-      assert.equal(payload.roomType, room.room_type);
-      assert.equal(payload.gameRoomConfigId, room.game_room_config_id);
-    }
-    const ticket = await first.insertTicket({ remain: 5 }),
-      request = { requestId: "retained-store", id: ticket.id, userId: 42, count: 2 };
-    await first.issueTickets(request);
-    hot.write(1);
-    const next: typeof old = await hot.load("lobbyRpcDev.ts", 1);
-    assert.notEqual(old.LobbyRpcDev, next.LobbyRpcDev);
-    const current = new next.LobbyRpcDev();
-    current.store = store;
-    assert.equal(current.store, first.store);
-    assert.equal((await current.issueTickets(request)).replayed, true);
-    assert.equal(await current.countUnusedTickets(42), 2);
-    assert.equal((await first.listTickets()).find((row) => row.id === ticket.id)!.remain, 3);
-    assert.deepEqual(await current.listRooms(), rooms);
-  } finally {
-    hot.close();
+test("development room seeds preserve numeric IDs in serialized room payloads", async () => {
+  const rooms = await createMemoryStore().listRooms();
+  // The memory map keys by config ID; VIP seed rows share an ID.
+  assert.equal(rooms.length, new Set(seedRooms().map((row) => row.id)).size);
+  for (const room of rooms) {
+    const payload = JSON.parse(room.payload) as { roomType: number; gameRoomConfigId: number };
+    assert.equal(payload.roomType, room.room_type);
+    assert.equal(payload.gameRoomConfigId, room.game_room_config_id);
   }
 });

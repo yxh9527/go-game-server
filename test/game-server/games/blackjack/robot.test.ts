@@ -4,10 +4,10 @@ import {
   choose,
   actionValues,
   decisionContext,
-} from "../../../../game-server/src/games/blackjack/robot.ts";
-import { BlackjackGame } from "../../../../game-server/src/games/blackjack/BlackjackGame.ts";
-import * as engine from "../../../../game-server/src/games/blackjack/engine.ts";
-import { SEND, STATE } from "../../../../game-server/src/games/blackjack/messages.ts";
+} from "../../../../game-server/src/games/blackjack/robot";
+import { BlackjackGame } from "../../../../game-server/src/games/blackjack/BlackjackGame";
+import * as engine from "../../../../game-server/src/games/blackjack/engine";
+import { SEND, STATE } from "../../../../game-server/src/games/blackjack/messages";
 
 test("issued human cards affect hit/stand EV without accessing the hidden dealer card or shoe", () => {
   const actor = { uid: 1, currentHandIndex: 0, hands: [{ cards: [9, 5], splitHand: false }] };

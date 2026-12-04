@@ -1,5 +1,5 @@
-import type { AdminOperationEditorState, AdminOperationElements } from "./admin-operation-types.ts";
-import type { createAdminFields } from "./admin-forms.ts";
+import type { AdminOperationEditorState, AdminOperationElements } from "./admin-operation-types";
+import type { createAdminFields } from "./admin-forms";
 
 export type AdminSubmitEvent = Pick<Event, "preventDefault">;
 export type AdminSaveElements = Pick<

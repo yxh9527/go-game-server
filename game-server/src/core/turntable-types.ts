@@ -1,11 +1,11 @@
-import type { RoomConfig } from "../../../shared/types.ts";
-import type { BairenRules } from "./bairen-entry-types.ts";
+import type { RoomConfig } from "../../../shared/types";
+import type { BairenRules } from "./bairen-entry-types";
 import type {
   BairenEngineHand,
   BairenEngineTable,
   BairenEngineSettings,
-} from "./bairen-engine-types.ts";
-import type { HundredHistoryRow } from "./hundred-history-types.ts";
+} from "./bairen-engine-types";
+import type { HundredHistoryRow } from "./hundred-history-types";
 export type TurntableKey = "bcbm" | "slwh" | "fqzs" | "mjzl" | "qwby";
 export interface TurntableProfile {
   key: TurntableKey;

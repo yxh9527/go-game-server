@@ -1,17 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../fixtures/hot-history.mts";
-import { createMemoryStore } from "../../cache/rpc/store.ts";
-import { createMatchService } from "../../match/src/services/match.ts";
-import { createTournaments } from "../../match/src/tournaments.ts";
-import type { GameRuntime } from "../../shared/types.ts";
-import type { DevelopmentTournamentMemory } from "../../cache/match/store-types.ts";
+import { createMemoryStore } from "../../cache/rpc/store";
+import { createMatchService } from "../../match/src/services/match";
+import { createTournaments } from "../../match/src/tournaments";
+import type { GameRuntime } from "../../shared/types";
+import type { DevelopmentTournamentMemory } from "../../cache/match/store-types";
 import type {
   MatchPlayerGateway,
   MatchHistoryScope,
   MatchMainRuntime,
-} from "../../match/src/tournament-service-types.ts";
+} from "../../match/src/tournament-service-types";
 
 async function fixture() {
   const now = Date.UTC(2026, 11, 3),
@@ -34,7 +32,6 @@ async function fixture() {
   };
   const runtime: GameRuntime & { tournamentMemory?: DevelopmentTournamentMemory } = {
     env: "dev",
-    hotVersion: "tournament-main-types",
     clock: () => now,
     store,
     config: {},
@@ -107,11 +104,8 @@ test("main service contracts reject unvalidated history and identity values befo
   void verify;
 });
 
-test("real main-module replacement lets an accepted identity query finish with its original gateway and rejects later mismatched identities", async () => {
-  const hot = historyFixture([
-      fileURLToPath(new URL("../../match/src/tournaments.ts", import.meta.url)),
-    ]),
-    x = await fixture();
+test("tournament authentication lets an accepted identity query finish with its original gateway and rejects later mismatched identities", async () => {
+  const x = await fixture();
   let release!: () => void, accepted!: () => void;
   const gate = new Promise<void>((resolve) => {
       release = resolve;
@@ -126,15 +120,10 @@ test("real main-module replacement lets an accepted identity query finish with i
     return { agentId: 7, userName: "original-player", avatar };
   };
   try {
-    hot.write(0);
-    const old: typeof import("../../match/src/tournaments.ts") = await hot.load(0, 0),
-      first = await old.createTournaments(x.runtime, x.matches),
+    const first = await createTournaments(x.runtime, x.matches),
       pending = first.identify({ userId: "42", token: "original-token" });
     await started;
-    hot.write(1);
-    const next: typeof old = await hot.load(0, 1);
-    assert.notEqual(old.createTournaments, next.createTournaments);
-    const current = await next.createTournaments(x.runtime, x.matches);
+    const current = await createTournaments(x.runtime, x.matches);
     release();
     assert.deepEqual(await pending, { userId: 42, agentId: 7, name: "original-player", avatar });
     assert.deepEqual(x.auth, [{ token: "original-token", uid: 42 }]);
@@ -143,7 +132,6 @@ test("real main-module replacement lets an accepted identity query finish with i
     assert.equal(x.moneyCalls, 0);
   } finally {
     release();
-    hot.close();
   }
 });
 
@@ -200,11 +188,8 @@ test("development history reads original registrations with trusted scope, witho
   assert.equal(query.currency, "USD");
 });
 
-test("production history queries across real main replacement use the original gateway result and never read local matches", async () => {
-  const hot = historyFixture([
-      fileURLToPath(new URL("../../match/src/tournaments.ts", import.meta.url)),
-    ]),
-    x = await fixture();
+test("production history queries use the original gateway result and never read local matches", async () => {
+  const x = await fixture();
   x.runtime.env = "prod";
   let release!: () => void, accepted!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -225,9 +210,7 @@ test("production history queries across real main replacement use the original g
   x.store.listMatches = async () =>
     assert.fail("production history must not enumerate local matches");
   try {
-    hot.write(0);
-    const old: typeof import("../../match/src/tournaments.ts") = await hot.load(0, 0),
-      first = await old.createTournaments(x.runtime, x.matches);
+    const first = await createTournaments(x.runtime, x.matches);
     const query = {
         kind: "matches",
         startTime: 100,
@@ -239,10 +222,6 @@ test("production history queries across real main replacement use the original g
       },
       pending = first.history({ userId: 42, agentId: 7 }, query);
     await started;
-    hot.write(1);
-    const next: typeof old = await hot.load(0, 1);
-    assert.notEqual(old.createTournaments, next.createTournaments);
-    await next.createTournaments(x.runtime, x.matches);
     release();
     assert.equal(await pending, result);
     assert.deepEqual(queries, [{ ...query, userId: 42, agentId: 7, currency: "EUR" }]);
@@ -250,6 +229,5 @@ test("production history queries across real main replacement use the original g
     assert.equal(x.runtime.tournamentMemory, undefined);
   } finally {
     release();
-    hot.close();
   }
 });

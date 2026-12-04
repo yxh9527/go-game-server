@@ -4,13 +4,13 @@ import type {
   ServiceConfig,
   GameKind,
   GameServerNode,
-} from "../../shared/types.ts";
+} from "../../shared/types";
 import type {
   ControlSession,
   ControlSocket,
   ControlCredentials,
   ControlIdentity,
-} from "./session-control-types.ts";
+} from "./session-control-types";
 
 /** Identity and credentials are interpreted only by the existing login checks. */
 export interface RoomLoginRequest extends ControlCredentials, ControlIdentity {
@@ -59,20 +59,20 @@ export interface RoomLoginRuntime {
   };
   wallet: { load(session: RoomLoginSession): unknown | PromiseLike<unknown> };
   registry: { getTable(roomId: number, agentId: number): { roomType?: number } | null };
-  findConfig: typeof import("./registry.ts").findConfig;
+  findConfig: typeof import("./registry").findConfig;
   log: { error(...values: unknown[]): void; info?(...values: unknown[]): void };
 }
 export interface RoomLoginContext {
   runtime: GameRuntime;
   sessions: Pick<
-    ReturnType<typeof import("./session-control.ts").createSessionControl>,
+    ReturnType<typeof import("./session-control").createSessionControl>,
     "begin" | "identity" | "beginAttempt" | "accept"
   >;
   gameOf(roomType: number): { kind: GameKind } | null | undefined;
   hundredOwner(agentId: number): Promise<GameServerNode>;
-  assertHundredAgentOwner: typeof import("../../shared/game-server-routing.ts").assertHundredAgentOwner;
-  gameServerForRoom: typeof import("../../shared/game-server-routing.ts").gameServerForRoom;
-  gameServerSlot: typeof import("../../shared/game-server-routing.ts").gameServerSlot;
-  PUSH: Pick<typeof import("./messages.ts").PUSH, "ROOM_LOGIN">;
+  assertHundredAgentOwner: typeof import("../../shared/game-server-routing").assertHundredAgentOwner;
+  gameServerForRoom: typeof import("../../shared/game-server-routing").gameServerForRoom;
+  gameServerSlot: typeof import("../../shared/game-server-routing").gameServerSlot;
+  PUSH: Pick<typeof import("./messages").PUSH, "ROOM_LOGIN">;
   send(socket: ControlSocket, messageId: number, payload?: unknown): unknown;
 }

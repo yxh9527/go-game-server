@@ -5,9 +5,9 @@ import http from "node:http";
 import vm from "node:vm";
 import express from "express";
 import { parse } from "acorn";
-import { mountWeb, publicWsHost, publicHundredWsHost } from "../../hall/src/web.ts";
-import { browserEndpoints, clientEndpointScript } from "../../shared/client-version.ts";
-import { toClientMatch } from "../../hall/src/to-client.ts";
+import { mountWeb, publicWsHost, publicHundredWsHost } from "../../hall/src/web";
+import { browserEndpoints, clientEndpointScript } from "../../shared/client-version";
+import { toClientMatch } from "../../hall/src/to-client";
 
 const config = {
   game_server: "127.0.0.1:11041",

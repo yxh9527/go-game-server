@@ -1,4 +1,4 @@
-import type { RoomConfig } from "../../../../shared/types.ts";
+import type { RoomConfig } from "../../../../shared/types";
 import type {
   ZjhTable,
   ZjhSeat,
@@ -6,32 +6,14 @@ import type {
   ZjhTableContext,
   ZjhCreatedTable,
   ZjhRoomInfo,
-} from "./types.ts";
-import { rel } from "../../rel.ts";
+} from "./types";
 
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { SEND, PUSH } = await rel<typeof import("../../messages.ts")>(
-  import.meta.url,
-  "../../messages.ts",
-  v,
-);
-const { ZJH_SEND } = await rel<typeof import("./messages.ts")>(import.meta.url, "./messages.ts", v);
-const { default: config, roomRules } = await rel<typeof import("./config.ts")>(
-  import.meta.url,
-  "./config.ts",
-  v,
-);
-const { SeatGame } = await rel<typeof import("../../core/SeatGame.ts")>(
-  import.meta.url,
-  "../../core/SeatGame.ts",
-  v,
-);
-const engine = await rel<typeof import("./engine.ts")>(import.meta.url, "./engine.ts", v);
-const { queryNativeHistory } = await rel<typeof import("../../core/game-history.ts")>(
-  import.meta.url,
-  "../../core/game-history.ts",
-  v,
-);
+const { SEND, PUSH } = await import("../../messages");
+const { ZJH_SEND } = await import("./messages");
+const { default: config, roomRules } = await import("./config");
+const { SeatGame } = await import("../../core/SeatGame");
+const engine = await import("./engine");
+const { queryNativeHistory } = await import("../../core/game-history");
 
 export class ZjhGame extends SeatGame<ZjhTable> {
   declare config: typeof config;

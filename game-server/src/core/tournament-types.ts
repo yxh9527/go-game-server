@@ -4,11 +4,11 @@ import type {
   RoomState,
   PlayerSession,
   ServiceConfig,
-} from "../../../shared/types.ts";
+} from "../../../shared/types";
 import type {
   TournamentBlindConfig,
   TournamentClock,
-} from "../../../shared/tournament-blinds-types.ts";
+} from "../../../shared/tournament-blinds-types";
 
 export interface TournamentGameConfig extends TournamentBlindConfig {
   initPoint: number;
@@ -172,7 +172,6 @@ export interface TournamentGame {
 }
 export interface TournamentGameRuntime {
   env?: string;
-  hotVersion?: string | number;
   clock?: () => number;
   gameServerDraining?: unknown;
   tournamentRooms?: TournamentGameState;

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BusRpcProd } from "../../../shared/rpc/implementations/prod/busRpcProd.ts";
-import { prodDeps, setProdDeps } from "../../../shared/rpc/implementations/prod/prodDeps.ts";
+import { BusRpcProd } from "../../../shared/rpc/implementations/prod/busRpcProd";
+import { prodDeps, setProdDeps } from "../../../shared/rpc/implementations/prod/prodDeps";
 import {
   createGameSessionStore,
   createInMemoryGameSessionBackend,
-} from "../../../shared/rpc/game-session-store.ts";
-import { temporaryRedis } from "../../fixtures/temporary-redis.ts";
+} from "../../../shared/rpc/game-session-store";
+import { temporaryRedis } from "../../fixtures/temporary-redis";
 
 test("a production bus without Redis retains cache misses and rejects lease/session ownership operations", async () => {
   const previous = prodDeps.redis;

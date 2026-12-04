@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node src/boot.ts",
-    "test": "node ../test/run.ts match"
+    "start": "node --import tsx src/boot.ts",
+    "test": "node --import tsx ../test/run.ts match"
   }
 }

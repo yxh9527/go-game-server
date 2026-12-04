@@ -1,9 +1,9 @@
-import { fixtureGameContext } from "../../fixtures/game-context.ts";
-import type { PlayerSession } from "../../../shared/types.ts";
+import { fixtureGameContext } from "../../fixtures/game-context";
+import type { PlayerSession } from "../../../shared/types";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { HundredGame } from "../../../game-server/src/core/HundredGame.ts";
-import { SEND, PUSH } from "../../../game-server/src/messages.ts";
+import { HundredGame } from "../../../game-server/src/core/HundredGame";
+import { SEND, PUSH } from "../../../game-server/src/messages";
 
 class DemoHundred extends HundredGame {
   constructor() {

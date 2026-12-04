@@ -6,9 +6,9 @@ import fs from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { WebSocketServer } from "ws";
-import { temporaryRedis } from "../fixtures/temporary-redis.ts";
-import { createGameServerDirectory } from "../../shared/game-server-routing.ts";
-import { encodeFrame, decodeFrame } from "../../game-server/src/codec.ts";
+import { temporaryRedis } from "../fixtures/temporary-redis";
+import { createGameServerDirectory } from "../../shared/game-server-routing";
+import { encodeFrame, decodeFrame } from "../../game-server/src/codec";
 
 test("deployment CLI validates real HTTP/Redis/WS routes, detects redirects and does not send player or financial requests", async (t) => {
   const redis = await temporaryRedis(t);
@@ -86,7 +86,7 @@ test("deployment CLI validates real HTTP/Redis/WS routes, detects redirects and 
     new Promise<any>((resolve: (value?: any) => void, reject) => {
       const child = spawn(
         process.execPath,
-        [path.join(root, "docker/validate-deployment.cts"), temporary],
+        [path.join(root, "docker/validate-deployment.ts"), temporary],
         { windowsHide: true },
       );
       let output = "",

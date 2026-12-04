@@ -46,9 +46,9 @@ Docker 默认启动四个 game-server。普通棋牌按桌承载，单场比赛�
 
 ## 3. 首次切换
 
-从旧单实例或固定 slot 版切换到动态目录版，需要维护窗口：停止新入桌和新比赛，等待旧牌局、比赛结束，确认无未完成的带入责任，再升级启动器、CJS 清单和业务模块。不能把旧进程的内存桌直接转换成新目录归属。
+从旧单实例或固定 slot 版切换到动态目录版，需要维护窗口：停止新入桌和新比赛，等待旧牌局、比赛结束，确认无未完成的带入责任，再部署完整生产包。不能把旧进程的内存桌直接转换成新目录归属。
 
-如果旧版在 11041 同时提供 HTTP/WS，即使已使用动态目录，本次拆分监听仍需维护窗口：协调游戏服与 hall/match 的配置和进程、Compose 端口映射和平台上游切换。保留公开 URL、原 HTTP 端口和 Redis 目录。详见 [Docker 部署的维护流程](Docker部署.md#7-配置更新和热更新)。
+如果旧版在 11041 同时提供 HTTP/WS，即使已使用动态目录，本次拆分监听仍需维护窗口：协调游戏服与 hall/match 的配置和进程、Compose 端口映射和平台上游切换。保留公开 URL、原 HTTP 端口和 Redis 目录。详见 [Docker 部署的维护流程](Docker部署.md#7-版本发布和配置更新)。
 
 仍使用固定多实例槽位（`game_server_directory: false`）的部署，修改内部地址会触发旧拓扑指纹保护。应在同一维护窗口排空后按本节迁移到动态目录，并保留实际旧槽位数量，不能仅修改端口后启动。
 
@@ -149,16 +149,16 @@ Compose 当前日志策略每容器最多约 100MB（20MB × 5），需要长期
 
 ```sh
 npm test
-node --test test/shared/game-server-directory.test.ts test/game-server/directory-room-pool.test.ts test/match/distributed-tables.test.ts test/hall/distributed-room-route.test.ts
-node test/performance/game-server-load.mts --instances=2 --clients=128 --seconds=5 --output=load-result.json
+node --import tsx --test test/shared/game-server-directory.test.ts test/game-server/directory-room-pool.test.ts test/match/distributed-tables.test.ts test/hall/distributed-room-route.test.ts
+node --import tsx test/performance/game-server-load.ts --instances=2 --clients=128 --seconds=5 --output=load-result.json
 docker compose exec hall node /usr/local/lib/gogame-validate.cjs /Server
 ```
 
 Redis 集成测试启动全新、仅回环监听且不持久化的临时 Redis，从不连接业务 Redis；需安装 redis-server 或通过 `GOGAME_TEST_REDIS_SERVER` 指向测试程序，否则会明确 skip。Windows 本次使用 Microsoft 存档版 3.0.504 验证实际 Lua/租约/原子序列，生产 Redis 版本仍需在部署环境验证。
 
-覆盖在线发现、并发房号、旧索引迁移、排空、跨实例比赛分桌/迁桌、暂停、晚报名/复活、丢回执防重、热更新、故障作废和原路全额退款。测试钱包用于验证流程，不替代真实后端支付验收。
+覆盖在线发现、并发房号、旧索引迁移、排空、跨实例比赛分桌/迁桌、暂停、晚报名/复活、丢回执防重、故障作废和原路全额退款。测试钱包用于验证流程，不替代真实后端支付验收。
 
-百人新增覆盖：不同代理落不同实例；并发请求固定同一归属；同一玩法只建一房；同代理玩家共享期号、路单及开奖结果；普通主桌和代理辅助连接跨节点配对；错误实例不能重复建房；扩容不移动原代理；原归属离线拒绝替代开奖。运行 `node --test test/game-server/hundred-agent-routing.test.ts` 使用隔离 Redis 验证。完整行为见 [百人代理归属与单玩法唯一房间](协议/游戏/百人代理归属与单玩法唯一房间.md)。
+百人新增覆盖：不同代理落不同实例；同代理只落一个实例；同代理同游戏同玩法只建一房；同代理玩家共享期号、倒计时、开奖结果和路单；普通主桌和代理辅助连接跨节点配对；错误实例不能重复建房；扩容不移动原代理；原归属离线拒绝替代开奖。运行 `node --import tsx --test test/game-server/hundred-agent-routing.test.ts` 使用隔离 Redis 验证。完整行为见 [百人代理归属与单玩法唯一房间](协议/游戏/百人代理归属与单玩法唯一房间.md)。
 
 压测脚本启动独立 Node 进程和真实 WS/业务 handler，测旁观连接与心跳吞吐、延迟、CPU、RSS、事件循环延迟。它使用 dev 身份和钱包，没有真实下注结算，不代表线上用户容量。实测记录见 [多实例验证记录](多实例验证记录-2026-12-01.md)。
 

@@ -1,13 +1,14 @@
-import type { RoomState, PlayerSession, GameRuntime } from "../../shared/types.ts";
+import type { RoomState, PlayerSession, GameRuntime } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { zjhPlayerActions, zjhRecordActions } from "../../shared/native-player-actions.ts";
-import { playerPanelPersistedRecords, playerPanelStatistics } from "../../shared/player-panel.ts";
-import { createPlayerPanel } from "../../game-server/src/core/player-panel.ts";
-import { createRegistry } from "../../game-server/src/registry.ts";
-import { installUserCenter } from "../../game-server/src/core/user-center.ts";
-import { importHotModule } from "../../shared/hot-import.ts";
-import { seedRooms } from "../../cache/rpc/seed.ts";
+import { zjhPlayerActions, zjhRecordActions } from "../../shared/native-player-actions";
+import { playerPanelPersistedRecords, playerPanelStatistics } from "../../shared/player-panel";
+import { createPlayerPanel } from "../../game-server/src/core/player-panel";
+import { createRegistry } from "../../game-server/src/registry";
+import { installUserCenter } from "../../game-server/src/core/user-center";
+import { seedRooms } from "../../cache/rpc/seed";
+import * as zjhModule from "../../game-server/src/games/zjh/index";
+import * as engineModule from "../../game-server/src/games/zjh/engine";
 
 const action = (operationType, bet, uid = 42) => ({
   uid,
@@ -172,14 +173,8 @@ test("production profile validates data-center action counters and leaves old ev
 });
 
 test("an actual accepted ZJH call then fold produces behavior flags from the completed hand", async () => {
-  const { default: game } = await importHotModule(
-    new URL("../../game-server/src/games/zjh/index.ts", import.meta.url).href,
-    "zjh-action-report",
-  );
-  const engine = await importHotModule(
-    new URL("../../game-server/src/games/zjh/engine.ts", import.meta.url).href,
-    "zjh-action-report",
-  );
+  const { default: game } = zjhModule;
+  const engine = engineModule;
   const row = seedRooms().find((row) => Number(row.room_type) === 25),
     table = game.createTable(700001, 25, row),
     registry = createRegistry();
@@ -190,7 +185,7 @@ test("an actual accepted ZJH call then fold produces behavior flags from the com
   );
   const runtime: GameRuntime = { env: "dev", registry, log: { error() {} } };
   installUserCenter(runtime);
-  registry.setTable(table.roomId, table, 7, "zjh");
+  registry.setTable(table.roomId, table as unknown as RoomState, 7, "zjh");
   const io = { env: "dev", broadcast() {}, send() {}, sendUser() {}, forEachPlayer() {} };
   engine.beginHand(io, table);
   const actor = table.hand.actorUid;

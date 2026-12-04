@@ -1,7 +1,7 @@
-import type { GameKind } from "../../../shared/types.ts";
-import type { GameTableSeed, GameContext, TableContext } from "./game-types.ts";
-import type { SeatFundingSession } from "./seat-funding-types.ts";
-import type { HundredRobotTable } from "./robot-types.ts";
+import type { GameKind } from "../../../shared/types";
+import type { GameTableSeed, GameContext, TableContext } from "./game-types";
+import type { SeatFundingSession } from "./seat-funding-types";
+import type { HundredRobotTable } from "./robot-types";
 
 export interface HundredPhase {
   state: number;

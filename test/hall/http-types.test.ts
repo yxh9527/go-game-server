@@ -4,21 +4,17 @@ import type { TestContext } from "node:test";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Application } from "express";
-import { fileURLToPath } from "node:url";
-import { createApp } from "../../hall/src/create-app.ts";
-import { createMatchStore, createRoomStore } from "../../hall/src/store.ts";
-import type { GameRuntime } from "../../shared/types.ts";
+import { createApp } from "../../hall/src/create-app";
+import { createMatchStore, createRoomStore } from "../../hall/src/store";
+import type { GameRuntime } from "../../shared/types";
 import type {
   HallHttpRuntime,
   HallHttpRequest,
   HallHttpBody,
   HallHttpProfile,
-  HallDevelopmentConfigs,
   HallDevelopmentRecords,
-} from "../../hall/src/http-types.ts";
-import * as devConfigs from "../../cache/rpc/room-configs.ts";
-import * as devRecords from "../../cache/hall/record-detail.ts";
-import { historyFixture } from "../fixtures/hot-history.mts";
+} from "../../hall/src/http-types";
+import * as devRecords from "../../cache/hall/record-detail";
 
 function fixture() {
   const errors: unknown[][] = [],
@@ -27,7 +23,6 @@ function fixture() {
     roomStore = createRoomStore();
   const runtime: HallHttpRuntime = {
     env: "prod",
-    hotVersion: "http-old",
     config: {},
     matchStore: store,
     roomStore,
@@ -73,9 +68,7 @@ async function listen(t: TestContext, current: () => Application) {
 }
 
 test("hall HTTP contracts retain unknown caller fields and match actual development module exports", () => {
-  const config: HallDevelopmentConfigs = devConfigs,
-    records: HallDevelopmentRecords = devRecords;
-  assert.equal(typeof config.refreshRoomConfigs, "function");
+  const records: HallDevelopmentRecords = devRecords;
   assert.equal(typeof records.getDevHoldemRecordDetail, "function");
   const verify = (request: HallHttpRequest, body: HallHttpBody, profile: HallHttpProfile) => {
     // @ts-expect-error Express does not validate arbitrary query values as numeric IDs.
@@ -194,9 +187,8 @@ test("typed HTTP middleware retains preflight, original JSON parse error handlin
   assert.equal(f.auth.length, 0);
 });
 
-test("real hall HTTP app replacement retains the resident listener and stores while an old authenticated request completes once", async (t) => {
-  const f = fixture(),
-    hot = historyFixture([fileURLToPath(new URL("../../hall/src/create-app.ts", import.meta.url))]);
+test("hall serves health while a player profile request waits for authentication", async (t) => {
+  const f = fixture();
   let release!: () => void, accepted!: () => void;
   const gate = new Promise<void>((resolve) => (release = resolve)),
     started = new Promise<void>((resolve) => (accepted = resolve));
@@ -205,22 +197,13 @@ test("real hall HTTP app replacement retains the resident listener and stores wh
     await gate;
     return { agentId: 7, userName: "old request", currency: { symbol: "CNY" } };
   };
-  let app!: Application;
+  const app = await createApp(f.runtime as GameRuntime);
   try {
-    hot.write(0);
-    const old: typeof import("../../hall/src/create-app.ts") = await hot.load(0, 0);
-    app = await old.createApp(f.runtime as GameRuntime);
-    const previous = app,
-      server = await listen(t, () => app);
+    const server = await listen(t, () => app);
     const pending = server.query({ op: "53", userId: "42", token: "issued" });
     await started;
-    f.runtime.hotVersion = "http-new";
-    hot.write(1);
-    const next: typeof import("../../hall/src/create-app.ts") = await hot.load(0, 1);
-    assert.notEqual(old.createApp, next.createApp);
-    app = await next.createApp(f.runtime as GameRuntime);
     const health = await (await fetch(server.origin + "/health")).json();
-    assert.equal(health.data.hotVersion, "http-new");
+    assert.deepEqual(health.data, { service: "hall", env: "prod", matches: 0, rooms: 0 });
     release();
     const finished = await pending;
     assert.equal(finished.body.msgCode, 200);
@@ -228,15 +211,9 @@ test("real hall HTTP app replacement retains the resident listener and stores wh
     assert.equal(f.auth.length, 1);
     assert.equal(f.runtime.matchStore, f.store);
     assert.equal(f.runtime.roomStore, f.roomStore);
-    app = previous;
-    assert.equal(
-      (await (await fetch(server.origin + "/health")).json()).data.hotVersion,
-      "http-old",
-    );
     assert.equal(server.server.listening, true);
     assert.equal(f.errors.length, 0);
   } finally {
     release();
-    hot.close();
   }
 });

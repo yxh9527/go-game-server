@@ -1,4 +1,4 @@
-import type { ServiceConfig } from "../types.ts";
+import type { ServiceConfig } from "../types";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

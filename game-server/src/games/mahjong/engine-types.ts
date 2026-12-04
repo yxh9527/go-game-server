@@ -1,7 +1,7 @@
-import type { GameSend } from "../../core/game-types.ts";
-import type { FairIO } from "../../core/fair-types.ts";
-import type { UserInfo } from "../../core/member.ts";
-import type { HuContext, HuResult, MahjongMeld } from "./hand.ts";
+import type { GameSend } from "../../core/game-types";
+import type { FairIO } from "../../core/fair-types";
+import type { UserInfo } from "../../core/member";
+import type { HuContext, HuResult, MahjongMeld } from "./hand";
 import type {
   MahjongRules,
   MahjongTable,
@@ -10,7 +10,7 @@ import type {
   MahjongHuRecord,
   MahjongResult,
   MahjongResultRow,
-} from "./entry-types.ts";
+} from "./entry-types";
 export interface MahjongIO extends FairIO {
   send?(socket: unknown, id: number, payload?: unknown): void;
   forEachPlayer?(visit: (session: MahjongSession) => void): void;

@@ -1,11 +1,11 @@
-import type { RoomConfig } from "../../types.ts";
-import type { WireObject } from "../../wire-value.ts";
-import type { FinanceGameRoute } from "../game-routes.ts";
+import type { RoomConfig } from "../../types";
+import type { WireObject } from "../../wire-value";
+import type { FinanceGameRoute } from "../game-routes";
 import type {
   StorageTransport,
   StorageMatchDocument,
   StorageMatchWork,
-} from "./storage-transport-types.ts";
+} from "./storage-transport-types";
 
 /** These are existing data-center result contracts, not JSON validators.
  * Configuration metadata retains its original wire values until interpreted. */

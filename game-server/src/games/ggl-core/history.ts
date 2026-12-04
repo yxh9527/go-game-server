@@ -6,11 +6,9 @@ import type {
   ScratchHistoryAccount,
   ScratchHistoryResult,
   ScratchHistoryWin,
-} from "./history-types.ts";
+} from "./history-types";
 import { createHash } from "node:crypto";
-import { rel } from "../../rel.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { prizeFromMask } = await rel<typeof import("./rules.ts")>(import.meta.url, "./rules.ts", v);
+const { prizeFromMask } = await import("./rules");
 const TTL_SECONDS = 180,
   WINDOW_MS = 31 * 86400000;
 function parse(value: unknown): unknown {

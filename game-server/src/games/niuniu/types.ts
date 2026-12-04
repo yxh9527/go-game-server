@@ -1,11 +1,11 @@
-import type { RoomConfig } from "../../../../shared/types.ts";
-import type { GameContext, TableContext } from "../../core/game-types.ts";
-import type { SeatDisplayMember } from "../../core/member.ts";
-import type { NiuHand } from "./hand.ts";
-import type { roomRules } from "./config.ts";
-import type { SeatCreationState } from "../../core/room-types.ts";
-import type { SeatRoomInfo } from "../../core/seat-protocol-types.ts";
-import type { NiuniuGame } from "./NiuniuGame.ts";
+import type { RoomConfig } from "../../../../shared/types";
+import type { GameContext, TableContext } from "../../core/game-types";
+import type { SeatDisplayMember } from "../../core/member";
+import type { NiuHand } from "./hand";
+import type { roomRules } from "./config";
+import type { SeatCreationState } from "../../core/room-types";
+import type { SeatRoomInfo } from "../../core/seat-protocol-types";
+import type { NiuniuGame } from "./NiuniuGame";
 
 export type NiuniuRoomRules = ReturnType<typeof roomRules>;
 export type NiuniuStage = "grab" | "banker" | "bet" | "show";

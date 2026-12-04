@@ -1,11 +1,11 @@
-import type { RoomConfig } from "../../../../shared/types.ts";
-import type { GameContext, TableContext } from "../../core/game-types.ts";
-import type { SeatDisplayMember, publicSeat, publicObserver } from "../../core/member.ts";
-import type { BlackjackRank } from "./hand.ts";
-import type { roomRules } from "./config.ts";
-import type { SeatCreationState } from "../../core/room-types.ts";
-import type { BlackjackGame } from "./BlackjackGame.ts";
-import type { FairTable } from "../../core/fair-types.ts";
+import type { RoomConfig } from "../../../../shared/types";
+import type { GameContext, TableContext } from "../../core/game-types";
+import type { SeatDisplayMember, publicSeat, publicObserver } from "../../core/member";
+import type { BlackjackRank } from "./hand";
+import type { roomRules } from "./config";
+import type { SeatCreationState } from "../../core/room-types";
+import type { BlackjackGame } from "./BlackjackGame";
+import type { FairTable } from "../../core/fair-types";
 
 export type BlackjackRules = ReturnType<typeof roomRules>;
 export type BlackjackState = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;

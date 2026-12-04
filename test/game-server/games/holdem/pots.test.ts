@@ -1,13 +1,9 @@
-import { importHotModule } from "../../../../shared/hot-import.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-const { awardPots } = await importHotModule(
-  new URL("../../../../game-server/src/games/holdem/pots.ts", import.meta.url).href,
-  "pricing-selected-test/game-server/games/holdem/pots.test.ts",
-);
+import { awardPots } from "../../../../game-server/src/games/holdem/pots";
 
-function settle(rows, bankerId = 1) {
-  const players = rows.map(([uid, totalBet, rank, folded = false]: any[], pos) => ({
+function settle(rows: [uid: number, totalBet: number, rank: number, folded?: boolean][], bankerId = 1) {
+  const players = rows.map(([uid, totalBet, rank, folded = false], pos) => ({
     uid,
     totalBet,
     rank,

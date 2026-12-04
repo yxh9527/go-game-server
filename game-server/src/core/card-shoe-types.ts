@@ -1,5 +1,5 @@
-import type { PlayerSession, RoomState } from "../../../shared/types.ts";
-import type { GameContext, TableContext, TableIO } from "./game-types.ts";
+import type { PlayerSession, RoomState } from "../../../shared/types";
+import type { GameContext, TableContext, TableIO } from "./game-types";
 import type {
   HundredSettings,
   HundredTable,
@@ -7,8 +7,8 @@ import type {
   HundredBet,
   HundredPhase,
   HundredRequest,
-} from "./hundred-types.ts";
-import type { TableOwnerConfig, TableOwnerState } from "./hundred-table-owner-types.ts";
+} from "./hundred-types";
+import type { TableOwnerConfig, TableOwnerState } from "./hundred-table-owner-types";
 
 export interface CardShoeSettings extends HundredSettings, TableOwnerConfig {
   modeNames: Readonly<Record<number, string>>;
@@ -86,7 +86,6 @@ export interface CardShoeSnapshot extends Record<string, unknown> {
 /** Each reviewed game supplies the engine for its own resident table. Public
  * legacy entry points interpret RoomState separately; this is not validation. */
 export interface CardShoeEngine<
-  TConfig extends CardShoeSettings = CardShoeSettings,
   TTable extends CardShoeTable = CardShoeTable,
 > {
   makeShoe(decks: number): number[];
@@ -100,7 +99,6 @@ export interface CardShoeEngine<
   prepareHand(io: TableIO, table: TTable): unknown;
   applyCycle(io: TableIO, table: TTable, cycle: number): void | Promise<unknown>;
   phasesFor(table: TTable): HundredPhase[];
-  migrateTable(table: TTable, config: TConfig): void;
   roadSnapshot(table: TTable): Record<number, unknown>;
   publicState(table: TTable): Record<string, unknown>;
 }

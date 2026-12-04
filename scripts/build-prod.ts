@@ -1,16 +1,13 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { stripTypeScriptTypes } from "node:module";
-import { compileCjs } from "./compile-cjs.ts";
-import * as factories from "../shared/hot-entry-factory.ts";
-import { residentModuleFiles } from "../shared/hot-loader.ts";
+import { compileCjs, compileSyncCjs } from "./compile-cjs";
 import type {
   CjsManifest,
   ProductionBuildOptions,
   ProductionBuildManifest,
   ProductionPackage,
-} from "./cjs-types.cts";
+} from "./cjs-types";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const services = ["hall", "client-web", "game-server", "match"];
@@ -85,21 +82,8 @@ export async function buildProduction({
   const compilationFiles = new Set<string>(sourceFiles);
   const compiledName = (file: string): string => file.replace(/\.[cm]?[jt]s$/, ".cjs");
   const relativeName = (file: string): string => path.relative(root, file).replaceAll("\\", "/");
-  const groups: Record<string, string[]> = Object.fromEntries(
-    Object.entries(factories)
-      .filter(([, value]) => Array.isArray(value))
-      .map(([name, files]) => [
-        name,
-        (files as readonly string[]).map((file) => compiledName(relativeName(file))),
-      ]),
-  );
   const cjsManifest: CjsManifest = {
     modules: sourceFiles.map((file) => compiledName(relativeName(file))),
-    resident: residentModuleFiles.map((file) =>
-      compiledName(path.relative(root.toLowerCase(), file).replaceAll("\\", "/")),
-    ),
-    collectible: groups.collectibleModuleFiles,
-    groups,
   };
   const write = async (file: string, content: string): Promise<void> => {
     await fs.mkdir(path.dirname(path.join(destination, file)), { recursive: true });
@@ -116,16 +100,10 @@ export async function buildProduction({
       for (const item of await fs.readdir(source)) await copy(relativePath + "/" + item);
     } else if (stat.isFile()) {
       if (compilationFiles.has(source) && relativePath.endsWith(".ts")) {
-        const name = path.basename(relativePath, ".ts");
-        const shim =
-          relativePath.startsWith("shared/") &&
-          ["hot-import", "hot-loader", "hot-source-pins", "hot-entry-factory"].includes(name);
-        const contents = shim
-          ? `"use strict";module.exports={imports:[],execute:async()=>require('./cjs-runtime.cjs').compatibility(${JSON.stringify(name)})};\n`
-          : compileCjs(await fs.readFile(source, "utf8"), source, {
-              root,
-              files: compilationFiles,
-            });
+        const contents = compileCjs(await fs.readFile(source, "utf8"), source, {
+          root,
+          files: compilationFiles,
+        });
         await write(compiledName(relativePath), contents);
         return;
       }
@@ -144,32 +122,31 @@ export async function buildProduction({
   }
   await copy("shared");
   await copy("scripts/prod.ts");
+  const runtimeFile = "scripts/cjs-runtime.ts";
   await write(
     "shared/cjs-runtime.cjs",
-    stripTypeScriptTypes(await fs.readFile(path.join(root, "scripts/cjs-runtime.cts"), "utf8"), {
-      mode: "strip",
-    }),
+    compileSyncCjs(await fs.readFile(path.join(root, runtimeFile), "utf8"), runtimeFile),
   );
   await write("shared/cjs-manifest.json", JSON.stringify(cjsManifest, null, 2) + "\n");
-  const ecosystem = stripTypeScriptTypes(
-    await fs.readFile(path.join(root, "ecosystem.config.cts"), "utf8"),
-    { mode: "strip" },
-  );
+  const ecosystemFile = "ecosystem.config.ts";
+  const ecosystem = await fs.readFile(path.join(root, ecosystemFile), "utf8");
   if (!ecosystem.includes("const developmentEnabled = true;"))
     throw new Error("Missing ecosystem production build switch");
   await write(
     "ecosystem.config.cjs",
-    ecosystem
-      .replace("const developmentEnabled = true;", "const developmentEnabled = false;")
-      .replace(/(["'])src\1\s*,\s*(["'])boot\.ts\2/, '"src", "boot.cjs"'),
+    compileSyncCjs(
+      ecosystem
+        .replace("const developmentEnabled = true;", "const developmentEnabled = false;")
+        .replace(/(["'])src\1\s*,\s*(["'])boot\.ts\2/, '"src", "boot.cjs"'),
+      ecosystemFile,
+    ),
   );
   if (includeStatic) await copy("static");
   for (const helper of ["healthcheck", "export-production", "validate-deployment"]) {
+    const sourceFile = `docker/${helper}.ts`;
     await write(
       "docker/" + helper + ".cjs",
-      stripTypeScriptTypes(await fs.readFile(path.join(root, "docker", helper + ".cts"), "utf8"), {
-        mode: "strip",
-      }),
+      compileSyncCjs(await fs.readFile(path.join(root, sourceFile), "utf8"), sourceFile),
     );
   }
   const pkg = JSON.parse(
@@ -186,7 +163,7 @@ export async function buildProduction({
   await copy(".npmrc");
   await write(
     "DEPLOY.md",
-    "# Production bundle\n\nInstall dependencies with npm ci --omit=dev and install the PM2 CLI on the deployment host. Configure all four services and their credentials in the exported ecosystem.config.cjs before starting PM2. No service config.yaml files are generated.\n\nAll first-party server JavaScript is compiled to asynchronous CommonJS factories (.cjs). PM2 entries point to src/boot.cjs and service npm commands use scripts/prod.cjs. Browser static files and installed third-party dependencies retain their original formats. shared/cjs-runtime.cjs and its manifest preserve resident ownership and business hot updates.\n\nStart with pm2 start ecosystem.config.cjs, check each service's health and logs, then run pm2 save. Configure boot recovery using pm2 startup and the command it prints. All four applications use fork mode with one instance and PM2 watch disabled; client-web manages its own workers behind one port. The ecosystem configuration sets NODE_ENV=production, GOGAME_ENV=prod and IS_DEV=0. Do not restart or reload resident services for ordinary business-module updates; their own hot loaders handle those.\n\nAll production database access is delegated to gogames data-center. Data-center is discovered through the shared Redis registry (go-datacenter by default). Each gRPC channel randomly selects a registered instance and reselects when it disappears. Set data_center_token in ecosystem.config.cjs to match the server. Node services do not require MySQL connection settings. Deploy the matching GogameStorageService protocol, Go implementation and schema changes before enabling these Node adapters. Overlay tests alone do not apply the data-center changes or migrate the database. Authoritative payment integration must be verified separately.\n\nThe existing npm run hall/game-server/match/client-web commands remain available as alternative production launchers; do not run them alongside the same PM2-managed services. test/ and cache/ are intentionally absent. Existing runtime room/ranking state and production Redis caching remain in the service code. The production package disables the development launch profile; online wallet and all cash finance room types are defined centrally. The source repository's doc/部署文档.md describes the outer nginx and full deployment sequence; its templates are distributed separately.\n",
+    "# Production bundle\n\nInstall dependencies with npm ci --omit=dev and install the PM2 CLI on the deployment host. Configure all four services and their credentials in the exported ecosystem.config.cjs before starting PM2. No service config.yaml files are generated.\n\nAll first-party server JavaScript is compiled to asynchronous CommonJS modules (.cjs). PM2 entries point to src/boot.cjs and service npm commands use scripts/prod.cjs. Browser static files and installed third-party dependencies retain their original formats.\n\nStart with pm2 start ecosystem.config.cjs, check each service's health and logs, then run pm2 save. Configure boot recovery using pm2 startup and the command it prints. All four applications use fork mode with one instance and PM2 watch disabled; client-web manages its own workers behind one port. The ecosystem configuration sets NODE_ENV=production, GOGAME_ENV=prod and IS_DEV=0. Deploy code changes as a new build and restart the affected services.\n\nAll production database access is delegated to gogames data-center. Data-center is discovered through the shared Redis registry (go-datacenter by default). Each gRPC channel randomly selects a registered instance and reselects when it disappears. Set data_center_token in ecosystem.config.cjs to match the server. Node services do not require MySQL connection settings. Deploy the matching GogameStorageService protocol, Go implementation and schema changes before enabling these Node adapters. Overlay tests alone do not apply the data-center changes or migrate the database. Authoritative payment integration must be verified separately.\n\nThe existing npm run hall/game-server/match/client-web commands remain available as alternative production launchers; do not run them alongside the same PM2-managed services. test/ and cache/ are intentionally absent. Existing runtime room/ranking state and production Redis caching remain in the service code. The production package disables the development launch profile; online wallet and all cash finance room types are defined centrally. The source repository's doc/部署文档.md describes the outer nginx and full deployment sequence; its templates are distributed separately.\n",
   );
   manifest.files.sort();
   await fs.writeFile(

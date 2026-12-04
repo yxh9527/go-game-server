@@ -1,33 +1,23 @@
-import { fixtureGameContext } from "../fixtures/game-context.ts";
-import type { PlayerSession, GameRuntime } from "../../shared/types.ts";
-import { importHotModule } from "../../shared/hot-import.ts";
+import { fixtureGameContext } from "../fixtures/game-context";
+import type { PlayerSession, GameRuntime } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadGames } from "../../game-server/src/games/catalog.ts";
-import { seedRooms } from "../../cache/rpc/seed.ts";
-import { createRegistry } from "../../game-server/src/registry.ts";
-import { installUserCenter } from "../../game-server/src/core/user-center.ts";
-const { queryNativeHistory, queryHundredHistory } = await importHotModule(
-  new URL("../../game-server/src/core/game-history.ts", import.meta.url).href,
-  "history-selected-test/game-server/production-history.test.ts",
-);
-const { queryGameHistoryDetail } = await importHotModule(
-  new URL("../../shared/game-history-detail.ts", import.meta.url).href,
-  "history-selected-test/game-server/production-history.test.ts",
-);
-const { queryHoldemReplay } = await importHotModule(
-  new URL("../../shared/holdem-replay-store.ts", import.meta.url).href,
-  "history-selected-test/game-server/production-history.test.ts",
-);
-import { SEND as COMMON_SEND } from "../../game-server/src/messages.ts";
-import { PROTOCOL as MAHJONG } from "../../game-server/src/games/mahjong/messages.ts";
-import { SEND as NN } from "../../game-server/src/games/niuniu/messages.ts";
-import { SEND as SSS } from "../../game-server/src/games/sss/messages.ts";
-import { SEND as BJ } from "../../game-server/src/games/blackjack/messages.ts";
-import { SEND as SG } from "../../game-server/src/games/sgay/messages.ts";
-import { ZJH_SEND } from "../../game-server/src/games/zjh/messages.ts";
+import { loadGames } from "../../game-server/src/games/catalog";
+import { seedRooms } from "../../cache/rpc/seed";
+import { createRegistry } from "../../game-server/src/registry";
+import { installUserCenter } from "../../game-server/src/core/user-center";
+import { queryNativeHistory, queryHundredHistory } from "../../game-server/src/core/game-history";
+import { queryGameHistoryDetail } from "../../shared/game-history-detail";
+import { queryHoldemReplay } from "../../shared/holdem-replay-store";
+import { SEND as COMMON_SEND } from "../../game-server/src/messages";
+import { PROTOCOL as MAHJONG } from "../../game-server/src/games/mahjong/messages";
+import { SEND as NN } from "../../game-server/src/games/niuniu/messages";
+import { SEND as SSS } from "../../game-server/src/games/sss/messages";
+import { SEND as BJ } from "../../game-server/src/games/blackjack/messages";
+import { SEND as SG } from "../../game-server/src/games/sgay/messages";
+import { ZJH_SEND } from "../../game-server/src/games/zjh/messages";
 
-const games = await loadGames("production-history"),
+const games = await loadGames(),
   configs = seedRooms();
 function fixture(game, roomType) {
   const cfg = configs.find((r) => Number(r.room_type) === roomType) || { room_type: roomType };
@@ -283,6 +273,7 @@ test("a native request for an older inning fetches its own ES range and preserve
   };
   f.table.hand = null;
   const result = await queryNativeHistory(f.ctx, { inningNum: 1 });
+  assert.ok("dataInfo" in result && result.dataInfo);
   assert.equal(result.dataInfo.currentInningNum, 1);
   assert.equal(result.totalNum, 3);
   assert.equal(queries.length, 2);
@@ -336,7 +327,8 @@ for (const game of games.list.filter((game) => game.kind === "hundred"))
         Array.from({ length: 20 }, () => queryHundredHistory(f.ctx, 1)),
       );
       assert.equal(queries.length, 2, "parallel reviews should share the latest and exact queries");
-      assert.ok(detail.every((row) => row.currInning === 1));
+      assert.ok(detail.every((row) => row && "currInning" in row && row.currInning === 1));
+      assert.ok(detail[0] && "betDetailTableMap" in detail[0]);
       assert.deepEqual(detail[0].betDetailTableMap, original.detail.betDetailTableMap);
       assert.equal(queries[1].inning, 1);
       assert.equal(queries[1].roomType, f.table.roomType);
@@ -381,6 +373,7 @@ test("an empty cached latest page does not hide an original exact detail that ES
   };
   assert.deepEqual((await queryHundredHistory(f.ctx)).list, []);
   const found = await queryHundredHistory(f.ctx, 8);
+  assert.ok(found && "currInning" in found);
   assert.equal(found.currInning, 8);
   assert.equal(queries.length, 2);
   assert.equal(queries[1].inning, 8);

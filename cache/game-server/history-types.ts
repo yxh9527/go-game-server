@@ -1,5 +1,5 @@
-import type { UserCenterReport } from "../../game-server/src/core/user-center-report-types.ts";
-import type { PanelStatisticsPlayer, PanelAction } from "../../shared/player-panel-types.ts";
+import type { UserCenterReport } from "../../game-server/src/core/user-center-report-types";
+import type { PanelStatisticsPlayer, PanelAction } from "../../shared/player-panel-types";
 
 /** Resident histories predate the unified reporting hook. Their named fields
  * follow the original game schema; other settlement detail remains opaque. */

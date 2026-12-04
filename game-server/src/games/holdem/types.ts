@@ -1,15 +1,15 @@
-import type { RoomConfig } from "../../../../shared/types.ts";
-import type { SeatDisplayMember } from "../../core/member.ts";
-import type { RoomStatsTable } from "../../core/room-types.ts";
-import type { FairIO, FairTable } from "../../core/fair-types.ts";
+import type { RoomConfig } from "../../../../shared/types";
+import type { SeatDisplayMember } from "../../core/member";
+import type { RoomStatsTable } from "../../core/room-types";
+import type { FairIO, FairTable } from "../../core/fair-types";
 import type {
   StoredReplayHand,
   ReplayFormatTable,
   ReplayListRequest,
   ReplayList,
   ReplayDetail,
-} from "../../../../shared/holdem-replay-types.ts";
-import type { PokerRank } from "./cards.ts";
+} from "../../../../shared/holdem-replay-types";
+import type { PokerRank } from "./cards";
 
 export interface HoldemSeat extends SeatDisplayMember {
   name?: unknown;
@@ -63,7 +63,6 @@ export interface HoldemHand {
   startTime: number;
   deck: number[];
   deckPos: number;
-  burnBeforeBoard?: boolean;
   board: number[];
   street: HoldemStreet;
   pot: number;
@@ -128,7 +127,6 @@ export interface HoldemTable extends CriticalTable {
   agentId?: number;
   closing?: boolean;
   retired?: boolean;
-  retireWhenHandEnds?: boolean;
   mtt?: unknown;
   straddle?: boolean;
   forceShowCard?: boolean;

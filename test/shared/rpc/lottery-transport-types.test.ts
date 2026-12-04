@@ -7,14 +7,14 @@ import {
   createLotteryTransport,
   getLotteryClient,
   closeLotteryClients,
-} from "../../../shared/rpc/utils/lotteryGrpc.ts";
-import { env, loadEnv } from "../../../shared/rpc/env.ts";
-import { rpcAccessFixture } from "../../fixtures/hot-rpc-access.mts";
+} from "../../../shared/rpc/utils/lotteryGrpc";
+import { env, loadEnv } from "../../../shared/rpc/env";
+import { CommonRpcProd } from "../../../shared/rpc/implementations/prod/commonRpcProd";
 import type {
   LotteryMethod,
   LotteryUnaryClient,
   LotteryUnaryMethod,
-} from "../../../shared/rpc/types/lottery-transport-types.ts";
+} from "../../../shared/rpc/types/lottery-transport-types";
 
 const methods = [
   "Bet",
@@ -137,11 +137,10 @@ test("missing methods and malformed business codes reject before a caller can tr
 });
 
 test(
-  "old and new real RPC facades share the resident gRPC transport while an original balance call is pending",
+  "RPC facade instances share gRPC transport while another balance call is pending",
   { timeout: 20000 },
   async (t) => {
     const originalConfig = env.config,
-      hot = rpcAccessFixture(),
       server = new grpc.Server();
     const definition = loader.loadSync(
       fileURLToPath(new URL("../../../shared/rpc/proto/lottery.proto", import.meta.url)),
@@ -176,7 +175,6 @@ test(
       release();
       await closeLotteryClients();
       loadEnv(originalConfig);
-      hot.close();
       await new Promise<void>((resolve) => server.tryShutdown(() => resolve()));
     });
     const port = await new Promise<number>((resolve, reject) =>
@@ -191,16 +189,10 @@ test(
     });
     const transport = await getLotteryClient(7);
     assert.equal(await getLotteryClient(8), transport);
-    hot.write(0);
-    const old: typeof import("../../../shared/rpc/implementations/prod/commonRpcProd.ts") =
-      await hot.load("commonRpcProd.ts", 0);
-    const first = new old.CommonRpcProd({ lottery: getLotteryClient }),
+    const first = new CommonRpcProd({ lottery: getLotteryClient }),
       pending = first.getBalance(42, 7);
     await started;
-    hot.write(1);
-    const next: typeof old = await hot.load("commonRpcProd.ts", 1);
-    assert.notEqual(old.CommonRpcProd, next.CommonRpcProd);
-    const current = new next.CommonRpcProd({ lottery: getLotteryClient });
+    const current = new CommonRpcProd({ lottery: getLotteryClient });
     assert.equal(await getLotteryClient(7), transport);
     assert.equal(await current.getBalance(43, 8), 2002);
     assert.deepEqual(received, [42, 43]);

@@ -3,8 +3,8 @@ import type {
   HundredBlackjackRules,
   HundredBlackjackRawRoom,
   HundredBlackjackPayload,
-} from "./types.ts";
-import type { BairenSettings } from "../../core/bairen-entry-types.ts";
+} from "./types";
+import type { BairenSettings } from "../../core/bairen-entry-types";
 export default {
   id: "hundred-blackjack",
   name: "百人二十一点",

@@ -1,4 +1,4 @@
-import type { HoldemRobotTable } from "../../../../game-server/src/games/holdem/types.ts";
+import type { HoldemRobotTable } from "../../../../game-server/src/games/holdem/types";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -7,15 +7,15 @@ import {
   ensureBots,
   scheduleTurn,
   tickBot,
-} from "../../../../game-server/src/games/holdem/robot.ts";
+} from "../../../../game-server/src/games/holdem/robot";
 import {
   beginHand,
   createTexasTable,
   onTexasAction,
   tickPlaying,
-} from "../../../../game-server/src/games/holdem/engine.ts";
-import { OP } from "../../../../game-server/src/games/holdem/op.ts";
-import { PUSH } from "../../../../game-server/src/messages.ts";
+} from "../../../../game-server/src/games/holdem/engine";
+import { OP } from "../../../../game-server/src/games/holdem/op";
+import { PUSH } from "../../../../game-server/src/messages";
 
 function fixture({
   hole = [0, 13],
@@ -395,25 +395,4 @@ test("mixed human and robot hands settle through shared actions and conserve chi
     );
     assert.equal(table.history.length, 1);
   }
-});
-
-test("new engine versions load new robot functions without restarting", async () => {
-  const first = await import(
-    new URL(
-      "../../../../game-server/src/games/holdem/engine.ts?v=robot-regression-1",
-      import.meta.url,
-    ).href
-  );
-  const second = await import(
-    new URL(
-      "../../../../game-server/src/games/holdem/engine.ts?v=robot-regression-2",
-      import.meta.url,
-    ).href
-  );
-  assert.notEqual(first.botChoose, second.botChoose);
-  const { table, actor } = fixture();
-  assert.deepEqual(
-    first.botChoose(table, actor, () => 0.9),
-    second.botChoose(table, actor, () => 0.9),
-  );
 });

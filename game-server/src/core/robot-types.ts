@@ -1,5 +1,5 @@
-import type { GameSend } from "./game-types.ts";
-import type { SeatFundingSession } from "./seat-funding-types.ts";
+import type { GameSend } from "./game-types";
+import type { SeatFundingSession } from "./seat-funding-types";
 
 export interface RobotSession extends SeatFundingSession {
   bot: true;

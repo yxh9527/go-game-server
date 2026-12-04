@@ -1,6 +1,6 @@
-import type { CardShoeHistoryDetail } from "./card-shoe-types.ts";
-import type { CardPayoutResult } from "./hundred-card-payout-types.ts";
-import type { HundredBet } from "./hundred-types.ts";
+import type { CardShoeHistoryDetail } from "./card-shoe-types";
+import type { CardPayoutResult } from "./hundred-card-payout-types";
+import type { HundredBet } from "./hundred-types";
 
 export type HundredHistoryBetDetail = CardShoeHistoryDetail["betDetailTableMap"][number];
 export interface HundredHistoryExtra {

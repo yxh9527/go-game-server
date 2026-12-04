@@ -1,13 +1,13 @@
-import type { LotteryTransport } from "./lottery-transport-types.ts";
+import type { LotteryTransport } from "./lottery-transport-types";
 import type {
   FinanceMethod,
   FinanceRequest,
   FinanceResponse,
-} from "../../../game-server/src/wallet/round-types.ts";
+} from "../../../game-server/src/wallet/round-types";
 import type {
   ScratchDecisionRequest,
   ScratchDecisionResponse,
-} from "../../../game-server/src/games/ggl-core/control-plan.ts";
+} from "../../../game-server/src/games/ggl-core/control-plan";
 
 export type ProductionFinanceMethod = FinanceMethod | "getPoolControlDecision";
 export type ProductionFinanceRequest = FinanceRequest | ScratchDecisionRequest;

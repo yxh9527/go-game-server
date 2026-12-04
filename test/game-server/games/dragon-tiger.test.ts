@@ -1,34 +1,21 @@
-import type { PlayerSession } from "../../../shared/types.ts";
-import { fixtureGameContext } from "../../fixtures/game-context.ts";
-import { importHotModule } from "../../../shared/hot-import.ts";
+import type { PlayerSession } from "../../../shared/types";
+import { fixtureGameContext } from "../../fixtures/game-context";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
-const { DragonTigerGame } = await importHotModule(
-  new URL("../../../game-server/src/games/dragon-tiger/DragonTigerGame.ts", import.meta.url).href,
-  "pricing-selected-test/game-server/games/dragon-tiger.test.ts",
-);
-const { BaccaratGame } = await importHotModule(
-  new URL("../../../game-server/src/games/baccarat/BaccaratGame.ts", import.meta.url).href,
-  "pricing-selected-test/game-server/games/dragon-tiger.test.ts",
-);
-import config from "../../../game-server/src/games/dragon-tiger/config.ts";
-import * as rules from "../../../game-server/src/games/dragon-tiger/rules.ts";
-const pricing = await importHotModule(
-  new URL("../../../game-server/src/games/dragon-tiger/odds.ts", import.meta.url).href,
-  "pricing-selected-test/game-server/games/dragon-tiger.test.ts",
-);
-const engine = await importHotModule(
-  new URL("../../../game-server/src/games/dragon-tiger/engine.ts", import.meta.url).href,
-  "pricing-selected-test/game-server/games/dragon-tiger.test.ts",
-);
-import * as owner from "../../../game-server/src/core/hundred-table-owner.ts";
-import * as history from "../../../game-server/src/core/hundred-card-history.ts";
-import { hundredLobbySnapshot } from "../../../game-server/src/core/hundred-lobby.ts";
-import { createRoomLogic } from "../../../hall/src/rooms.ts";
-import { seedRooms } from "../../../cache/rpc/seed.ts";
-import * as decode from "../../../hall/src/decode.ts";
+import { DragonTigerGame } from "../../../game-server/src/games/dragon-tiger/DragonTigerGame";
+import { BaccaratGame } from "../../../game-server/src/games/baccarat/BaccaratGame";
+import config from "../../../game-server/src/games/dragon-tiger/config";
+import * as rules from "../../../game-server/src/games/dragon-tiger/rules";
+import * as pricing from "../../../game-server/src/games/dragon-tiger/odds";
+import * as engine from "../../../game-server/src/games/dragon-tiger/engine";
+import * as owner from "../../../game-server/src/core/hundred-table-owner";
+import * as history from "../../../game-server/src/core/hundred-card-history";
+import { hundredLobbySnapshot } from "../../../game-server/src/core/hundred-lobby";
+import { createRoomLogic } from "../../../hall/src/rooms";
+import { seedRooms } from "../../../cache/rpc/seed";
+import * as decode from "../../../hall/src/decode";
 
 function fixture(mode = 0) {
   const game = new DragonTigerGame(),
@@ -75,7 +62,7 @@ function fixture(mode = 0) {
     send: (id, data) => io.sendUser(71, id, data),
   });
   game.enter(table, session);
-  return { game, table, ctx, io, wallet, session, messages, credits };
+  return { game, table, ctx, io: ctx.io, wallet, session, messages, credits };
 }
 function fixed(f, dragon, tiger) {
   f.table.preparedHand = null;
@@ -353,8 +340,8 @@ test("Dragon Tiger frozen quotes, public Dragon only and raw deck isolation surv
   f.game.tick(f.ctx);
   const before = engine.currentOdds(f.table)[1].oddsList[0],
     snap = f.game.enterSnapshot(f.table, f.session);
-  assert.equal(snap.deck, undefined);
-  assert.equal(snap.preparedHand, undefined);
+  assert.equal(Object.hasOwn(snap, "deck"), false);
+  assert.equal(Object.hasOwn(snap, "preparedHand"), false);
   assert.equal(snap.showdownPokers, undefined);
   assert.deepEqual(snap.bankerShowPoker, [5]);
   assert.deepEqual(snap.bankerCards, [5]);
@@ -560,29 +547,23 @@ test("Dragon Tiger public robot bets and payouts use independent bankrolls witho
   );
 });
 
-test("Dragon Tiger versioned reload keeps frozen cards, prices, records and original deadline", async () => {
+test("a replacement Dragon Tiger instance keeps frozen cards, prices, records and the original deadline", async () => {
   const f = fixture(3);
   fixed(f, 5, 0);
   f.game.tick(f.ctx);
   const hand = f.table.preparedHand,
     deadline = f.table.phaseEndsAt,
     price = engine.currentOdds(f.table);
-  const next = await import(
-    new URL(
-      "../../../game-server/src/games/dragon-tiger/DragonTigerGame.ts?v=lhd-hot-test",
-      import.meta.url,
-    ).href
-  );
-  const reloaded = new next.DragonTigerGame();
-  reloaded.tick(f.ctx);
+  const replacement = new DragonTigerGame();
+  replacement.tick(f.ctx);
   assert.equal(f.table.preparedHand, hand);
   assert.equal(f.table.phaseEndsAt, deadline);
   assert.deepEqual(engine.currentOdds(f.table), price);
   assert.equal(f.table.deckPos, 0);
   f.table.state = 2;
   f.game.placeBet(f.ctx, { params: [{ areaId: 1, total: 100 }] });
-  reloaded.engine.applyCycle(f.io, f.table, 4);
-  await reloaded.engine.applyCycle(f.io, f.table, 6);
+  replacement.engine.applyCycle(f.io, f.table, 4);
+  await replacement.engine.applyCycle(f.io, f.table, 6);
   assert.equal((await history.list(f.ctx)).list.length, 1);
   assert.equal(f.credits.length, 1);
 });

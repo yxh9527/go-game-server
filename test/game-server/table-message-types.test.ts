@@ -1,20 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
-import { createTableMessages } from "../../game-server/src/session-control.ts";
+import { createTableMessages } from "../../game-server/src/session-control";
 import type {
   TableMessageContext,
   TableMessageRuntime,
   TableMessageTable,
   TableMessageSession,
   TableMessageGame,
-} from "../../game-server/src/table-message-types.ts";
-import type { MessageSocket } from "../../game-server/src/message-processing-types.ts";
-import type { GameRuntime } from "../../shared/types.ts";
-import type { FairProof } from "../../game-server/src/core/fair-types.ts";
-import { restoreSeatRequest } from "../../game-server/src/core/seat-view.ts";
-import { SEND, PUSH } from "../../game-server/src/messages.ts";
-import { historyFixture } from "../fixtures/hot-history.mts";
+} from "../../game-server/src/table-message-types";
+import type { MessageSocket } from "../../game-server/src/message-processing-types";
+import type { GameRuntime } from "../../shared/types";
+import type { FairProof } from "../../game-server/src/core/fair-types";
+import { restoreSeatRequest } from "../../game-server/src/core/seat-view";
+import { SEND, PUSH } from "../../game-server/src/messages";
+import * as sessionControlModule from "../../game-server/src/session-control";
 
 function deferred() {
   let resolve!: () => void;
@@ -77,7 +76,7 @@ function fixture() {
       io,
       session,
       table,
-      body: body as import("../../game-server/src/core/game-types.ts").GameContext["body"],
+      body: body as import("../../game-server/src/core/game-types").GameContext["body"],
       send() {},
     }),
     tableIo: () => io,
@@ -350,10 +349,7 @@ test("actual table dispatcher replacement preserves old in-flight game hooks and
   const f = fixture(),
     gate = deferred(),
     entered = deferred(),
-    versions: string[] = [],
-    hot = historyFixture([
-      fileURLToPath(new URL("../../game-server/src/session-control.ts", import.meta.url)),
-    ]);
+    versions: string[] = [];
   let rounds = 0;
   f.game.afterRound = () => {
     if (++rounds === 1) {
@@ -366,13 +362,11 @@ test("actual table dispatcher replacement preserves old in-flight game hooks and
     return false;
   };
   try {
-    hot.write(0);
-    const old = (await hot.load(0, 0)) as typeof import("../../game-server/src/session-control.ts"),
+    const old = (sessionControlModule) as typeof import("../../game-server/src/session-control"),
       first = old.createTableMessages(f.context);
     const pending = first.processTableMessage(f.socket, 5003, {}, f.session, () => true);
     await entered.promise;
-    hot.write(1);
-    const next = (await hot.load(0, 1)) as typeof old,
+    const next = sessionControlModule,
       replacement = {
         ...f.game,
         afterRound() {},
@@ -382,7 +376,6 @@ test("actual table dispatcher replacement preserves old in-flight game hooks and
         },
       };
     const second = next.createTableMessages({ ...f.context, gameOf: () => replacement });
-    assert.notEqual(old.createTableMessages, next.createTableMessages);
     await second.processTableMessage(f.socket, 5003, {}, f.session, () => true);
     gate.resolve();
     await pending;
@@ -392,6 +385,5 @@ test("actual table dispatcher replacement preserves old in-flight game hooks and
     assert.equal(f.session.wallet, 1000);
   } finally {
     gate.resolve();
-    hot.close();
   }
 });

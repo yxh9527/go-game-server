@@ -1,13 +1,7 @@
-import type { SssPlan } from "./types.ts";
-import type { HandResult } from "./hand.ts";
-import { rel } from "../../rel.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { evaluate, validArrangement } = await rel<typeof import("./hand.ts")>(
-  import.meta.url,
-  "./hand.ts",
-  v,
-);
-const { pair } = await rel<typeof import("./scoring.ts")>(import.meta.url, "./scoring.ts", v);
+import type { SssPlan } from "./types";
+import type { HandResult } from "./hand";
+const { evaluate, validArrangement } = await import("./hand");
+const { pair } = await import("./scoring");
 export interface SssDecisionPlayer {
   uid: number;
   openingPoint: number;

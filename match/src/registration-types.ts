@@ -1,13 +1,13 @@
-import type { GameRuntime } from "../../shared/types.ts";
+import type { GameRuntime } from "../../shared/types";
 import type {
   TournamentChargePlan,
   TournamentChargeReceipt,
   TournamentPaymentPlan,
-} from "../../shared/tournament-payment-types.ts";
+} from "../../shared/tournament-payment-types";
 import type {
   TournamentRegistrationRow,
   TournamentRegistrationClock,
-} from "../../shared/tournament-blinds-types.ts";
+} from "../../shared/tournament-blinds-types";
 
 export interface MatchRegistrationUser {
   userId: number;

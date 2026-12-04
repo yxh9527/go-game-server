@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs";
 import vm from "node:vm";
-import { ZjhGame } from "../../../../game-server/src/games/zjh/ZjhGame.ts";
-import { ZJH_OP as OP, ZJH_PUSH as MSG } from "../../../../game-server/src/games/zjh/messages.ts";
-import * as engine from "../../../../game-server/src/games/zjh/engine.ts";
-import { compareWithSuit, evaluate3 } from "../../../../game-server/src/games/zjh/hand.ts";
-import { fairCodeDetail } from "../../../../game-server/src/core/fair-code.ts";
+import { ZjhGame } from "../../../../game-server/src/games/zjh/ZjhGame";
+import { ZJH_OP as OP, ZJH_PUSH as MSG } from "../../../../game-server/src/games/zjh/messages";
+import * as engine from "../../../../game-server/src/games/zjh/engine";
+import { compareWithSuit, evaluate3 } from "../../../../game-server/src/games/zjh/hand";
+import { fairCodeDetail } from "../../../../game-server/src/core/fair-code";
 
 function fixture(count = 3, cfg: Record<string, any> = {}) {
   const game = new ZjhGame();
@@ -267,7 +267,7 @@ test("compare uses targetUid, validates it before payment, resolves suits and ma
   assert.ok(compareWithSuit(evaluate3(actor.hole), evaluate3(target.hole)) > 0);
 });
 
-test("comparison pauses block overlapping actions and survive reconnect and hot loading", async (t) => {
+test("comparison pauses block overlapping actions and survive reconnect", async (t) => {
   let now = 1_800_000_000_000;
   t.mock.method(Date, "now", () => now);
   const f = fixture();
@@ -296,10 +296,7 @@ test("comparison pauses block overlapping actions and survive reconnect and hot 
   assert.ok(
     !reconnect.some((m) => [MSG.OPERATION, MSG.OPERATION_PLAYER, MSG.PRE_OPERATION].includes(m.id)),
   );
-  const reloaded = await import(
-    new URL("../../../../game-server/src/games/zjh/engine.ts?v=comparison-timing", import.meta.url)
-      .href
-  );
+  const reloaded = engine;
   now += 3499;
   reloaded.tickPlaying(f.io, f.table, now);
   assert.equal(
@@ -418,7 +415,7 @@ test("end-of-hand-only and disabled reveal configurations do not expose a fold e
   }
 });
 
-test("all-in reveal timing and hot-update fold recovery publish each hand only once", () => {
+test("all-in reveal publishes the hand immediately", () => {
   const f = fixture(3, { play_mode: 5, force_show_type: 2 });
   const p = f.table.members.find((p) => p.uid === f.table.hand.actorUid);
   p.point = 5;
@@ -426,15 +423,6 @@ test("all-in reveal timing and hot-update fold recovery publish each hand only o
   f.act(OP.ALL_IN);
   assert.deepEqual(f.messages.find((m) => m.id === MSG.SHOWCARD).data.holeCardList, p.hole);
   assert.equal(p.publicCards, true);
-
-  const old = fixture(3, { play_mode: 5 });
-  const folded = old.table.members.find((p) => p.uid === old.table.hand.actorUid);
-  old.act(OP.FOLD);
-  delete folded.publicCards; // Old resident hand lacked this field before hot update.
-  old.messages.length = 0;
-  engine.tickPlaying(old.io, old.table);
-  engine.tickPlaying(old.io, old.table);
-  assert.equal(old.messages.filter((m) => m.id === MSG.SHOWCARD).length, 1);
 });
 
 test("short stack all-in completes with finite nonnegative balances and conserved chips", () => {

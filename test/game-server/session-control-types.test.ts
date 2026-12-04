@@ -1,18 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { createSessionControl } from "../../game-server/src/session-control.ts";
+import { createSessionControl } from "../../game-server/src/session-control";
 import type {
   ControlSocket,
   ControlSession,
   ControlRuntime,
   ControlHooks,
   ControlIdentity,
-} from "../../game-server/src/session-control-types.ts";
-import { createRegistry } from "../../game-server/src/registry.ts";
-import { createGameSessionStore } from "../../shared/rpc/game-session-store.ts";
-import type { GameRuntime } from "../../shared/types.ts";
-import { historyFixture } from "../fixtures/hot-history.mts";
+} from "../../game-server/src/session-control-types";
+import { createRegistry } from "../../game-server/src/registry";
+import { createGameSessionStore } from "../../shared/rpc/game-session-store";
+import type { GameRuntime } from "../../shared/types";
 
 const socket = (): ControlSocket => ({
   readyState: 1,
@@ -86,11 +84,8 @@ test("session contracts keep caller credentials unknown and propagate generic se
   void verify;
 });
 
-test("real controller replacement retains an eviction queue and revokes peers before awaiting close cleanup", async () => {
+test("session controllers share the eviction queue and revoke peers before awaiting close cleanup", async () => {
   const f = fixture(),
-    hot = historyFixture([
-      fileURLToPath(new URL("../../game-server/src/session-control.ts", import.meta.url)),
-    ]),
     gate = deferred(),
     started = deferred(),
     deliveries: (() => unknown)[] = [];
@@ -110,9 +105,7 @@ test("real controller replacement retains an eviction queue and revokes peers be
     f.registry.drop(ws);
   };
   try {
-    hot.write(0);
-    const old: typeof import("../../game-server/src/session-control.ts") = await hot.load(0, 0),
-      first = old.createSessionControl(f.runtime, f.hooks),
+    const first = createSessionControl(f.runtime, f.hooks),
       pending = first.accept(second, newSession, 1);
     await started.promise;
     assert.equal(oldSession.superseded, true);
@@ -121,9 +114,7 @@ test("real controller replacement retains an eviction queue and revokes peers be
     assert.equal(f.sent.length, 1);
     const state = f.state(),
       queue = state.queues.get("7:42");
-    hot.write(1);
-    const next: typeof import("../../game-server/src/session-control.ts") = await hot.load(0, 1),
-      controller = next.createSessionControl(f.runtime, f.hooks),
+    const controller = createSessionControl(f.runtime, f.hooks),
       following = controller.accept(third, thirdSession, 2);
     assert.equal(f.state(), state);
     assert.equal(f.registry.session(third), null);
@@ -143,7 +134,6 @@ test("real controller replacement retains an eviction queue and revokes peers be
     assert.equal(third.readyState, 1);
   } finally {
     gate.resolve();
-    hot.close();
   }
 });
 

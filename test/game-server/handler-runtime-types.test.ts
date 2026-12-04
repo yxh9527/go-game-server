@@ -1,15 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHandler } from "../../game-server/src/create-handler.ts";
-import type { HandlerRuntime } from "../../game-server/src/handler-runtime-types.ts";
-import type { GameRuntime } from "../../shared/types.ts";
-import { createRegistry, findConfig } from "../../game-server/src/registry.ts";
-import { createWallet } from "../../game-server/src/wallet/index.ts";
-import { encodeFrame, decodeFrame } from "../../game-server/src/codec.ts";
-import { SEND, PUSH } from "../../game-server/src/messages.ts";
-import { rel as hotRel } from "../../shared/hot-import.ts";
-import { rel as gameRel } from "../../game-server/src/rel.ts";
-import { seedRooms } from "../../cache/rpc/seed.ts";
+import { createHandler } from "../../game-server/src/create-handler";
+import type { HandlerRuntime } from "../../game-server/src/handler-runtime-types";
+import type { GameRuntime } from "../../shared/types";
+import { createRegistry, findConfig } from "../../game-server/src/registry";
+import { createWallet } from "../../game-server/src/wallet/index";
+import { encodeFrame, decodeFrame } from "../../game-server/src/codec";
+import { SEND, PUSH } from "../../game-server/src/messages";
+import { seedRooms } from "../../cache/rpc/seed";
 
 function fixture() {
   const registry = createRegistry(),
@@ -48,9 +46,8 @@ function fixture() {
   };
 }
 
-test("handler runtime contract names resident capabilities and supports the original omitted hot version", async () => {
+test("handler runtime starts with the game catalog and dispatches a ping", async () => {
   const f = fixture();
-  assert.equal(f.runtime.hotVersion, undefined);
   const handler = await createHandler(f.runtime);
   assert.equal(handler.games.list.length, 21);
   await handler.onMessage(f.socket, encodeFrame(SEND.PING));
@@ -66,67 +63,6 @@ test("handler runtime contract names resident capabilities and supports the orig
     typed.env = "local";
   };
   void verify;
-});
-
-test("hot and game-local imports retain their original undefined-version fallback and held dependency version", async () => {
-  const parent = new URL("../../game-server/src/create-handler.ts", import.meta.url).href;
-  const hot = await hotRel<typeof import("../../game-server/src/messages.ts")>(
-    parent,
-    "./messages.ts",
-    undefined,
-  );
-  const game = await gameRel<typeof import("../../game-server/src/messages.ts")>(
-    parent,
-    "./messages.ts",
-    undefined,
-  );
-  assert.equal(hot.SEND.ROOM_LOGIN, 1105);
-  assert.deepEqual(hot.SEND, game.SEND);
-  assert.deepEqual(hot.PUSH, game.PUSH);
-  const linked = new URL(parent);
-  linked.searchParams.set("v", "runtime-held-parent");
-  const before = await hotRel<typeof hot>(linked.href, "./messages.ts", undefined),
-    after = await hotRel<typeof hot>(linked.href, "./messages.ts", "later");
-  assert.equal(before, after);
-  assert.equal(before.SEND.ROOM_LOGIN, 1105);
-});
-
-test("strict handler replacement retains the original wallet, registry, connection, live hand and game defaults", async () => {
-  const f = fixture(),
-    before = await createHandler(f.runtime);
-  await before.onMessage(f.socket, encodeFrame(SEND.ROOM_LOGIN, f.credentials));
-  await before.onMessage(
-    f.socket,
-    encodeFrame(SEND.SEND_JOIN_ROOM, { roomId: f.roomId, roomType: 19 }),
-  );
-  const session = f.registry.session(f.socket)!,
-    table = f.registry.getTable(f.roomId, session.agentId, session.gameId)!;
-  assert.ok(table);
-  const sessions = f.registry.sessions,
-    members = table.members,
-    hand = { marker: "accepted" },
-    game = before.games.byRoomType.get(19),
-    balance = session.wallet;
-  table.hand = hand;
-  table.phase = "playing";
-  f.runtime.hotVersion = "typed-runtime-after";
-  const after = await createHandler(f.runtime);
-  assert.equal(f.runtime.wallet, f.wallet);
-  assert.equal(f.runtime.registry, f.registry);
-  assert.equal(f.registry.sessions, sessions);
-  assert.equal(f.registry.session(f.socket), session);
-  assert.equal(f.registry.getTable(f.roomId, session.agentId, session.gameId), table);
-  assert.equal(table.hand, hand);
-  assert.equal(table.members, members);
-  assert.equal(after.games.byRoomType.get(19), game);
-  await before.onMessage(f.socket, encodeFrame(SEND.PING));
-  await after.onMessage(f.socket, encodeFrame(SEND.ROOM_PING));
-  assert.deepEqual(
-    f.frames.slice(-2).map((frame) => frame.msgid),
-    [PUSH.PING, PUSH.ROOM_PING],
-  );
-  assert.equal(session.wallet, balance);
-  assert.equal(f.socket.readyState, 1);
 });
 
 test("failed score persistence keeps original fault details without retrying or reversing an accepted join", async () => {

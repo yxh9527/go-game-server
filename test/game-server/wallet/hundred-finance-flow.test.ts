@@ -1,23 +1,23 @@
-import type { RoomConfig, PlayerSession, GameRuntime } from "../../../shared/types.ts";
-import type { FinanceResponse } from "../../../game-server/src/wallet/round-types.ts";
+import type { RoomConfig, PlayerSession, GameRuntime } from "../../../shared/types";
+import type { FinanceResponse } from "../../../game-server/src/wallet/round-types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadGames } from "../../../game-server/src/games/catalog.ts";
-import { seedRooms } from "../../../cache/rpc/seed.ts";
-import { createRegistry, findConfig } from "../../../game-server/src/registry.ts";
-import { createHandler } from "../../../game-server/src/create-handler.ts";
-import { loadEnv } from "../../../shared/rpc/env.ts";
-import { createAuthoritativeWallet } from "../../../game-server/src/wallet/authoritative.ts";
+import { loadGames } from "../../../game-server/src/games/catalog";
+import { seedRooms } from "../../../cache/rpc/seed";
+import { createRegistry, findConfig } from "../../../game-server/src/registry";
+import { createHandler } from "../../../game-server/src/create-handler";
+import { loadEnv } from "../../../shared/rpc/env";
+import { createAuthoritativeWallet } from "../../../game-server/src/wallet/authoritative";
 import {
   createRoundFinance,
   scoreToMoney,
   moneyToScore,
-} from "../../../game-server/src/wallet/round-finance.ts";
-import { createGameRouteIndex } from "../../../shared/rpc/game-routes.ts";
-import { SEND, PUSH } from "../../../game-server/src/messages.ts";
-import { installUserCenter } from "../../../game-server/src/core/user-center.ts";
+} from "../../../game-server/src/wallet/round-finance";
+import { createGameRouteIndex } from "../../../shared/rpc/game-routes";
+import { SEND, PUSH } from "../../../game-server/src/messages";
+import { installUserCenter } from "../../../game-server/src/core/user-center";
 
-const games = await loadGames("lottery-flow"),
+const games = await loadGames(),
   configs = seedRooms();
 async function fixture(game) {
   const cfg: RoomConfig = {
@@ -347,7 +347,7 @@ test("cash and Lottery cannot mutate money in one action; no external write happ
   assert.equal(f.table.playerBets.size, 0);
 });
 
-test("missing pool level and removing a provider on hot reload cannot silently route financial writes", async () => {
+test("missing pool levels and financial provider changes cannot silently route writes", async () => {
   const f = await fixture(games.list.find((game) => game.id === "arcade-bcbm"));
   f.table.cfg.finance_level = null;
   await assert.rejects(
@@ -385,46 +385,3 @@ test("Lottery balance corruption pauses the affected user and cannot be cleared 
   assert.equal(f.calls.filter((call) => call.method === "bet").length, 1);
 });
 
-test("real handler hot reload preserves wallet identity and an accepted Lottery round", async () => {
-  const f = await fixture(games.list.find((game) => game.id === "arcade-bcbm"));
-  const runtime: GameRuntime = {
-    ...f.runtime,
-    env: "prod",
-    findConfig,
-    hotVersion: "lottery-hot-before",
-    config: { finance: { provider: "lottery", room_types: [53] } },
-    rpc: {
-      common: f.common,
-      lobby: {
-        async listFinanceGames() {
-          return [
-            {
-              gameType: f.table.cfg.game_type,
-              roomType: 53,
-              number: 91053,
-              symbol: "test-arcade-bcbm",
-              state: 1,
-              isFrozen: 0,
-            },
-          ];
-        },
-      },
-    },
-  };
-  loadEnv({ env: "prod" });
-  try {
-    await createHandler(runtime);
-    const wallet = runtime.wallet;
-    await f.bet();
-    const id = f.calls.find((call) => call.method === "bet").request.roundId;
-    runtime.hotVersion = "lottery-hot-after";
-    await createHandler(runtime);
-    assert.equal(runtime.wallet, wallet);
-    await f.bet();
-    assert.equal(f.calls.filter((call) => call.method === "bet").at(-1).request.roundId, id);
-    await f.wallet.run(() => f.game.engine.settleRound(f.ctx), f.runtime);
-    assert.equal(f.calls.find((call) => call.method === "settlement").request.roundId, id);
-  } finally {
-    loadEnv({ env: "dev" });
-  }
-});

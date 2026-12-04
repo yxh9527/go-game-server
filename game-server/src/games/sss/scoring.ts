@@ -1,5 +1,4 @@
-import { rel } from "../../rel.ts";
-import type { HandResult } from "./hand.ts";
+import type { HandResult } from "./hand";
 export interface SssComparisonPlayer {
   result: HandResult;
 }
@@ -12,8 +11,7 @@ export interface SssPair<A, B> {
   oneScoop: boolean;
   twoScoop: boolean;
 }
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { compareKey } = await rel<typeof import("./hand.ts")>(import.meta.url, "./hand.ts", v);
+const { compareKey } = await import("./hand");
 
 // Shared pile/scoop assessment for settlement and robot arrangement scoring.
 export function pair<A extends SssComparisonPlayer, B extends SssComparisonPlayer>(

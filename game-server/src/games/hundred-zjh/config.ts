@@ -4,8 +4,8 @@ import type {
   HundredZjhRules,
   HundredZjhRawRoom,
   HundredZjhPayload,
-} from "./types.ts";
-import type { BairenSettings } from "../../core/bairen-entry-types.ts";
+} from "./types";
+import type { BairenSettings } from "../../core/bairen-entry-types";
 export const MODES: Readonly<Record<number, HundredZjhMode>> = Object.freeze({
   1: { name: "明牌红1黑1", redCards: 1, blackCards: 1 },
   2: { name: "明牌红2黑1", redCards: 2, blackCards: 1 },

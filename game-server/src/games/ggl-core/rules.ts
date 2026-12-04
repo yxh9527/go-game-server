@@ -1,4 +1,4 @@
-import type { RoomState } from "../../../../shared/types.ts";
+import type { RoomState } from "../../../../shared/types";
 // Original gglmj/gglsj help: symbol 1 wins; N symbols select the Nth multiplier.
 export const WIN_MULTIPLIERS = Object.freeze([
   0.5, 1, 2, 3, 5, 8, 10, 15, 20, 30, 50, 100, 150, 200, 300, 500, 1000, 2000, 5000, 10000,

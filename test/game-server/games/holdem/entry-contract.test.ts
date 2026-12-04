@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { HoldemGame } from "../../../../game-server/src/games/holdem/HoldemGame.ts";
-import { createTexasTable } from "../../../../game-server/src/games/holdem/engine.ts";
+import { HoldemGame } from "../../../../game-server/src/games/holdem/HoldemGame";
+import { createTexasTable } from "../../../../game-server/src/games/holdem/engine";
 import type {
   HoldemGameContext,
   HoldemEntryTable,
   HoldemTableContext,
-} from "../../../../game-server/src/games/holdem/entry-types.ts";
-import { fixtureGameContext } from "../../../fixtures/game-context.ts";
-import { SEND, PUSH } from "../../../../game-server/src/messages.ts";
+} from "../../../../game-server/src/games/holdem/entry-types";
+import { fixtureGameContext } from "../../../fixtures/game-context";
+import { SEND, PUSH } from "../../../../game-server/src/messages";
 
 test("production replay entry queries the current authenticated table and sends only the private reply", async () => {
   const game = new HoldemGame(),

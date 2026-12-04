@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evaluate, compareHands } from "../../../../game-server/src/games/niuniu/hand.ts";
-import { roomRules } from "../../../../game-server/src/games/niuniu/config.ts";
+import { evaluate, compareHands } from "../../../../game-server/src/games/niuniu/hand";
+import { roomRules } from "../../../../game-server/src/games/niuniu/config";
 const cards = (ranks) => ranks.map((rank, i) => (i % 4) * 13 + rank - 1);
 const normal = roomRules({ play_mode: 3 });
 const blind = roomRules({ play_mode: 0 });

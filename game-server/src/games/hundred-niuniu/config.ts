@@ -4,8 +4,8 @@ import type {
   HundredNiuRules,
   HundredNiuRawRoom,
   HundredNiuPayload,
-} from "./types.ts";
-import type { BairenSettings } from "../../core/bairen-entry-types.ts";
+} from "./types";
+import type { BairenSettings } from "../../core/bairen-entry-types";
 export const MODES: Readonly<Record<number, HundredNiuMode>> = Object.freeze({
   1: { name: "牛牛看三张", visibleCount: 3 },
   2: { name: "牛牛看四张", visibleCount: 4 },

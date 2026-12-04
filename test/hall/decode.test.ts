@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { asMs, decodeParams, num, truthy } from "../../hall/src/decode.ts";
+import { asMs, decodeParams, num, truthy } from "../../hall/src/decode";
 
 test("decode base64 param", () => {
   const param = Buffer.from("gameType=19&forceShowCard=1&op=38").toString("base64");

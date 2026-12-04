@@ -1,18 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../fixtures/hot-history.mts";
-import { createAdminLists } from "../fixtures/legacy-match-ui/admin-forms.ts";
-import { createAdminRefresh } from "../fixtures/legacy-match-ui/admin-refresh.ts";
+import { createAdminLists } from "../fixtures/legacy-match-ui/admin-forms";
+import { createAdminRefresh } from "../fixtures/legacy-match-ui/admin-refresh";
 import type {
   AdminListContext,
   AdminListState,
   AdminListElements,
   AdminListRow,
   AdminMatchListRow,
-} from "../fixtures/legacy-match-ui/admin-list-types.ts";
-import type { AdminUiWork } from "../fixtures/legacy-match-ui/admin-ui-types.ts";
+} from "../fixtures/legacy-match-ui/admin-list-types";
+import type { AdminUiWork } from "../fixtures/legacy-match-ui/admin-ui-types";
 
 class Element {
   children: Element[] = [];
@@ -267,36 +265,24 @@ test("blind rendering preserves malformed-plan fallback, selected editor data an
   assert.deepEqual(x.mutations[0], { path: "/blinds/8", method: "DELETE", body: undefined });
 });
 
-test("real list factory replacement rejects an older read without releasing the current ticket or replacing the new collection", async () => {
-  const hot = historyFixture([
-      fileURLToPath(new URL("../fixtures/legacy-match-ui/admin-forms.ts", import.meta.url)),
-    ]),
-    x = fixture();
+test("concurrent list factories reject an older read without releasing the current ticket or replacing the new collection", async () => {
+  const x = fixture();
   x.defer();
-  try {
-    hot.write(0);
-    const old: typeof import("../fixtures/legacy-match-ui/admin-forms.ts") = await hot.load(0, 0),
-      first = old.createAdminLists(x.context),
-      pending = first.load(),
-      rejected = assert.rejects(pending, { staleAdminRequest: true });
-    hot.write(1);
-    const next: typeof old = await hot.load(0, 1);
-    assert.notEqual(old.createAdminLists, next.createAdminLists);
-    const current = next.createAdminLists(x.context),
-      fresh = current.load();
-    x.requests[0].resolve([{ id: 1 }]);
-    await rejected;
-    assert.equal(x.refresh.stats().foregroundReads, 1);
-    assert.deepEqual(x.state.matches, []);
-    const rows = [{ id: 2, state: 1, admin: { serverNow: Date.now() + 1000 } }];
-    x.requests[1].resolve(rows);
-    await fresh;
-    assert.equal(x.state.matches, rows);
-    assert.equal(x.refresh.stats().foregroundReads, 0);
-    assert.equal(x.node("matchRows").children[0].children[0].textContent, "2");
-  } finally {
-    hot.close();
-  }
+  const first = createAdminLists(x.context),
+    pending = first.load(),
+    rejected = assert.rejects(pending, { staleAdminRequest: true });
+  const current = createAdminLists(x.context),
+    fresh = current.load();
+  x.requests[0].resolve([{ id: 1 }]);
+  await rejected;
+  assert.equal(x.refresh.stats().foregroundReads, 1);
+  assert.deepEqual(x.state.matches, []);
+  const rows = [{ id: 2, state: 1, admin: { serverNow: Date.now() + 1000 } }];
+  x.requests[1].resolve(rows);
+  await fresh;
+  assert.equal(x.state.matches, rows);
+  assert.equal(x.refresh.stats().foregroundReads, 0);
+  assert.equal(x.node("matchRows").children[0].children[0].textContent, "2");
 });
 
 test("operation lists retain original schedule and ticket actions and reject a changed operation kind or identity after reading", async () => {

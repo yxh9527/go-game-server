@@ -2,8 +2,8 @@ import type {
   AdminMetadataKind,
   AdminMetadataOption,
   AdminFieldData,
-} from "./admin-field-types.ts";
-import type { createAdminFields } from "./admin-forms.ts";
+} from "./admin-field-types";
+import type { createAdminFields } from "./admin-forms";
 
 export interface AdminMatchEditorState {
   metadata: Record<AdminMetadataKind, readonly AdminMetadataOption[]>;

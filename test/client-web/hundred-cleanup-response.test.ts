@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 import http from "node:http";
-import { createClientApp } from "../../client-web/src/app.ts";
+import { createClientApp } from "../../client-web/src/app";
 import {
   adaptHundredCleanupResponse,
   unregisterHundredRooms,
   unavailableCleanupSocket,
   prepareSocketLogin,
   selectHundredRoomSocket,
-} from "../../client-web/src/hundred-cleanup-response.ts";
+} from "../../client-web/src/hundred-cleanup-response";
 const file = new URL(
   "../../static/client/2.0.1279/assets/BairenMultyBet/index.74b50.js",
   import.meta.url,

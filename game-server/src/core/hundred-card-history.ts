@@ -1,28 +1,18 @@
-import type { RoomState } from "../../../shared/types.ts";
-import type { GameContext } from "./game-types.ts";
-import type { NativeHistoryContext } from "../../../shared/native-history-types.ts";
-import type { CardShoeHistoryDetail } from "./card-shoe-types.ts";
+import type { RoomState } from "../../../shared/types";
+import type { GameContext } from "./game-types";
+import type { NativeHistoryContext } from "../../../shared/native-history-types";
+import type { CardShoeHistoryDetail } from "./card-shoe-types";
 import type {
   HundredHistoryTable,
   HundredHistoryResult,
   HundredHistoryExtra,
   DevelopmentHundredHistoryExports,
-} from "./hundred-history-types.ts";
-import { rel } from "../rel.ts";
-import { env } from "../../../shared/rpc/env.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
+} from "./hundred-history-types";
+import { env } from "../../../shared/rpc/env";
 const local = env.isDev
-  ? await rel<DevelopmentHundredHistoryExports>(
-      import.meta.url,
-      "../../../cache/game-server/hundred-history.ts",
-      v,
-    )
+  ? ((await import("../../../cache/game-server/hundred-history")) as unknown as DevelopmentHundredHistoryExports)
   : null;
-const { queryHundredHistory } = await rel<typeof import("./game-history.ts")>(
-  import.meta.url,
-  "./game-history.ts",
-  v,
-);
+const { queryHundredHistory } = await import("./game-history");
 
 export function record(
   rawTable: RoomState,

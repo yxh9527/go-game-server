@@ -1,13 +1,13 @@
-import type { GameRuntime } from "../../shared/types.ts";
+import type { GameRuntime } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHandler } from "../../game-server/src/create-handler.ts";
-import { createRegistry } from "../../game-server/src/registry.ts";
-import { encodeFrame, decodeFrame, MAX_FRAME_BYTES } from "../../game-server/src/codec.ts";
-import { SEND, PUSH } from "../../game-server/src/messages.ts";
-import { GAME_SESSION_STORE_VERSION } from "../../shared/rpc/game-session-store.ts";
+import { createHandler } from "../../game-server/src/create-handler";
+import { createRegistry } from "../../game-server/src/registry";
+import { encodeFrame, decodeFrame, MAX_FRAME_BYTES } from "../../game-server/src/codec";
+import { SEND, PUSH } from "../../game-server/src/messages";
+import { createGameSessionStore } from "../../shared/rpc/game-session-store";
 
-async function fixture() {
+async function fixture(bus?: GameRuntime["bus"]) {
   const registry = createRegistry(),
     frames = [],
     closes = [];
@@ -18,7 +18,7 @@ async function fixture() {
   };
   const runtime: GameRuntime = {
     env: "dev",
-    hotVersion: "request-limits",
+    bus,
     registry,
     configs: [],
     findConfig: () => null,
@@ -134,42 +134,6 @@ test("many sockets share one bounded client cash queue while heartbeat remains a
   assert.equal(f.runtime.cashRequestAdmission.pending, 0);
 });
 
-test("hot replacement shares pending client capacity and cannot bypass an older handler queue", async () => {
-  const f = await fixture();
-  let release,
-    calls = 0;
-  const gate = new Promise<any>((resolve: (value?: any) => void) => {
-    release = resolve;
-  });
-  f.runtime.wallet.run = () => {
-    calls++;
-    return gate;
-  };
-  const sockets = Array.from({ length: 5 }, (_, index) => {
-    const frames = [],
-      ws = { readyState: 1, send: (raw) => frames.push(decodeFrame(raw)), close() {} };
-    f.registry.bind(ws, { userId: 100 + index, agentId: 7, authenticated: true, inRoom: false });
-    return { ws, frames };
-  });
-  const accepted = [];
-  for (const { ws } of sockets.slice(0, 4))
-    for (let i = 0; i < 64; i++)
-      accepted.push(f.handler.onMessage(ws, encodeFrame(SEND.SEARCH_MY_POINT)));
-  const owner = f.runtime.cashRequestAdmission;
-  f.runtime.hotVersion += "-next";
-  const next = await createHandler(f.runtime);
-  await next.onMessage(sockets[4].ws, encodeFrame(SEND.SEARCH_MY_POINT));
-  assert.equal(f.runtime.cashRequestAdmission, owner);
-  assert.equal(owner.pending, 256);
-  assert.equal(calls, 256);
-  assert.equal(sockets[4].frames.at(-1).msgid, 9999);
-  release();
-  await Promise.all(accepted);
-  assert.equal(owner.pending, 0);
-  await next.onMessage(sockets[4].ws, encodeFrame(SEND.SEARCH_MY_POINT));
-  assert.equal(calls, 257);
-  assert.equal(owner.pending, 0);
-});
 
 test("synchronous wallet errors and rejected queued actions release both instance and socket admission counts", async () => {
   for (const immediate of [true, false]) {
@@ -190,49 +154,38 @@ test("synchronous wallet errors and rejected queued actions release both instanc
   }
 });
 
-test("session coordination waits count toward global admission before any wallet action begins", async () => {
-  const f = await fixture();
-  let release,
-    claims = 0,
-    calls = 0;
-  const gate = new Promise<any>((resolve: (value?: any) => void) => {
-    release = resolve;
-  });
-  const store = {
-    coordinationVersion: GAME_SESSION_STORE_VERSION,
-    instanceId: "admission-lease",
-    subscribe() {
-      return () => {};
-    },
-    async withSession(session, action) {
-      claims++;
-      await gate;
-      return action();
-    },
-  };
-  f.runtime.bus = { gameSessions: store };
+test("session coordination waits count toward global admission before any wallet action begins", async (t) => {
+  const store = createGameSessionStore({ instanceId: "admission-lease" });
+  t.after(() => store.close());
+  const f = await fixture({ gameSessions: store });
+  const { handler } = f;
+  const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+  let calls = 0;
   f.runtime.wallet.run = async () => {
     calls++;
   };
-  f.runtime.hotVersion += "-lease";
-  const handler = await createHandler(f.runtime);
   const accepted = [];
+  const waiting = [];
   for (let index = 0; index < 257; index++) {
     const ws = { readyState: 1, send() {}, close() {} };
-    f.registry.bind(ws, {
+    const session = {
       userId: 1000 + index,
       agentId: 7,
       authenticated: true,
       inRoom: false,
       loginId: "login-" + index,
-    });
+      socketId: "socket-" + index,
+    };
+    const lease = await store.claim(session);
+    assert.equal(lease.ok, true);
+    f.registry.bind(ws, session);
+    waiting.push(store.serialize(session, () => gate));
     accepted.push(handler.onMessage(ws, encodeFrame(SEND.SEARCH_MY_POINT)));
   }
-  assert.equal(claims, 256);
   assert.equal(calls, 0);
   assert.equal(f.runtime.cashRequestAdmission.pending, 256);
   release();
-  await Promise.all(accepted);
+  await Promise.all([...accepted, ...waiting]);
   assert.equal(calls, 256);
   assert.equal(f.runtime.cashRequestAdmission.pending, 0);
 });

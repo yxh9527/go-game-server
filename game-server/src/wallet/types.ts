@@ -160,7 +160,7 @@ export interface DevelopmentWalletCommon {
   credit?(userId: number | undefined, amount: unknown, meta?: WalletMetadata): WalletBalanceResult;
 }
 export type AuthoritativeWalletFactory = Pick<
-  typeof import("./authoritative.ts"),
+  typeof import("./authoritative"),
   "createAuthoritativeWallet"
 >;
 export interface RpcServiceModule {
@@ -180,7 +180,7 @@ export interface ResolvedWalletBase extends Omit<
   checkCashEntry(session: WalletSession, table: CarryTable): Promise<CarryOwnership | null>;
 }
 export type AuthorityCapabilities = Pick<
-  ReturnType<typeof import("./authoritative.ts").createAuthoritativeWallet>,
+  ReturnType<typeof import("./authoritative").createAuthoritativeWallet>,
   | "authoritative"
   | "lottery"
   | "bankerNetEnabled"

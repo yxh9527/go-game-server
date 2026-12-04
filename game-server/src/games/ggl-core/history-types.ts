@@ -1,4 +1,4 @@
-import type { ScratchSettings } from "./entry-types.ts";
+import type { ScratchSettings } from "./entry-types";
 export interface ScratchHistoryAccount {
   agentId: number;
   userId: number;
@@ -37,7 +37,7 @@ export interface ScratchHistoryWin {
   huMask: number[];
   huCount: number;
   multiplier: number;
-  prizeTier: ReturnType<typeof import("./rules.ts").prizeFromMask>["prizeTier"];
+  prizeTier: ReturnType<typeof import("./rules").prizeFromMask>["prizeTier"];
   roomType: number;
   amount: number;
 }

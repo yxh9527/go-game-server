@@ -5,16 +5,15 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { WebSocketServer } from "ws";
 import type WebSocket from "ws";
-import { matchRequest } from "../../hall/src/match-client.ts";
-import { requestFairCode } from "../../hall/src/fair-code.ts";
-import { smartBetRequest, smartBetResponse } from "../../hall/src/smart-bet.ts";
+import { matchRequest } from "../../hall/src/match-client";
+import { requestFairCode } from "../../hall/src/fair-code";
+import { smartBetRequest, smartBetResponse } from "../../hall/src/smart-bet";
 import type {
   HallMatchForwardRuntime,
   HallSmartParams,
   HallSmartMarket,
-} from "../../hall/src/forward-types.ts";
-import type { HallPoolRuntime } from "../../hall/src/room-pool-types.ts";
-import { hallRequestFixture } from "../fixtures/hot-hall-requests.mts";
+} from "../../hall/src/forward-types";
+import type { HallPoolRuntime } from "../../hall/src/room-pool-types";
 
 async function sockets(
   t: TestContext,
@@ -246,7 +245,7 @@ test("fair-code forwarding rejects invalid identity before transport and retains
   assert.equal(server.requests.length, 7);
 });
 
-test("real match forwarding replacement retains the original sink and pending registration without replaying it", async (t) => {
+test("concurrent match forwarding preserves credentials and applies each returned snapshot once", async (t) => {
   let release!: () => void, arrived!: () => void;
   const accepted = new Promise<void>((resolve) => (arrived = resolve));
   const server = await matchServer(t, (res, request) => {
@@ -256,46 +255,30 @@ test("real match forwarding replacement retains the original sink and pending re
       arrived();
     } else res.end(JSON.stringify({ code: 0, data: [{ match: { id: 9 }, sequence: 2 }] }));
   });
-  const hot = hallRequestFixture(),
-    events: { event: string; data: unknown }[] = [],
+  const events: { event: string; data: unknown }[] = [],
     sink = { applyEnvelope: (envelope: { event: string; data: unknown }) => events.push(envelope) },
     runtime: HallMatchForwardRuntime = {
       env: "prod",
       config: { match_server: server.address },
       matchStore: sink,
     };
-  try {
-    hot.write(0);
-    const old: typeof import("../../hall/src/match-client.ts") = await hot.load(
-      "match-client.ts",
-      0,
-    );
-    const pending = old.matchRequest(
-      runtime,
-      { userId: 42, token: "old-token", championshipsConfigId: 9 },
-      "register",
-    );
-    await accepted;
-    hot.write(1);
-    const next: typeof import("../../hall/src/match-client.ts") = await hot.load(
-      "match-client.ts",
-      1,
-    );
-    assert.notEqual(old.matchRequest, next.matchRequest);
-    await next.matchRequest(runtime, { userId: 42, token: "new-token", championshipsConfigId: 9 });
-    release();
-    await pending;
-    assert.equal(runtime.matchStore, sink);
-    assert.deepEqual(
-      events.map((event) => (event.data as { sequence: number }).sequence),
-      [2, 1],
-    );
-    assert.deepEqual(
-      server.requests.map((request) => request.token),
-      ["old-token", "new-token"],
-    );
-    assert.equal(server.requests.length, 2);
-  } finally {
-    hot.close();
-  }
+  const pending = matchRequest(
+    runtime,
+    { userId: 42, token: "old-token", championshipsConfigId: 9 },
+    "register",
+  );
+  await accepted;
+  await matchRequest(runtime, { userId: 42, token: "new-token", championshipsConfigId: 9 });
+  release();
+  await pending;
+  assert.equal(runtime.matchStore, sink);
+  assert.deepEqual(
+    events.map((event) => (event.data as { sequence: number }).sequence),
+    [2, 1],
+  );
+  assert.deepEqual(
+    server.requests.map((request) => request.token),
+    ["old-token", "new-token"],
+  );
+  assert.equal(server.requests.length, 2);
 });

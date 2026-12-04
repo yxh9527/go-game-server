@@ -220,8 +220,7 @@ export function compareHands(
   return Math.sign(a.strength - b.strength || a.tie[0] - b.tie[0]);
 }
 
-// Rebuild display IDs from the evaluated ranks, including resident hands
-// evaluated before a hot update. Original cards and payout ranks stay intact.
+// Derive display IDs without changing the original cards or payout ranks.
 export function logicalCards(result: {
   cardList: readonly number[];
   wildMask: readonly boolean[];

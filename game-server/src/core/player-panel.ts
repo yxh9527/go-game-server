@@ -1,4 +1,4 @@
-import type { GameRuntime } from "../../../shared/types.ts";
+import type { GameRuntime } from "../../../shared/types";
 import type {
   PanelSession,
   PanelServiceTable,
@@ -15,27 +15,13 @@ import type {
   PanelGiftRequest,
   PanelSeatParticipant,
   MemoryPlayerNotesExports,
-} from "./player-panel-service-types.ts";
-import type { PlayerNote, PanelResult } from "../../../shared/player-panel-types.ts";
+} from "./player-panel-service-types";
+import type { PlayerNote, PanelResult } from "../../../shared/player-panel-types";
 import { randomInt } from "node:crypto";
-import { rel } from "../rel.ts";
-const version = new URL(import.meta.url).searchParams.get("v") || "0";
-const { userInfoOf } = await rel<typeof import("./member.ts")>(
-  import.meta.url,
-  "./member.ts",
-  version,
-);
-const { playerPanelStatistics, playerPanelWindows } = await rel<
-  typeof import("../../../shared/player-panel.ts")
->(import.meta.url, "../../../shared/player-panel.ts", version);
-const { roomPlayerPanelRecords, playerPanelHandRow, panelRoomNames } = await rel<
-  typeof import("./player-panel-records.ts")
->(import.meta.url, "./player-panel-records.ts", version);
-const { queryHistory } = await rel<typeof import("../../../shared/history-query.ts")>(
-  import.meta.url,
-  "../../../shared/history-query.ts",
-  version,
-);
+const { userInfoOf } = await import("./member");
+const { playerPanelStatistics, playerPanelWindows } = await import("../../../shared/player-panel");
+const { roomPlayerPanelRecords, playerPanelHandRow, panelRoomNames } = await import("./player-panel-records");
+const { queryHistory } = await import("../../../shared/history-query");
 function readPanelHistory(
   runtime: PanelRuntime,
   input: PanelHistoryQuery,
@@ -63,18 +49,10 @@ export async function createPlayerPanel(host: GameRuntime) {
   const dev = runtime.env !== "prod",
     gateway = (runtime.gateway || runtime.rpc?.gateway) as PanelGateway;
   const local = dev
-    ? await rel<DevelopmentPanelExports>(
-        import.meta.url,
-        "../../../cache/game-server/player-panel.ts",
-        version,
-      )
+    ? ((await import("../../../cache/game-server/player-panel")) as unknown as DevelopmentPanelExports)
     : null;
   if (dev && !runtime.playerPanelLocalNotes) {
-    const { createMemoryPlayerNotes } = await rel<MemoryPlayerNotesExports>(
-      import.meta.url,
-      "../../../cache/game-server/player-notes.ts",
-      version,
-    );
+    const { createMemoryPlayerNotes } = ((await import("../../../cache/game-server/player-notes")) as unknown as MemoryPlayerNotesExports);
     runtime.playerPanelLocalNotes = createMemoryPlayerNotes();
   }
   const scope = (session: PanelSession, targetId: unknown): PanelScope => ({

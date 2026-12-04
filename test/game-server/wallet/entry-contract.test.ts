@@ -6,9 +6,9 @@ import {
   walletSucceeded,
   walletRejected,
   walletBalance,
-} from "../../../game-server/src/wallet/index.ts";
-import { isPromiseLike } from "../../../game-server/src/wallet/operations.ts";
-import type { WalletSession, WalletMetadata } from "../../../game-server/src/wallet/types.ts";
+} from "../../../game-server/src/wallet/index";
+import { isPromiseLike } from "../../../game-server/src/wallet/operations";
+import type { WalletSession, WalletMetadata } from "../../../game-server/src/wallet/types";
 
 test("wallet entry preserves an asynchronous result until its original provider confirms it", async () => {
   const session: WalletSession = { userId: 42, wallet: 1000 };

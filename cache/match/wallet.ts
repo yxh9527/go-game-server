@@ -1,5 +1,5 @@
-import { controlError } from "../../shared/tournament-control.ts";
-import type { GameRuntime } from "../../shared/types.ts";
+import { controlError } from "../../shared/tournament-control";
+import type { GameRuntime } from "../../shared/types";
 import type {
   DevelopmentWalletRuntime,
   DevelopmentWalletEntry,
@@ -8,7 +8,7 @@ import type {
   DevelopmentWalletTable,
   DevelopmentWalletIO,
   DevelopmentMoneyResult,
-} from "./payment-types.ts";
+} from "./payment-types";
 
 // The game process owns local cash balances. Match and hall must not charge
 // their separate in-memory RPC stores and then pretend those wallets are shared.
@@ -69,7 +69,7 @@ export function createDevTournamentWallet(
         DevelopmentMoneyResult | null | undefined;
       if (result?.ok !== true) throw controlError(503, "退款失败");
       receipt = { key: p.key, refunded: amount, currency: p.currency };
-      previous!.refund = receipt as import("./payment-types.ts").DevelopmentRefund;
+      previous!.refund = receipt as import("./payment-types").DevelopmentRefund;
     } else if (body.operation === "award") {
       if (p.kind !== "money" || !Number.isSafeInteger(p.amount) || (p.amount as number) <= 0)
         throw controlError(503, "本地门票奖励尚未配置");

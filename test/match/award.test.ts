@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { validateAwardJSON } from "../../match/src/award.ts";
+import { validateAwardJSON } from "../../match/src/award";
 
 test("money reward requires currency", () => {
   assert.throws(() =>

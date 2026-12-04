@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
-import { createRoomQuery } from "../../../game-server/src/core/room-pool.ts";
+import { createRoomQuery } from "../../../game-server/src/core/room-pool";
 import type {
   RoomQueryContext,
   RoomQueryRuntime,
@@ -9,16 +8,15 @@ import type {
   RoomQueryResponse,
   RoomQuerySession,
   RoomQueryTable,
-} from "../../../game-server/src/core/room-query-types.ts";
-import type { PoolRoomSummary } from "../../../game-server/src/core/room-pool-types.ts";
-import type { StoredFairProof } from "../../../game-server/src/core/fair-types.ts";
-import type { CarryRecord } from "../../../game-server/src/wallet/types.ts";
-import type { GameRuntime } from "../../../shared/types.ts";
-import * as routing from "../../../shared/game-server-routing.ts";
-import * as fair from "../../../game-server/src/core/fair-code.ts";
-import { resolveRoomGameRoute } from "../../../shared/rpc/game-routes.ts";
-import { rel } from "../../../shared/hot-import.ts";
-import { historyFixture } from "../../fixtures/hot-history.mts";
+} from "../../../game-server/src/core/room-query-types";
+import type { PoolRoomSummary } from "../../../game-server/src/core/room-pool-types";
+import type { StoredFairProof } from "../../../game-server/src/core/fair-types";
+import type { CarryRecord } from "../../../game-server/src/wallet/types";
+import type { GameRuntime } from "../../../shared/types";
+import * as routing from "../../../shared/game-server-routing";
+import * as fair from "../../../game-server/src/core/fair-code";
+import { resolveRoomGameRoute } from "../../../shared/rpc/game-routes";
+import * as roomPoolModule from "../../../game-server/src/core/room-pool";
 
 const room: PoolRoomSummary = {
   roomId: 700000,
@@ -72,8 +70,6 @@ function fixture() {
   const node = routing.gameServerSlot({});
   const context: RoomQueryContext = {
     runtime: runtime as unknown as GameRuntime,
-    v: "query-test",
-    rel,
     gameOf: () => ({ id: "holdem", kind: "normal" }),
     financeRoutes: null,
     gameServerSlot: routing.gameServerSlot,
@@ -387,11 +383,8 @@ test("fair proof reads retain production authority and caller scope while dev-on
   assert.equal((await f.request({ action: "user-center" })).code, 400);
 });
 
-test("old query versions finish pending allocation with their original provider while new queries use the replacement and current registry", async () => {
-  const f = fixture(),
-    hot = historyFixture([
-      fileURLToPath(new URL("../../../game-server/src/core/room-pool.ts", import.meta.url)),
-    ]);
+test("in-flight allocation retains its provider while a separate query uses its own provider and the current registry", async () => {
+  const f = fixture();
   let release!: () => void;
   const gate = new Promise<void>((resolve) => (release = resolve)),
     versions: string[] = [];
@@ -409,11 +402,7 @@ test("old query versions finish pending allocation with their original provider 
         },
       },
     };
-    hot.write(0);
-    const old = (await hot.load(
-        0,
-        0,
-      )) as typeof import("../../../game-server/src/core/room-pool.ts"),
+    const old = (roomPoolModule) as typeof import("../../../game-server/src/core/room-pool"),
       before = old.createRoomQuery(oldContext);
     const pending = before.internalRoomPool(f.socket, {
       userId: 42,
@@ -422,8 +411,7 @@ test("old query versions finish pending allocation with their original provider 
       roomType: 19,
       gameRoomConfigId: 70,
     });
-    hot.write(1);
-    const next = (await hot.load(0, 1)) as typeof old,
+    const next = roomPoolModule,
       after = next.createRoomQuery({
         ...f.context,
         pool: {
@@ -434,7 +422,6 @@ test("old query versions finish pending allocation with their original provider 
           },
         },
       });
-    assert.notEqual(old.createRoomQuery, next.createRoomQuery);
     await after.internalRoomPool(f.socket, {
       userId: 42,
       token: "valid",
@@ -457,6 +444,5 @@ test("old query versions finish pending allocation with their original provider 
     assert.deepEqual(f.calls.at(-1)!.values, [7, true]);
   } finally {
     release();
-    hot.close();
   }
 });

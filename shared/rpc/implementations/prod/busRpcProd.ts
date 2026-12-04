@@ -1,9 +1,9 @@
-import { prodDeps } from "./prodDeps.ts";
-import { createCashCarryStore } from "../../cash-carry-store.ts";
-import { createGameSessionStore } from "../../game-session-store.ts";
+import { prodDeps } from "./prodDeps";
+import { createCashCarryStore } from "../../cash-carry-store";
+import { createGameSessionStore } from "../../game-session-store";
 import { randomUUID } from "node:crypto";
-import type { BusRpcService, BusListener } from "../../types/rpcTypes.ts";
-import type { BusRedis, RedisSubscriber, BusHandlers } from "../../types/bus-prod-types.ts";
+import type { BusRpcService, BusListener } from "../../types/rpcTypes";
+import type { BusRedis, RedisSubscriber, BusHandlers } from "../../types/bus-prod-types";
 
 export class BusRpcProd implements BusRpcService {
   declare redis: BusRedis | null;

@@ -1,27 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import type { NiuniuGameContext } from "../../../../game-server/src/games/niuniu/types.ts";
-import { createWallet } from "../../../../game-server/src/wallet/index.ts";
-import { SEND as COMMON_SEND } from "../../../../game-server/src/messages.ts";
-import { SEND } from "../../../../game-server/src/games/niuniu/messages.ts";
-import { historyFixture } from "../../../fixtures/hot-history.mts";
+import type { NiuniuGameContext } from "../../../../game-server/src/games/niuniu/types";
+import { createWallet } from "../../../../game-server/src/wallet/index";
+import { SEND as COMMON_SEND } from "../../../../game-server/src/messages";
+import { SEND } from "../../../../game-server/src/games/niuniu/messages";
+import * as NiuniuGameModule from "../../../../game-server/src/games/niuniu/NiuniuGame";
 
 test("typed niuniu inheritance retains banker liability and original carry owners through replacement and settlement", async (t) => {
   let now = 1800000000000;
   t.mock.method(Date, "now", () => now);
-  const runtime = historyFixture(
-    ["games/niuniu/NiuniuGame.ts", "core/SeatGame.ts", "core/GameBase.ts"].map((file) =>
-      fileURLToPath(new URL("../../../../game-server/src/" + file, import.meta.url)),
-    ),
-  );
   const wallet = createWallet({ mode: "local", local_balance: 0 });
-  try {
-    runtime.write(0);
-    const old = (await runtime.load(
-      "niuniu/NiuniuGame.ts",
-      0,
-    )) as typeof import("../../../../game-server/src/games/niuniu/NiuniuGame.ts");
+  {
+    const old = (NiuniuGameModule) as typeof import("../../../../game-server/src/games/niuniu/NiuniuGame");
     const game = new old.NiuniuGame(),
       table = game.createTable(700000, 24, { ante: 10, carry_min: 1000 });
     const sessions = [
@@ -68,8 +58,7 @@ test("typed niuniu inheritance retains banker liability and original carry owner
     );
     const balances = sessions.map((session) => session.wallet),
       tokens = sessions.map((session) => wallet.carryRecord(session)!.token);
-    runtime.write(1);
-    const next = (await runtime.load("niuniu/NiuniuGame.ts", 1)) as typeof old;
+    const next = NiuniuGameModule;
     const replacement = new next.NiuniuGame();
     assert.equal(replacement.roomInfo(table).qznn.ante, 10);
     assert.equal(table.hand, hand);
@@ -103,7 +92,5 @@ test("typed niuniu inheritance retains banker liability and original carry owner
       sessions.reduce((sum, session) => sum + session.wallet, 0),
       200000,
     );
-  } finally {
-    runtime.close();
   }
 });

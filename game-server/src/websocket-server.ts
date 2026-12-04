@@ -1,7 +1,7 @@
 import uws from "uWebSockets.js";
 import type { WebSocket } from "uWebSockets.js";
-import type { GameSocket } from "../../shared/types.ts";
-import { MAX_FRAME_BYTES } from "./codec.ts";
+import type { GameSocket } from "../../shared/types";
+import { MAX_FRAME_BYTES } from "./codec";
 
 type NativeSocket = WebSocket<unknown>;
 

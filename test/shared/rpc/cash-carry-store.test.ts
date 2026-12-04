@@ -1,11 +1,11 @@
-import type { PlayerSession } from "../../../shared/types.ts";
+import type { PlayerSession } from "../../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
   createCashCarryStore,
   CARRY_SCRIPT,
   CARRY_TTL_MS,
-} from "../../../shared/rpc/cash-carry-store.ts";
+} from "../../../shared/rpc/cash-carry-store";
 
 test("cash lease commands use a scoped key, fixed five minute TTL, and fencing token", async () => {
   const calls = [];

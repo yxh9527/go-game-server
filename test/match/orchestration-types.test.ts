@@ -1,13 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../fixtures/hot-history.mts";
-import * as helpers from "../../match/src/schedule.ts";
-import { createMemoryStore } from "../../cache/rpc/store.ts";
-import { createDevTournamentStore } from "../../cache/match/store.ts";
-import { createMatchService } from "../../match/src/services/match.ts";
-import { tournamentSnapshot } from "../../shared/tournament-snapshot.ts";
-import type { GameRuntime } from "../../shared/types.ts";
+import * as helpers from "../../match/src/schedule";
+import { createMemoryStore } from "../../cache/rpc/store";
+import { createDevTournamentStore } from "../../cache/match/store";
+import { createMatchService } from "../../match/src/services/match";
+import { tournamentSnapshot } from "../../shared/tournament-snapshot";
+import type { GameRuntime } from "../../shared/types";
 import type {
   MatchOrchestrationRepository,
   MatchOrchestrationTransaction,
@@ -15,7 +13,7 @@ import type {
   MatchScheduleDraft,
   MatchSaveScheduleContext,
   MatchTickContext,
-} from "../../match/src/orchestration-types.ts";
+} from "../../match/src/orchestration-types";
 
 async function fixture() {
   const at = Date.UTC(2026, 11, 3, 2),
@@ -24,7 +22,6 @@ async function fixture() {
     errors: unknown[][] = [];
   const runtime: GameRuntime = {
     env: "dev",
-    hotVersion: "orchestration",
     store: base,
     clock: () => at,
     bus: {
@@ -41,16 +38,16 @@ async function fixture() {
   const repo = createDevTournamentStore(runtime) as unknown as MatchOrchestrationRepository,
     matches = await createMatchService(runtime);
   const fail = (status: number, message: string) => Object.assign(Error(message), { status });
-  const context = (module: typeof helpers) => {
+  const context = () => {
     const withMatch: MatchOrchestrationTransaction = (id, work) =>
-      module.runMatchTransaction(id, work, { repo, fail });
+      helpers.runMatchTransaction(id, work, { repo, fail });
     const notify: MatchTickContext["notify"] = (row, state) =>
-      module.notifyTournament(row, state, { tournamentSnapshot });
+      helpers.notifyTournament(row, state, { tournamentSnapshot });
     const flush = (id: unknown) =>
-      module.flushTournamentOutbox(id, {
+      helpers.flushTournamentOutbox(id, {
         withMatch,
         runtime: runtime as unknown as Parameters<
-          typeof module.flushTournamentOutbox
+          typeof helpers.flushTournamentOutbox
         >[1]["runtime"],
       });
     const noWork = async () => {};
@@ -65,7 +62,7 @@ async function fixture() {
         },
       },
       now: () => at,
-      scheduleSlot: module.scheduleSlot,
+      scheduleSlot: helpers.scheduleSlot,
       withMatch,
       notify,
       flush,
@@ -81,7 +78,7 @@ async function fixture() {
       repo,
       matches,
       now: () => at,
-      scheduleSlot: module.scheduleSlot,
+      scheduleSlot: helpers.scheduleSlot,
       fail,
       amount(value, name) {
         const n = Number(value ?? 0);
@@ -103,7 +100,7 @@ test("orchestration contracts retain concrete transaction results and validate I
       init_point: 100,
       min_player: 2,
     });
-  const ctx = x.context(helpers),
+  const ctx = x.context(),
     value: { accepted: number } | null = await ctx.withMatch(row.id, () => ({ accepted: 1 }));
   assert.deepEqual(value, { accepted: 1 });
   assert.equal(await ctx.withMatch(row.id, () => null), null);
@@ -133,65 +130,50 @@ test("orchestration contracts retain concrete transaction results and validate I
   void verify;
 });
 
-test("real scheduler replacement retains occurrence identity and original repository queues while stale and foreign schedule updates are rejected", async () => {
-  const hot = historyFixture([
-      fileURLToPath(new URL("../../match/src/schedule.ts", import.meta.url)),
-    ]),
-    x = await fixture();
+test("schedule retries retain occurrence identity and original repository queues while stale and foreign schedule updates are rejected", async () => {
+  const x = await fixture();
   const body = {
     agent_id: 7,
     schedule_kind: "once",
     start_time: x.at + 60000,
     match: { init_point: 100, min_player: 2, max_player: 9 },
   };
-  try {
-    hot.write(0);
-    const old: typeof helpers = await hot.load(0, 0),
-      schedule = await old.saveTournamentSchedule(0, body, x.context(old).save),
-      memory = x.runtime.tournamentMemory,
-      initial = await x.base.listMatches();
-    await old.tickTournaments(x.context(old).tick);
-    const before = await x.base.listMatches();
-    assert.equal(before.length, initial.length + 1);
-    hot.write(1);
-    const next: typeof old = await hot.load(0, 1);
-    assert.notEqual(old.tickTournaments, next.tickTournaments);
-    await Promise.all([
-      old.tickTournaments(x.context(old).tick),
-      next.tickTournaments(x.context(next).tick),
-    ]);
-    assert.equal(x.runtime.tournamentMemory, memory);
-    assert.deepEqual(
-      (await x.base.listMatches()).map((row) => row.id),
-      before.map((row) => row.id),
-    );
-    await assert.rejects(
-      next.saveTournamentSchedule(schedule.id, { ...body, agent_id: 8 }, x.context(next).save),
-    );
-    const changed = await next.saveTournamentSchedule(
-      schedule.id,
-      { ...body, start_time: x.at + 120000 },
-      x.context(next).save,
-    );
-    assert.equal(changed.agent_id, 7);
-    const stale = await x.repo.ensureOccurrence(
-      schedule,
-      { key: "stale-slot", startTime: x.at + 60000 },
-      { agent_id: 7, state: 1, start_time: x.at + 60000 },
-    );
-    assert.equal(stale, null);
-    assert.equal((await x.base.listMatches()).length, before.length);
-    assert.equal(x.errors.length, 0);
-  } finally {
-    hot.close();
-  }
+  const schedule = await helpers.saveTournamentSchedule(0, body, x.context().save),
+    memory = x.runtime.tournamentMemory,
+    initial = await x.base.listMatches();
+  await helpers.tickTournaments(x.context().tick);
+  const before = await x.base.listMatches();
+  assert.equal(before.length, initial.length + 1);
+  await Promise.all([
+    helpers.tickTournaments(x.context().tick),
+    helpers.tickTournaments(x.context().tick),
+  ]);
+  assert.equal(x.runtime.tournamentMemory, memory);
+  assert.deepEqual(
+    (await x.base.listMatches()).map((row) => row.id),
+    before.map((row) => row.id),
+  );
+  await assert.rejects(
+    helpers.saveTournamentSchedule(schedule.id, { ...body, agent_id: 8 }, x.context().save),
+  );
+  const changed = await helpers.saveTournamentSchedule(
+    schedule.id,
+    { ...body, start_time: x.at + 120000 },
+    x.context().save,
+  );
+  assert.equal(changed.agent_id, 7);
+  const stale = await x.repo.ensureOccurrence(
+    schedule,
+    { key: "stale-slot", startTime: x.at + 60000 },
+    { agent_id: 7, state: 1, start_time: x.at + 60000 },
+  );
+  assert.equal(stale, null);
+  assert.equal((await x.base.listMatches()).length, before.length);
+  assert.equal(x.errors.length, 0);
 });
 
-test("real transaction replacement retains pending writes and ordered callbacks on the original development repository", async () => {
-  const hot = historyFixture([
-      fileURLToPath(new URL("../../match/src/schedule.ts", import.meta.url)),
-    ]),
-    x = await fixture(),
+test("concurrent transactions retain pending writes and ordered callbacks on the original development repository", async () => {
+  const x = await fixture(),
     row = await x.matches.create({
       agent_id: 7,
       state: 1,
@@ -208,23 +190,19 @@ test("real transaction replacement retains pending writes and ordered callbacks 
     });
   const calls: string[] = [];
   try {
-    hot.write(0);
-    const old: typeof helpers = await hot.load(0, 0),
-      pending = x.context(old).withMatch(row.id, async (_row, state) => {
-        calls.push("old");
-        accepted();
-        await gate;
-        state.seq = 10;
-        return { seq: state.seq };
-      });
+    const pending = x.context().withMatch(row.id, async (_row, state) => {
+      calls.push("old");
+      accepted();
+      await gate;
+      state.seq = 10;
+      return { seq: state.seq };
+    });
     await started;
-    hot.write(1);
-    const next: typeof old = await hot.load(0, 1),
-      queued = x.context(next).withMatch(row.id, (_row, state) => {
-        calls.push("next");
-        state.seq = (state.seq || 0) + 1;
-        return { seq: state.seq };
-      });
+    const queued = x.context().withMatch(row.id, (_row, state) => {
+      calls.push("next");
+      state.seq = (state.seq || 0) + 1;
+      return { seq: state.seq };
+    });
     await Promise.resolve();
     assert.deepEqual(calls, ["old"]);
     release();
@@ -234,15 +212,11 @@ test("real transaction replacement retains pending writes and ordered callbacks 
     assert.equal((await x.repo.readMatch(row.id))?.state.seq, 11);
   } finally {
     release();
-    hot.close();
   }
 });
 
-test("outbox failures retain the original envelope across real helper replacement and new full snapshots supersede only old snapshots", async () => {
-  const hot = historyFixture([
-      fileURLToPath(new URL("../../match/src/schedule.ts", import.meta.url)),
-    ]),
-    x = await fixture(),
+test("outbox failures retain the original envelope and new full snapshots supersede only old snapshots", async () => {
+  const x = await fixture(),
     row = await x.matches.create({
       agent_id: 7,
       state: 1,
@@ -252,40 +226,31 @@ test("outbox failures retain the original envelope across real helper replacemen
     });
   const original = { id: 1, event: "other-event", data: "original-payload" };
   const failure = Error("original publish failure");
-  try {
-    hot.write(0);
-    const old: typeof helpers = await hot.load(0, 0);
-    await x.context(old).withMatch(row.id, (_r, state) => {
-      state.outbox = [original];
-    });
-    x.runtime.bus.publish = async () => {
-      throw failure;
-    };
-    await assert.rejects(x.context(old).flush(row.id), (error) => error === failure);
-    assert.deepEqual((await x.repo.readMatch(row.id))?.state.outbox, [original]);
-    hot.write(1);
-    const next: typeof old = await hot.load(0, 1);
-    assert.notEqual(old.flushTournamentOutbox, next.flushTournamentOutbox);
-    const sent: string[] = [];
-    x.runtime.bus.publish = async (channel: string, payload: string) => {
-      assert.equal(channel, "match");
-      sent.push(payload);
-    };
-    await x.context(next).flush(row.id);
-    assert.deepEqual(sent, [JSON.stringify({ event: original.event, data: original.data })]);
-    assert.deepEqual((await x.repo.readMatch(row.id))?.state.outbox, []);
-    await x.context(next).withMatch(row.id, (r, state) => {
-      state.outbox = [original, { id: 2, event: "match_snapshot", data: "old-snapshot" }];
-      state.seq = 2;
-      x.context(next).notify(r, state);
-    });
-    const saved = (await x.repo.readMatch(row.id))!;
-    assert.equal(saved.state.seq, 3);
-    assert.equal(saved.state.outbox.length, 2);
-    assert.deepEqual(saved.state.outbox[0], original);
-    assert.equal(saved.state.outbox[1].id, 3);
-    assert.equal(JSON.parse(saved.state.outbox[1].data).sequence, 3);
-  } finally {
-    hot.close();
-  }
+  await x.context().withMatch(row.id, (_r, state) => {
+    state.outbox = [original];
+  });
+  x.runtime.bus.publish = async () => {
+    throw failure;
+  };
+  await assert.rejects(x.context().flush(row.id), (error) => error === failure);
+  assert.deepEqual((await x.repo.readMatch(row.id))?.state.outbox, [original]);
+  const sent: string[] = [];
+  x.runtime.bus.publish = async (channel: string, payload: string) => {
+    assert.equal(channel, "match");
+    sent.push(payload);
+  };
+  await x.context().flush(row.id);
+  assert.deepEqual(sent, [JSON.stringify({ event: original.event, data: original.data })]);
+  assert.deepEqual((await x.repo.readMatch(row.id))?.state.outbox, []);
+  await x.context().withMatch(row.id, (r, state) => {
+    state.outbox = [original, { id: 2, event: "match_snapshot", data: "old-snapshot" }];
+    state.seq = 2;
+    x.context().notify(r, state);
+  });
+  const saved = (await x.repo.readMatch(row.id))!;
+  assert.equal(saved.state.seq, 3);
+  assert.equal(saved.state.outbox.length, 2);
+  assert.deepEqual(saved.state.outbox[0], original);
+  assert.equal(saved.state.outbox[1].id, 3);
+  assert.equal(JSON.parse(saved.state.outbox[1].data).sequence, 3);
 });

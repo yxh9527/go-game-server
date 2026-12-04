@@ -1,11 +1,11 @@
-import type { GameSend } from "./game-types.ts";
-import type { publicSeat, publicObserver } from "./member.ts";
-import type { SeatDepartureRequest, SeatDepartureTable } from "./seat-departure-types.ts";
+import type { GameSend } from "./game-types";
+import type { publicSeat, publicObserver } from "./member";
+import type { SeatDepartureRequest, SeatDepartureTable } from "./seat-departure-types";
 import type {
   SeatFundingMember,
   SeatFundingSession,
   SeatFundingTableContext,
-} from "./seat-funding-types.ts";
+} from "./seat-funding-types";
 
 export interface SeatProtocolTable extends SeatDepartureTable {
   roomId: number;

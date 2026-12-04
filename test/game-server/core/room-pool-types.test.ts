@@ -1,16 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { createRoomPool } from "../../../game-server/src/core/room-pool.ts";
-import { createRegistry } from "../../../game-server/src/registry.ts";
+import { createRoomPool } from "../../../game-server/src/core/room-pool";
+import { createRegistry } from "../../../game-server/src/registry";
 import type {
   PoolGame,
   PoolRegistry,
   PoolRoomSummary,
   PoolRedis,
-} from "../../../game-server/src/core/room-pool-types.ts";
-import type { GameRuntime, RoomConfig } from "../../../shared/types.ts";
-import { historyFixture } from "../../fixtures/hot-history.mts";
+} from "../../../game-server/src/core/room-pool-types";
+import type { GameRuntime, RoomConfig } from "../../../shared/types";
+import * as roomPoolModule from "../../../game-server/src/core/room-pool";
 
 const config: RoomConfig = { game_room_config_id: 70, room_type: 19, play_mode: 0 };
 const game: PoolGame = {
@@ -62,7 +61,7 @@ test("room-pool contracts expose concrete summaries and resident map entries whi
   const table = f.registry.getTable(roomId, 7, "holdem");
   assert.ok(table);
   const createdAt = table.createdAt;
-  f.pool.track(table as import("../../../game-server/src/core/room-pool-types.ts").PoolTable);
+  f.pool.track(table as import("../../../game-server/src/core/room-pool-types").PoolTable);
   assert.equal(table.createdAt, createdAt);
   assert.equal(f.owner.roomPoolState!.nextIndexes.get('[7,"holdem",70]'), 4);
   const verify = () => {
@@ -77,7 +76,7 @@ test("room-pool contracts expose concrete summaries and resident map entries whi
   void verify;
 });
 
-test("real pool replacement joins one in-flight Redis range task and both versions retain monotonically allocated identities", async () => {
+test("room pool callers join one in-flight Redis allocation and retain monotonic room identities", async () => {
   const gate = deferred();
   let calls = 0;
   const requests: { script: string; keys: number; args: (string | number)[] }[] = [];
@@ -89,21 +88,16 @@ test("real pool replacement joins one in-flight Redis range task and both versio
       return gate.promise;
     },
   };
-  const f = fixture(redis),
-    hot = historyFixture([
-      fileURLToPath(new URL("../../../game-server/src/core/room-pool.ts", import.meta.url)),
-    ]);
+  const f = fixture(redis);
   try {
-    hot.write(0);
-    const old: typeof import("../../../game-server/src/core/room-pool.ts") = await hot.load(0, 0),
+    const old: typeof import("../../../game-server/src/core/room-pool") = roomPoolModule,
       first = old.createRoomPool(f.runtime, () => game),
       pending = first.prepareIndices(7, config),
       owner = f.owner.roomPoolState!,
       task = owner.reservations!.get('[7,"holdem",70]');
     assert.ok(task);
     assert.equal(calls, 1);
-    hot.write(1);
-    const next: typeof import("../../../game-server/src/core/room-pool.ts") = await hot.load(0, 1),
+    const next: typeof import("../../../game-server/src/core/room-pool") = roomPoolModule,
       second = next.createRoomPool(f.runtime, () => game),
       joined = second.prepareIndices(7, config);
     assert.equal(f.owner.roomPoolState, owner);
@@ -128,7 +122,6 @@ test("real pool replacement joins one in-flight Redis range task and both versio
     assert.deepEqual(requests[0].args.slice(-2), [128, 2]);
   } finally {
     gate.resolve(128);
-    hot.close();
   }
 });
 

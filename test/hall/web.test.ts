@@ -4,7 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 import http from "node:http";
 import express from "express";
-import { HALL_DEV_PATCH, withLoginQuery, mountWeb } from "../../hall/src/web.ts";
+import { HALL_DEV_PATCH, withLoginQuery, mountWeb } from "../../hall/src/web";
 
 test("open-api token is authoritative over an absent, stale or development userToken", () => {
   const token = "SESSION@audit+/=value&encoded";

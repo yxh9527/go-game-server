@@ -1,24 +1,16 @@
 import type {
   HallBootConfig,
   HallBootRuntime,
-  HallAppExports,
   HallBootError,
-} from "./boot-types.ts";
-import type { HallMatchPlayerRow, HallMatchTableRow } from "./store-types.ts";
-import type { RequestListener } from "node:http";
-import fs from "node:fs";
+} from "./boot-types";
+import type { HallMatchPlayerRow, HallMatchTableRow } from "./store-types";
 import http from "node:http";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { closeRpc, env, initRpc, loadServiceConfig } from "../../shared/rpc/index.ts";
-import { createRpcWallet } from "../../game-server/src/wallet/rpcWallet.ts";
-import { attachGameProxy } from "./game-proxy.ts";
-import { isGameStaticHost, isHallApiPath, proxyToClientWeb } from "./static-proxy.ts";
-import { watchHot } from "./hot.ts";
-import { createMatchStore, createRoomStore } from "./store.ts";
+import { closeRpc, env, initRpc, loadServiceConfig } from "../../shared/rpc/index";
+import { createRpcWallet } from "../../game-server/src/wallet/rpcWallet";
+import { attachGameProxy } from "./game-proxy";
+import { isGameStaticHost, isHallApiPath, proxyToClientWeb } from "./static-proxy";
+import { createMatchStore, createRoomStore } from "./store";
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const root = path.resolve(here, "..");
 const REDIS_CHANNEL_MATCH = "match";
 
 function loadConfig(): HallBootConfig {
@@ -55,7 +47,6 @@ async function main() {
   const runtime: HallBootRuntime = {
     config,
     log,
-    hotVersion: 0,
     matchStore,
     roomStore,
     rpc,
@@ -71,10 +62,9 @@ async function main() {
     matchStore.applyEnvelope(message);
   });
 
-  let app: RequestListener = (req, res) => {
-    res.statusCode = 503;
-    res.end("hall loading");
-  };
+  // Initialize RPC and environment before loading the application.
+  const { createApp } = await import("./create-app");
+  const app = await createApp(runtime);
   const clientWeb = config.client_web || `127.0.0.1:${config.client_web_port || 4000}`;
   const server = http.createServer((req, res) => {
     if (env.isDev && isGameStaticHost(req.headers.host) && !isHallApiPath(req.url)) {
@@ -86,41 +76,6 @@ async function main() {
   if (env.isDev) {
     attachGameProxy(server, config.game_server || "127.0.0.1:11045", log);
   }
-
-  async function apply(mod: HallAppExports, version: string, reason: string) {
-    runtime.hotVersion = version;
-    try {
-      roomStore.replace(await rpc.lobby.listRooms());
-    } catch (err) {
-      log.error("reload rooms failed", err);
-    }
-    const next = await mod.createApp(runtime);
-    app = next;
-    log.info(
-      `[hall] hot loaded v=${version} reason=${reason || "boot"} matches=${matchStore.listMatches().length}`,
-    );
-  }
-
-  const reload = watchHot({
-    dir: here,
-    extraDirs: [
-      path.resolve(here, "../../shared"),
-      ...(env.isDev
-        ? [path.resolve(here, "../../cache/hall"), path.resolve(here, "../../cache/rpc")]
-        : []),
-    ],
-    entry: path.join(here, "create-app.ts"),
-    skip: (rel) =>
-      rel.endsWith("boot.ts") ||
-      rel.endsWith(".test.ts") ||
-      rel.endsWith("hot.ts") ||
-      rel.endsWith("store.ts") ||
-      rel.endsWith("game-proxy.ts") ||
-      rel.endsWith("static-proxy.ts"),
-    onReload: apply,
-    log,
-  });
-  await reload("boot");
 
   const port = config.server_port || 11042;
   const host = config.server_ip || "0.0.0.0";

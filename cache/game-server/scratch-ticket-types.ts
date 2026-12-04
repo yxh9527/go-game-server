@@ -1,7 +1,7 @@
 import type {
   ScratchEngineContext,
   ScratchRequest,
-} from "../../game-server/src/games/ggl-core/engine-types.ts";
+} from "../../game-server/src/games/ggl-core/engine-types";
 
 export type DevelopmentScratchKind = "ggl1" | "ggl2";
 export interface DevelopmentScratchRequest extends ScratchRequest {
@@ -9,7 +9,7 @@ export interface DevelopmentScratchRequest extends ScratchRequest {
   ticketTail?: unknown;
 }
 export interface DevelopmentScratchTicket extends ReturnType<
-  typeof import("../../game-server/src/games/ggl-core/rules.ts").prizeFromMask
+  typeof import("../../game-server/src/games/ggl-core/rules").prizeFromMask
 > {
   serialFull: string;
   faceValue: number;

@@ -1,17 +1,17 @@
-import type { SeatTickGame } from "../../../../game-server/src/core/seat-tick-types.ts";
+import type { SeatTickGame } from "../../../../game-server/src/core/seat-tick-types";
 // The shared robot loop still uses a common table view at this fixture boundary.
-import { fixtureNiuniuHandResult } from "../../../fixtures/niuniu-state.ts";
-import type { NiuniuInfo } from "../../../../game-server/src/games/niuniu/types.ts";
+import { fixtureNiuniuHandResult } from "../../../fixtures/niuniu-state";
+import type { NiuniuInfo } from "../../../../game-server/src/games/niuniu/types";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
-import { NiuniuGame } from "../../../../game-server/src/games/niuniu/NiuniuGame.ts";
-import * as engine from "../../../../game-server/src/games/niuniu/engine.ts";
-import { PUSH, SEND } from "../../../../game-server/src/games/niuniu/messages.ts";
-import { fairCodeDetail } from "../../../../game-server/src/core/fair-code.ts";
-import { tickRoom } from "../../../../game-server/src/core/robot.ts";
-import { evaluate } from "../../../../game-server/src/games/niuniu/hand.ts";
+import { NiuniuGame } from "../../../../game-server/src/games/niuniu/NiuniuGame";
+import * as engine from "../../../../game-server/src/games/niuniu/engine";
+import { PUSH, SEND } from "../../../../game-server/src/games/niuniu/messages";
+import { fairCodeDetail } from "../../../../game-server/src/core/fair-code";
+import { tickRoom } from "../../../../game-server/src/core/robot";
+import { evaluate } from "../../../../game-server/src/games/niuniu/hand";
 
 const laiziFrames = new Set<any>(
   JSON.parse(
@@ -190,7 +190,7 @@ test("all thirteen wild ranks resolve in the original client atlas and idle room
   }
 });
 
-test("hot update renders resident wild hands and old history without changing their cards or results", () => {
+test("wild hands and old history render without changing their cards or results", () => {
   const f = fixture(7);
   const player = f.table.hand.players[0];
   player.hole = [0, 13, 26, 52, 54];
@@ -359,7 +359,7 @@ test("banker net winnings cannot exceed opening stake", () => {
   );
 });
 
-test("live hand keeps its initial rules across hot-updated room policy", () => {
+test("live hand keeps its initial rules when room policy changes", () => {
   const f = fixture(3, 3);
   const original = engine.betOptions(f.table, f.table.hand.players[1]);
   f.table.roomRules = { ...f.table.roomRules, seeCardNo: 4, bettingMultiples: [99] };

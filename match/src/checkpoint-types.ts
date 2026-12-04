@@ -1,7 +1,7 @@
-import type { TournamentTableRow, TournamentTablesService } from "./table-service-types.ts";
-import type { TournamentClock } from "../../shared/tournament-blinds-types.ts";
-import type { MatchPaymentEntry, MatchRegistrationState } from "./registration-types.ts";
-import type { TournamentEliminationOrder } from "../../shared/tournament-projection-types.ts";
+import type { TournamentTableRow, TournamentTablesService } from "./table-service-types";
+import type { TournamentClock } from "../../shared/tournament-blinds-types";
+import type { MatchPaymentEntry, MatchRegistrationState } from "./registration-types";
+import type { TournamentEliminationOrder } from "../../shared/tournament-projection-types";
 
 export interface MatchCheckpointRow extends TournamentTableRow {
   state?: unknown;

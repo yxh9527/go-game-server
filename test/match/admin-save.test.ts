@@ -1,19 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../fixtures/hot-history.mts";
 import {
   createAdminFields,
   createAdminOperationSubmissions,
-} from "../fixtures/legacy-match-ui/admin-forms.ts";
-import { createAdminSubmissions } from "../fixtures/legacy-match-ui/admin-submissions.ts";
-import type { AdminFieldContext } from "../fixtures/legacy-match-ui/admin-field-types.ts";
+} from "../fixtures/legacy-match-ui/admin-forms";
+import { createAdminSubmissions } from "../fixtures/legacy-match-ui/admin-submissions";
+import type { AdminFieldContext } from "../fixtures/legacy-match-ui/admin-field-types";
 import type {
   AdminOperationSaveContext,
   AdminSaveElements,
-} from "../fixtures/legacy-match-ui/admin-save-types.ts";
-import type { AdminIssueRequest } from "../fixtures/legacy-match-ui/admin-operation-types.ts";
+} from "../fixtures/legacy-match-ui/admin-save-types";
+import type { AdminIssueRequest } from "../fixtures/legacy-match-ui/admin-operation-types";
 
 function fixture() {
   const state = {
@@ -200,40 +198,28 @@ test("failed issuance retains the original request key for an explicit retry and
   assert.deepEqual(x.notices, ["门票已发放"]);
 });
 
-test("an accepted old save crossing real module replacement cannot close or overwrite the newer editor or issuance key", async () => {
-  const hot = historyFixture([
-      fileURLToPath(new URL("../fixtures/legacy-match-ui/admin-forms.ts", import.meta.url)),
-    ]),
-    x = fixture();
-  try {
-    hot.write(0);
-    const old: typeof import("../fixtures/legacy-match-ui/admin-forms.ts") = await hot.load(0, 0),
-      first = old.createAdminOperationSubmissions(x.context);
-    x.state.issueRequest = { id: 5, count: 1, userId: 42, requestId: "ticket:old" };
-    first.submitOperation(x.event);
-    hot.write(1);
-    const next: typeof old = await hot.load(0, 1);
-    assert.notEqual(old.createAdminOperationSubmissions, next.createAdminOperationSubmissions);
-    const current = next.createAdminOperationSubmissions(x.context);
-    x.state.operationEditorVersion++;
-    const replacement = { id: 6, count: 2, userId: 43, requestId: "ticket:new" };
-    x.state.issueRequest = replacement;
-    current.submitOperation(x.event);
-    assert.equal(x.requests.length, 1, "the same form retains its original in-flight lock");
-    x.requests[0].resolve({ issued: 1 });
-    await assert.rejects(x.pending[0], { staleAdminRequest: true });
-    assert.equal(x.state.issueRequest, replacement);
-    assert.equal(x.hidden.length, 0);
-    assert.equal(x.refreshes, 0);
-    current.submitOperation(x.event);
-    assert.equal(x.requests[1].path, "/tickets/6/issue");
-    x.requests[1].resolve({ issued: 2 });
-    await x.pending[1];
-    assert.equal(x.state.issueRequest, null);
-    assert.equal(x.refreshes, 1);
-  } finally {
-    hot.close();
-  }
+test("an accepted old save cannot close or overwrite the newer editor or issuance key", async () => {
+  const x = fixture();
+  const first = createAdminOperationSubmissions(x.context);
+  x.state.issueRequest = { id: 5, count: 1, userId: 42, requestId: "ticket:old" };
+  first.submitOperation(x.event);
+  const current = createAdminOperationSubmissions(x.context);
+  x.state.operationEditorVersion++;
+  const replacement = { id: 6, count: 2, userId: 43, requestId: "ticket:new" };
+  x.state.issueRequest = replacement;
+  current.submitOperation(x.event);
+  assert.equal(x.requests.length, 1, "the same form retains its original in-flight lock");
+  x.requests[0].resolve({ issued: 1 });
+  await assert.rejects(x.pending[0], { staleAdminRequest: true });
+  assert.equal(x.state.issueRequest, replacement);
+  assert.equal(x.hidden.length, 0);
+  assert.equal(x.refreshes, 0);
+  current.submitOperation(x.event);
+  assert.equal(x.requests[1].path, "/tickets/6/issue");
+  x.requests[1].resolve({ issued: 2 });
+  await x.pending[1];
+  assert.equal(x.state.issueRequest, null);
+  assert.equal(x.refreshes, 1);
 });
 
 test("serialized save handlers reject stale identity and malformed JSON before altering the current UI", async () => {

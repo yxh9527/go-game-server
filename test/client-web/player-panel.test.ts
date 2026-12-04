@@ -7,7 +7,7 @@ import {
   canonicalPanelProfile,
   loadPanelAvatar,
   updatePanelRecordCaption,
-} from "../../client-web/src/player-panel-response.ts";
+} from "../../client-web/src/player-panel-response";
 const original = fs.readFileSync(
   new URL("../../static/client/2.0.1279/assets/main/index.88f4e.js", import.meta.url),
   "utf8",

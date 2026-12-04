@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import http from "node:http";
 import test from "node:test";
-import { smartBetResponse } from "../../hall/src/smart-bet.ts";
-import { createApp } from "../../hall/src/create-app.ts";
+import { smartBetResponse } from "../../hall/src/smart-bet";
+import { createApp } from "../../hall/src/create-app";
 
 const request = (roomType, biz: Record<string, any> = {}, bizType = 0) => ({
   roomType: String(roomType),
@@ -69,7 +69,6 @@ test("unimplemented smart task mutations and details never report success", () =
 test("op 71 uses the explicit native response through both HTTP paths and Base64 params", async (t) => {
   const app = await createApp({
     env: "dev",
-    hotVersion: "smart-bet-test",
     config: { server_port: 11042 },
     log: { error() {} },
     matchStore: { listMatches: () => [] },

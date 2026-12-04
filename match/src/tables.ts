@@ -1,5 +1,5 @@
-import type { GameRuntime, ServiceConfig } from "../../shared/types.ts";
-import type { MatchCheckpointContext } from "./checkpoint-types.ts";
+import type { GameRuntime, ServiceConfig } from "../../shared/types";
+import type { MatchCheckpointContext } from "./checkpoint-types";
 import type {
   MatchLifecycleRow,
   MatchLifecycleState,
@@ -13,9 +13,8 @@ import type {
   MatchTableOperation,
   MatchLifecycleResponse,
   MatchTableCall,
-} from "./lifecycle-types.ts";
-import type { TournamentTermination } from "../../shared/tournament-projection-types.ts";
-import { rel } from "./rel.ts";
+} from "./lifecycle-types";
+import type { TournamentTermination } from "../../shared/tournament-projection-types";
 import type {
   TournamentTableRuntime,
   TournamentTableRow,
@@ -25,40 +24,18 @@ import type {
   TournamentTableResponse,
   TournamentTablePlacement,
   TournamentPlacementList,
-  TournamentControlExports,
-  TournamentRoutingExports,
-  TournamentBlindExports,
-  TournamentDistributedExports,
-} from "./table-service-types.ts";
+} from "./table-service-types";
 
 export async function createTournamentTables(
   runtime: GameRuntime,
 ): Promise<TournamentTablesService> {
-  const { requestControl, controlError } = await rel<TournamentControlExports>(
-    import.meta.url,
-    "../../shared/tournament-control.ts",
-    runtime.hotVersion as string | number,
-  );
-  const { selectGameServer, normalizeGameServers } = await rel<TournamentRoutingExports>(
-    import.meta.url,
-    "../../shared/game-server-routing.ts",
-    runtime.hotVersion as string | number,
-  );
-  const { normalizeTournamentLevels } = await rel<TournamentBlindExports>(
-    import.meta.url,
-    "../../shared/tournament-blinds.ts",
-    runtime.hotVersion as string | number,
-  );
+  const { requestControl, controlError } = await import("../../shared/tournament-control");
+  const { selectGameServer, normalizeGameServers } = await import("../../shared/game-server-routing");
+  const { normalizeTournamentLevels } = await import("../../shared/tournament-blinds");
   const secret =
     runtime.config?.match_control_secret ||
     (runtime.env === "dev"
-      ? (
-          await rel<{ devControlSecret: string }>(
-            import.meta.url,
-            "../../cache/match/control.ts",
-            runtime.hotVersion as string | number,
-          )
-        ).devControlSecret
+      ? (await import("../../cache/match/control")).devControlSecret
       : "");
   async function request(
     action: string,
@@ -106,11 +83,7 @@ export async function createTournamentTables(
     }
   }
   if (runtime.config?.game_server_directory && runtime.config?.distributed_tournaments !== false) {
-    const { createDistributedTournamentTables } = await rel<TournamentDistributedExports>(
-      import.meta.url,
-      "./distributed-tables.ts",
-      runtime.hotVersion as string | number,
-    );
+    const { createDistributedTournamentTables } = await import("./distributed-tables");
     return createDistributedTournamentTables(runtime as GameRuntime & { config: ServiceConfig }, {
       requestControl,
       blindPlan,

@@ -1,11 +1,7 @@
-import type { GameRuntime } from "../../shared/types.ts";
-import { importHotModule } from "../../shared/hot-import.ts";
+import type { GameRuntime } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-const { queryHistory } = await importHotModule(
-  new URL("../../shared/history-query.ts", import.meta.url).href,
-  "history-selected-test/shared/history-query.test.ts",
-);
+import { queryHistory } from "../../shared/history-query";
 const query = {
   kind: "hands",
   userId: 42,

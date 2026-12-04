@@ -1,20 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { MahjongGame } from "../../../../game-server/src/games/mahjong/MahjongGame.ts";
-import * as engine from "../../../../game-server/src/games/mahjong/engine.ts";
-import { roomRules } from "../../../../game-server/src/games/mahjong/config.ts";
+import { MahjongGame } from "../../../../game-server/src/games/mahjong/MahjongGame";
+import * as engine from "../../../../game-server/src/games/mahjong/engine";
+import { roomRules } from "../../../../game-server/src/games/mahjong/config";
 import type {
   MahjongRobotInput,
   MahjongRobotPlayerView,
   MahjongRobotTableView,
-} from "../../../../game-server/src/games/mahjong/engine-types.ts";
-import { historyFixture } from "../../../fixtures/hot-history.mts";
+} from "../../../../game-server/src/games/mahjong/engine-types";
+import * as robotModule from "../../../../game-server/src/games/mahjong/robot";
+import * as mahjongHistoryModule from "../../../../cache/game-server/mahjong-history";
 
-test("replacement mahjong strategies retain decision inputs and never read another bot or the undealt wall", async () => {
-  const runtime = historyFixture([
-    fileURLToPath(new URL("../../../../game-server/src/games/mahjong/robot.ts", import.meta.url)),
-  ]);
+test("mahjong robot decisions never read another bot or the undealt wall", () => {
   const actor: MahjongRobotPlayerView = { uid: 1, bot: true, groupCards: [] };
   const bot: MahjongRobotPlayerView = { uid: 3, bot: true };
   const human: MahjongRobotPlayerView = {
@@ -43,12 +40,8 @@ test("replacement mahjong strategies retain decision inputs and never read anoth
   });
   const cards = [4, 8, 9, 10, 11, 12, 13, 14, 18, 19, 20, 21, 22, 23],
     before = cards.slice();
-  try {
-    runtime.write(0);
-    const old = (await runtime.load(
-      0,
-      0,
-    )) as typeof import("../../../../game-server/src/games/mahjong/robot.ts");
+  {
+    const old = (robotModule) as typeof import("../../../../game-server/src/games/mahjong/robot");
     const context = old.decisionContext(table, actor);
     const input: MahjongRobotInput = {
       cards,
@@ -58,31 +51,19 @@ test("replacement mahjong strategies retain decision inputs and never read anoth
     };
     const first = old.chooseAction(input, () => 0);
     assert.deepEqual(first, { type: 2, card: 8 });
-    runtime.write(1);
-    const next = (await runtime.load(0, 1)) as typeof old;
-    assert.deepEqual(
-      next.chooseAction(input, () => 0),
-      first,
-    );
     assert.deepEqual(cards, before);
     assert.deepEqual(context.opponents[0].cards, human.handCards);
     assert.notEqual(context.opponents[0].cards, human.handCards);
     assert.equal(context.groups, actor.groupCards);
-    assert.equal(next.shapeValue(cards, "csmj"), old.shapeValue(cards, "csmj"));
     const copy = context.opponents[0].cards.slice();
-    next.danger(4, context);
+    old.danger(4, context);
     assert.deepEqual(context.opponents[0].cards, copy);
-  } finally {
-    runtime.close();
   }
 });
 
 test("replacement development history keeps saved snapshots and original TTL without duplicate records or broader viewer access", async (t) => {
   let now = 1800000000000;
   t.mock.method(Date, "now", () => now);
-  const runtime = historyFixture([
-    fileURLToPath(new URL("../../../../cache/game-server/mahjong-history.ts", import.meta.url)),
-  ]);
   const game = new MahjongGame(),
     table = game.createTable(700000, 26, {
       room_type: 26,
@@ -101,12 +82,8 @@ test("replacement development history keeps saved snapshots and original TTL wit
   assert.equal(engine.settle(io, table, now), true);
   const result = table.lastMahjongResult!;
   delete table.mahjongHistory;
-  try {
-    runtime.write(0);
-    const old = (await runtime.load(
-      0,
-      0,
-    )) as typeof import("../../../../cache/game-server/mahjong-history.ts");
+  {
+    const old = (mahjongHistoryModule) as typeof import("../../../../cache/game-server/mahjong-history");
     old.record(table, hand, result);
     const records = table.mahjongHistory!,
       record = records[0],
@@ -125,8 +102,7 @@ test("replacement development history keeps saved snapshots and original TTL wit
     result.resultList[0].handCards.push(999);
     table.members[0].name = "renamed";
     assert.deepEqual(record, saved);
-    runtime.write(1);
-    const next = (await runtime.load(0, 1)) as typeof old;
+    const next = mahjongHistoryModule;
     now += 8 * 3600000 - 1;
     next.record(table, hand, result);
     assert.equal(table.mahjongHistory, records);
@@ -144,7 +120,5 @@ test("replacement development history keeps saved snapshots and original TTL wit
       saved.time,
       "hot replacement and duplicate writes never renew history",
     );
-  } finally {
-    runtime.close();
   }
 });

@@ -10,14 +10,14 @@ import type {
   WalletDependencies,
   DevelopmentWalletModule,
   WalletHostFields,
-} from "./types.ts";
-import { applyCredit, applyDebit } from "./WalletAdapter.ts";
+} from "./types";
+import { applyCredit, applyDebit } from "./WalletAdapter";
 import { createRequire } from "node:module";
-import { env } from "../../../shared/rpc/env.ts";
-import { OnlineWallet } from "./OnlineWallet.ts";
-import { createRpcWallet } from "./rpcWallet.ts";
-import { enableCarry } from "./carry.ts";
-export { hasCarry, cashTableKey, CARRY_TTL_MS, CARRY_RENEW_MS } from "./carry.ts";
+import { env } from "../../../shared/rpc/env";
+import { OnlineWallet } from "./OnlineWallet";
+import { createRpcWallet } from "./rpcWallet";
+import { enableCarry } from "./carry";
+export { hasCarry, cashTableKey, CARRY_TTL_MS, CARRY_RENEW_MS } from "./carry";
 
 export { OnlineWallet, createRpcWallet };
 
@@ -29,7 +29,7 @@ function localWallet(options: WalletOptions & { localBalance?: number }, session
   const {
     LocalWallet,
     sessionOnlyWallet,
-  }: DevelopmentWalletModule = require("../../../cache/wallet/LocalWallet.ts");
+  }: DevelopmentWalletModule = require("../../../cache/wallet/LocalWallet");
   const create = () => enableCarry(new LocalWallet(options));
   return sessionOnly ? sessionOnlyWallet(create) : create();
 }

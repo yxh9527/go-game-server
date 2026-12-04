@@ -1,18 +1,18 @@
-import type { RoomConfig, PlayerSession } from "../../../../shared/types.ts";
+import type { RoomConfig, PlayerSession } from "../../../../shared/types";
 import type {
   CardShoeSettings,
   CardShoeTable,
   CardShoeFields,
   CardShoePrice,
   CardShoeSnapshot,
-} from "../../core/card-shoe-types.ts";
-import type { HundredBet } from "../../core/hundred-types.ts";
-import type { TableIO } from "../../core/game-types.ts";
+} from "../../core/card-shoe-types";
+import type { HundredBet } from "../../core/hundred-types";
+import type { TableIO } from "../../core/game-types";
 import type {
   HundredBankerHand,
   HundredBankerResult,
   HundredBankerState,
-} from "../../core/hundred-banker-types.ts";
+} from "../../core/hundred-banker-types";
 
 export interface DragonTigerSettings extends CardShoeSettings {
   kind: "hundred";
@@ -91,6 +91,6 @@ export interface DragonTigerPayoutAdapter {
   ): DragonTigerPayment;
   resultPayload(table: DragonTigerTable, result: DragonTigerResult): object;
   snapshot(table: DragonTigerTable, session: PlayerSession): CardShoeSnapshot;
-  record: typeof import("../../core/hundred-card-history.ts").record;
+  record: typeof import("../../core/hundred-card-history").record;
   bankerAreas: number[][];
 }

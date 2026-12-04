@@ -6,14 +6,14 @@ import type {
   TournamentPaymentAuthority,
   TournamentPaymentState,
   TournamentPaymentError,
-} from "../../shared/tournament-payment-types.ts";
+} from "../../shared/tournament-payment-types";
 import type {
   MatchRegistrationPaymentContext,
   MatchPaymentEntry,
   MatchPaymentReceipt,
   MatchPaymentFailure,
-} from "./registration-types.ts";
-import type { MatchAwardContext, MatchConfiguredAward } from "./award-types.ts";
+} from "./registration-types";
+import type { MatchAwardContext, MatchConfiguredAward } from "./award-types";
 
 export function createMatchPayments(common: TournamentPaymentAuthority | null | undefined) {
   if (typeof common?.matchPayment !== "function")

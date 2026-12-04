@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { projectUserCenter } from "../../shared/user-center.ts";
-import { userCenterMatch } from "../../shared/user-center-matches.ts";
+import { projectUserCenter } from "../../shared/user-center";
+import { userCenterMatch } from "../../shared/user-center-matches";
 import type {
   UserCenterRecord,
   UserCenterSource,
   UserCenterQuery,
   TournamentDisplayState,
-} from "../../shared/user-center-types.ts";
+} from "../../shared/user-center-types";
 
 test("room projection preserves zero aggregate values and server paging without mutating settled source rows", () => {
   const first: UserCenterRecord = {

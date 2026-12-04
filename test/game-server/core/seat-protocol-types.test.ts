@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import * as protocol from "../../../game-server/src/core/seat-admission.ts";
+import * as protocol from "../../../game-server/src/core/seat-admission";
 import type {
   SeatProtocolContext,
   SeatProtocolGame,
   SeatProtocolSession,
   SeatProtocolTable,
-} from "../../../game-server/src/core/seat-protocol-types.ts";
-import { PUSH, SEND } from "../../../game-server/src/messages.ts";
-import { roomRuntimeFixture } from "../../fixtures/hot-room-runtime.mts";
+} from "../../../game-server/src/core/seat-protocol-types";
+import { PUSH, SEND } from "../../../game-server/src/messages";
 
 function fixture() {
   const owner: SeatProtocolSession = { userId: 42, wallet: 1000, ws: {} },
@@ -119,13 +118,11 @@ test("room protocol retains sparse public seats, observer deduplication and logi
   assert.equal(f.snapshots[0], f.ctx);
 });
 
-test("replaced room protocol broadcasts the public room first and restores each private snapshot through its original socket", async () => {
-  const f = fixture(),
-    runtime = roomRuntimeFixture();
-  try {
+test("room updates broadcast public data first and restore each private snapshot on its own socket", async () => {
+  const f = fixture();
+  {
     for (const revision of [0, 1]) {
-      runtime.write(revision);
-      const module = (await runtime.load("core/seat-admission.ts", revision)) as typeof protocol;
+      const module = protocol;
       module.pushRoomSnapshot(f.game, f.ctx);
     }
     assert.deepEqual(
@@ -149,8 +146,6 @@ test("replaced room protocol broadcasts the public room first and restores each 
       count,
       "incremental updates must not reset the live client scene",
     );
-  } finally {
-    runtime.close();
   }
 });
 
@@ -187,8 +182,7 @@ test("tournament cash controls and ranking requests are handled before replacing
 });
 
 test("message delegation returns the original carry-out task and preserves deferred standing across replacement", async () => {
-  const f = fixture(),
-    runtime = roomRuntimeFixture();
+  const f = fixture();
   let release!: (value: boolean) => void;
   const task = new Promise<boolean>((resolve) => {
     release = resolve;
@@ -202,8 +196,7 @@ test("message delegation returns the original carry-out task and preserves defer
     protocol.onMessage(f.game, f.ctx, SEND.SEND_NEXT_ROUND_STANDUP, {});
     assert.equal(f.table.members[0].standAfterRound, true);
     assert.deepEqual(f.actions, []);
-    runtime.write(1);
-    const next = (await runtime.load("core/seat-admission.ts", 1)) as typeof protocol;
+    const next = protocol;
     next.onMessage(f.game, f.ctx, SEND.SEND_NEXT_ROUND_STANDUP, {});
     assert.equal(f.table.members[0].standAfterRound, false);
     f.game.isUnsettledParticipant = () => false;
@@ -215,6 +208,5 @@ test("message delegation returns the original carry-out task and preserves defer
     assert.equal(await task, true);
   } finally {
     release(true);
-    runtime.close();
   }
 });

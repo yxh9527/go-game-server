@@ -1,5 +1,4 @@
-import { rel } from "../../rel.ts";
-import type { SgayRank } from "./hand.ts";
+import type { SgayRank } from "./hand";
 export interface SgayPayoutPlayer {
   uid: number;
   pos: number;
@@ -15,8 +14,7 @@ export interface SgayPayout {
   score: number;
   point: number;
 }
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { compareHands } = await rel<typeof import("./hand.ts")>(import.meta.url, "./hand.ts", v);
+const { compareHands } = await import("./hand");
 
 // The strongest hand takes up to twice its own contribution, then the next
 // hand takes from the remainder. This is not a Holdem side-pot or banker game.

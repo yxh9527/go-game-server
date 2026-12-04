@@ -1,27 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import type { ZjhGameContext } from "../../../../game-server/src/games/zjh/types.ts";
-import { createWallet } from "../../../../game-server/src/wallet/index.ts";
-import { SEND } from "../../../../game-server/src/messages.ts";
-import { ZJH_OP, ZJH_SEND } from "../../../../game-server/src/games/zjh/messages.ts";
-import { historyFixture } from "../../../fixtures/hot-history.mts";
+import type { ZjhGameContext } from "../../../../game-server/src/games/zjh/types";
+import { createWallet } from "../../../../game-server/src/wallet/index";
+import { SEND } from "../../../../game-server/src/messages";
+import { ZJH_OP, ZJH_SEND } from "../../../../game-server/src/games/zjh/messages";
+import * as ZjhGameModule from "../../../../game-server/src/games/zjh/ZjhGame";
 
 test("typed zjh inheritance keeps the original comparison hand, seats and carry owners across replacement", async (t) => {
   let now = 1800000000000;
   t.mock.method(Date, "now", () => now);
-  const runtime = historyFixture(
-    ["games/zjh/ZjhGame.ts", "core/SeatGame.ts", "core/GameBase.ts"].map((file) =>
-      fileURLToPath(new URL("../../../../game-server/src/" + file, import.meta.url)),
-    ),
-  );
   const wallet = createWallet({ mode: "local", local_balance: 0 });
-  try {
-    runtime.write(0);
-    const old = (await runtime.load(
-      "zjh/ZjhGame.ts",
-      0,
-    )) as typeof import("../../../../game-server/src/games/zjh/ZjhGame.ts");
+  {
+    const old = (ZjhGameModule) as typeof import("../../../../game-server/src/games/zjh/ZjhGame");
     const game = new old.ZjhGame(),
       table = game.createTable(700000, 25, { ante: 10, carry_min: 100 });
     const sessions = [
@@ -67,8 +57,7 @@ test("typed zjh inheritance keeps the original comparison hand, seats and carry 
     assert.ok(pause);
     const balances = sessions.map((session) => session.wallet),
       tokens = sessions.map((session) => wallet.carryRecord(session)!.token);
-    runtime.write(1);
-    const next = (await runtime.load("zjh/ZjhGame.ts", 1)) as typeof old;
+    const next = ZjhGameModule;
     const replacement = new next.ZjhGame();
     const info = replacement.roomInfo(table);
     assert.equal(info.ctjh.ante, 10);
@@ -85,7 +74,5 @@ test("typed zjh inheritance keeps the original comparison hand, seats and carry 
     }
     assert.equal(table.hand, hand);
     assert.equal(hand.comparisonPause, pause);
-  } finally {
-    runtime.close();
   }
 });

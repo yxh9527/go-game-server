@@ -1,67 +1,23 @@
-import type { RoomConfig, PlayerSession } from "../../../../shared/types.ts";
-import type { TableIO, GameSend } from "../../core/game-types.ts";
-import type { HundredBet } from "../../core/hundred-types.ts";
+import type { PlayerSession } from "../../../../shared/types";
+import type { TableIO, GameSend } from "../../core/game-types";
+import type { HundredBet } from "../../core/hundred-types";
 import type {
   BaccaratTable,
-  BaccaratSeed,
   BaccaratSettings,
   BaccaratRoadEntry,
   BaccaratResult,
   BaccaratPayoutAdapter,
-} from "./types.ts";
-import { rel } from "../../rel.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { PUSH } = await rel<typeof import("../../messages.ts")>(
-  import.meta.url,
-  "../../messages.ts",
-  v,
-);
-const { settleCardBets, reserveCardBets } = await rel<
-  typeof import("../../core/hundred-card-payout.ts")
->(import.meta.url, "../../core/hundred-card-payout.ts", v);
-const { makeDeck, shuffle } = await rel<typeof import("../holdem/cards.ts")>(
-  import.meta.url,
-  "../holdem/cards.ts",
-  v,
-);
+} from "./types";
+const { PUSH } = await import("../../messages");
+const { settleCardBets, reserveCardBets } = await import("../../core/hundred-card-payout");
+const { makeDeck, shuffle } = await import("../holdem/cards");
 const { baccaratValue, drawBaccarat, winningAreas, winningOdds, pointStages, supplyState } =
-  await rel<typeof import("./rules.ts")>(import.meta.url, "./rules.ts", v);
-const { default: gameConfig }: { default: BaccaratSettings } = await rel<
-  typeof import("./config.ts")
->(import.meta.url, "./config.ts", v);
-const pricing = await rel<typeof import("./odds.ts")>(import.meta.url, "./odds.ts", v);
-const history = await rel<typeof import("./history.ts")>(import.meta.url, "./history.ts", v);
-const owner = await rel<typeof import("./table-owner.ts")>(import.meta.url, "./table-owner.ts", v);
-const bankers = await rel<typeof import("../../core/hundred-banker.ts")>(
-  import.meta.url,
-  "../../core/hundred-banker.ts",
-  v,
-);
-
-// The standalone factory supplies a seed; this initializer binds its resident fields in place.
-export function migrateTable(rawTable: BaccaratSeed, config: BaccaratSettings = gameConfig): void {
-  const table = rawTable as BaccaratTable;
-  table.playMode ??= Number(table.cfg?.play_mode || 0);
-  for (const [key, value] of Object.entries(config))
-    if (table.config[key] === undefined) table.config[key] = value;
-  table.playerSessions ||= new Map();
-  table.visitors ||= new Set();
-  if (
-    table.hundredPhaseIndex != null &&
-    !table.hundredCycleTask &&
-    !(table.state === 6 && table.lastResult && !table.lastResult.settled)
-  ) {
-    const phases = phasesFor(table);
-    if (phases[table.hundredPhaseIndex]?.state !== table.state) {
-      const index = phases.findIndex(
-        (p) =>
-          p.state === table.state &&
-          (table.state !== 9 || p.cycle === (table.otherSupply ? 91 : 90)),
-      );
-      if (index >= 0) table.hundredPhaseIndex = index;
-    }
-  }
-}
+  await import("./rules");
+const { default: gameConfig }: { default: BaccaratSettings } = await import("./config");
+const pricing = await import("./odds");
+const history = await import("./history");
+const owner = await import("./table-owner");
+const bankers = await import("../../core/hundred-banker");
 
 function oddsMap(table: BaccaratTable) {
   return table.config?.odds || gameConfig.odds;
@@ -229,41 +185,6 @@ export function makeShoe(decks = 8) {
     cards.push(...makeDeck());
   }
   return shuffle(cards);
-}
-
-export function createBaccaratTable(
-  roomId: number | string,
-  roomType: number | string | undefined,
-  cfg: RoomConfig,
-  config: BaccaratSettings = gameConfig,
-): BaccaratSeed {
-  const deck = makeShoe(config.decks);
-  return {
-    gameId: config.id,
-    kind: config.kind,
-    roomId: Number(roomId),
-    roomType: Number(roomType) || config.roomTypes[0],
-    cfg: cfg as BaccaratTable["cfg"],
-    config,
-    state: 2,
-    inning: 1,
-    totalCardsNum: 416,
-    remainCardsNum: 416,
-    cutIndex: 326,
-    collectCardCount: 0,
-    dealCardCount: 0,
-    dealRealCount: 0,
-    supplyState: 1,
-    totalBetsByArea: emptyAreas(config.odds),
-    playerBets: new Map<number, HundredBet[]>(),
-    ways: { 1: [], 9: [] },
-    people: 0,
-    roomIndex: Number(cfg?.room_index || 1),
-    tick: 0,
-    deck,
-    deckPos: 0,
-    lastResult: null,
-  };
 }
 
 export function baccaratConf(rawTable: BaccaratTable) {

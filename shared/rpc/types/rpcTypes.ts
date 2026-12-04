@@ -1,5 +1,5 @@
-import type { AgentId, UserId, Score, RoomConfig } from "../../types.ts";
-import type { WireObject, WireValue } from "../../wire-value.ts";
+import type { AgentId, UserId, Score, RoomConfig } from "../../types";
+import type { WireObject, WireValue } from "../../wire-value";
 
 export interface AuthResult {
   success: boolean;

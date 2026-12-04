@@ -1,13 +1,7 @@
-import type { CardOpponent } from "../../core/robot-cards.ts";
-import { rel } from "../../rel.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { evaluate } = await rel<typeof import("./hand.ts")>(import.meta.url, "./hand.ts", v);
-const { payouts } = await rel<typeof import("./scoring.ts")>(import.meta.url, "./scoring.ts", v);
-const { humanCards, sampleDeals } = await rel<typeof import("../../core/robot-cards.ts")>(
-  import.meta.url,
-  "../../core/robot-cards.ts",
-  v,
-);
+import type { CardOpponent } from "../../core/robot-cards";
+const { evaluate } = await import("./hand");
+const { payouts } = await import("./scoring");
+const { humanCards, sampleDeals } = await import("../../core/robot-cards");
 interface DecisionPlayer {
   uid: number;
   pos: number;

@@ -1,21 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../fixtures/hot-history.mts";
 import {
   createAdminMatchEditor,
   createAdminFields,
-} from "../fixtures/legacy-match-ui/admin-forms.ts";
+} from "../fixtures/legacy-match-ui/admin-forms";
 import type {
   AdminMatchEditorContext,
   AdminMatchEditorState,
   AdminMatchEditorElements,
-} from "../fixtures/legacy-match-ui/admin-editor-types.ts";
+} from "../fixtures/legacy-match-ui/admin-editor-types";
 import type {
   AdminFieldContext,
   AdminFieldData,
-} from "../fixtures/legacy-match-ui/admin-field-types.ts";
+} from "../fixtures/legacy-match-ui/admin-field-types";
 
 function fixture() {
   let backing: AdminMatchEditorState = {
@@ -168,36 +166,24 @@ test("switching editor target or closing the form rejects its old response befor
   assert.equal(x.loading.at(-1), true);
 });
 
-test("a pending editor crossing real module replacement and identity reset reads original page accessors without reviving stale metadata", async () => {
-  const hot = historyFixture([
-      fileURLToPath(new URL("../fixtures/legacy-match-ui/admin-forms.ts", import.meta.url)),
-    ]),
-    x = fixture();
-  try {
-    hot.write(0);
-    const old: typeof import("../fixtures/legacy-match-ui/admin-forms.ts") = await hot.load(0, 0),
-      first = old.createAdminMatchEditor(x.context);
-    const pending = first.openMatch({ id: 9, name: "old identity" }),
-      rejected = assert.rejects(pending, { staleAdminRequest: true });
-    hot.write(1);
-    const next: typeof old = await hot.load(0, 1);
-    assert.notEqual(old.createAdminMatchEditor, next.createAdminMatchEditor);
-    x.changeIdentity();
-    const current = next.createAdminMatchEditor(x.context),
-      fresh = current.openMatch({ id: 10, name: "new identity" });
-    x.finish(0, 9);
-    await rejected;
-    assert.deepEqual(x.state.metadata, { tickets: [], blinds: [], awards: [] });
-    assert.equal(x.built.length, 0);
-    assert.equal(x.state.matchId, 10);
-    x.finish(3, 10);
-    await fresh;
-    assert.equal(x.state.metadata.tickets[0].id, 10);
-    assert.equal(x.built[0].name, "new identity");
-    assert.equal(x.state.originalMatch.name, "new identity");
-  } finally {
-    hot.close();
-  }
+test("a pending editor crossing an identity reset reads original page accessors without reviving stale metadata", async () => {
+  const x = fixture();
+  const first = createAdminMatchEditor(x.context);
+  const pending = first.openMatch({ id: 9, name: "old identity" }),
+    rejected = assert.rejects(pending, { staleAdminRequest: true });
+  x.changeIdentity();
+  const current = createAdminMatchEditor(x.context),
+    fresh = current.openMatch({ id: 10, name: "new identity" });
+  x.finish(0, 9);
+  await rejected;
+  assert.deepEqual(x.state.metadata, { tickets: [], blinds: [], awards: [] });
+  assert.equal(x.built.length, 0);
+  assert.equal(x.state.matchId, 10);
+  x.finish(3, 10);
+  await fresh;
+  assert.equal(x.state.metadata.tickets[0].id, 10);
+  assert.equal(x.built[0].name, "new identity");
+  assert.equal(x.state.originalMatch.name, "new identity");
 });
 
 test("serialized editor returns only original JSON differences, clears runtime fields and preserves the saved baseline and current controls", async () => {

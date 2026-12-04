@@ -1,8 +1,8 @@
-import type { RoomConfig } from "../../../shared/types.ts";
-import type { GameContext, TableContext } from "./game-types.ts";
-import type { HundredSettings, HundredTable } from "./hundred-types.ts";
-import type { SeatFundingSession } from "./seat-funding-types.ts";
-import type { HundredSubscriptionRequest } from "./hundred-subscription-types.ts";
+import type { RoomConfig } from "../../../shared/types";
+import type { GameContext, TableContext } from "./game-types";
+import type { HundredSettings, HundredTable } from "./hundred-types";
+import type { SeatFundingSession } from "./seat-funding-types";
+import type { HundredSubscriptionRequest } from "./hundred-subscription-types";
 
 export type BairenWays = Record<number, unknown>;
 export interface BairenSettings extends HundredSettings {
@@ -65,7 +65,7 @@ export interface BairenSnapshot extends Record<string, unknown> {
 /** The shared implementation is strict; concrete hand adapters remain a
  * separate legacy boundary. Keep this caller view tied to actual exports. */
 export type BairenEntryEngine = Pick<
-  ReturnType<typeof import("./bairen-engine.ts").createBairenEngine>,
+  ReturnType<typeof import("./bairen-engine").createBairenEngine>,
   | "PHASE"
   | "configuredOdds"
   | "roomSnapshot"

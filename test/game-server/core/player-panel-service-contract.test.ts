@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { GameRuntime } from "../../../shared/types.ts";
+import type { GameRuntime } from "../../../shared/types";
 import type {
   PanelServiceTable,
   PanelSession,
   MemoryPlayerNotes,
-} from "../../../game-server/src/core/player-panel-service-types.ts";
-import { createPlayerPanel } from "../../../game-server/src/core/player-panel.ts";
+} from "../../../game-server/src/core/player-panel-service-types";
+import { createPlayerPanel } from "../../../game-server/src/core/player-panel";
 
 function fixture(agentId = 7) {
   const table: PanelServiceTable = {

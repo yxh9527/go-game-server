@@ -1,4 +1,4 @@
-import type { HallStatusRoom, HallStatusReact } from "./room-status-types.ts";
+import type { HallStatusRoom, HallStatusReact } from "./room-status-types";
 // Serialized into the hall's shared webpack chunk by scripts/update-hall-room-status.ts.
 // Keep this factory self-contained so nginx can serve the finished static files.
 export function hallCardImagePath(card: unknown): string | undefined {

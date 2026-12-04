@@ -1,7 +1,7 @@
-import type { RoomConfig } from "../../../../shared/types.ts";
-import type { WalletSession, WalletLog } from "../../wallet/types.ts";
-import type { ScratchTable, ScratchMethod } from "./entry-types.ts";
-import type { ScratchHistoryRuntime } from "./history-types.ts";
+import type { RoomConfig } from "../../../../shared/types";
+import type { WalletSession, WalletLog } from "../../wallet/types";
+import type { ScratchTable, ScratchMethod } from "./entry-types";
+import type { ScratchHistoryRuntime } from "./history-types";
 export interface ScratchRequest {
   kind?: unknown;
   faceValue?: unknown;

@@ -1,4 +1,4 @@
-import type { TurntableSettings } from "../../core/turntable-types.ts";
+import type { TurntableSettings } from "../../core/turntable-types";
 export default {
   id: "arcade-qwby",
   name: "趣味捕鱼",

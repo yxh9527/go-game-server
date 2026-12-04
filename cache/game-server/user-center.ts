@@ -1,12 +1,12 @@
 // Read-only compatibility for room histories recorded before user-center hooks.
 // Missing historical account balances stay absent; never infer them from today.
-import { holdemUserCenterDetail } from "../../shared/user-center.ts";
-import type { DevelopmentHistoryRuntime } from "./history-types.ts";
+import { holdemUserCenterDetail } from "../../shared/user-center";
+import type { DevelopmentHistoryRuntime } from "./history-types";
 import type {
   LegacyUserCenterReport,
   ReportQuery,
-} from "../../game-server/src/core/user-center-report-types.ts";
-import type { PanelAction } from "../../shared/player-panel-types.ts";
+} from "../../game-server/src/core/user-center-report-types";
+import type { PanelAction } from "../../shared/player-panel-types";
 export function legacyUserCenterRecords(
   host: object,
   query: ReportQuery,

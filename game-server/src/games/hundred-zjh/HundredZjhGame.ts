@@ -1,17 +1,7 @@
-import { rel } from "../../rel.ts";
-import type { HundredZjhSettings, HundredZjhTable } from "./types.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { BairenGame } = await rel<typeof import("../../core/BairenGame.ts")>(
-  import.meta.url,
-  "../../core/BairenGame.ts",
-  v,
-);
-const { default: config, roomRules } = await rel<typeof import("./config.ts")>(
-  import.meta.url,
-  "./config.ts",
-  v,
-);
-const engine = await rel<typeof import("./engine.ts")>(import.meta.url, "./engine.ts", v);
+import type { HundredZjhSettings, HundredZjhTable } from "./types";
+const { BairenGame } = await import("../../core/BairenGame");
+const { default: config, roomRules } = await import("./config");
+const engine = await import("./engine");
 export class HundredZjhGame extends BairenGame<HundredZjhTable, HundredZjhSettings> {
   declare engine: typeof engine;
   declare rulesForRoom: typeof roomRules;

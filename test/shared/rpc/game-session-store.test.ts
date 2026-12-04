@@ -1,4 +1,4 @@
-import type { PlayerSession } from "../../../shared/types.ts";
+import type { PlayerSession } from "../../../shared/types";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
@@ -7,7 +7,7 @@ import {
   createInMemoryGameSessionBackend,
   GAME_SESSION_SCRIPT,
   GAME_SESSION_TTL_MS,
-} from "../../../shared/rpc/game-session-store.ts";
+} from "../../../shared/rpc/game-session-store";
 
 test("auxiliary pairing covers all seat games across nodes and still fences a replacement device", async () => {
   for (const roomType of [19, 24, 25, 26, 27, 28, 30, 31, 32]) {

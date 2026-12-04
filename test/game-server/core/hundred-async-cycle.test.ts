@@ -1,37 +1,58 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { importHotModule } from "../../../shared/hot-import.ts";
-const { BairenGame } = await importHotModule(
-  new URL("../../../game-server/src/core/BairenGame.ts", import.meta.url).href,
-  "hundred-async-cycle",
-);
-const { HundredGame } = await importHotModule(
-  new URL("../../../game-server/src/core/HundredGame.ts", import.meta.url).href,
-  "hundred-async-cycle",
-);
+import { setImmediate } from "node:timers/promises";
+import { BairenGame } from "../../../game-server/src/core/BairenGame";
+import { HundredGame } from "../../../game-server/src/core/HundredGame";
+import type {
+  BairenEntryEngine,
+  BairenSettings,
+} from "../../../game-server/src/core/bairen-entry-types";
+import type { TableContext } from "../../../game-server/src/core/game-types";
+import type {
+  HundredClockContext,
+  HundredCreatedTable,
+} from "../../../game-server/src/core/hundred-types";
+import { fixtureGameContext } from "../../fixtures/game-context";
 
-function fixture(kind) {
-  const order = [],
-    config = { id: "async-hundred", kind: "hundred", roomTypes: [50], tickCycle: 8 },
+function fixture(kind: "bairen" | "legacy") {
+  const order: string[] = [],
+    config = {
+      id: "async-hundred",
+      kind: "hundred",
+      roomTypes: [50],
+      tickCycle: 8,
+    } satisfies BairenSettings,
     engine = { PHASE: { IDLE: 0 }, tick() {} };
   const game =
     kind === "bairen"
-      ? new BairenGame(config, engine, () => ({ playMode: 0, betAreaOdds: { 1: 1 } }))
+      ? new BairenGame(config, engine as unknown as BairenEntryEngine, () => ({
+          playMode: 0,
+          gameRoomConfigId: 1,
+          gameName: "Async hundred",
+          minBet: 1,
+          maxBet: 100,
+          betAreaOdds: { 1: 1 },
+        }))
       : new HundredGame(config);
-  const table = game.createTable(700001, 50, { room_type: 50 }),
-    ctx = { table, io: { broadcast() {} }, runtime: {} };
-  game.tickRobots = () => order.push("robots");
-  game.pushState = () => order.push("state");
-  return { order, game, table, ctx, engine };
+  const table: HundredCreatedTable & {
+    cycleDone?: boolean;
+    prepared?: boolean;
+  } = game.createTable(700001, 50, { room_type: 50 }),
+    runtime: NonNullable<HundredClockContext["runtime"]> = {},
+    ctx = fixtureGameContext<TableContext>({ table, io: { broadcast() {} }, runtime });
+  game.tickRobots = () => {
+    order.push("robots");
+  };
+  game.pushState = () => {
+    order.push("state");
+  };
+  return { order, game, table, ctx, engine, runtime };
 }
 
-for (const kind of ["bairen", "legacy"])
+for (const kind of ["bairen", "legacy"] as const)
   test(kind + ": pending engine cycles gate robot scheduling and repeated room ticks", async () => {
     const f = fixture(kind);
-    let release;
-    const gate = new Promise<any>((resolve: (value?: any) => void) => {
-      release = resolve;
-    });
+    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
     const cycle = async () => {
       f.order.push("start");
       await gate;
@@ -61,7 +82,7 @@ for (const kind of ["bairen", "legacy"])
     assert.equal(f.table.hundredCycleTask, null);
   });
 
-for (const kind of ["bairen", "legacy"])
+for (const kind of ["bairen", "legacy"] as const)
   test(
     kind + ": failed cycles skip robot/state success followups and release the room task",
     async () => {
@@ -91,7 +112,7 @@ for (const kind of ["bairen", "legacy"])
     },
   );
 
-for (const kind of ["bairen", "legacy"])
+for (const kind of ["bairen", "legacy"] as const)
   test(kind + ": synchronous cycle order and errors remain synchronous", () => {
     const f = fixture(kind),
       cycle = () => {
@@ -114,14 +135,11 @@ for (const kind of ["bairen", "legacy"])
     assert.deepEqual(f.order, []);
   });
 
-for (const kind of ["bairen", "legacy"])
+for (const kind of ["bairen", "legacy"] as const)
   test(kind + ": a replacement game instance reuses the old pending room cycle", async () => {
     const f = fixture(kind),
       next = fixture(kind);
-    let release;
-    const gate = new Promise<any>((resolve: (value?: any) => void) => {
-      release = resolve;
-    });
+    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
     const cycle = async () => {
       f.order.push("old engine");
       await gate;
@@ -146,11 +164,8 @@ for (const kind of ["bairen", "legacy"])
 
 test("asynchronous beforeTick completes before the legacy cycle and repeated ticks reuse the wait", async () => {
   const f = fixture("legacy");
-  let release,
-    preparations = 0;
-  const gate = new Promise<any>((resolve: (value?: any) => void) => {
-    release = resolve;
-  });
+  const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+  let preparations = 0;
   f.game.beforeTick = async () => {
     preparations++;
     f.order.push("prepare");
@@ -178,12 +193,16 @@ test("beforeTick rejection skips every cycle followup and allows the next ordina
   f.game.beforeTick = async () => {
     throw Error("preparation failed");
   };
-  f.game.onCycle = () => f.order.push("cycle");
+  f.game.onCycle = () => {
+    f.order.push("cycle");
+  };
   await assert.rejects(f.game.tick(f.ctx), /preparation failed/);
   assert.deepEqual(f.order, []);
   assert.equal(f.table.tick, 0);
   assert.equal(f.table.hundredCycleTask, null);
-  f.game.beforeTick = () => f.order.push("ready");
+  f.game.beforeTick = () => {
+    f.order.push("ready");
+  };
   assert.equal(f.game.tick(f.ctx), undefined);
   assert.deepEqual(f.order, ["ready", "cycle", "robots", "state"]);
 });
@@ -199,11 +218,8 @@ test("timed cycle does not re-run beforeTick while its original transition is aw
   };
   f.table.hundredPhaseIndex = 0;
   f.table.phaseEndsAt = 0;
-  let release,
-    preparations = 0;
-  const gate = new Promise<any>((resolve: (value?: any) => void) => {
-    release = resolve;
-  });
+  const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+  let preparations = 0;
   f.game.beforeTick = () => {
     preparations++;
   };
@@ -221,13 +237,8 @@ test("timed cycle does not re-run beforeTick while its original transition is aw
 test("asynchronous preparation and cycle remain one awaited chain while a replacement instance reuses pending work", async () => {
   const f = fixture("legacy"),
     next = fixture("legacy");
-  let prepare, cycle;
-  const prep = new Promise<any>((resolve: (value?: any) => void) => {
-      prepare = resolve;
-    }),
-    work = new Promise<any>((resolve: (value?: any) => void) => {
-      cycle = resolve;
-    });
+  const { promise: prep, resolve: prepare } = Promise.withResolvers<void>(),
+    { promise: work, resolve: cycle } = Promise.withResolvers<void>();
   f.game.beforeTick = () => prep;
   f.game.onCycle = () => {
     f.order.push("cycle");
@@ -236,7 +247,7 @@ test("asynchronous preparation and cycle remain one awaited chain while a replac
   const pending = f.game.tick(f.ctx);
   assert.equal(next.game.tick(f.ctx), pending);
   prepare();
-  await new Promise<any>((resolve: (value?: any) => void) => setImmediate(resolve));
+  await setImmediate();
   assert.deepEqual(f.order, ["cycle"]);
   const following = next.game.tick(f.ctx);
   assert.ok(following && typeof following.then === "function");
@@ -259,13 +270,10 @@ test("finishing an old timed cycle does not erase a different task currently ins
   };
   f.table.hundredPhaseIndex = 0;
   f.table.phaseEndsAt = 0;
-  let release;
-  const gate = new Promise<any>((resolve: (value?: any) => void) => {
-    release = resolve;
-  });
+  const { promise: gate, resolve: release } = Promise.withResolvers<void>();
   f.game.onCycle = () => gate;
   const original = f.game.tick(f.ctx),
-    newer = new Promise<any>(() => {});
+    { promise: newer } = Promise.withResolvers<void>();
   f.table.hundredCycleTask = newer;
   release();
   await original;
@@ -274,20 +282,19 @@ test("finishing an old timed cycle does not erase a different task currently ins
 
 test("a room retired or closed without an active hand during preparation cannot advance a new cycle", async () => {
   for (const change of [
-    (table) => {
+    (table: { retired?: boolean }) => {
       table.retired = true;
     },
-    (table) => {
+    (table: { closing?: boolean }) => {
       table.closing = true;
     },
   ]) {
     const f = fixture("legacy");
-    let release;
-    const gate = new Promise<any>((resolve: (value?: any) => void) => {
-      release = resolve;
-    });
+    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
     f.game.beforeTick = () => gate;
-    f.game.onCycle = () => f.order.push("cycle");
+    f.game.onCycle = () => {
+      f.order.push("cycle");
+    };
     const pending = f.game.tick(f.ctx);
     change(f.table);
     release();
@@ -301,14 +308,13 @@ test("a room retired or closed without an active hand during preparation cannot 
 test("async preparation cannot advance an original room that was removed or replaced in its registry", async () => {
   for (const replaced of [false, true]) {
     const f = fixture("legacy");
-    let current = f.table,
-      release;
-    (f.ctx.runtime as any).registry = { getTable: () => current };
-    const gate = new Promise<any>((resolve: (value?: any) => void) => {
-      release = resolve;
-    });
+    let current: typeof f.table | null = f.table;
+    f.runtime.registry = { getTable: () => current };
+    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
     f.game.beforeTick = () => gate;
-    f.game.onCycle = () => f.order.push("cycle");
+    f.game.onCycle = () => {
+      f.order.push("cycle");
+    };
     const pending = f.game.tick(f.ctx);
     const replacement = { ...f.table, replacement: true };
     current = replaced ? replacement : null;
@@ -324,7 +330,9 @@ test("closing a room with a funded active hand still permits its existing cycle 
   const f = fixture("legacy");
   f.table.closing = true;
   f.table.hand = { settled: false };
-  f.game.onCycle = () => f.order.push("existing hand");
+  f.game.onCycle = () => {
+    f.order.push("existing hand");
+  };
   f.game.tick(f.ctx);
   assert.deepEqual(f.order, ["existing hand", "robots", "state"]);
 });

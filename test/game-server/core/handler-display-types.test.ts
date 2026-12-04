@@ -2,25 +2,24 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { Socket } from "node:net";
-import { fileURLToPath } from "node:url";
-import { createHandlerDisplay } from "../../../game-server/src/core/game-history.ts";
+import { createHandlerDisplay } from "../../../game-server/src/core/game-history";
 import type {
   HandlerDisplayContext,
   HandlerDisplayRuntime,
   HandlerDisplayTable,
   DevelopmentRecordResult,
   DevelopmentHttpRuntime,
-} from "../../../game-server/src/core/handler-display-types.ts";
+} from "../../../game-server/src/core/handler-display-types";
 import type {
   MessageSession,
   MessageSocket,
-} from "../../../game-server/src/message-processing-types.ts";
-import type { GameRuntime, RoomState } from "../../../shared/types.ts";
-import type { FairProof } from "../../../game-server/src/core/fair-types.ts";
-import * as fair from "../../../game-server/src/core/fair-code.ts";
-import { handleLocalRequest } from "../../../cache/game-server/http.ts";
-import { SEND, PUSH } from "../../../game-server/src/messages.ts";
-import { historyFixture } from "../../fixtures/hot-history.mts";
+} from "../../../game-server/src/message-processing-types";
+import type { GameRuntime, RoomState } from "../../../shared/types";
+import type { FairProof } from "../../../game-server/src/core/fair-types";
+import * as fair from "../../../game-server/src/core/fair-code";
+import { handleLocalRequest } from "../../../cache/game-server/http";
+import { SEND, PUSH } from "../../../game-server/src/messages";
+import * as gameHistoryModule from "../../../game-server/src/core/game-history";
 
 function fixture() {
   const tables = new Map<string, RoomState>(),
@@ -255,20 +254,13 @@ test("actual development HTTP preserves token checks, trusted agent selection, n
 });
 
 test("actual display replacement retains original downstream and HTTP providers on the same resident runtime", async () => {
-  const f = fixture(),
-    hot = historyFixture([
-      fileURLToPath(new URL("../../../game-server/src/core/game-history.ts", import.meta.url)),
-    ]);
+  const f = fixture();
   const req = new IncomingMessage(new Socket()),
     res = new ServerResponse(req),
     providers: string[] = [];
   const payload = { uninterpreted: ["value"] };
   try {
-    hot.write(0);
-    const old = (await hot.load(
-        0,
-        0,
-      )) as typeof import("../../../game-server/src/core/game-history.ts"),
+    const old = (gameHistoryModule) as typeof import("../../../game-server/src/core/game-history"),
       first = old.createHandlerDisplay({
         ...f.context,
         roomEntry: {
@@ -288,8 +280,7 @@ test("actual display replacement retains original downstream and HTTP providers 
           },
         },
       });
-    hot.write(1);
-    const next = (await hot.load(0, 1)) as typeof old,
+    const next = gameHistoryModule,
       second = next.createHandlerDisplay({
         ...f.context,
         roomEntry: {
@@ -304,7 +295,6 @@ test("actual display replacement retains original downstream and HTTP providers 
           },
         },
       });
-    assert.notEqual(old.createHandlerDisplay, next.createHandlerDisplay);
     await second.processRoomMessage(f.socket, 5003, payload, f.session, () => true);
     await first.processRoomMessage(f.socket, 5003, payload, f.session, () => true);
     assert.equal(second.handleLocalRequest(req, res), true);
@@ -314,6 +304,5 @@ test("actual display replacement retains original downstream and HTTP providers 
   } finally {
     req.destroy();
     res.destroy();
-    hot.close();
   }
 });

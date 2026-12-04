@@ -1,9 +1,9 @@
-import type { RoomState } from "../../../shared/types.ts";
-import type { GameSend } from "./game-types.ts";
-import type { HundredBet } from "./hundred-types.ts";
-import type { WalletSession, CarryMember } from "../wallet/types.ts";
-import type { AuthorityTable } from "../wallet/authority-types.ts";
-import type { CardBankerSettlement } from "./hundred-card-payout-types.ts";
+import type { RoomState } from "../../../shared/types";
+import type { GameSend } from "./game-types";
+import type { HundredBet } from "./hundred-types";
+import type { WalletSession, CarryMember } from "../wallet/types";
+import type { AuthorityTable } from "../wallet/authority-types";
+import type { CardBankerSettlement } from "./hundred-card-payout-types";
 
 export type HundredBankerType = 1 | 2;
 export interface HundredBankerChange {

@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import type { RoomMember, GameRuntime } from "../../shared/types.ts";
-import { publicSeat, publicObserver } from "../../game-server/src/core/member.ts";
-import { createRegistry, findConfig } from "../../game-server/src/registry.ts";
-import { createWallet, walletOf } from "../../game-server/src/wallet/index.ts";
-import { createHandler } from "../../game-server/src/create-handler.ts";
-import { encodeFrame } from "../../game-server/src/codec.ts";
-import { SEND } from "../../game-server/src/messages.ts";
-import { seedRooms } from "../../cache/rpc/seed.ts";
+import type { RoomMember, GameRuntime } from "../../shared/types";
+import { publicSeat, publicObserver } from "../../game-server/src/core/member";
+import { createRegistry, findConfig } from "../../game-server/src/registry";
+import { createWallet, walletOf } from "../../game-server/src/wallet/index";
+import { createHandler } from "../../game-server/src/create-handler";
+import { encodeFrame } from "../../game-server/src/codec";
+import { SEND } from "../../game-server/src/messages";
+import { seedRooms } from "../../cache/rpc/seed";
 
 test("shared members constrain seat, money and departure fields without permitting arbitrary extensions", () => {
   const cards: readonly number[] = [1, 2],
@@ -82,13 +82,12 @@ test("real member projections preserve their original public fields while hiding
   assert.equal(member.name, name);
 });
 
-test("real funded members survive handler replacement and repeated stand cannot release carry twice", async () => {
+test("repeated stand releases a funded member's carry only once", async () => {
   const registry = createRegistry(),
     wallet = createWallet({ mode: "local", local_balance: 10000 }),
     configs = seedRooms(),
     runtime: GameRuntime = {
       env: "dev",
-      hotVersion: "member-before",
       registry,
       wallet,
       configs,
@@ -111,14 +110,14 @@ test("real funded members survive handler replacement and repeated stand cannot 
     row = configs.find((config) => config.game_room_config_id === 70)!;
   assert.ok(row);
   const roomId = Number(row.game_room_config_id) * 10000 + Number(row.room_index || 0),
-    before = await createHandler(runtime);
-  await before.onMessage(
+    handler = await createHandler(runtime);
+  await handler.onMessage(
     socket,
     encodeFrame(SEND.ROOM_LOGIN, { userId: 9910042, userToken: "local-only", roomId }),
   );
-  await before.onMessage(socket, encodeFrame(SEND.SEND_JOIN_ROOM, { roomId, roomType: 19 }));
-  await before.onMessage(socket, encodeFrame(SEND.SEND_SITDOWN, { position: 0 }));
-  await before.onMessage(socket, encodeFrame(SEND.SEND_CARRY_SCORE, { carryIn: 5 }));
+  await handler.onMessage(socket, encodeFrame(SEND.SEND_JOIN_ROOM, { roomId, roomType: 19 }));
+  await handler.onMessage(socket, encodeFrame(SEND.SEND_SITDOWN, { position: 0 }));
+  await handler.onMessage(socket, encodeFrame(SEND.SEND_CARRY_SCORE, { carryIn: 5 }));
   const session = registry.session(socket)!,
     table = registry.getTable(roomId, session.agentId, session.gameId)!,
     members = table.members!,
@@ -127,23 +126,8 @@ test("real funded members survive handler replacement and repeated stand cannot 
   assert.equal(member.point, 500);
   const cash = walletOf({ wallet });
   assert.equal(cash.available(session) + member.point!, 10000);
-  const carry = cash.carryRecord(session);
-  assert.ok(carry);
-  runtime.hotVersion = "member-after";
-  const after = await createHandler(runtime);
-  assert.equal(registry.getTable(roomId, session.agentId, session.gameId), table);
-  assert.equal(table.members, members);
-  assert.equal(
-    table.members!.find((row) => row.uid === session.userId),
-    member,
-  );
-  const currentCarry = cash.carryRecord(session)!;
-  assert.equal(currentCarry.token, carry.token);
-  assert.equal(currentCarry.tableKey, carry.tableKey);
-  assert.equal(currentCarry.amount, carry.amount);
-  assert.equal(currentCarry.expiresAt, carry.expiresAt);
-  assert.equal(cash.available(session) + member.point!, 10000);
-  await after.onMessage(socket, encodeFrame(SEND.SEND_STANDUP));
+  assert.equal(cash.carryRecord(session)?.amount, 500);
+  await handler.onMessage(socket, encodeFrame(SEND.SEND_STANDUP));
   assert.equal(
     table.members!.some((row) => row.uid === session.userId),
     false,
@@ -151,7 +135,7 @@ test("real funded members survive handler replacement and repeated stand cannot 
   assert.equal(cash.carryRecord(session), null);
   assert.equal(cash.available(session), 10000);
   const balance = session.wallet;
-  await before.onMessage(socket, encodeFrame(SEND.SEND_STANDUP));
+  await handler.onMessage(socket, encodeFrame(SEND.SEND_STANDUP));
   assert.equal(session.wallet, balance);
   assert.equal(cash.carryRecord(session), null);
 });

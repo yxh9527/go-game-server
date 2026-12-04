@@ -1,20 +1,20 @@
-import type { GameRuntime } from "../../shared/types.ts";
+import type { GameRuntime } from "../../shared/types";
 import WebSocket, { WebSocketServer } from "ws";
-import { temporaryRedis } from "./temporary-redis.ts";
-import { createHandler } from "../../game-server/src/create-handler.ts";
-import { createRegistry, findConfig } from "../../game-server/src/registry.ts";
-import { seedRooms } from "../../cache/rpc/seed.ts";
+import { temporaryRedis } from "./temporary-redis";
+import { createHandler } from "../../game-server/src/create-handler";
+import { createRegistry, findConfig } from "../../game-server/src/registry";
+import { seedRooms } from "../../cache/rpc/seed";
 import {
   acquireGameServerLease,
   createGameServerDirectory,
-} from "../../shared/game-server-routing.ts";
+} from "../../shared/game-server-routing";
 import {
   createGameSessionStore,
   createInMemoryGameSessionBackend,
-} from "../../shared/rpc/game-session-store.ts";
-import { createTournamentTables } from "../../match/src/tables.ts";
-import { encodeFrame, decodeFrame } from "../../game-server/src/codec.ts";
-import { SEND, PUSH } from "../../game-server/src/messages.ts";
+} from "../../shared/rpc/game-session-store";
+import { createTournamentTables } from "../../match/src/tables";
+import { encodeFrame, decodeFrame } from "../../game-server/src/codec";
+import { SEND, PUSH } from "../../game-server/src/messages";
 
 export async function distributedGames(t, { count = 2 }: Record<string, any> = {}) {
   const redis = await temporaryRedis(t);
@@ -64,7 +64,6 @@ export async function distributedGames(t, { count = 2 }: Record<string, any> = {
     const lease = await acquireGameServerLease(localConfig, redis as any);
     const runtime: GameRuntime = {
       env: "dev",
-      hotVersion: "distributed-test-" + slot,
       config: localConfig,
       clock: () => at,
       registry: createRegistry(),
@@ -83,7 +82,7 @@ export async function distributedGames(t, { count = 2 }: Record<string, any> = {
         },
       },
     };
-    let handler = await createHandler(runtime);
+    const handler = await createHandler(runtime);
     server.on("connection", (socket) => {
       socket.on("message", (raw) =>
         handler.onMessage(socket, raw).catch((error) => errors.push(error)),
@@ -96,10 +95,6 @@ export async function distributedGames(t, { count = 2 }: Record<string, any> = {
       lease,
       node,
       tick: () => handler.tick(),
-      reload: async () => {
-        runtime.hotVersion += "-hot";
-        handler = await createHandler(runtime);
-      },
     };
     games.push(game);
     return game;
@@ -107,7 +102,6 @@ export async function distributedGames(t, { count = 2 }: Record<string, any> = {
   for (let index = 0; index < count; index++) await add();
   const runtime: GameRuntime = {
     env: "prod",
-    hotVersion: "distributed-coordinator",
     config: { ...config, game_servers: [...nodes] },
     bus: { redis },
     clock: () => at,

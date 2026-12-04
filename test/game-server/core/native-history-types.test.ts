@@ -3,14 +3,14 @@ import test from "node:test";
 import {
   captureNativeHistory,
   queryNativeHistory,
-} from "../../../game-server/src/core/game-history.ts";
+} from "../../../game-server/src/core/game-history";
 import type {
   NativeCaptureHand,
   NativeHistoryPlayer,
   NativeHistoryRecord,
   NativeHistoryContext,
-} from "../../../shared/native-history-types.ts";
-import type { NormalizedHistoryQuery } from "../../../shared/history-types.ts";
+} from "../../../shared/native-history-types";
+import type { NormalizedHistoryQuery } from "../../../shared/history-types";
 
 test("native capture clones accepted event and player snapshots while removing original private event fields", () => {
   const table = { roomId: 700000, roomType: 25, currentInning: 1, ante: 100 };

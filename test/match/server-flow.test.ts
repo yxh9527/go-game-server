@@ -1,14 +1,14 @@
-import type { GameRuntime } from "../../shared/types.ts";
+import type { GameRuntime } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { WebSocketServer } from "ws";
-import { createApp as matchApp } from "../../match/src/create-app.ts";
-import { createApp as hallApp } from "../../hall/src/create-app.ts";
-import { createHandler } from "../../game-server/src/create-handler.ts";
-import { createMemoryStore } from "../../cache/rpc/store.ts";
-import { createRegistry, findConfig } from "../../game-server/src/registry.ts";
-import { createMatchStore, createRoomStore } from "../../hall/src/store.ts";
+import { createApp as matchApp } from "../../match/src/create-app";
+import { createApp as hallApp } from "../../hall/src/create-app";
+import { createHandler } from "../../game-server/src/create-handler";
+import { createMemoryStore } from "../../cache/rpc/store";
+import { createRegistry, findConfig } from "../../game-server/src/registry";
+import { createMatchStore, createRoomStore } from "../../hall/src/store";
 
 test(
   "native lobby registration charges the game wallet; deadline refunds both fees; free match starts real tables",
@@ -39,7 +39,6 @@ test(
       const gameStore = createMemoryStore(),
         gameRuntime: {
           env: string;
-          hotVersion: string;
           config: any;
           log: any;
           registry: any;
@@ -49,7 +48,6 @@ test(
           [key: string]: any;
         } = {
           env: "dev",
-          hotVersion: "network-test",
           config: { tournament_cleanup_delay_ms: 0 },
           log,
           registry: createRegistry(),
@@ -94,7 +92,6 @@ test(
       gameRuntime.clock = () => now;
       const matchRuntime = {
         env: "dev",
-        hotVersion: "network-test",
         config: { game_server: game.address, tournament_scheduler: false },
         clock: () => now,
         store: createMemoryStore(),
@@ -116,7 +113,6 @@ test(
       const hall = await serve(
         await hallApp({
           env: "dev",
-          hotVersion: "network-test",
           config: { game_server: game.address, match_server: match.address },
           log,
           gateway,
@@ -493,7 +489,6 @@ test("native ticket selection uses coupons first and pays the remaining or full 
   };
   const runtime: GameRuntime = {
     env: "dev",
-    hotVersion: "ticket-cash-http",
     config: { tournament_scheduler: false },
     store: createMemoryStore(),
     bus: { publish: async () => {} },
@@ -521,7 +516,6 @@ test("native ticket selection uses coupons first and pays the remaining or full 
   const hall = await serve(
     await hallApp({
       env: "dev",
-      hotVersion: "ticket-cash-http",
       config: { match_server: match },
       log,
       gateway,

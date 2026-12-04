@@ -1,14 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../../fixtures/hot-history.mts";
-import { BaccaratGame } from "../../../game-server/src/games/baccarat/BaccaratGame.ts";
-import { DragonTigerGame } from "../../../game-server/src/games/dragon-tiger/DragonTigerGame.ts";
-import type {
-  CardShoeEngine,
-  CardShoeSettings,
-} from "../../../game-server/src/core/card-shoe-types.ts";
-import type { TableIO } from "../../../game-server/src/core/game-types.ts";
+import { BaccaratGame } from "../../../game-server/src/games/baccarat/BaccaratGame";
+import { DragonTigerGame } from "../../../game-server/src/games/dragon-tiger/DragonTigerGame";
+import type { CardShoeEngine } from "../../../game-server/src/core/card-shoe-types";
+import type { TableIO } from "../../../game-server/src/core/game-types";
+import * as hundredTableOwnerModule from "../../../game-server/src/core/hundred-table-owner";
+import * as tableOwnerModule from "../../../game-server/src/games/baccarat/table-owner";
 
 function fixture(family: "baccarat" | "dragon-tiger") {
   const game = family === "baccarat" ? new BaccaratGame() : new DragonTigerGame();
@@ -52,11 +49,6 @@ function fixture(family: "baccarat" | "dragon-tiger") {
     },
   };
   game.enter(table, session);
-  const runtime = historyFixture(
-    ["core/hundred-table-owner", "games/baccarat/table-owner"].map((name) =>
-      fileURLToPath(new URL("../../../game-server/src/" + name + ".ts", import.meta.url)),
-    ),
-  );
   return {
     game,
     table,
@@ -64,7 +56,6 @@ function fixture(family: "baccarat" | "dragon-tiger") {
     session,
     io,
     messages,
-    runtime,
     debits: () => debits,
     credits: () => credits,
   };
@@ -74,18 +65,14 @@ for (const family of ["baccarat", "dragon-tiger"] as const) {
   test(
     "typed " +
       family +
-      " owner preserves pending settings, accepted bets and deferred handover across replacement",
+      " owner preserves pending settings and accepted bets through deferred handover",
     async (t) => {
       let now = 1800000000000;
       t.mock.method(Date, "now", () => now);
       const f = fixture(family),
-        { runtime, game, table, ctx, session, io } = f;
-      try {
-        runtime.write(0);
-        const old = (await runtime.load(
-          0,
-          0,
-        )) as typeof import("../../../game-server/src/core/hundred-table-owner.ts");
+        { game, table, ctx, session, io } = f;
+      {
+        const old = hundredTableOwnerModule;
         old.enter(ctx, { vipTableMode: 0 });
         const owner = table.baccaratOwner!,
           settings = table.baccaratOwnerSettings!;
@@ -111,11 +98,7 @@ for (const family of ["baccarat", "dragon-tiger"] as const) {
         assert.equal(table.deck, deck);
         old.leave(ctx);
         assert.equal(owner.releasePending, true);
-        runtime.write(1);
-        const next = (await runtime.load(
-          1,
-          1,
-        )) as typeof import("../../../game-server/src/games/baccarat/table-owner.ts");
+        const next = tableOwnerModule;
         assert.equal(table.baccaratOwner, owner);
         assert.equal(table.baccaratOwnerSettings, settings);
         assert.equal(table.baccaratOwnerPending, pending);
@@ -136,7 +119,7 @@ for (const family of ["baccarat", "dragon-tiger"] as const) {
         assert.equal(table.preparedHand, hand);
         assert.equal(table.playerBets, bets);
         assert.equal(f.debits(), 1);
-        const engine = game.engine as CardShoeEngine<CardShoeSettings, typeof table>;
+        const engine = game.engine as CardShoeEngine<typeof table>;
         engine.applyCycle(io, table, 4);
         await engine.applyCycle(io, table, 6);
         assert.equal(f.credits(), 1);
@@ -154,8 +137,6 @@ for (const family of ["baccarat", "dragon-tiger"] as const) {
         assert.equal(f.messages.length, count);
         engine.applyCycle(io, table, 8);
         assert.equal(f.credits(), 1);
-      } finally {
-        runtime.close();
       }
     },
   );
@@ -164,17 +145,13 @@ for (const family of ["baccarat", "dragon-tiger"] as const) {
     "typed " +
       family +
       " owner rejects invalid and unauthorized setting batches before changing accepted state",
-    async (t) => {
+    (t) => {
       let now = 1800000000000;
       t.mock.method(Date, "now", () => now);
       const f = fixture(family),
-        { runtime, table, ctx } = f;
-      try {
-        runtime.write(0);
-        const owner = (await runtime.load(
-          0,
-          0,
-        )) as typeof import("../../../game-server/src/core/hundred-table-owner.ts");
+        { table, ctx } = f;
+      {
+        const owner = hundredTableOwnerModule;
         owner.enter(ctx, { vipTableMode: 0 });
         now += 601000;
         table.shoeHands = 30;
@@ -209,8 +186,6 @@ for (const family of ["baccarat", "dragon-tiger"] as const) {
         assert.equal(f.credits(), 0);
         assert.equal(table.playerBets.size, 0);
         assert.equal(owner.handle(ctx, 9999, {}), false);
-      } finally {
-        runtime.close();
       }
     },
   );

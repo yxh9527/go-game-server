@@ -1,13 +1,13 @@
-import { fixtureGameContext } from "../../fixtures/game-context.ts";
-import type { PlayerSession } from "../../../shared/types.ts";
+import { fixtureGameContext } from "../../fixtures/game-context";
+import type { PlayerSession } from "../../../shared/types";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SeatGame } from "../../../game-server/src/core/SeatGame.ts";
-import { PUSH } from "../../../game-server/src/messages.ts";
-import { ranking } from "../../../game-server/src/core/room-features.ts";
-import { HoldemGame } from "../../../game-server/src/games/holdem/HoldemGame.ts";
-import { ZjhGame } from "../../../game-server/src/games/zjh/ZjhGame.ts";
-import { createWallet } from "../../../game-server/src/wallet/index.ts";
+import { SeatGame } from "../../../game-server/src/core/SeatGame";
+import { PUSH } from "../../../game-server/src/messages";
+import { ranking } from "../../../game-server/src/core/room-features";
+import { HoldemGame } from "../../../game-server/src/games/holdem/HoldemGame";
+import { ZjhGame } from "../../../game-server/src/games/zjh/ZjhGame";
+import { createWallet } from "../../../game-server/src/wallet/index";
 
 class DemoSeat extends SeatGame {
   constructor() {
@@ -327,7 +327,7 @@ test("late buy-in is rejected even before tick and cannot implicitly reseat", (t
   assert.equal(table.members[0].carryDeadline, now + 12000);
 });
 
-test("duplicate sit, reopened panel, reconnect and hot update never extend the deadline", async (t) => {
+test("duplicate sit, reopened panel and reconnect never extend the deadline", async (t) => {
   let now = 1_800_000_000_000;
   t.mock.method(Date, "now", () => now);
   const game = new DemoSeat();
@@ -342,18 +342,15 @@ test("duplicate sit, reopened panel, reconnect and hot update never extend the d
   game.onLoginRoom(fixtureGameContext(ctx));
   assert.equal(table.members[0].carryDeadline, deadline);
   assert.equal(game.carryPanel(table, session).leftTime, 8000);
-  const { SeatGame: UpdatedGame } = await import(
-    new URL("../../../game-server/src/core/SeatGame.ts?v=carry-deadline-test", import.meta.url).href
-  );
-  const updated = new UpdatedGame(game.config);
+  const updated = new SeatGame(game.config);
   now += 3000;
-  updated.onLoginRoom(ctx);
+  updated.onLoginRoom(fixtureGameContext(ctx));
   assert.equal(updated.roomInfo(table).memberList[0].carryLeftTime, 5000);
-  updated.onCarryIn(ctx);
+  updated.onCarryIn(fixtureGameContext(ctx));
   assert.equal(ctx.messages.at(-1).payload.leftTime, 5000);
   assert.equal(table.members[0].carryDeadline, deadline);
   now = deadline;
-  updated.tick(ctx);
+  updated.tick(fixtureGameContext(ctx));
   assert.equal(table.members.length, 0);
 });
 

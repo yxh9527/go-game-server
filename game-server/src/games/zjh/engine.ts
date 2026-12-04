@@ -12,64 +12,24 @@ import type {
   ZjhHistoryRequest,
   ZjhHistoryPayload,
   ZjhHistoryDetail,
-} from "./types.ts";
-import type { GameSend } from "../../core/game-types.ts";
-import { makeDeck, shuffle } from "../holdem/cards.ts";
-import { rel } from "../../rel.ts";
-import { env } from "../../../../shared/rpc/env.ts";
+} from "./types";
+import type { GameSend } from "../../core/game-types";
+import { makeDeck, shuffle } from "../holdem/cards";
+import { env } from "../../../../shared/rpc/env";
 
-const version = new URL(import.meta.url).searchParams.get("v") || "0";
-const { scoreAmount, validWager, beforeWagerDeadline } = await rel<
-  typeof import("../../core/wager.ts")
->(import.meta.url, "../../core/wager.ts", version);
-const { default: gameConfig, roomRules } = await rel<typeof import("./config.ts")>(
-  import.meta.url,
-  "./config.ts",
-  version,
-);
-const { compareWithSuit: compare3, evaluate3 } = await rel<typeof import("./hand.ts")>(
-  import.meta.url,
-  "./hand.ts",
-  version,
-);
-const { ZJH_OP: OP, ZJH_PUSH: MSG } = await rel<typeof import("./messages.ts")>(
-  import.meta.url,
-  "./messages.ts",
-  version,
-);
-const { PUSH } = await rel<typeof import("../../messages.ts")>(
-  import.meta.url,
-  "../../messages.ts",
-  version,
-);
-const { userInfoOf, memberListSeats } = await rel<typeof import("../../core/member.ts")>(
-  import.meta.url,
-  "../../core/member.ts",
-  version,
-);
-const robot = await rel<typeof import("./robot.ts")>(import.meta.url, "./robot.ts", version);
-const features = await rel<typeof import("../../core/room-features.ts")>(
-  import.meta.url,
-  "../../core/room-features.ts",
-  version,
-);
-const fair = await rel<typeof import("../../core/fair-code.ts")>(
-  import.meta.url,
-  "../../core/fair-code.ts",
-  version,
-);
-const lifecycle = await rel<typeof import("../../core/room-lifecycle.ts")>(
-  import.meta.url,
-  "../../core/room-lifecycle.ts",
-  version,
-);
-const { awardPots } = await rel<typeof import("../holdem/pots.ts")>(
-  import.meta.url,
-  "../holdem/pots.ts",
-  version,
-);
+const { scoreAmount, validWager, beforeWagerDeadline } = await import("../../core/wager");
+const { default: gameConfig, roomRules } = await import("./config");
+const { compareWithSuit: compare3, evaluate3 } = await import("./hand");
+const { ZJH_OP: OP, ZJH_PUSH: MSG } = await import("./messages");
+const { PUSH } = await import("../../messages");
+const { userInfoOf, memberListSeats } = await import("../../core/member");
+const robot = await import("./robot");
+const features = await import("../../core/room-features");
+const fair = await import("../../core/fair-code");
+const lifecycle = await import("../../core/room-lifecycle");
+const { awardPots } = await import("../holdem/pots");
 const history = env.isDev
-  ? await rel<ZjhHistoryAdapter>(import.meta.url, "../../../../cache/zjh/history.ts", version)
+  ? ((await import("../../../../cache/zjh/history")) as unknown as ZjhHistoryAdapter)
   : null;
 export const { botChoose } = robot;
 const hidden = () => [-1, -1, -1];
@@ -504,7 +464,7 @@ function applyAction(
     discard(io, table, loser, OP.DISUSE);
     // The native comparison panel owns three seconds of animation callbacks.
     // A new comparison/settlement before it closes destroys their target nodes.
-    // Keep the pause on the resident hand so hot loading cannot skip it.
+    // Keep the comparison pause on the active hand.
     table.hand.comparisonPause = {
       fromUid: p.uid,
       until: Date.now() + gameConfig.compareAnimationMs,
@@ -546,10 +506,6 @@ export function tickPlaying(io: ZjhIO, table: ZjhTable, now = Date.now()): void 
     delete table.hand.comparisonPause;
     nextActor(io, table, from);
     return;
-  }
-  // Also bring already-folded hands into sync after a business hot update.
-  if (table.forceShowCard && ctjhParams(table).forceShowType === 1) {
-    for (const player of participants(table)) if (player.folded) revealCards(io, player);
   }
   const p = actorOf(table);
   if (!p) return settle(io, table);

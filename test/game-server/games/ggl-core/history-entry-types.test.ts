@@ -1,20 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../../../fixtures/hot-history.mts";
-import type { GameContext } from "../../../../game-server/src/core/game-types.ts";
+import type { GameContext } from "../../../../game-server/src/core/game-types";
 import type {
   ScratchHistoryContext,
   ScratchHistoryQuery,
-} from "../../../../game-server/src/games/ggl-core/history-types.ts";
-import type { ScratchEngineRuntime } from "../../../../game-server/src/games/ggl-core/engine-types.ts";
+} from "../../../../game-server/src/games/ggl-core/history-types";
+import type { ScratchEngineRuntime } from "../../../../game-server/src/games/ggl-core/engine-types";
 import type {
   ScratchRpcContext,
   ScratchRpcResident,
-} from "../../../../game-server/src/games/ggl-core/rpc-ticket-types.ts";
-import { list } from "../../../../game-server/src/games/ggl-core/history.ts";
-import { createScratchTable } from "../../../../game-server/src/games/ggl-core/engine.ts";
-import config from "../../../../game-server/src/games/ggl-mjhl/config.ts";
+} from "../../../../game-server/src/games/ggl-core/rpc-ticket-types";
+import { list } from "../../../../game-server/src/games/ggl-core/history";
+import { createScratchTable } from "../../../../game-server/src/games/ggl-core/engine";
+import config from "../../../../game-server/src/games/ggl-mjhl/config";
+import * as engineModule from "../../../../game-server/src/games/ggl-core/engine";
+import * as rpcTicketsModule from "../../../../game-server/src/games/ggl-core/rpc-tickets";
 
 test("actual scratch history entry requires its minimal trusted table and typed ES/cache provider", () => {
   const verify = (
@@ -43,13 +43,6 @@ test("actual scratch history entry requires its minimal trusted table and typed 
 });
 
 test("engine and RPC history entries retain one ES read and the original runtime/queue across replacement", async () => {
-  const hot = historyFixture(
-    ["history", "engine", "rpc-tickets"].map((name) =>
-      fileURLToPath(
-        new URL("../../../../game-server/src/games/ggl-core/" + name + ".ts", import.meta.url),
-      ),
-    ),
-  );
   const table = createScratchTable(61010026, 61, { game_type: 1004, finance_level: 1 }, config);
   table.agentId = 7;
   const queries: ScratchHistoryQuery[] = [],
@@ -134,15 +127,8 @@ test("engine and RPC history entries retain one ES read and the original runtime
   };
   const ownerKey = Symbol.for("gogame.scratch.rpc.tasks.v1");
   try {
-    hot.write(0);
-    const oldEngine = (await hot.load(
-      1,
-      0,
-    )) as typeof import("../../../../game-server/src/games/ggl-core/engine.ts");
-    const oldRpc = (await hot.load(
-      2,
-      0,
-    )) as typeof import("../../../../game-server/src/games/ggl-core/rpc-tickets.ts");
+    const oldEngine = (engineModule) as typeof import("../../../../game-server/src/games/ggl-core/engine");
+    const oldRpc = (rpcTicketsModule) as typeof import("../../../../game-server/src/games/ggl-core/rpc-tickets");
     const original = oldEngine.scratchHistory(ctx);
     await began;
     const state = ctx.runtime.scratchHistoryReads!,
@@ -153,9 +139,8 @@ test("engine and RPC history entries retain one ES read and the original runtime
     const owner = (common as ScratchRpcResident)[ownerKey]!,
       tasks = owner.tasks,
       counts = owner.pendingCounts;
-    hot.write(1);
-    const nextEngine = (await hot.load(1, 1)) as typeof oldEngine,
-      nextRpc = (await hot.load(2, 1)) as typeof oldRpc;
+    const nextEngine = engineModule,
+      nextRpc = rpcTicketsModule;
     const follower = nextEngine.scratchHistory(ctx),
       secondRpc = nextRpc.createRpcScratchTickets(common, { routes }).history(ctx);
     assert.equal(ctx.runtime.scratchHistoryReads, state);
@@ -195,6 +180,5 @@ test("engine and RPC history entries retain one ES read and the original runtime
     assert.equal(owner.pendingTotal, 0);
   } finally {
     release();
-    hot.close();
   }
 });

@@ -2,12 +2,15 @@ import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const filename = fileURLToPath(import.meta.url);
+const root = path.resolve(path.dirname(filename), "..");
 const services = new Set<string>(["hall", "game-server", "match", "client-web"]);
 const [service, ...args] = process.argv.slice(2);
 if (!services.has(service!))
   throw new Error("Usage: node scripts/prod.ts hall|game-server|match|client-web [--config path]");
-const child = spawn(process.execPath, [path.join(root, service!, "src/boot.ts"), ...args], {
+const entry = path.join(root, service!, "src", "boot" + path.extname(filename));
+const loader = filename.endsWith(".ts") ? ["--import", "tsx"] : [];
+const child = spawn(process.execPath, [...loader, entry, ...args], {
   cwd: root,
   env: { ...process.env, NODE_ENV: "production", GOGAME_ENV: "prod", IS_DEV: "0" },
   stdio: "inherit",

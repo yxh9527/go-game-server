@@ -4,15 +4,15 @@ import {
   createRoundFinance,
   scoreToMoney,
   moneyToScore,
-} from "../../../game-server/src/wallet/round-finance.ts";
-import { createGameRouteIndex } from "../../../shared/rpc/game-routes.ts";
+} from "../../../game-server/src/wallet/round-finance";
+import { createGameRouteIndex } from "../../../shared/rpc/game-routes";
 import type {
   FinanceBet,
   FinanceRequest,
   FinanceRpc,
   FinanceTable,
-} from "../../../game-server/src/wallet/round-types.ts";
-import type { WalletSession } from "../../../game-server/src/wallet/types.ts";
+} from "../../../game-server/src/wallet/round-types";
+import type { WalletSession } from "../../../game-server/src/wallet/types";
 
 test("a queued financial wager keeps the amount and area captured before its original queue wait", async () => {
   const requests: FinanceRequest[] = [],

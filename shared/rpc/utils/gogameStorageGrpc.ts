@@ -1,7 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { env } from "../env.ts";
-import { dataCenterTarget, redisGrpcChannelOptions } from "./dataCenterDiscovery.ts";
+import { env } from "../env";
+import { dataCenterTarget, redisGrpcChannelOptions } from "./dataCenterDiscovery";
 import type {
   StorageRpcError,
   StorageClient,
@@ -13,7 +13,7 @@ import type {
   StorageTransport,
   StorageCached,
   StorageOpening,
-} from "../types/storage-transport-types.ts";
+} from "../types/storage-transport-types";
 
 const protoFile = fileURLToPath(new URL("../proto/gogame.proto", import.meta.url));
 const fail = (message: string, status = 503) => Object.assign(new Error(message), { status });

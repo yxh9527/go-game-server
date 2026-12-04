@@ -3,22 +3,20 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Application } from "express";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../fixtures/hot-history.mts";
-import { createMemoryStore } from "../../cache/rpc/store.ts";
-import type { GameRuntime } from "../../shared/types.ts";
+import { createMemoryStore } from "../../cache/rpc/store";
+import type { GameRuntime } from "../../shared/types";
 import type {
   MatchAppExports,
   MatchHttpBody,
   MatchHttpRequest,
-} from "../../match/src/http-types.ts";
-import type { TournamentScheduler } from "../../match/src/scheduler-loop.ts";
+} from "../../match/src/http-types";
+import type { TournamentScheduler } from "../../match/src/scheduler-loop";
+import { createApp } from "../../match/src/create-app";
 
 function fixture() {
   const errors: unknown[] = [],
     runtime: GameRuntime & { tournamentLoop?: TournamentScheduler } = {
       env: "dev",
-      hotVersion: "http-old",
       config: { tournament_scheduler: false, admin_token: "platform" },
       store: createMemoryStore(),
       bus: { publish: async () => {} },
@@ -59,11 +57,8 @@ test("match HTTP contracts retain unknown request values and require concrete ap
   assert.equal(typeof http.createServer, "function");
 });
 
-test("real HTTP app replacement keeps one resident listener, lets old requests finish and preserves original error and auth responses", async () => {
-  const hot = historyFixture([
-      fileURLToPath(new URL("../../match/src/create-app.ts", import.meta.url)),
-    ]),
-    x = fixture();
+test("match serves health and rejects invalid requests while a history request is in flight", async () => {
+  const x = fixture();
   let active!: Application, release!: () => void, accepted!: () => void;
   const gate = new Promise<void>((resolve) => {
       release = resolve;
@@ -78,10 +73,7 @@ test("real HTTP app replacement keeps one resident listener, lets old requests f
   };
   const server = http.createServer((request, response) => active(request, response));
   try {
-    hot.write(0);
-    const old: MatchAppExports = await hot.load(0, 0);
-    active = await old.createApp(x.runtime);
-    const previous = active;
+    active = await createApp(x.runtime);
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const origin = "http://127.0.0.1:" + (server.address() as AddressInfo).port;
     const pending = fetch(origin + "/internal/v1/tournament", {
@@ -95,12 +87,8 @@ test("real HTTP app replacement keeps one resident listener, lets old requests f
       }),
     });
     await started;
-    x.runtime.hotVersion = "http-new";
-    hot.write(1);
-    const next: MatchAppExports = await hot.load(0, 1);
-    assert.notEqual(old.createApp, next.createApp);
-    active = await next.createApp(x.runtime);
-    assert.equal((await (await fetch(origin + "/health")).json()).data.hotVersion, "http-new");
+    const health = await (await fetch(origin + "/health")).json();
+    assert.deepEqual(health.data, { service: "match", env: "dev" });
     const denied = await fetch(origin + "/internal/v1/management/matches?agent_id=7");
     assert.equal(denied.status, 403);
     const page = await fetch(origin + "/admin");
@@ -129,24 +117,18 @@ test("real HTTP app replacement keeps one resident listener, lets old requests f
       body: "{invalid json",
     });
     assert.equal(malformed.status, 400);
-    active = previous;
-    assert.equal((await (await fetch(origin + "/health")).json()).data.hotVersion, "http-old");
     assert.equal(server.listening, true);
     assert.equal(x.errors.length, 0);
   } finally {
     release();
     server.closeAllConnections();
     if (server.listening) await new Promise<void>((resolve) => server.close(() => resolve()));
-    hot.close();
   }
 });
 
-test("real HTTP app replacement retains the original busy scheduler and timer while updating the next business callback", async (t) => {
+test("the tournament scheduler prevents overlapping ticks and continues after completion", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
-  const hot = historyFixture([
-      fileURLToPath(new URL("../../match/src/create-app.ts", import.meta.url)),
-    ]),
-    x = fixture();
+  const x = fixture();
   x.runtime.config!.tournament_scheduler = true;
   let release!: () => void,
     accepted!: () => void,
@@ -158,11 +140,10 @@ test("real HTTP app replacement retains the original busy scheduler and timer wh
       accepted = resolve;
     });
   try {
-    hot.write(0);
-    const old: MatchAppExports = await hot.load(0, 0);
-    await old.createApp(x.runtime);
+    await createApp(x.runtime);
     const loop = x.runtime.tournamentLoop!,
       timer = loop.timer;
+    const work = loop.work;
     loop.work = async () => {
       calls++;
       accepted();
@@ -171,23 +152,16 @@ test("real HTTP app replacement retains the original busy scheduler and timer wh
     t.mock.timers.tick(1000);
     await started;
     assert.equal(loop.busy, true);
-    x.runtime.hotVersion = "scheduler-new";
-    hot.write(1);
-    const next: MatchAppExports = await hot.load(0, 1);
-    await next.createApp(x.runtime);
-    assert.equal(x.runtime.tournamentLoop, loop);
-    assert.equal(loop.timer, timer);
-    assert.equal(loop.busy, true);
+
     t.mock.timers.tick(3000);
     assert.equal(calls, 1);
     release();
     await new Promise<void>((resolve) => setImmediate(resolve));
     assert.equal(loop.busy, false);
-    const nextWork = loop.work;
     let nextCalls = 0;
     loop.work = () => {
       nextCalls++;
-      return nextWork();
+      return work();
     };
     t.mock.timers.tick(1000);
     for (let turn = 0; turn < 20 && loop.busy; turn++)
@@ -198,6 +172,5 @@ test("real HTTP app replacement retains the original busy scheduler and timer wh
   } finally {
     release();
     if (x.runtime.tournamentLoop?.timer) clearInterval(x.runtime.tournamentLoop.timer);
-    hot.close();
   }
 });

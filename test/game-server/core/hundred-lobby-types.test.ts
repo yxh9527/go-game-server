@@ -1,19 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 import {
   hundredLobbySnapshot,
   listHundredLobbyRooms,
-} from "../../../game-server/src/core/hundred-lobby.ts";
+} from "../../../game-server/src/core/hundred-lobby";
 import type {
   HundredLobbyGame,
   HundredLobbyTable,
   HundredLobbyCard,
   HundredLobbySelection,
-} from "../../../game-server/src/core/hundred-lobby-types.ts";
-import { createRegistry } from "../../../game-server/src/registry.ts";
-import type { GameRuntime, RoomState, RoomConfig } from "../../../shared/types.ts";
-import { historyFixture } from "../../fixtures/hot-history.mts";
+} from "../../../game-server/src/core/hundred-lobby-types";
+import { createRegistry } from "../../../game-server/src/registry";
+import type { GameRuntime, RoomState, RoomConfig } from "../../../shared/types";
+import * as hundredLobbyModule from "../../../game-server/src/core/hundred-lobby";
 
 const table = (patch: Partial<HundredLobbyTable> = {}): HundredLobbyTable => ({
   roomId: 53010000,
@@ -209,11 +208,8 @@ test("configuration previews never start games and one agent live room overrides
   assert.equal(snapshots, 1);
 });
 
-test("real lobby module replacement reads the same live table and snapshot without adopting visitors or mutating private state", async () => {
-  const hot = historyFixture([
-      fileURLToPath(new URL("../../../game-server/src/core/hundred-lobby.ts", import.meta.url)),
-    ]),
-    registry = createRegistry(),
+test("lobby discovery reads the live snapshot without adopting visitors or mutating private state", async () => {
+  const registry = createRegistry(),
     cfg: RoomConfig = {
       state: 1,
       game_type: 1002,
@@ -227,18 +223,9 @@ test("real lobby module replacement reads the same live table and snapshot witho
   registry.setTable(source.roomId, source as RoomState, 17, "baccarat");
   const runtime: GameRuntime = { registry, configs: [cfg] },
     provider = { ...game(snapshot), id: "baccarat" };
-  try {
-    hot.write(0);
-    const old: typeof import("../../../game-server/src/core/hundred-lobby.ts") = await hot.load(
-      0,
-      0,
-    );
-    hot.write(1);
-    const next: typeof import("../../../game-server/src/core/hundred-lobby.ts") = await hot.load(
-      0,
-      1,
-    );
-    assert.notEqual(old.hundredLobbySnapshot, next.hundredLobbySnapshot);
+  {
+    const old: typeof import("../../../game-server/src/core/hundred-lobby") = hundredLobbyModule;
+    const next: typeof import("../../../game-server/src/core/hundred-lobby") = hundredLobbyModule;
     for (const module of [old, next]) {
       const result = module.hundredLobbySnapshot(provider, source as RoomState, 1000),
         info = JSON.parse(result.extendInfo);
@@ -254,7 +241,5 @@ test("real lobby module replacement reads the same live table and snapshot witho
     assert.equal(source.phaseEndsAt, before.source.phaseEndsAt);
     assert.equal(registry.getTable(source.roomId, 17, "baccarat"), source);
     assert.equal(registry.sessions.size, 0);
-  } finally {
-    hot.close();
   }
 });

@@ -1,4 +1,4 @@
-import type { GameRuntime, GameServerNode } from "../../shared/types.ts";
+import type { GameRuntime, GameServerNode } from "../../shared/types";
 import type {
   HallPoolAction,
   HallPoolResults,
@@ -7,7 +7,7 @@ import type {
   HallPoolRuntime,
   HallPoolEnvelope,
   HallPoolRoom,
-} from "./room-pool-types.ts";
+} from "./room-pool-types";
 import WebSocket from "ws";
 import {
   gameServerForRoom,
@@ -16,7 +16,7 @@ import {
   selectGameServer,
   discoverGameServers,
   isHundredRoomType,
-} from "../../shared/game-server-routing.ts";
+} from "../../shared/game-server-routing";
 
 function requestNode<A extends HallPoolAction>(
   node: Readonly<GameServerNode>,

@@ -1,5 +1,5 @@
 import type { Application } from "express";
-import type { ServiceConfig } from "../../shared/types.ts";
+import type { ServiceConfig } from "../../shared/types";
 
 export interface ClientServiceConfig extends ServiceConfig {
   client_web_workers?: unknown;
@@ -7,9 +7,6 @@ export interface ClientServiceConfig extends ServiceConfig {
 }
 export interface ClientAppExports {
   createClientApp(): Application;
-}
-export interface ClientDevelopmentPatch {
-  CLIENT_DEV_PATCH: string;
 }
 export type ClientScriptAdapter = (source: string) => string;
 export interface ClientShutdownMessage {

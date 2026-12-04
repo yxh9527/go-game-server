@@ -5,30 +5,12 @@ import type {
   RoomStats,
   RoomFeatureContext,
   RoomFeatureRequestContext,
-} from "./room-types.ts";
-import { rel } from "../rel.ts";
+} from "./room-types";
 
-const version = new URL(import.meta.url).searchParams.get("v") || "0";
-const { PUSH, SEND } = await rel<typeof import("../messages.ts")>(
-  import.meta.url,
-  "../messages.ts",
-  version,
-);
-const { publicObserver, userInfoOf } = await rel<typeof import("./member.ts")>(
-  import.meta.url,
-  "./member.ts",
-  version,
-);
-const lifecycle = await rel<typeof import("./room-lifecycle.ts")>(
-  import.meta.url,
-  "./room-lifecycle.ts",
-  version,
-);
-const { recordRoomPlayerHand } = await rel<typeof import("./player-panel-records.ts")>(
-  import.meta.url,
-  "./player-panel-records.ts",
-  version,
-);
+const { PUSH, SEND } = await import("../messages");
+const { publicObserver, userInfoOf } = await import("./member");
+const lifecycle = await import("./room-lifecycle");
+const { recordRoomPlayerHand } = await import("./player-panel-records");
 
 const number = (value: unknown): number => (Number.isFinite(Number(value)) ? Number(value) : 0);
 

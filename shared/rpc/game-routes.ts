@@ -1,4 +1,4 @@
-import type { GameRuntime } from "../types.ts";
+import type { GameRuntime } from "../types";
 export interface FinanceGameRoute {
   gameType: number;
   roomType: number;

@@ -1,27 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import type { SgayGameContext } from "../../../../game-server/src/games/sgay/types.ts";
-import { createWallet } from "../../../../game-server/src/wallet/index.ts";
-import { SEND as COMMON_SEND } from "../../../../game-server/src/messages.ts";
-import { SEND } from "../../../../game-server/src/games/sgay/messages.ts";
-import { historyFixture } from "../../../fixtures/hot-history.mts";
+import type { SgayGameContext } from "../../../../game-server/src/games/sgay/types";
+import { createWallet } from "../../../../game-server/src/wallet/index";
+import { SEND as COMMON_SEND } from "../../../../game-server/src/messages";
+import { SEND } from "../../../../game-server/src/games/sgay/messages";
+import * as SgayGameModule from "../../../../game-server/src/games/sgay/SgayGame";
 
 test("typed sgay inheritance retains original bets, public opening balances and deferred standing through replacement", async (t) => {
   let now = 1800000000000;
   t.mock.method(Date, "now", () => now);
-  const runtime = historyFixture(
-    ["games/sgay/SgayGame.ts", "core/SeatGame.ts", "core/GameBase.ts"].map((file) =>
-      fileURLToPath(new URL("../../../../game-server/src/" + file, import.meta.url)),
-    ),
-  );
   const wallet = createWallet({ mode: "local", local_balance: 0 });
-  try {
-    runtime.write(0);
-    const old = (await runtime.load(
-      "sgay/SgayGame.ts",
-      0,
-    )) as typeof import("../../../../game-server/src/games/sgay/SgayGame.ts");
+  {
+    const old = (SgayGameModule) as typeof import("../../../../game-server/src/games/sgay/SgayGame");
     const game = new old.SgayGame(),
       table = game.createTable(700000, 32, { ante: 500, carry_min: 5000, tax_percent: 0 });
     const sessions = [
@@ -63,8 +53,7 @@ test("typed sgay inheritance retains original bets, public opening balances and 
     const point = seats[0].point,
       balances = sessions.map((session) => session.wallet);
     const tokens = sessions.map((session) => wallet.carryRecord(session)!.token);
-    runtime.write(1);
-    const next = (await runtime.load("sgay/SgayGame.ts", 1)) as typeof old;
+    const next = SgayGameModule;
     const replacement = new next.SgayGame(),
       info = replacement.roomInfo(table);
     assert.equal(info.sgya.ante, 500);
@@ -107,7 +96,5 @@ test("typed sgay inheritance retains original bets, public opening balances and 
       sessions.reduce((sum, session) => sum + session.wallet, 0),
       200000,
     );
-  } finally {
-    runtime.close();
   }
 });

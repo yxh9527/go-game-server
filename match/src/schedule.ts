@@ -9,8 +9,8 @@ import type {
   MatchScheduleDraft,
   MatchScheduleInput,
   MatchTickContext,
-} from "./orchestration-types.ts";
-import type { MatchLifecycleError } from "./lifecycle-types.ts";
+} from "./orchestration-types";
+import type { MatchLifecycleError } from "./lifecycle-types";
 export interface MatchSchedule {
   id: number | string;
   schedule_kind: string;
@@ -171,7 +171,7 @@ export async function saveTournamentSchedule(
     throw fail(400, "schedule template cannot supply runtime state");
   row.payload = JSON.stringify(template);
   try {
-    scheduleSlot({ ...row, id: Number(id) || 1 } as import("./schedule.ts").MatchSchedule, now());
+    scheduleSlot({ ...row, id: Number(id) || 1 } as import("./schedule").MatchSchedule, now());
   } catch (error) {
     throw fail(400, (error as MatchLifecycleError).message as string);
   }

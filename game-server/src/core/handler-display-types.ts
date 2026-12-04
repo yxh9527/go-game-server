@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { GameRuntime, RoomState } from "../../../shared/types.ts";
-import type { MessageSession, MessageSocket } from "../message-processing-types.ts";
-import type { FairTable } from "./fair-types.ts";
+import type { GameRuntime, RoomState } from "../../../shared/types";
+import type { MessageSession, MessageSocket } from "../message-processing-types";
+import type { FairTable } from "./fair-types";
 
 export interface HandlerDisplaySession extends MessageSession {}
 export interface HandlerDisplayTable extends FairTable {
@@ -21,10 +21,10 @@ export interface HandlerDisplayRuntime {
   };
 }
 export type DevelopmentRecordResult =
-  | ReturnType<typeof import("../games/holdem/engine.ts").texasHistoryDetail>
-  | ReturnType<typeof import("../games/zjh/engine.ts").historyDetail>
-  | ReturnType<typeof import("../games/sgay/engine.ts").historyDetail>
-  | ReturnType<typeof import("../games/mahjong/engine.ts").historyDetail>;
+  | ReturnType<typeof import("../games/holdem/engine").texasHistoryDetail>
+  | ReturnType<typeof import("../games/zjh/engine").historyDetail>
+  | ReturnType<typeof import("../games/sgay/engine").historyDetail>
+  | ReturnType<typeof import("../games/mahjong/engine").historyDetail>;
 export type DevelopmentRecordReader = (
   roomId: number,
   inningNum: number,
@@ -50,22 +50,22 @@ export interface DevelopmentHttpExports {
 export interface HandlerDisplayContext {
   runtime: GameRuntime;
   SEND: Pick<
-    typeof import("../messages.ts").SEND,
+    typeof import("../messages").SEND,
     "SEND_BLOCKCHAIN_VERIFY" | "SEND_BLOCKCHAIN_INFO"
   >;
   PUSH: Pick<
-    typeof import("../messages.ts").PUSH,
+    typeof import("../messages").PUSH,
     "DZPK_RESULT_BLOCKCHAIN_VERIFY" | "DZPK_RESULT_BLOCKCHAIN_INFO"
   >;
-  fair: Pick<typeof import("./fair-code.ts"), "fairCodeList" | "fairCodeDetail">;
+  fair: Pick<typeof import("./fair-code"), "fairCodeList" | "fairCodeDetail">;
   roomEntry: Pick<
-    ReturnType<typeof import("../session-control.ts").createRoomEntry>,
+    ReturnType<typeof import("../session-control").createRoomEntry>,
     "processRoomMessage"
   >;
   send(socket: MessageSocket, messageId: number, payload?: unknown): unknown;
-  holdemEngine: Pick<typeof import("../games/holdem/engine.ts"), "texasHistoryDetail">;
-  zjhEngine: Pick<typeof import("../games/zjh/engine.ts"), "historyDetail">;
-  sgayEngine: Pick<typeof import("../games/sgay/engine.ts"), "historyDetail">;
-  mahjongEngine: Pick<typeof import("../games/mahjong/engine.ts"), "historyDetail">;
+  holdemEngine: Pick<typeof import("../games/holdem/engine"), "texasHistoryDetail">;
+  zjhEngine: Pick<typeof import("../games/zjh/engine"), "historyDetail">;
+  sgayEngine: Pick<typeof import("../games/sgay/engine"), "historyDetail">;
+  mahjongEngine: Pick<typeof import("../games/mahjong/engine"), "historyDetail">;
   localHttp: DevelopmentHttpExports | null;
 }

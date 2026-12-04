@@ -1,18 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../fixtures/hot-history.mts";
-import * as helpers from "../../match/src/admin-match.ts";
-import { voidTournament } from "../../match/src/tables.ts";
-import { terminationRequest } from "../../match/src/termination-request.ts";
-import type { MatchLifecycleRow, MatchLifecycleResponse } from "../../match/src/lifecycle-types.ts";
-import type { MatchPaymentEntry } from "../../match/src/registration-types.ts";
+import * as helpers from "../../match/src/admin-match";
+import { voidTournament } from "../../match/src/tables";
+import { terminationRequest } from "../../match/src/termination-request";
+import type { MatchLifecycleRow, MatchLifecycleResponse } from "../../match/src/lifecycle-types";
+import type { MatchPaymentEntry } from "../../match/src/registration-types";
 import type {
   MatchManagementContext,
   MatchManagementState,
   MatchManagementTransaction,
   MatchManualPause,
-} from "../../match/src/management-types.ts";
+} from "../../match/src/management-types";
 
 function fixture() {
   const entry = (uid: number): MatchPaymentEntry => ({
@@ -63,7 +61,7 @@ function fixture() {
       locked = false;
     }
   };
-  const context = (module: typeof helpers): MatchManagementContext => {
+  const context = (): MatchManagementContext => {
     const ctx: MatchManagementContext = {
       withMatch,
       now: () => 1000,
@@ -75,8 +73,8 @@ function fixture() {
         assert.equal(locked, false);
         events.push("flush");
       },
-      drain: async (id) => module.drainTournamentPayments(id, ctx),
-      syncPause: async (id) => module.syncTournamentPause(id, ctx),
+      drain: async (id) => helpers.drainTournamentPayments(id, ctx),
+      syncPause: async (id) => helpers.syncTournamentPause(id, ctx),
       runtime: {
         store: {
           getMatch: async () => row,
@@ -153,16 +151,13 @@ test("management contracts constrain pause versions and preserve unknown input v
   void verify;
   const x = fixture();
   await assert.rejects(
-    helpers.setTournamentPause(9, "true", { agentId: 7, kind: "agent" }, x.context(helpers)),
+    helpers.setTournamentPause(9, "true", { agentId: 7, kind: "agent" }, x.context()),
   );
   assert.equal(x.state.manualPause, undefined);
 });
 
-test("real pause replacement retries its original version after a lost reply and preserves the original actor and one audit entry", async () => {
-  const hot = historyFixture([
-      fileURLToPath(new URL("../../match/src/admin-match.ts", import.meta.url)),
-    ]),
-    x = fixture();
+test("pause synchronization retries its original version after a lost reply and preserves the original actor and one audit entry", async () => {
+  const x = fixture();
   let release!: () => void, accepted!: () => void;
   const gate = new Promise<void>((resolve) => {
       release = resolve;
@@ -171,9 +166,7 @@ test("real pause replacement retries its original version after a lost reply and
       accepted = resolve;
     });
   try {
-    hot.write(0);
-    const old: typeof helpers = await hot.load(0, 0),
-      ctx = x.context(old),
+    const ctx = x.context(),
       request = ctx.tableRequest;
     ctx.tableRequest = async (...args) => {
       const response = await request(...args);
@@ -181,7 +174,7 @@ test("real pause replacement retries its original version after a lost reply and
       await gate;
       throw Object.assign(Error("pause reply lost"), { response });
     };
-    const pending = old.setTournamentPause(
+    const pending = helpers.setTournamentPause(
         9,
         true,
         { agentId: 7, kind: "agent", token: "private" } as { agentId: number; kind: string },
@@ -189,14 +182,11 @@ test("real pause replacement retries its original version after a lost reply and
       ),
       rejected = assert.rejects(pending, /pause reply lost/);
     await started;
-    hot.write(1);
-    const next: typeof helpers = await hot.load(0, 1);
-    assert.notEqual(old.setTournamentPause, next.setTournamentPause);
     release();
     await rejected;
     assert.equal(x.state.manualPause?.version, 1);
     assert.equal(x.state.manualPause?.ackVersion, undefined);
-    await next.setTournamentPause(9, true, { agentId: 7, kind: "platform" }, x.context(next));
+    await helpers.setTournamentPause(9, true, { agentId: 7, kind: "platform" }, x.context());
     assert.deepEqual(x.commands, [
       { paused: true, pauseVersion: 1 },
       { paused: true, pauseVersion: 1 },
@@ -207,15 +197,11 @@ test("real pause replacement retries its original version after a lost reply and
     assert.equal(JSON.stringify(x.state).includes("private"), false);
   } finally {
     release();
-    hot.close();
   }
 });
 
-test("an old pending pause acknowledgment cannot overwrite a newer command after real helper replacement", async () => {
-  const hot = historyFixture([
-      fileURLToPath(new URL("../../match/src/admin-match.ts", import.meta.url)),
-    ]),
-    x = fixture();
+test("an old pending pause acknowledgment cannot overwrite a newer command", async () => {
+  const x = fixture();
   x.state.manualPause = { paused: true, version: 1, at: 1, actor: { agentId: 7, kind: "agent" } };
   let release!: () => void, accepted!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -225,9 +211,7 @@ test("an old pending pause acknowledgment cannot overwrite a newer command after
       accepted = resolve;
     });
   try {
-    hot.write(0);
-    const old: typeof helpers = await hot.load(0, 0),
-      ctx = x.context(old),
+    const ctx = x.context(),
       request = ctx.tableRequest;
     ctx.tableRequest = async (...args) => {
       const response = await request(...args);
@@ -235,11 +219,8 @@ test("an old pending pause acknowledgment cannot overwrite a newer command after
       await gate;
       return response;
     };
-    const pending = old.syncTournamentPause(9, ctx);
+    const pending = helpers.syncTournamentPause(9, ctx);
     await started;
-    hot.write(1);
-    const next: typeof helpers = await hot.load(0, 1);
-    assert.notEqual(old.syncTournamentPause, next.syncTournamentPause);
     x.state.manualPause = {
       paused: false,
       version: 2,
@@ -255,70 +236,57 @@ test("an old pending pause acknowledgment cannot overwrite a newer command after
     assert.equal(x.state.clock.pauseRequested, false);
   } finally {
     release();
-    hot.close();
   }
 });
 
-test("real termination replacement preserves the original decision before cleanup and refunds and rejects a changed reason", async () => {
-  const hot = historyFixture([
-      fileURLToPath(new URL("../../match/src/admin-match.ts", import.meta.url)),
-    ]),
-    x = fixture();
-  try {
-    hot.write(0);
-    const old: typeof helpers = await hot.load(0, 0),
-      ctx = x.context(old);
-    ctx.closeInvalidTables = async () => {
-      assert.equal(x.row.state, 4);
-      assert.equal(x.state.termination?.reason, "maintenance");
-      throw Error("cleanup unavailable");
-    };
-    await assert.rejects(
-      old.terminateTournament(
-        9,
-        { agentId: 7, kind: "agent", token: "private" },
-        "maintenance",
-        ctx,
-      ),
-      /cleanup unavailable/,
-    );
-    assert.equal(x.refunds.length, 0);
+test("repeated termination preserves the original decision before cleanup and refunds and rejects a changed reason", async () => {
+  const x = fixture();
+  const ctx = x.context();
+  ctx.closeInvalidTables = async () => {
     assert.equal(x.row.state, 4);
-    const audit = structuredClone(x.state.termination);
-    hot.write(1);
-    const next: typeof helpers = await hot.load(0, 1);
-    assert.notEqual(old.terminateTournament, next.terminateTournament);
-    const result = await next.terminateTournament(
+    assert.equal(x.state.termination?.reason, "maintenance");
+    throw Error("cleanup unavailable");
+  };
+  await assert.rejects(
+    helpers.terminateTournament(
       9,
-      { agentId: 7, kind: "platform" },
+      { agentId: 7, kind: "agent", token: "private" },
       "maintenance",
-      x.context(next),
-    );
-    assert.equal(result.refundsPending, 0);
-    assert.equal(result.tableCleanupPending, false);
-    assert.deepEqual(x.refunds, ["original:42", "original:43"]);
-    assert.deepEqual(x.state.termination, audit);
-    await next.terminateTournament(
-      9,
-      { agentId: 7, kind: "agent" },
-      "maintenance",
-      x.context(next),
-    );
-    assert.equal(x.refunds.length, 2);
-    await assert.rejects(
-      old.terminateTournament(9, { agentId: 7, kind: "agent" }, "changed reason", x.context(old)),
-    );
-    assert.deepEqual(x.state.termination, audit);
-    assert.equal(JSON.stringify(audit).includes("private"), false);
-    assert.ok(x.events.indexOf("commit:4") < x.events.indexOf("cleanup"));
-  } finally {
-    hot.close();
-  }
+      ctx,
+    ),
+    /cleanup unavailable/,
+  );
+  assert.equal(x.refunds.length, 0);
+  assert.equal(x.row.state, 4);
+  const audit = structuredClone(x.state.termination);
+  const result = await helpers.terminateTournament(
+    9,
+    { agentId: 7, kind: "platform" },
+    "maintenance",
+    x.context(),
+  );
+  assert.equal(result.refundsPending, 0);
+  assert.equal(result.tableCleanupPending, false);
+  assert.deepEqual(x.refunds, ["original:42", "original:43"]);
+  assert.deepEqual(x.state.termination, audit);
+  await helpers.terminateTournament(
+    9,
+    { agentId: 7, kind: "agent" },
+    "maintenance",
+    x.context(),
+  );
+  assert.equal(x.refunds.length, 2);
+  await assert.rejects(
+    helpers.terminateTournament(9, { agentId: 7, kind: "agent" }, "changed reason", x.context()),
+  );
+  assert.deepEqual(x.state.termination, audit);
+  assert.equal(JSON.stringify(audit).includes("private"), false);
+  assert.ok(x.events.indexOf("commit:4") < x.events.indexOf("cleanup"));
 });
 
 test("cancel, archive and draft deletion retain their existing financial and state guards", async () => {
   const x = fixture(),
-    ctx = x.context(helpers);
+    ctx = x.context();
   await assert.rejects(helpers.cancelTournament(9, "cancel", ctx));
   assert.equal(x.row.state, 2);
   assert.equal(x.refunds.length, 0);

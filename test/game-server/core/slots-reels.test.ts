@@ -1,17 +1,10 @@
-import { importHotModule } from "../../../shared/hot-import.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-const { compileReels } = await importHotModule(
-  new URL("../../../game-server/src/core/slots-reels.ts", import.meta.url).href,
-  "core-helper-selected-test/game-server/core/slots-reels.test.ts",
-);
-const { scratchCandidates, selectScratchPlan } = await importHotModule(
-  new URL("../../../game-server/src/games/ggl-core/control-plan.ts", import.meta.url).href,
-  "ticket-selected-test",
-);
-import mj from "../../../game-server/src/games/ggl-mjhl/reel-config.ts";
-import queen from "../../../game-server/src/games/ggl-queen/reel-config.ts";
-import { WIN_MULTIPLIERS, prizeFromMask } from "../../../game-server/src/games/ggl-core/rules.ts";
+import { compileReels } from "../../../game-server/src/core/slots-reels";
+import { scratchCandidates, selectScratchPlan } from "../../../game-server/src/games/ggl-core/control-plan";
+import mj from "../../../game-server/src/games/ggl-mjhl/reel-config";
+import queen from "../../../game-server/src/games/ggl-queen/reel-config";
+import { WIN_MULTIPLIERS, prizeFromMask } from "../../../game-server/src/games/ggl-core/rules";
 
 test("ordinary circular reel stops preserve the exact stop-count distribution", () => {
   const sampler = compileReels({
@@ -39,7 +32,7 @@ test("ordinary circular reel stops preserve the exact stop-count distribution", 
 for (const [name, profile] of [
   ["mj", mj],
   ["queen", queen],
-])
+] as const)
   test(
     name + ": game-server reel strips can produce every original scratch prize, including 10000x",
     () => {

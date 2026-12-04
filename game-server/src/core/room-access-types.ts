@@ -1,7 +1,7 @@
-import type { ServiceConfig, RoomConfig, GameRuntime } from "../../../shared/types.ts";
-import type { PoolTable, PoolGameLookup } from "./room-pool-types.ts";
-import type { HundredSubscriptionSession } from "./hundred-subscription-types.ts";
-import type { FinanceRouteIndex } from "../../../shared/rpc/game-routes.ts";
+import type { ServiceConfig, RoomConfig, GameRuntime } from "../../../shared/types";
+import type { PoolTable, PoolGameLookup } from "./room-pool-types";
+import type { HundredSubscriptionSession } from "./hundred-subscription-types";
+import type { FinanceRouteIndex } from "../../../shared/rpc/game-routes";
 
 export interface RoomAccessRequest {
   roomType?: unknown;
@@ -30,12 +30,12 @@ export interface RoomAccessRuntime {
 export interface RoomAccessContext {
   runtime: GameRuntime;
   gameOf: PoolGameLookup;
-  pool: Pick<ReturnType<typeof import("./room-pool.ts").createRoomPool>, "track" | "wasAllocated">;
+  pool: Pick<ReturnType<typeof import("./room-pool").createRoomPool>, "track" | "wasAllocated">;
   financeRoutes: FinanceRouteIndex | null | undefined;
-  gameServerForRoom: typeof import("../../../shared/game-server-routing.ts").gameServerForRoom;
-  gameServerSlot: typeof import("../../../shared/game-server-routing.ts").gameServerSlot;
-  assertHundredAgentOwner: typeof import("../../../shared/game-server-routing.ts").assertHundredAgentOwner;
-  canonicalHundredRoom: typeof import("../../../shared/game-server-routing.ts").canonicalHundredRoom;
-  canonicalHundredRows: typeof import("../../../shared/game-server-routing.ts").canonicalHundredRows;
-  resolveRoomGameRoute: typeof import("../../../shared/rpc/game-routes.ts").resolveRoomGameRoute;
+  gameServerForRoom: typeof import("../../../shared/game-server-routing").gameServerForRoom;
+  gameServerSlot: typeof import("../../../shared/game-server-routing").gameServerSlot;
+  assertHundredAgentOwner: typeof import("../../../shared/game-server-routing").assertHundredAgentOwner;
+  canonicalHundredRoom: typeof import("../../../shared/game-server-routing").canonicalHundredRoom;
+  canonicalHundredRows: typeof import("../../../shared/game-server-routing").canonicalHundredRows;
+  resolveRoomGameRoute: typeof import("../../../shared/rpc/game-routes").resolveRoomGameRoute;
 }

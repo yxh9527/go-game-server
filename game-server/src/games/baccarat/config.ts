@@ -1,4 +1,4 @@
-import type { BaccaratSettings } from "./types.ts";
+import type { BaccaratSettings } from "./types";
 export default {
   id: "baccarat",
   name: "百人百家乐",

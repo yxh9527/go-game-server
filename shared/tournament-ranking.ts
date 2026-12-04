@@ -4,7 +4,7 @@ import type {
   TournamentEliminationGroup,
   TournamentEliminationOrder,
   TournamentFinalRankInput,
-} from "./tournament-projection-types.ts";
+} from "./tournament-projection-types";
 // Elimination order is worst place first: smaller opening stack, then smaller
 // numeric UID. Every player receives a distinct place; awards are never split.
 export function tournamentEliminationGroups<T>(

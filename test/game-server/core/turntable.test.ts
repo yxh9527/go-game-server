@@ -1,19 +1,13 @@
-import { fixtureGameContext } from "../../fixtures/game-context.ts";
-import type { PlayerSession, GameRuntime } from "../../../shared/types.ts";
+import { fixtureGameContext } from "../../fixtures/game-context";
+import type { PlayerSession, GameRuntime } from "../../../shared/types";
+import type { TurntableHand } from "../../../game-server/src/core/turntable-types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadGames } from "../../../game-server/src/games/catalog.ts";
-import { seedRooms } from "../../../cache/rpc/seed.ts";
-const { AREA_IDS, winningAreas, roomRules, betNet } = await importHotModule(
-  new URL("../../../game-server/src/core/turntable-rules.ts", import.meta.url).href,
-  "pricing-selected-test/game-server/core/turntable.test.ts",
-);
-import { importHotModule } from "../../../shared/hot-import.ts";
-const { engine, createHand } = await importHotModule(
-  new URL("../../../game-server/src/core/turntable-engine.ts", import.meta.url).href,
-  "turntable-engine-tests",
-);
-const games = await loadGames("arcade-test");
+import { loadGames } from "../../../game-server/src/games/catalog";
+import { seedRooms } from "../../../cache/rpc/seed";
+import { AREA_IDS, winningAreas, roomRules, betNet } from "../../../game-server/src/core/turntable-rules";
+import { engine, createHand } from "../../../game-server/src/core/turntable-engine";
+const games = await loadGames();
 function fixture(type = 53) {
   const game = games.byRoomType.get(type),
     row = seedRooms().find((r) => r.room_type === type);
@@ -85,8 +79,8 @@ for (const type of [53, 54, 55, 56, 57]) {
         assert.equal(typeof snapshot.hundredParams.betAreaOdds[id].odds, "number");
       const bets = AREA_IDS.map((areaId) => ({ areaId, total: 1000 }));
       assert.equal(game.placeBet(fixtureGameContext(ctx), { roomType: type, params: bets }), true);
-      const expected =
-        1000000 + bets.reduce((n, b) => n + betNet(table.hand, b, table.hand.areaOdds), 0);
+      const hand = table.hand as typeof table.hand & TurntableHand;
+      const expected = 1000000 + bets.reduce((n, bet) => n + betNet(hand, bet, hand.areaOdds), 0);
       rules.betAreaOdds = { ...rules.betAreaOdds, 1: 999 };
       await engine.settleRound(ctx);
       await engine.settleRound(ctx);
@@ -113,11 +107,12 @@ for (const type of [53, 54, 55, 56, 57]) {
       assert.equal(engine.historyDetail(table, 10, 1), null);
       assert.equal(table.ways[1].ways.length, 1);
       assert.equal(table.ways[2].ways.length, 1);
-      const loaded = await loadGames("arcade-reload-" + type);
-      const updated = loaded.byRoomType.get(type);
-      assert.ok(updated?.kind === "hundred");
-      assert.equal(updated.enterSnapshot(table, session).points, expected);
-      assert.equal(updated.enterSnapshot(table, session).inning, 1);
+      const catalog = await loadGames();
+      const restoredGame = catalog.byRoomType.get(type);
+      assert.ok(restoredGame?.kind === "hundred");
+      const settledSnapshot = restoredGame.enterSnapshot(table, session);
+      assert.equal(settledSnapshot.points, expected);
+      assert.equal(settledSnapshot.inning, 1);
       engine.tick(ctx.io, table, table.phaseEndsAt + 1, ctx);
       assert.equal(table.state, 10);
       engine.tick(ctx.io, table, table.phaseEndsAt + 1, ctx);
@@ -212,7 +207,7 @@ test("failed payout retries remaining wallets without paying completed wallets t
   assert.equal(attempts, 2);
 });
 
-test("uncertain cancellation keeps the same refund key and retries after the betting deadline and hot update", async () => {
+test("uncertain cancellation keeps the same refund key and retries after the betting deadline", async () => {
   const f = fixture();
   f.game.placeBet(fixtureGameContext(f.ctx), { roomType: 53, params: [{ areaId: 1, total: 100 }] });
   const receipts = new Map(),
@@ -244,11 +239,7 @@ test("uncertain cancellation keeps the same refund key and retries after the bet
   );
   assert.equal(await engine.settleRound(f.ctx), false);
   f.table.phaseEndsAt = Date.now() - 1;
-  const updated = await import(
-    new URL("../../../game-server/src/core/turntable-engine.ts?v=refund-retry", import.meta.url)
-      .href
-  );
-  await updated.engine.tick(f.ctx.io, f.table, Date.now(), f.ctx);
+  await engine.tick(f.ctx.io, f.table, Date.now(), f.ctx);
   assert.equal(keys.length, 2);
   assert.equal(keys[0], keys[1]);
   assert.equal(receipts.size, 1);

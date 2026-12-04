@@ -8,18 +8,17 @@ import {
   createDataCenterTransport,
   getDataCenterClient,
   closeDataCenterClient,
-} from "../../../shared/rpc/utils/dataCenterGrpc.ts";
-import { closeGogameStorageClient } from "../../../shared/rpc/utils/gogameStorageGrpc.ts";
-import { GatewayRpcProd } from "../../../shared/rpc/implementations/prod/gatewayRpcProd.ts";
-import { env, loadEnv } from "../../../shared/rpc/env.ts";
-import { rpcAccessFixture } from "../../fixtures/hot-rpc-access.mts";
-import { useDataCenterRegistration } from "../../fixtures/data-center-registry.ts";
+} from "../../../shared/rpc/utils/dataCenterGrpc";
+import { closeGogameStorageClient } from "../../../shared/rpc/utils/gogameStorageGrpc";
+import { GatewayRpcProd } from "../../../shared/rpc/implementations/prod/gatewayRpcProd";
+import { env, loadEnv } from "../../../shared/rpc/env";
+import { useDataCenterRegistration } from "../../fixtures/data-center-registry";
 import type {
   DataCenterMethod,
   DataCenterUnaryClient,
   DataCenterUnaryMethod,
-} from "../../../shared/rpc/types/data-center-transport-types.ts";
-import type { GatewayReportRecord } from "../../../shared/rpc/types/gateway-prod-types.ts";
+} from "../../../shared/rpc/types/data-center-transport-types";
+import type { GatewayReportRecord } from "../../../shared/rpc/types/gateway-prod-types";
 
 test("all thirteen data-center methods preserve raw responses, client binding, deadlines and original error classification", async (t) => {
   t.mock.method(Date, "now", () => 1800000000000);
@@ -285,24 +284,17 @@ test(
 );
 
 test(
-  "real old and new gateway modules share the resident data-center transport while a profile request is pending",
+  "gateway instances share data-center transport while another profile request is pending",
   { timeout: 20000 },
   async (t) => {
-    const f = await fixture(t),
-      hot = rpcAccessFixture();
+    const f = await fixture(t);
     try {
       f.control.holdLogin = true;
       const transport = await getDataCenterClient();
-      hot.write(0);
-      const old: typeof import("../../../shared/rpc/implementations/prod/gatewayRpcProd.ts") =
-        await hot.load("gatewayRpcProd.ts", 0);
-      const pending = new old.GatewayRpcProd().getLoginData(42);
+      const pending = new GatewayRpcProd().getLoginData(42);
       await f.started;
-      hot.write(1);
-      const next: typeof old = await hot.load("gatewayRpcProd.ts", 1);
-      assert.notEqual(old.GatewayRpcProd, next.GatewayRpcProd);
       assert.equal(await getDataCenterClient(), transport);
-      assert.equal((await new next.GatewayRpcProd().getLoginData(43)).userId, 43);
+      assert.equal((await new GatewayRpcProd().getLoginData(43)).userId, 43);
       f.release();
       assert.equal((await pending).userId, 42);
       assert.deepEqual(
@@ -311,7 +303,6 @@ test(
       );
     } finally {
       f.release();
-      hot.close();
     }
   },
 );

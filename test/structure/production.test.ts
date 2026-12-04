@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { createRequire } from "node:module";
-import { buildProduction, isProductionPath } from "../../scripts/build-prod.ts";
+import { buildProduction, isProductionPath } from "../../scripts/build-prod";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 test("business trees contain no tests or static cache imports", async () => {
@@ -92,7 +92,7 @@ test("actual production bundle loads without test/cache and never falls back to 
       await fs.access(app.script);
       assert.equal(app.exec_mode, "fork");
       assert.equal(app.instances, 1);
-      assert.equal(app.watch, false, "business hot updates must not restart resident services");
+      assert.equal(app.watch, false, "deployed services must not watch source files");
       assert.equal(app.env.GOGAME_ENV, "prod");
       assert.equal(app.env.IS_DEV, "0");
       assert.equal(app.env.NODE_ENV, "production");
@@ -135,6 +135,20 @@ test("actual production bundle loads without test/cache and never falls back to 
     const pkg = JSON.parse(await fs.readFile(path.join(outputDir, "package.json"), "utf8"));
     assert.equal(pkg.scripts.dev, undefined);
     assert.equal(pkg.scripts.test, undefined);
+    for (const service of pkg.workspaces) {
+      const args = pkg.scripts[service].split(" ");
+      assert.equal(args.shift(), "node");
+      // Reach the service's own argument handling without contacting Redis or data-center.
+      const launch = spawnSync(process.execPath, [...args, "--config"], {
+        cwd: outputDir,
+        encoding: "utf8",
+        timeout: 5000,
+        windowsHide: true,
+      });
+      assert.equal(launch.status, 1, launch.stderr || launch.error?.message);
+      assert.match(launch.stderr, /--config requires a file path/);
+      assert.ok(launch.stderr.includes(path.join(outputDir, service, "src", "boot.cjs")));
+    }
     const lock = JSON.parse(await fs.readFile(path.join(outputDir, "package-lock.json"), "utf8"));
     assert.deepEqual(lock.packages[""].workspaces, pkg.workspaces);
     for (const service of pkg.workspaces) assert.ok(lock.packages[service]);
@@ -147,7 +161,7 @@ test("actual production bundle loads without test/cache and never falls back to 
     }
     const result = spawnSync(
       process.execPath,
-      [path.join(root, "test/fixtures/production-smoke.mts"), outputDir],
+      [path.join(root, "test/fixtures/production-smoke.ts"), outputDir],
       {
         cwd: outputDir,
         encoding: "utf8",
@@ -159,7 +173,7 @@ test("actual production bundle loads without test/cache and never falls back to 
     assert.equal(result.status, 0, result.stdout + result.stderr);
     const cluster = spawnSync(
       process.execPath,
-      [path.join(root, "test/fixtures/cjs-cluster-smoke.cts"), outputDir],
+      [path.join(root, "test/fixtures/cjs-cluster-smoke.ts"), outputDir],
       {
         cwd: outputDir,
         encoding: "utf8",

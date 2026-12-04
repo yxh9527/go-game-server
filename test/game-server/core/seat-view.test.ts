@@ -1,11 +1,15 @@
-import type { RoomState, PlayerSession } from "../../../shared/types.ts";
-import { importHotModule } from "../../../shared/hot-import.ts";
+import type { RoomState, PlayerSession } from "../../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-const { projectSeatMessage, restoreSeatRequest, needsSeatViewRefresh } = await importHotModule(
-  new URL("../../../game-server/src/core/seat-view.ts", import.meta.url).href,
-  "core-helper-selected-test/game-server/core/seat-view.test.ts",
-);
+import { projectSeatMessage as project, restoreSeatRequest as restore, needsSeatViewRefresh } from "../../../game-server/src/core/seat-view";
+
+// These protocol fixtures expect each message to retain its payload shape.
+function projectSeatMessage<T>(table: RoomState, session: PlayerSession, id: number, payload: T): T {
+  return project(table, session, id, payload) as T;
+}
+function restoreSeatRequest<T>(table: RoomState, session: PlayerSession, id: number, payload: T): T {
+  return restore(table, session, id, payload) as T;
+}
 
 for (const gameId of ["zjh", "niuniu"]) {
   test(`${gameId}: sparse spectator seats and all position pushes use the same projection`, () => {

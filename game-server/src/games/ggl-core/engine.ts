@@ -1,6 +1,6 @@
-import type { RoomConfig } from "../../../../shared/types.ts";
-import type { ScratchSettings, ScratchMethod } from "./entry-types.ts";
-import type { ScratchHistoryContext } from "./history-types.ts";
+import type { RoomConfig } from "../../../../shared/types";
+import type { ScratchSettings, ScratchMethod } from "./entry-types";
+import type { ScratchHistoryContext } from "./history-types";
 import type {
   ScratchEngineTable,
   ScratchEngineSession,
@@ -9,33 +9,15 @@ import type {
   ScratchRequest,
   ScratchServiceResult,
   DevelopmentScratchTicketsExports,
-} from "./engine-types.ts";
-import { rel } from "../../rel.ts";
-import { env } from "../../../../shared/rpc/env.ts";
-const v = new URL(import.meta.url).searchParams.get("v") || "0";
-const { ERROR, kindOf, prizeFromMask } = await rel<typeof import("./rules.ts")>(
-  import.meta.url,
-  "./rules.ts",
-  v,
-);
+} from "./engine-types";
+import { env } from "../../../../shared/rpc/env";
+const { ERROR, kindOf, prizeFromMask } = await import("./rules");
 const local = env.isDev
-  ? await rel<DevelopmentScratchTicketsExports>(
-      import.meta.url,
-      "../../../../cache/game-server/scratch-tickets.ts",
-      v,
-    )
+  ? ((await import("../../../../cache/game-server/scratch-tickets")) as unknown as DevelopmentScratchTicketsExports)
   : null;
-const history = await rel<typeof import("./history.ts")>(import.meta.url, "./history.ts", v);
-const { walletOf } = await rel<typeof import("../../wallet/index.ts")>(
-  import.meta.url,
-  "../../wallet/index.ts",
-  v,
-);
-const { validWager } = await rel<typeof import("../../core/wager.ts")>(
-  import.meta.url,
-  "../../core/wager.ts",
-  v,
-);
+const history = await import("./history");
+const { walletOf } = await import("../../wallet/index");
+const { validWager } = await import("../../core/wager");
 export { prizeFromMask };
 
 export function createScratchTable(
@@ -120,7 +102,7 @@ export async function multiBet(rawCtx: ScratchEngineContext, request: unknown = 
 function service(ctx: ScratchEngineContext) {
   if (ctx.runtime?.scratchTickets) return ctx.runtime.scratchTickets;
   if (local && ctx.runtime?.env !== "prod") {
-    // Resident owner preserves inventory and wallet tasks across hot replacement.
+    // Keep ticket inventory and wallet tasks on the service owner.
     const owner = ctx.runtime || ctx.table;
     return local.createScratchTickets({ resident: (owner.scratchTicketState ||= {}) });
   }

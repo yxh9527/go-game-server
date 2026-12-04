@@ -1,12 +1,12 @@
-import type { RoomConfig } from "../../../../shared/types.ts";
-import type { ZjhRank } from "../zjh/hand.ts";
-import type { BairenRules } from "../../core/bairen-entry-types.ts";
+import type { RoomConfig } from "../../../../shared/types";
+import type { ZjhRank } from "../zjh/hand";
+import type { BairenRules } from "../../core/bairen-entry-types";
 import type {
   BairenEngineHand,
   BairenEngineTable,
   BairenEngineSettings,
-} from "../../core/bairen-engine-types.ts";
-import type { HundredHistoryRow } from "../../core/hundred-history-types.ts";
+} from "../../core/bairen-engine-types";
+import type { HundredHistoryRow } from "../../core/hundred-history-types";
 export interface HundredZjhMode {
   name: string;
   redCards: number;

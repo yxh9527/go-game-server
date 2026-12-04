@@ -2,7 +2,7 @@ import type {
   AdminRefreshOptions,
   AdminRefreshTicket,
   AdminRefreshKind,
-} from "./admin-client-types.ts";
+} from "./admin-client-types";
 // Only two current read tickets are retained: foreground and background.
 // Navigation invalidates their UI ownership; it never retries a mutation.
 export function createAdminRefresh<Scope, View>({

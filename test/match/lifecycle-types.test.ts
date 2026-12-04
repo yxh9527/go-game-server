@@ -1,9 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
-import { historyFixture } from "../fixtures/hot-history.mts";
-import * as helpers from "../../match/src/tables.ts";
-import type { MatchPaymentEntry } from "../../match/src/registration-types.ts";
+import * as helpers from "../../match/src/tables";
+import type { MatchPaymentEntry } from "../../match/src/registration-types";
 import type {
   MatchLifecycleRow,
   MatchLifecycleState,
@@ -15,7 +13,7 @@ import type {
   MatchTableRequestContext,
   MatchStartTables,
   MatchTableOperation,
-} from "../../match/src/lifecycle-types.ts";
+} from "../../match/src/lifecycle-types";
 
 function fixture() {
   const entry = (uid: number): MatchPaymentEntry => ({
@@ -74,7 +72,7 @@ function fixture() {
     },
     tournamentTables: {},
   };
-  const contexts = (module: typeof helpers) => {
+  const contexts = () => {
     const base = {
       runtime,
       withMatch,
@@ -84,14 +82,14 @@ function fixture() {
       },
     };
     const cleanup: MatchCleanupContext = { ...base };
-    const closeInvalidTables = (id: unknown) => module.closeInvalidTournamentTables(id, cleanup);
+    const closeInvalidTables = (id: unknown) => helpers.closeInvalidTournamentTables(id, cleanup);
     const voidRunningMatch: MatchStartContext["voidRunningMatch"] = (
       r,
       s,
       reason,
       message,
       termination,
-    ) => module.voidTournament(r, s, reason, message, termination, base);
+    ) => helpers.voidTournament(r, s, reason, message, termination, base);
     const flush = async () => {
       assert.equal(locked, false);
       timeline.push("flush");
@@ -113,7 +111,7 @@ function fixture() {
       drain,
     };
     const invalidate: MatchTableRequestContext["invalidate"] = (id, reason, error) =>
-      module.invalidateTournament(id, reason, error, invalidation);
+      helpers.invalidateTournament(id, reason, error, invalidation);
     const start: MatchStartContext = {
       ...base,
       voidRunningMatch,
@@ -178,14 +176,14 @@ test("start retains original table ownership and the request router calls the ac
       return { gameServerId: "instance-a", processId: "process-a", ready: false };
     },
   };
-  await helpers.startTournament(9, x.contexts(helpers).start);
+  await helpers.startTournament(9, x.contexts().start);
   assert.equal(x.row.state, 2);
   assert.equal(x.state.gameServerInstanceId, "instance-a");
   assert.equal(x.state.gameServerProcessId, "process-a");
   assert.ok(
     Object.values(x.state.registrations).every((e) => e.status === "playing" && e.roomId === 91),
   );
-  await helpers.startTournament(9, x.contexts(helpers).start);
+  await helpers.startTournament(9, x.contexts().start);
   assert.equal(starts, 1);
   assert.equal(releases, 2);
   const result = await helpers.requestTournamentTable(
@@ -193,17 +191,14 @@ test("start retains original table ownership and the request router calls the ac
     "status",
     x.row,
     [],
-    x.contexts(helpers).request,
+    x.contexts().request,
   );
   assert.equal(result?.processId, "process-a");
   assert.equal(x.refunds.length, 0);
 });
 
-test("partial start failure across real module replacement commits void before cleanup and refunds original fees without restarting", async () => {
-  const hot = historyFixture([
-      fileURLToPath(new URL("../../match/src/tables.ts", import.meta.url)),
-    ]),
-    x = fixture();
+test("partial start failure commits void before cleanup and refunds original fees without restarting", async () => {
+  const x = fixture();
   let release!: () => void,
     accepted!: () => void,
     starts = 0,
@@ -231,21 +226,16 @@ test("partial start failure across real module replacement commits void before c
     },
   };
   try {
-    hot.write(0);
-    const old: typeof helpers = await hot.load(0, 0),
-      pending = old.startTournament(9, x.contexts(old).start);
+    const pending = helpers.startTournament(9, x.contexts().start);
     await started;
-    hot.write(1);
-    const next: typeof helpers = await hot.load(0, 1);
-    assert.notEqual(old.startTournament, next.startTournament);
     release();
     await pending;
     assert.equal(x.row.state, 4);
     assert.equal(x.state.invalidated?.message, error.message);
     assert.deepEqual(x.refunds, ["paid:42", "paid:43"]);
     assert.equal(x.state.tablesReleased, false);
-    await next.closeInvalidTournamentTables(9, x.contexts(next).cleanup);
-    await next.startTournament(9, x.contexts(next).start);
+    await helpers.closeInvalidTournamentTables(9, x.contexts().cleanup);
+    await helpers.startTournament(9, x.contexts().start);
     assert.equal(starts, 1);
     assert.equal(cleanups, 2);
     assert.equal(x.state.tablesReleased, true);
@@ -254,15 +244,11 @@ test("partial start failure across real module replacement commits void before c
     assert.ok(x.timeline.indexOf("commit:4") < x.timeline.indexOf("drain"));
   } finally {
     release();
-    hot.close();
   }
 });
 
-test("unreachable-instance history survives real router replacement and voids only after both original time and count thresholds", async () => {
-  const hot = historyFixture([
-      fileURLToPath(new URL("../../match/src/tables.ts", import.meta.url)),
-    ]),
-    x = fixture();
+test("unreachable-instance history is retained and voids only after both original time and count thresholds", async () => {
+  const x = fixture();
   x.row.state = 2;
   x.state.gameServerInstanceId = "instance-a";
   const error = Object.assign(Error("original timeout"), { status: 503 });
@@ -271,36 +257,28 @@ test("unreachable-instance history survives real router replacement and voids on
       throw error;
     },
   };
-  try {
-    hot.write(0);
-    const old: typeof helpers = await hot.load(0, 0);
-    await assert.rejects(
-      old.requestTournamentTable(9, "status", x.row, [], x.contexts(old).request),
-      (caught) => caught === error,
-    );
-    assert.equal(x.state.gameServerFailure?.firstSeen, 0);
-    assert.equal(x.state.gameServerFailure?.count, 1);
-    hot.write(1);
-    const next: typeof helpers = await hot.load(0, 1);
-    x.setTime(999);
-    await assert.rejects(
-      next.requestTournamentTable(9, "status", x.row, [], x.contexts(next).request),
-      (caught) => caught === error,
-    );
-    assert.equal(x.row.state, 2);
-    assert.equal(x.state.gameServerFailure?.count, 2);
-    x.setTime(1000);
-    assert.equal(
-      await next.requestTournamentTable(9, "status", x.row, [], x.contexts(next).request),
-      null,
-    );
-    assert.equal(x.row.state, 4);
-    assert.equal(x.state.invalidated?.reason, "GAME_SERVER_UNREACHABLE");
-    assert.equal(x.state.gameServerFailure?.firstSeen, 0);
-    assert.deepEqual(x.refunds, ["paid:42", "paid:43"]);
-  } finally {
-    hot.close();
-  }
+  await assert.rejects(
+    helpers.requestTournamentTable(9, "status", x.row, [], x.contexts().request),
+    (caught) => caught === error,
+  );
+  assert.equal(x.state.gameServerFailure?.firstSeen, 0);
+  assert.equal(x.state.gameServerFailure?.count, 1);
+  x.setTime(999);
+  await assert.rejects(
+    helpers.requestTournamentTable(9, "status", x.row, [], x.contexts().request),
+    (caught) => caught === error,
+  );
+  assert.equal(x.row.state, 2);
+  assert.equal(x.state.gameServerFailure?.count, 2);
+  x.setTime(1000);
+  assert.equal(
+    await helpers.requestTournamentTable(9, "status", x.row, [], x.contexts().request),
+    null,
+  );
+  assert.equal(x.row.state, 4);
+  assert.equal(x.state.invalidated?.reason, "GAME_SERVER_UNREACHABLE");
+  assert.equal(x.state.gameServerFailure?.firstSeen, 0);
+  assert.deepEqual(x.refunds, ["paid:42", "paid:43"]);
 });
 
 test("void preserves original diagnostics and financial plans, cancels only unpaid prizes and cannot replace its first decision", () => {
@@ -338,7 +316,7 @@ test("void preserves original diagnostics and financial plans, cancels only unpa
       "GAME_STATE_LOST",
       "first fault",
       undefined,
-      x.contexts(helpers).start,
+      x.contexts().start,
     ),
     true,
   );
@@ -360,7 +338,7 @@ test("void preserves original diagnostics and financial plans, cancels only unpa
       "OTHER",
       "second fault",
       undefined,
-      x.contexts(helpers).start,
+      x.contexts().start,
     ),
     false,
   );
