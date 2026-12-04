@@ -220,7 +220,8 @@ test("central ecosystem resolves container DNS and ignores old business environm
     assert.equal(config.data_center, undefined);
     assert.equal(config.data_center_token, "");
     assert.deepEqual(config.redis, { host: ["172.21.211.214:6379"], user: "", pwd: "" });
-    assert.equal(config.lottery, "");
+    assert.equal(config.lottery_service, "go-lottery");
+    assert.equal(config.lottery, undefined);
     assert.equal(config.server_ip, "0.0.0.0");
     assert.equal(config.env, "prod");
     assert.equal(config.wallet.mode, "online");

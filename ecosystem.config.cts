@@ -37,8 +37,8 @@ const common: ServiceConfig = {
     user: "",
     pwd: "",
   },
-  // 生产权威资金 gRPC 地址；支持原有 lottery.nodes/agents 映射。
-  lottery: "",
+  // 默认从共享 Redis 发现 go-lottery。显式 lottery 地址或代理路由可覆盖。
+  lottery_service: "go-lottery",
   log: "",
 };
 // 比赛服务与游戏服务共用一份密钥，线上在导出的配置中填写。

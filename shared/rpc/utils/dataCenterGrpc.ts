@@ -1,7 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { env } from "../env.ts";
-import { dataCenterTarget, dataCenterChannelOptions } from "./dataCenterDiscovery.ts";
+import { dataCenterTarget, redisGrpcChannelOptions } from "./dataCenterDiscovery.ts";
 import type {
   DataCenterMethod,
   DataCenterRpcError,
@@ -109,7 +109,7 @@ export async function getDataCenterClient(): Promise<DataCenterTransport> {
       throw new Error("datacenter.DataCenterService not found");
     }
     const client = new Service(address, grpc.credentials.createInsecure(), {
-      ...dataCenterChannelOptions(grpc, address),
+      ...redisGrpcChannelOptions(grpc, address),
       "grpc.max_receive_message_length": 32 * 1024 * 1024,
       "grpc.max_send_message_length": 32 * 1024 * 1024,
     });

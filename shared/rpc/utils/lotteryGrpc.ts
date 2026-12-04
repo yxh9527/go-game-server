@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { env } from "../env.ts";
+import { redisGrpcChannelOptions, redisGrpcTarget } from "./dataCenterDiscovery.ts";
 import type {
   LotteryEndpointConfig,
   LotteryMethod,
@@ -82,7 +83,11 @@ export function createLotteryTransport(
 }
 
 export async function getLotteryClient(agent: unknown): Promise<LotteryTransport> {
-  const address = resolveLotteryAddress(env.config.lottery, agent);
+  const config = env.config.lottery;
+  const useRegistry = config == null || (typeof config === "string" && !config.trim());
+  const address = useRegistry
+    ? redisGrpcTarget(env.config.lottery_service || "go-lottery", true)
+    : resolveLotteryAddress(config, agent);
   const timeoutMs = Number(env.config.lottery_timeout_ms || 3000);
   const key = JSON.stringify([address, timeoutMs]);
   if (!transports.has(key)) {
@@ -100,6 +105,7 @@ export async function getLotteryClient(agent: unknown): Promise<LotteryTransport
         grpc.loadPackageDefinition(definition).lottery as import("@grpc/grpc-js").GrpcObject
       ).LotteryService as import("@grpc/grpc-js").ServiceClientConstructor;
       const client = new Service(address, grpc.credentials.createInsecure(), {
+        ...redisGrpcChannelOptions(grpc, address),
         "grpc.max_receive_message_length": 32 * 1024 * 1024,
         "grpc.max_send_message_length": 32 * 1024 * 1024,
       });

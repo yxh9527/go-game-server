@@ -60,6 +60,7 @@ export interface ServiceConfig extends Record<string, unknown> {
   data_center_token?: string;
   data_center_timeout_ms?: unknown;
   lottery?: string | import("./rpc/types/lottery-transport-types.ts").LotteryEndpointConfig;
+  lottery_service?: string;
   lottery_timeout_ms?: unknown;
   log?: string;
   game_server?: string;

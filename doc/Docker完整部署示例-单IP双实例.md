@@ -10,7 +10,7 @@
 | Docker 宿主机 IP | 172.21.211.216 | 第三方平台能连通的本方服务器地址 |
 | 既有后端 IP | 172.21.211.214 | 实际 data-center、Redis、lottery 地址 |
 | data-center 注册名 | go-datacenter | 通过共享 Redis 查询实例的 gRPC 地址 |
-| lottery gRPC | 172.21.211.214:50052 | **50052 仅为演示端口，必须换成实际 lottery gRPC 端口** |
+| lottery 注册名 | go-lottery | 通过共享 Redis 查询唯一资金节点 |
 | Redis | 172.21.211.214:6379 | 所有服务共用同一 Redis，填写实际用户和密码 |
 | 源码位置 | /opt/gogame/source | 当前完整源码，含 static、Dockerfile、docker/、package-lock.json 和 .npmrc |
 | 生产挂载位置 | /opt/gogame/production | 从镜像导出的编译产物和线上配置 |
@@ -124,8 +124,8 @@ const common = {
     pwd: '填写实际Redis密码', // Redis 确实无密码时才填空字符串。
   },
 
-  // 演示值；必须替换为既有 lottery 的真实 gRPC 地址。
-  lottery: '172.21.211.214:50052',
+  // 既有 lottery 的 Redis 注册名。
+  lottery_service: 'go-lottery',
   log: '',
 };
 ```

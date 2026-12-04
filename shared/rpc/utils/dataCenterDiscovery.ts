@@ -9,6 +9,7 @@ type GrpcUri = experimental.GrpcUri;
 type ResolverListener = experimental.ResolverListener;
 
 const scheme = "gogame-redis";
+const singleOwnerScheme = "gogame-redis-single";
 const refreshMs = 5000;
 type Grpc = typeof import("@grpc/grpc-js");
 type RegistryRedis = BusRedis & Required<Pick<BusRedis, "scan">>;
@@ -102,13 +103,17 @@ function register(grpc: Grpc) {
       await Promise.resolve();
       if (this.generation !== generation) return;
       let endpoints: Endpoint[] = [];
-      let note = `No active data-center leases for ${service}`;
+      let note = `No active Redis registrations for ${service}`;
       try {
         const redis = prodDeps.redis;
         if (redis?.scan) endpoints = await readRegistry(redis as RegistryRedis, service);
-        else note = "Redis data-center discovery is unavailable";
+        else note = `Redis discovery is unavailable for ${service}`;
       } catch {
-        note = "Redis data-center discovery failed";
+        note = `Redis discovery failed for ${service}`;
+      }
+      if (this.target.scheme === singleOwnerScheme && endpoints.length > 1) {
+        endpoints = [];
+        note = `Multiple Redis registrations for ${service}; expected one write owner`;
       }
       if (this.generation !== generation) return;
       this.loading = false;
@@ -119,20 +124,23 @@ function register(grpc: Grpc) {
     }
   }
   registerResolver(scheme, RedisResolver);
+  registerResolver(singleOwnerScheme, RedisResolver);
   registered = true;
+}
+
+export function redisGrpcTarget(name: string, singleOwner = false): string {
+  if (!/^[a-z0-9][a-z0-9_-]*$/i.test(name))
+    throw new Error("Invalid Redis gRPC registry service name");
+  return (singleOwner ? singleOwnerScheme : scheme) + ":" + name;
 }
 
 export function dataCenterTarget(): string {
   const override = (env.config.data_center || env.config.dataCenter || "").trim();
-  if (override) return override;
-  const name = env.config.data_center_service || "go-datacenter";
-  if (!/^[a-z0-9][a-z0-9_-]*$/i.test(name))
-    throw new Error("Invalid data-center registry service name");
-  return scheme + ":" + name;
+  return override || redisGrpcTarget(env.config.data_center_service || "go-datacenter");
 }
 
-export function dataCenterChannelOptions(grpc: Grpc, target: string): ChannelOptions {
-  if (!target.startsWith(scheme + ":")) return {};
+export function redisGrpcChannelOptions(grpc: Grpc, target: string): ChannelOptions {
+  if (!target.startsWith(scheme + ":") && !target.startsWith(singleOwnerScheme + ":")) return {};
   register(grpc);
   return {
     "grpc.service_config": JSON.stringify({ loadBalancingConfig: [{ round_robin: {} }] }),

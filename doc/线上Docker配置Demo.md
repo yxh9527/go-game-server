@@ -1,125 +1,164 @@
-# 线上 Docker 配置 Demo
+# 线上 Docker 部署手册
 
-本例在一台 Linux 主机跑七个容器：`hall`、`client-web`、`match` 和四个 `game-server`。每个游戏服容器运行一个游戏进程。复用根目录的 `compose.yaml`，平台 nginx 提供 HTTPS/WSS。
+本手册按你的服务器配置。Docker 宿主机是 **172.21.211.219**，Redis 是 **172.21.211.219:9531**。一共启动七个容器，分别是大厅、游戏资源、比赛和四个独立的游戏服。
 
-Docker 宿主机使用你的线上内网地址 `172.21.211.219`。`game.example.com` 是平台域名示例，`172.21.211.214` 是 Redis 和 lottery 的内网地址示例。data-center 的地址由 Redis 注册记录提供。
-
-**线上运行编译后的 `.cjs`。** Docker 从 `/opt/gogame/source` 读取源码和 `compose.yaml`，构建镜像时将 TypeScript 编译成生产包。导出后，容器将 `/opt/gogame/production` 下的服务目录和你编辑过的 `ecosystem.config.cjs` 挂载到 `/Server`。PM2 读取 `/Server/ecosystem.config.cjs`，执行对应的 `src/boot.cjs`。
-
-| 宿主机路径 | 用途 |
+| 项目 | 路径或地址 |
 | --- | --- |
-| `/opt/gogame/source` | 构建源码及 Compose 配置所在目录 |
-| `/opt/gogame/production` | 导出的 CJS、静态资源及线上 `ecosystem.config.cjs` |
+| 源码和 Compose | `/root/games/go/game-server` |
+| 生产包和挂载配置 | `/opt/gogame/production` |
+| Docker 镜像 | `gogame-node:production` |
+| 对外域名示例 | `game.example.com` |
 
-## 1. 构建并导出
+容器运行生产包中的 **`.cjs`**。源码用于构建镜像。部署时编辑导出的 `/opt/gogame/production/ecosystem.config.cjs`，Compose 将它作为 `/Server/ecosystem.config.cjs` 挂载给 PM2。gogame 的业务配置集中在这份文件，Docker 无需另外创建 `.env`。
 
-把完整源码（含 `static`）放到 Linux 主机的 `/opt/gogame/source`。使用包含最新版修复的源码，在该目录执行：
+## 1. 补齐资源并构建镜像
+
+将完整静态资源上传到 /root/games/go/game-server/static/。普通 Git 拉取不包含这个目录。构建阶段需要大厅、游戏客户端和头像资源。同一宿主机的容器共享导出后的那一份 static/。
+
+下面的命令在服务器上以 root 执行。任一检查失败就先补齐缺少的文件。
 
 ```bash
-cd /opt/gogame/source
-docker compose config --quiet
-docker compose build hall
+(
+  set -e
+  cd /root/games/go/game-server
 
-sudo mkdir -p /opt/gogame/production
-docker run --rm --user 0 --entrypoint node \
-  --mount type=bind,source=/opt/gogame/production,target=/export \
-  gogame-node:production /usr/local/lib/gogame-export.cjs
-sudo chown -R 10001:10001 /opt/gogame/production
+  for file in static/hall/21/0/index.html static/client/2.0.1279/index.html; do
+    test -s "$file" || { echo "缺少静态资源：$PWD/$file" >&2; exit 1; }
+  done
+  test -d static/avator || { echo "缺少头像目录：$PWD/static/avator" >&2; exit 1; }
+
+  docker compose config --quiet
+  docker compose build hall
+  docker image inspect gogame-node:production --format '{{.Id}}'
+)
 ```
 
-七个容器共用 `gogame-node:production`，构建一次即可。导出命令用于首次部署，要求目标目录为空。更新线上版本时先把新产物导出到另一个空目录，保留线上配置，并在维护窗口切换挂载路径。
+七个容器共用一个镜像，所以构建一次即可。镜像需要包含支持 lottery Redis 发现的新版代码。已有该版本镜像时，可以直接下一步。
 
-也可以在构建机上构建同架构的镜像，再用 `docker save` / `docker load` 运到线上。此时线上只需镜像、`compose.yaml` 和导出的生产目录。
+## 2. 导出生产包
 
-## 2. 填写生产配置
+首次部署用下面的命令。导出工具要求目标目录为空。若目录已有线上文件，先确认当前挂载和配置。更新已有部署时，把新镜像的生产包导出到另一个空目录，保留现有线上配置，再按维护流程切换 Compose 挂载。
 
-编辑 `/opt/gogame/production/ecosystem.config.cjs`。只改下面对应的配置块和字段，保留镜像生成的 PM2 配置及 `boot.cjs` 入口。
+```bash
+(
+  set -e
+  mkdir -p /opt/gogame/production
+  docker run --rm --user 0 --entrypoint node \
+    --mount type=bind,source=/opt/gogame/production,target=/export \
+    gogame-node:production /usr/local/lib/gogame-export.cjs
+  chown -R 10001:10001 /opt/gogame/production
+)
+```
 
-gogame 的业务参数直接写在这份 CJS，旧的 shell 环境变量不会覆盖这些值。Compose 自动传入 Docker 拓扑，PM2 自动传递配置快照。
+导出后，/opt/gogame/production 应该包含 ecosystem.config.cjs、hall/、client-web/、match/、game-server/、shared/ 和 static/。源码目录也有一个同名 CJS，它是源码入口。线上使用镜像导出的那份文件。
+
+## 3. 修改生产配置
+
+```bash
+vi /opt/gogame/production/ecosystem.config.cjs
+```
+
+找到下面三个配置块并修改值，保留文件里的 PM2 入口、服务配置和实例生成逻辑。把域名和凭证占位符换成实际值。
 
 ```js
 const common = {
   game_server_directory: docker,
   game_server_legacy_index_count: 2,
-  data_center_service: 'go-datacenter',
-  data_center_token: '<实际 data-center 凭证>',
+  data_center_service: "go-datacenter",
+  data_center_token: "<与 Go data-center 一致的存储凭证>",
   redis: {
-    host: ['172.21.211.214:6379'],
-    user: '',  // 只有 Redis 未启用 ACL 用户时才留空
-    pwd: '<实际 Redis 密码>',
+    host: ["172.21.211.219:9531"],
+    user: "",
+    pwd: "<Redis 密码，无密码则留空>",
   },
-  lottery: '172.21.211.214:50052',  // 50052 是示例，换成实际 lottery gRPC 端口
-  log: '',
+  lottery_service: "go-lottery",
+  log: "",
 };
 
-const matchControlSecret = '<随机值 A>';
+const matchControlSecret = "<比赛服与游戏服共用的随机签名密钥>";
 
 const publicProduction = {
-  hall_url: 'https://game.example.com:10031',
-  client_url: 'https://game.example.com:10032',
-  game_ws_url: 'wss://game.example.com:10033',
-  hundred_ws_url: 'wss://game.example.com:10033/hundred',
+  hall_url: "https://game.example.com:10031",
+  client_url: "https://game.example.com:10032",
+  game_ws_url: "wss://game.example.com:10033",
+  hundred_ws_url: "wss://game.example.com:10033/hundred",
 };
 ```
 
-Redis 要与 Go data-center 注册服务时使用的是同一套 Redis（DB 0）。默认注册名为 `go-datacenter`，路径为 `/grpc/registry/go-datacenter/go-datacenter-*`。移除旧配置中的 `data_center` 固定地址即可启用发现。CJS 的 `data_center_token` 必须和 Go data-center 进程配置的凭证一致。注册地址和端口必须能从容器访问。此配置需要使用新版镜像和 CJS 产物。
-
-在 `services.match` 里将 `admin_token` 的值填为另一个独立的随机值 B。`matchControlSecret` 会由比赛服和游戏服共用。可以用 `openssl rand -hex 32` 分别生成 A 和 B。七个容器共用 Redis。容器访问同机后端时，可用 `host.docker.internal:实际端口`。
+- data-center 和 lottery 都从 Redis DB 0 发现。旧配置如果有 data_center 或 lottery 固定地址，删除该字段即可启用默认发现。若已按代理配置 lottery.nodes/agents，则保留既有路由。默认的 go-lottery 注册名下应只有一个有效地址。
+- 注册地址要能从 Docker 容器访问。两个 Redis 键前缀分别是 `/grpc/registry/go-datacenter/` 和 `/grpc/registry/go-lottery/`。CJS 中的 `data_center_token` 填 Go data-center 进程配置的 `GOGAME_DATA_CENTER_TOKEN`。
+- 比赛签名密钥可以用 openssl rand -hex 32 生成，填一次即可。配置文件里的 services.match.admin_token 是 web-api 调用比赛服务的独立凭证，使用另一个随机值。
 
 ```bash
-sudo chmod 640 /opt/gogame/production/ecosystem.config.cjs
+chown 10001:10001 /opt/gogame/production/ecosystem.config.cjs
+chmod 640 /opt/gogame/production/ecosystem.config.cjs
 ```
 
-## 3. 平台网关转发
+## 4. 配置网关和比赛后台
 
-| 平台入口 | 固定转发目标 |
-| --- | --- |
-| `https://game.example.com:10031` | `http://172.21.211.219:11042`（大厅） |
-| `https://game.example.com:10032` | `http://172.21.211.219:4000`（游戏资源） |
-| `wss://game.example.com:10033/` 和 `/hundred` | `http://172.21.211.219:11045`（游戏服 1 WS） |
-| `wss://game.example.com:10034/` 和 `/hundred` | `http://172.21.211.219:11046`（游戏服 2 WS） |
-| `wss://game.example.com:10035/` 和 `/hundred` | `http://172.21.211.219:11047`（游戏服 3 WS） |
-| `wss://game.example.com:10036/` 和 `/hundred` | `http://172.21.211.219:11048`（游戏服 4 WS） |
+把表中的公网域名换成你的实际域名。游戏服 2～4 的公开 WS 端口由第一个公开端口依次加 1。
 
-游戏服 2～4 的对外端口从第一个端口开始依次加 1。四个 WS 入口各自绑定一个实例，保留原路径及 `Upgrade`、`Connection` 请求头。如果浏览器从资源域请求 `/internal/v1/do` 或 `/api/internal/v1/do`，网关应将这两条路径转到大厅 `11042`。宿主机端口只向需要访问的内网节点开放。
+| 平台公开入口 | 普通 HTTP 上游 | WS 上游 |
+| --- | --- | --- |
+| https://game.example.com:10031 | 172.21.211.219:11042 大厅 | — |
+| https://game.example.com:10032 | 172.21.211.219:4000 游戏资源 | — |
+| game.example.com:10033 | 172.21.211.219:11041 | 172.21.211.219:11045 游戏服 1 |
+| game.example.com:10034 | 172.21.211.219:11142 | 172.21.211.219:11046 游戏服 2 |
+| game.example.com:10035 | 172.21.211.219:11143 | 172.21.211.219:11047 游戏服 3 |
+| game.example.com:10036 | 172.21.211.219:11144 | 172.21.211.219:11048 游戏服 4 |
 
-上述游戏入口的普通 HTTP 请求不升级协议，仍分别转到宿主机端口 11041、11142、11143、11144。
+每个公开游戏入口的 / 和 /hundred 都固定转到对应游戏服。带 WebSocket Upgrade 的请求走 WS 上游，保留 Upgrade、Connection 和原路径。如果资源域收到 /internal/v1/do 或 /api/internal/v1/do，将这两个路径转到大厅 11042。
 
-比赛后台继续用现有 NewAdminclient 的域名。它的 `/api/auth/v1/gogame-match/*` 走现有 web-api 网关，并保留原路径。给 **web-api 进程**设置：
+比赛后台从现有 NewAdminclient 进入。平台网关把 /api/auth/v1/gogame-match/* 转发给 web-api，保留路径。给 **web-api 自己的进程**配置下面两项，比赛服 11040 和内部管理路由只在内网访问。
 
 ```dotenv
 GOGAME_MATCH_INTERNAL_URL=http://172.21.211.219:11040
-GOGAME_ADMIN_TOKEN=<与 services.match.admin_token 相同的随机值 B>
+GOGAME_ADMIN_TOKEN=<与 services.match.admin_token 一致>
 ```
 
-`match:11040` 和 `/internal/v1/management/*` 仅供内网调用。后台用户通过 NewAdminclient 登录后选择代理，浏览器无需配置服务间凭证。上线时需同时发布包含新版页面的 NewAdminclient 和包含新版管理路由的 web-api。
-
-## 4. 启动并验收
-
-以下命令在 `172.21.211.219` 执行。用 `-f` 指定 Compose 文件，当前目录可以是任意位置。若把 `compose.yaml` 单独传到线上，把 `-f` 后的路径换成实际位置。
+## 5. 启动并验收
 
 ```bash
-docker compose -f /opt/gogame/source/compose.yaml up -d --no-build --wait --wait-timeout 180
-docker compose -f /opt/gogame/source/compose.yaml ps
+(
+  set -e
+  cd /root/games/go/game-server
+  prod=/opt/gogame/production
 
-# 检查第一个游戏服的 PM2 入口
-docker compose -f /opt/gogame/source/compose.yaml exec -T game-server-1 \
-  node -e 'const p = require("./ecosystem.config.cjs").apps.find(a => a.name === "gogame-game-server-1"); console.log(p.script)'
+  for file in ecosystem.config.cjs hall/src/boot.cjs match/src/boot.cjs \
+    client-web/src/boot.cjs game-server/src/boot.cjs shared/cjs-runtime.cjs \
+    static/hall/21/0/index.html static/client/2.0.1279/index.html; do
+    test -s "$prod/$file" || { echo "生产包缺少：$prod/$file" >&2; exit 1; }
+  done
+
+  docker compose up -d --no-build --wait --wait-timeout 180
+  docker compose ps
+)
+```
+
+七个容器都健康后，在服务器执行：
+
+```bash
+cd /root/games/go/game-server
 
 curl -fsS http://127.0.0.1:11042/health
 curl -fsS http://127.0.0.1:11040/health
-curl -fsS http://127.0.0.1:11041/
-curl -fsS http://127.0.0.1:11142/
-curl -fsS http://127.0.0.1:11143/
-curl -fsS http://127.0.0.1:11144/
+for port in 11041 11142 11143 11144; do
+  curl -fsS "http://127.0.0.1:$port/"
+  printf '\n'
+done
 curl -fsSI http://127.0.0.1:4000/2.0.1279/
-docker compose -f /opt/gogame/source/compose.yaml exec -T hall node /usr/local/lib/gogame-validate.cjs /Server
+docker compose exec -T hall node /usr/local/lib/gogame-validate.cjs /Server
 ```
 
-脚本路径应为 `/Server/game-server/src/boot.cjs`。启动命令的 `--no-build` 使用前面准备好的镜像。
+大厅、比赛、四个游戏服的健康响应应显示 `env=prod`，游戏服应显示 `wallet=online`。最后一条命令检查公开大厅、资源、Redis 实例目录以及四个游戏服的主 WS 和 `/hundred` 心跳。再用正式 open-api 登录链接走一次大厅进房，并在 NewAdminclient 选择代理查看比赛列表。
 
-验收时确认七个容器健康，hall、match、四个游戏服的响应都是 `env=prod`，四个游戏服都是 `wallet=online`，网关公开地址的主 WS 和 `/hundred` 均通过检查。再用正式 open-api 链接登录，并在现有管理后台选代理查看比赛列表。正式资金结算和退款另做业务验收。
+## 6. 常见报错
 
-已有两个游戏服且已启用 Redis 动态目录时，先补好网关的第三、第四个入口，再执行 `docker compose -f /opt/gogame/source/compose.yaml up -d --no-build --no-deps --wait --wait-timeout 180 game-server-3 game-server-4`。已有实例和房间继续运行。
-
-如果启动卡在健康检查，先看 `docker compose ps` 和对应服务的 `docker compose logs --tail=100 服务名`。公开 `/health` 返回 HTML 时，检查网关是否把大厅入口指到了 `11042`。
+| 报错 | 检查项 |
+| --- | --- |
+| ENOENT: /build/static | 源码目录缺静态资源。补齐第 1 节要求的文件，再构建镜像。 |
+| bind source path does not exist | 生产包未导出，或 Compose 的 source 路径指错了。必须先完成第 2 节。 |
+| lottery 连接失败或超时 | 确认已构建新版、Redis 地址正确，go-lottery 有一个有效注册地址且容器可达。 |
+| 容器没通过健康检查 | 运行 docker compose ps 和 docker compose logs --tail=100 服务名，查看第一个失败的服务。 |
+| 公网 /health 返回 HTML | 检查平台网关的大厅入口是否转向 11042。 |
+| HTTP 正常，游戏 WS 连不上 | 检查升级请求是否走 11045～11048，普通 HTTP 仍走表中对应端口。 |

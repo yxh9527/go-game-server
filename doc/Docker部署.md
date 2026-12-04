@@ -105,12 +105,12 @@ const common = {
     user: '',
     pwd: '实际Redis密码',
   },
-  lottery: '实际lottery主机:实际端口',
+  lottery_service: 'go-lottery',
   log: '',
 };
 ```
 
-IP 为示例，按真实后端修改。data-center 地址通过同一套 Redis 的 `/grpc/registry/go-datacenter/go-datacenter-*` 发现。更新旧部署时清除 CJS 的固定地址 `data_center`。data-center 存储凭证仍需匹配后端。Redis 无密码时填空字符串。lottery 也支持既有 nodes/agents 路由对象。
+IP 为示例，按真实后端修改。data-center 和 lottery 通过共享 Redis 发现，默认注册名为 `go-datacenter` 和 `go-lottery`。更新旧部署时移除 CJS 中对应的固定地址。data-center 存储凭证仍需匹配后端。默认 lottery 发现要求一个有效地址。按代理分配资金节点时使用既有 `lottery.nodes/agents` 路由。Redis 无密码时填空字符串。
 
 后端在 Docker 宿主机时可用 host.docker.internal:端口；后端要监听容器可达网卡。容器内的 127.0.0.1 指自己，不能访问其他容器或宿主机。Docker 下 `game_server`、`hundred_server` 和各节点 `address` 使用游戏容器的 11045；hall 的 `game_http_server` 是 `game-server-1:11041`（开发战绩查询），`match_server` 是 `match:11040`，通常不用修改。
 
