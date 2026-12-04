@@ -1,0 +1,50 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": [
+      "ES2023",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "types": [
+      "node"
+    ],
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "strict": false,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true
+  },
+  "include": [
+    "hall/**/*.ts",
+    "game-server/**/*.ts",
+    "match/**/*.ts",
+    "client-web/**/*.ts",
+    "shared/**/*.ts",
+    "cache/**/*.ts",
+    "scripts/**/*.ts",
+    "scripts/**/*.mts",
+    "scripts/**/*.cts",
+    "docker/**/*.cts",
+    "test/**/*.ts",
+    "test/**/*.mts",
+    "test/**/*.cts",
+    "tools/*.ts",
+    "tools/*.mts",
+    "ecosystem.config.cts",
+    "tools/*.cts"
+  ],
+  "exclude": [
+    "node_modules",
+    "static",
+    "dist",
+    "doc",
+    ".tmp*",
+    "cache/hot-*",
+    "cache/ts-*"
+  ]
+}

@@ -73,7 +73,7 @@ docker run --rm --user 0 --entrypoint node \
 sudo chown -R 10001:10001 /opt/gogame/production
 ```
 
-导出辅助容器完成后立即退出，不启动任何业务。非空目标目录会拒绝导出，防止覆盖已有配置。node_modules 保留在镜像中，不复制到宿主机；源码中的 server `.js` 已编译为 `.cjs`，static 浏览器文件保持原格式。
+导出辅助容器完成后立即退出，不启动任何业务。非空目标目录会拒绝导出，防止覆盖已有配置。node_modules 保留在镜像中，不复制到宿主机；服务端 TypeScript 源码已编译为 `.cjs`，static 浏览器文件保持原格式。源码配置主体是 ecosystem.config.cts；线上只编辑构建生成的独立 ecosystem.config.cjs，不能用源码薄入口覆盖它。
 
 最终目录关系：
 

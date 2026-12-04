@@ -26,7 +26,7 @@ Node 全量 1153 项通过，0 失败，日志 cache/aof-final-node-tests.log，
 
 专项覆盖四档列表／分房、固定投入、无盲注、无普通行动控件、所有动作拒绝、自动发牌和完整亮牌、旁观与重连底牌权限、资金守恒、少筹码不发牌、重复 tick 不重复结算、热更新时间及对象保留，以及真实权威钱包适配的每席位 Bet/Settlement/carry 一致性。
 
-原版浏览器使用临时 hall/game-server 与本机既有静态资源服务，执行 node test/browser/check-holdem-critical.mjs --aof；无修改原版 static，不重启现有进程。已通过实际大厅选 AOF、旁观入房、主动入座带入、自动固定投注、连续两局、牌面结算、回顾面板和下局站起后退出。日志 cache/aof-browser-tests.log 的 ERRORS=[]，脚本退出码 0；截图 test/browser/holdem-critical-aof-settle.png。
+原版浏览器使用临时 hall/game-server 与本机既有静态资源服务，执行 node test/browser/check-holdem-critical.mts --aof；无修改原版 static，不重启现有进程。已通过实际大厅选 AOF、旁观入房、主动入座带入、自动固定投注、连续两局、牌面结算、回顾面板和下局站起后退出。日志 cache/aof-browser-tests.log 的 ERRORS=[]，脚本退出码 0；截图 test/browser/holdem-critical-aof-settle.png。
 
 初次浏览器回顾测试暂停在下一手中途，直接退出被既有站起保护正确阻止；测试随后按原协议站起、完成该手再退出，最终通过，业务退出规则未放宽。
 

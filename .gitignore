@@ -12,7 +12,7 @@ static/
 # Keep local Node development sources; ignore generated cache artifacts.
 /cache/*
 !/cache/README.md
-!/cache/dev.js
+!/cache/dev.ts
 !/cache/client-web/
 !/cache/game-server/
 !/cache/hall/

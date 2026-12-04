@@ -1,0 +1,254 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { createRoomTransport } from "../../../game-server/src/core/hundred-subscriptions.ts";
+import type {
+  RoomTransportContext,
+  RoomTransportRuntime,
+  RoomTransportTable,
+  RoomTransportSession,
+  RoomTransportSocket,
+} from "../../../game-server/src/core/room-transport-types.ts";
+import type { FairProof } from "../../../game-server/src/core/fair-types.ts";
+import { PUSH } from "../../../game-server/src/messages.ts";
+import { encodeFrame, decodeFrame } from "../../../game-server/src/codec.ts";
+import { projectPlayerNotes } from "../../../shared/player-panel.ts";
+import { historyFixture } from "../../fixtures/hot-history.mts";
+
+function fixture(kind: RoomTransportTable["kind"] = "normal") {
+  const table: RoomTransportTable = {
+    roomId: 700000,
+    roomType: 19,
+    agentId: 7,
+    gameId: "holdem",
+    kind,
+    members: [{ uid: 42 }],
+  };
+  let registered: RoomTransportTable | null = table;
+  const sessions = new Map<RoomTransportSocket, RoomTransportSession>(),
+    delivered: { socket: RoomTransportSocket; id: number; payload: unknown }[] = [];
+  const runtime: RoomTransportRuntime = {
+    env: "dev",
+    configs: [],
+    registry: { sessions, session: (ws) => sessions.get(ws) || null, getTable: () => registered },
+    wallet: {},
+  };
+  const context: RoomTransportContext = {
+    runtime,
+    PUSH,
+    codec: { encodeFrame },
+    seatView: {
+      projectSeatMessage: (_table, _session, _id, payload) => payload,
+      needsSeatViewRefresh: () => false,
+    },
+    fair: { deliverAfterFairProof: (_table, _ws, _frame, send) => send() },
+    subscriptionsModule: { hundredContexts: () => [1] },
+    projectPlayerNotes,
+  };
+  function peer(patch: Partial<RoomTransportSession> = {}) {
+    const session: RoomTransportSession = {
+      userId: 42,
+      agentId: 7,
+      roomId: table.roomId,
+      gameId: table.gameId,
+      inRoom: true,
+      authenticated: true,
+      wallet: 100,
+      ...patch,
+    };
+    const socket: RoomTransportSocket = {
+      readyState: 1,
+      send(raw) {
+        const frame = decodeFrame(raw)!;
+        delivered.push({ socket, id: frame.msgid, payload: frame.payload });
+      },
+    };
+    sessions.set(socket, session);
+    return { socket, session };
+  }
+  return {
+    table,
+    runtime,
+    context,
+    sessions,
+    delivered,
+    peer,
+    replace(table: RoomTransportTable | null) {
+      registered = table;
+    },
+  };
+}
+
+test("transport contracts keep unknown payloads and hydration acknowledgements, notes and host configuration retain original projection behavior", () => {
+  const f = fixture(),
+    transport = createRoomTransport(f.context),
+    peer = f.peer({ roomHydrating: true });
+  transport.send(peer.socket, PUSH.ROOM_INFO, { memberList: [] });
+  assert.equal(f.delivered.length, 0);
+  transport.send(peer.socket, PUSH.ROOM_LOGIN, { opType: 0 });
+  assert.equal(f.delivered.length, 1);
+  peer.session.roomHydrating = false;
+  peer.session.playerPanelNotes = new Map([[42, { remarkName: "local note" }]]);
+  const original = {
+    memberList: [{ uid: 42, userName: "original", userInfo: { uid: 42, name: "original" } }],
+  };
+  transport.send(peer.socket, PUSH.ROOM_INFO, original);
+  const note = f.delivered.at(-1)!.payload as { memberList: { userName: string }[] };
+  assert.equal(note.memberList[0].userName, "local note");
+  assert.equal(original.memberList[0].userName, "original");
+  f.runtime.configs = [{ state: 1, room_type: 50 }];
+  peer.session.openHundredGame = 1;
+  const configuration = { roomType: 19, conf: { kept: true } };
+  transport.send(peer.socket, PUSH.ROOM_TYPE_RESULT, configuration);
+  assert.deepEqual(f.delivered.at(-1)!.payload, {
+    roomType: 19,
+    conf: { kept: true, hundredSwitch: true },
+    openHundredGame: true,
+  });
+  assert.deepEqual(configuration, { roomType: 19, conf: { kept: true } });
+  const verify = () => {
+    // @ts-expect-error Message IDs are original numeric protocol identifiers.
+    transport.send(peer.socket, "2206", {});
+    // @ts-expect-error Delivery requires the original socket send capability.
+    transport.send({ readyState: 1 }, 2206, {});
+  };
+  void verify;
+});
+
+test("room broadcast and private action options only reach active same-agent members of the original room", () => {
+  const f = fixture(),
+    transport = createRoomTransport(f.context),
+    own = f.peer(),
+    observer = f.peer({ userId: 43 }),
+    outsiders = [
+      f.peer({ agentId: 8 }),
+      f.peer({ roomId: 700001 }),
+      f.peer({ gameId: "zjh" }),
+      f.peer({ superseded: true }),
+      f.peer({ authenticated: false }),
+      f.peer({ inRoom: false }),
+    ],
+    io = transport.tableIo(f.table);
+  io.broadcast(PUSH.ROOM_INFO, { roomId: 700000 });
+  assert.deepEqual(
+    f.delivered.map((row) => row.socket),
+    [own.socket, observer.socket],
+  );
+  f.delivered.length = 0;
+  io.sendUser(43, PUSH.DZPK_OPERATION_PUSH, { private: true });
+  assert.equal(f.delivered.length, 0);
+  io.sendUser(42, PUSH.DZPK_OPERATION_PUSH, { private: true });
+  assert.equal(f.delivered.length, 1);
+  assert.equal(f.delivered[0].socket, own.socket);
+  assert.equal(io.sessionFor(42), own.session);
+  const visited: RoomTransportSession[] = [];
+  io.forEachPlayer((session) => visited.push(session));
+  assert.deepEqual(visited, [own.session, observer.session]);
+  assert.equal(own.session.ws, own.socket);
+  assert.ok(outsiders.every((peer) => peer.session.ws === undefined));
+});
+
+test("hundred selected pushes and independent panel contexts retain their original scope and raw numeric balance notification", () => {
+  const f = fixture("hundred");
+  Object.assign(f.table, { roomType: 58, gameId: "baccarat" });
+  const chosen = f.peer({
+      hundredInRoom: true,
+      hundredRoomId: 700000,
+      hundredGameId: "baccarat",
+      hundredRoomIds: new Set([700000]),
+    }),
+    other = f.peer({
+      userId: 43,
+      hundredInRoom: true,
+      hundredRoomId: 700001,
+      hundredGameId: "baccarat",
+      hundredRoomIds: new Set([700000, 700001]),
+    }),
+    foreign = f.peer({
+      agentId: 8,
+      hundredInRoom: true,
+      hundredRoomId: 700000,
+      hundredGameId: "baccarat",
+      hundredRoomIds: new Set([700000]),
+    });
+  const transport = createRoomTransport(f.context),
+    io = transport.tableIo(f.table),
+    contexts = [1];
+  f.context.subscriptionsModule.hundredContexts = () => contexts.slice();
+  io.broadcast(PUSH.GAME_STATE, { state: 2 });
+  assert.deepEqual(
+    f.delivered.map((row) => row.socket),
+    [chosen.socket],
+  );
+  f.delivered.length = 0;
+  io.broadcast(PUSH.MB_SNC_ROOM_STATE, { state: 2 });
+  assert.deepEqual(
+    f.delivered.map((row) => [row.socket, (row.payload as { customData: number }).customData]),
+    [
+      [chosen.socket, 1],
+      [chosen.socket, 2],
+      [other.socket, 1],
+    ],
+  );
+  assert.deepEqual(contexts, [1]);
+  f.delivered.length = 0;
+  io.sendUser(43, PUSH.MB_ROOM_BET_SETTLE, { win: 5 });
+  assert.deepEqual(
+    f.delivered.map((row) => row.id),
+    [PUSH.MB_ROOM_BET_SETTLE, PUSH.GAME_POINT_UPDATE],
+  );
+  assert.equal(f.delivered[1].payload, 100);
+  assert.ok(f.delivered.every((row) => row.socket === other.socket));
+  assert.ok(f.delivered.every((row) => row.socket !== foreign.socket));
+});
+
+test("real transport replacement retains old encoded delivery and drops held frames after socket rebinding or table replacement", async () => {
+  const f = fixture(),
+    peer = f.peer(),
+    held: (() => void)[] = [],
+    hot = historyFixture([
+      fileURLToPath(
+        new URL("../../../game-server/src/core/hundred-subscriptions.ts", import.meta.url),
+      ),
+    ]);
+  f.table.fairPersistence = {
+    pending: new Map([[1, {} as FairProof]]),
+    messages: [],
+    bytes: 0,
+    task: null,
+  };
+  f.context.fair.deliverAfterFairProof = (_table, _ws, _frame, send) => {
+    held.push(send);
+  };
+  try {
+    hot.write(0);
+    const old: typeof import("../../../game-server/src/core/hundred-subscriptions.ts") =
+        await hot.load(0, 0),
+      first = old.createRoomTransport(f.context);
+    first.send(peer.socket, 9999, { version: "old" });
+    hot.write(1);
+    const module: typeof import("../../../game-server/src/core/hundred-subscriptions.ts") =
+        await hot.load(0, 1),
+      next = module.createRoomTransport(f.context);
+    next.send(peer.socket, 9999, { version: "new" });
+    assert.equal(f.delivered.length, 0);
+    held.shift()!();
+    held.shift()!();
+    assert.deepEqual(
+      f.delivered.map((row) => row.payload),
+      [{ version: "old" }, { version: "new" }],
+    );
+    next.send(peer.socket, 9999, { stale: "session" });
+    f.sessions.set(peer.socket, { ...peer.session });
+    held.shift()!();
+    assert.equal(f.delivered.length, 2);
+    f.sessions.set(peer.socket, peer.session);
+    first.send(peer.socket, 9999, { stale: "table" });
+    f.replace({ ...f.table });
+    held.shift()!();
+    assert.equal(f.delivered.length, 2);
+    assert.equal(f.sessions.get(peer.socket), peer.session);
+  } finally {
+    hot.close();
+  }
+});

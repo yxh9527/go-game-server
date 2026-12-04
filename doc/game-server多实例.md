@@ -136,8 +136,8 @@ Compose 当前日志策略每容器最多约 100MB（20MB × 5），需要长期
 
 ```sh
 npm test
-node --test test/shared/game-server-directory.test.js test/game-server/directory-room-pool.test.js test/match/distributed-tables.test.js test/hall/distributed-room-route.test.js
-node test/performance/game-server-load.mjs --instances=2 --clients=128 --seconds=5 --output=load-result.json
+node --test test/shared/game-server-directory.test.ts test/game-server/directory-room-pool.test.ts test/match/distributed-tables.test.ts test/hall/distributed-room-route.test.ts
+node test/performance/game-server-load.mts --instances=2 --clients=128 --seconds=5 --output=load-result.json
 docker compose exec hall node /usr/local/lib/gogame-validate.cjs /Server
 ```
 
@@ -145,7 +145,7 @@ Redis 集成测试启动全新、仅回环监听且不持久化的临时 Redis�
 
 覆盖在线发现、并发房号、旧索引迁移、排空、跨实例比赛分桌/迁桌、暂停、晚报名/复活、丢回执防重、热更新、故障作废和原路全额退款。测试钱包用于验证流程，不替代真实后端支付验收。
 
-百人新增覆盖：不同代理落不同实例；并发请求固定同一归属；同一玩法只建一房；同代理玩家共享期号、路单及开奖结果；普通主桌和代理辅助连接跨节点配对；错误实例不能重复建房；扩容不移动原代理；原归属离线拒绝替代开奖。运行 `node --test test/game-server/hundred-agent-routing.test.js` 使用隔离 Redis 验证。完整行为见 [百人代理归属与单玩法唯一房间](协议/游戏/百人代理归属与单玩法唯一房间.md)。
+百人新增覆盖：不同代理落不同实例；并发请求固定同一归属；同一玩法只建一房；同代理玩家共享期号、路单及开奖结果；普通主桌和代理辅助连接跨节点配对；错误实例不能重复建房；扩容不移动原代理；原归属离线拒绝替代开奖。运行 `node --test test/game-server/hundred-agent-routing.test.ts` 使用隔离 Redis 验证。完整行为见 [百人代理归属与单玩法唯一房间](协议/游戏/百人代理归属与单玩法唯一房间.md)。
 
 压测脚本启动独立 Node 进程和真实 WS/业务 handler，测旁观连接与心跳吞吐、延迟、CPU、RSS、事件循环延迟。它使用 dev 身份和钱包，没有真实下注结算，不代表线上用户容量。实测记录见 [多实例验证记录](多实例验证记录-2026-12-01.md)。
 

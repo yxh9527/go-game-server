@@ -50,7 +50,7 @@ CommonRpcProd.debit／credit／persistScore 主动拒绝无权威依据的通用
 | 刮刮乐61／63 | 有默认配置；实际面额、路由、finance_level 和奖池仍须验证 |
 | 牛牛24、十三水27、二十一点31 | Node 已实现，doc/patches 存在对应 *_seed.go／注册补丁；实际 gogames/app/tables/gogame 中未见这些文件或 SeedIfEmpty 调用 |
 | 麻将26／28／30 | Node 已实现；mahjong_seed.go 与注册补丁仍位于 doc/patches，未见实际后端初始化注册 |
-| 龙虎59、百人50／51／52／60／62、街机53—57 | 在当前正式种子入口中未见完整默认配置覆盖；需逐玩法补齐或明确由已存在的运营配置提供，不能依赖 cache/rpc/seed.js |
+| 龙虎59、百人50／51／52／60／62、街机53—57 | 在当前正式种子入口中未见完整默认配置覆盖；需逐玩法补齐或明确由已存在的运营配置提供，不能依赖 cache/rpc/seed.ts |
 
 最新 apply-backend-integration 校验只说明当前三文件包0待应用，不能覆盖不在其 manifest 中的旧种子补丁。这是本次新增发现的源码交付缺口，优先于继续扩大缓存清理功能。
 

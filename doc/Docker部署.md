@@ -15,7 +15,7 @@ Docker 默认始终使用线上模式：NODE_ENV=production、GOGAME_ENV=prod、
 | [compose.yaml](../compose.yaml) | 宿主机挂载路径、端口映射、镜像 tag、Node/PM2 构建版本 |
 | 宿主机生产目录下的 ecosystem.config.cjs | 四个服务全部业务配置、后端地址、凭证、公开 URL、worker 数 |
 
-根目录 [ecosystem.config.cjs](../ecosystem.config.cjs) 是构建源配置，导出后线上使用的是挂载目录中的生产版本。不能拿源文件直接覆盖生产配置，因为源文件的 PM2 入口是 boot.js，生产入口应为 boot.cjs。
+源码配置主体是 [ecosystem.config.cts](../ecosystem.config.cts)，根目录 ecosystem.config.cjs 仅作为 PM2 兼容入口。构建导出独立的生产 ecosystem.config.cjs，线上仍挂载该 .cjs 文件。不能拿源码配置/薄入口覆盖生产配置：源码入口是 boot.ts，生产入口应为 boot.cjs，且生产不依赖 .cts。
 
 ## 1. 网络与端口
 

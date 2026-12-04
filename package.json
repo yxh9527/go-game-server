@@ -9,17 +9,23 @@
     "match"
   ],
   "scripts": {
-    "dev": "node cache/dev.js",
-    "hall": "node hall/src/boot.js",
-    "client-web": "node client-web/src/boot.js",
-    "game-server": "node game-server/src/boot.js",
-    "match": "node match/src/boot.js",
-    "test": "node test/run.js",
-    "build:prod": "node scripts/build-prod.js",
-    "prod:hall": "node scripts/prod.js hall",
-    "prod:game-server": "node scripts/prod.js game-server",
-    "prod:match": "node scripts/prod.js match",
-    "prod:client-web": "node scripts/prod.js client-web"
+    "dev": "node cache/dev.ts",
+    "hall": "node hall/src/boot.ts",
+    "client-web": "node client-web/src/boot.ts",
+    "game-server": "node game-server/src/boot.ts",
+    "match": "node match/src/boot.ts",
+    "test": "node test/run.ts",
+    "build:prod": "npm run typecheck && node scripts/build-prod.ts",
+    "prod:hall": "node scripts/prod.ts hall",
+    "prod:game-server": "node scripts/prod.ts game-server",
+    "prod:match": "node scripts/prod.ts match",
+    "prod:client-web": "node scripts/prod.ts client-web",
+    "typecheck": "tsc --noEmit && npm run typecheck:core",
+    "check": "npm run typecheck && npm test",
+    "typecheck:core": "tsc -p tsconfig.strict-core.json --noEmit",
+    "audit:types": "node scripts/audit-types.ts",
+    "format": "prettier --write \"{hall,client-web,game-server,match,shared,cache,scripts,docker,test}/**/*.{ts,mts,cts}\" \"tools/*.{ts,mts,cts}\" ecosystem.config.cts",
+    "format:check": "prettier --check \"{hall,client-web,game-server,match,shared,cache,scripts,docker,test}/**/*.{ts,mts,cts}\" \"tools/*.{ts,mts,cts}\" ecosystem.config.cts"
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.14.6",
@@ -31,6 +37,14 @@
     "ws": "^8.22.0"
   },
   "engines": {
-    "node": ">=22.20.0"
+    "node": ">=24.14.1"
+  },
+  "devDependencies": {
+    "@types/express": "4.17.25",
+    "@types/js-yaml": "4.0.9",
+    "@types/node": "24.19.4",
+    "@types/ws": "8.18.2",
+    "prettier": "3.10.2",
+    "typescript": "5.9.3"
   }
 }

@@ -2,6 +2,8 @@ test
 cache
 **/*.test.js
 **/*.spec.js
+**/*.test.ts
+**/*.spec.ts
 node_modules
 dist
 .git

@@ -1,0 +1,187 @@
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
+import test from "node:test";
+import { createRequire } from "node:module";
+import { buildProduction, isProductionPath } from "../../scripts/build-prod.ts";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+test("business trees contain no tests or static cache imports", async () => {
+  for (const directory of [
+    "shared",
+    "hall/src",
+    "game-server/src",
+    "match/src",
+    "client-web/src",
+  ]) {
+    for (const file of await fs.readdir(path.join(root, directory), { recursive: true })) {
+      assert.doesNotMatch(file, /\.(test|spec)\.[cm]?js$/);
+      if (!file.endsWith(".ts")) continue;
+      const source = await fs.readFile(path.join(root, directory, file), "utf8");
+      assert.doesNotMatch(
+        source,
+        /(?:from\s*|import\s*)["'][^"']*\/(?:test|cache)\//,
+        directory + "/" + file,
+      );
+    }
+  }
+});
+
+test("production filter excludes development files but retains runtime caches and robot logic", () => {
+  for (const file of [
+    "test/hall/a.test.js",
+    "cache/rpc/store.ts",
+    "hall/src/a.test.js",
+    "static/.git/config",
+    "static/.tmp-debug.js",
+    "game-server/src/example.spec.mts",
+  ]) {
+    assert.equal(isProductionPath(file), false, file);
+  }
+  for (const file of [
+    "game-server/src/record-cache.ts",
+    "game-server/src/core/room-features.ts",
+    "game-server/src/core/robot.ts",
+    "shared/rpc/implementations/prod/busRpcProd.ts",
+  ]) {
+    assert.equal(isProductionPath(file), true, file);
+  }
+});
+
+test("actual production bundle loads without test/cache and never falls back to dev", async () => {
+  const outputDir = path.join(root, "dist", "test-production-" + process.pid);
+  try {
+    await buildProduction({ outputDir, includeStatic: false });
+    const manifest = JSON.parse(
+      await fs.readFile(path.join(outputDir, "build-manifest.json"), "utf8"),
+    );
+    assert.ok(manifest.files.every(isProductionPath));
+    assert.equal(
+      manifest.files.some((file) => file.startsWith("cache/") || file.startsWith("test/")),
+      false,
+    );
+    assert.ok(manifest.files.includes("ecosystem.config.cjs"));
+    const previousDockerMode = process.env.GOGAME_DOCKER;
+    process.env.GOGAME_DOCKER = "1";
+    const ecosystem = createRequire(import.meta.url)(path.join(outputDir, "ecosystem.config.cjs"));
+    if (previousDockerMode === undefined) delete process.env.GOGAME_DOCKER;
+    else process.env.GOGAME_DOCKER = previousDockerMode;
+    const names = ecosystem.apps.map((app) => app.name);
+    assert.deepEqual(
+      names.filter((name) => name.startsWith("gogame-game-server-")),
+      ["gogame-game-server-1", "gogame-game-server-2"],
+    );
+    assert.deepEqual(
+      names.filter((name) => !name.startsWith("gogame-game-server-")),
+      ["gogame-match", "gogame-client-web", "gogame-hall"],
+    );
+    for (const app of ecosystem.apps) {
+      assert.equal(app.cwd, outputDir, "PM2 must run the deployed bundle, not the source checkout");
+      const service = app.name.startsWith("gogame-game-server-")
+        ? "game-server"
+        : app.name.slice("gogame-".length);
+      assert.equal(app.script, path.join(outputDir, service, "src/boot.cjs"));
+      await fs.access(app.script);
+      assert.equal(app.exec_mode, "fork");
+      assert.equal(app.instances, 1);
+      assert.equal(app.watch, false, "business hot updates must not restart resident services");
+      assert.equal(app.env.GOGAME_ENV, "prod");
+      assert.equal(app.env.IS_DEV, "0");
+      assert.equal(app.env.NODE_ENV, "production");
+      assert.equal(
+        app.env_development,
+        undefined,
+        "production package must not expose a development launch profile",
+      );
+      assert.ok(app.kill_timeout >= 12000, "allow client-web cluster to drain before force kill");
+    }
+    assert.equal(
+      manifest.files.some((file) => file.endsWith("config.yaml")),
+      false,
+    );
+    assert.equal(manifest.serverFormat, "commonjs-async-factory");
+    assert.equal(
+      manifest.files.some((file) => !file.startsWith("static/") && /\.m?js$/.test(file)),
+      false,
+    );
+    for (const service of ["hall", "client-web", "game-server", "match"]) {
+      const app =
+        ecosystem.apps.find((item) => item.name === `gogame-${service}`) ||
+        (service === "game-server"
+          ? ecosystem.apps.find((item) => item.name === "gogame-game-server-1")
+          : null);
+      const config = JSON.parse(app.env.GOGAME_SERVICE_CONFIG);
+      assert.equal(config.env, "prod");
+      if (service === "game-server") {
+        assert.equal(config.finance.provider, "lottery");
+        assert.deepEqual(
+          config.finance.room_types,
+          [19, 24, 25, 26, 27, 28, 30, 31, 32, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 62],
+        );
+      }
+      if (config.wallet) {
+        assert.equal(config.wallet.mode, "online");
+        assert.equal(config.wallet.local_balance, undefined);
+      }
+    }
+    const pkg = JSON.parse(await fs.readFile(path.join(outputDir, "package.json"), "utf8"));
+    assert.equal(pkg.scripts.dev, undefined);
+    assert.equal(pkg.scripts.test, undefined);
+    const lock = JSON.parse(await fs.readFile(path.join(outputDir, "package-lock.json"), "utf8"));
+    assert.deepEqual(lock.packages[""].workspaces, pkg.workspaces);
+    for (const service of pkg.workspaces) assert.ok(lock.packages[service]);
+    for (const file of ["static/hall/21/0/index.html", "static/client/2.0.1279/index.html"]) {
+      await fs.mkdir(path.dirname(path.join(outputDir, file)), { recursive: true });
+      await fs.writeFile(
+        path.join(outputDir, file),
+        "<!doctype html><head></head><body>production fixture</body>",
+      );
+    }
+    const result = spawnSync(
+      process.execPath,
+      [path.join(root, "test/fixtures/production-smoke.mts"), outputDir],
+      {
+        cwd: outputDir,
+        encoding: "utf8",
+        timeout: 20000,
+        env: { ...process.env, NODE_ENV: "production", GOGAME_ENV: "prod", IS_DEV: "0" },
+        windowsHide: true,
+      },
+    );
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    const cluster = spawnSync(
+      process.execPath,
+      [path.join(root, "test/fixtures/cjs-cluster-smoke.cts"), outputDir],
+      {
+        cwd: outputDir,
+        encoding: "utf8",
+        timeout: 40000,
+        env: { ...process.env, NODE_ENV: "production", GOGAME_ENV: "prod", IS_DEV: "0" },
+        windowsHide: true,
+      },
+    );
+    assert.equal(cluster.status, 0, cluster.stdout + cluster.stderr);
+    assert.match(cluster.stdout, /PASS_CJS_CLUSTER/);
+  } finally {
+    // This exact path is a disposable build created by this test.
+    await fs.rm(outputDir, { recursive: true, force: true });
+  }
+});
+
+test("builder refuses source-tree and unmarked output paths", async () => {
+  await assert.rejects(
+    buildProduction({ outputDir: path.join(root, "hall"), includeStatic: false }),
+    /child/,
+  );
+  const target = path.join(root, "dist", "test-unmarked-" + process.pid);
+  await fs.mkdir(target, { recursive: true });
+  await fs.writeFile(path.join(target, "keep.txt"), "keep");
+  try {
+    await assert.rejects(buildProduction({ outputDir: target, includeStatic: false }));
+    assert.equal(await fs.readFile(path.join(target, "keep.txt"), "utf8"), "keep");
+  } finally {
+    await fs.rm(target, { recursive: true, force: true });
+  }
+});

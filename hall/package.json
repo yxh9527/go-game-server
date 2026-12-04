@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node src/boot.js",
-    "test": "node ../test/run.js hall"
+    "start": "node src/boot.ts",
+    "test": "node ../test/run.ts hall"
   }
 }

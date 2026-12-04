@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node src/boot.js",
-    "test": "node ../test/run.js game-server"
+    "start": "node src/boot.ts",
+    "test": "node ../test/run.ts game-server"
   }
 }

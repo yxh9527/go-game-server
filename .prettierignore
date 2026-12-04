@@ -1,0 +1,9 @@
+node_modules/
+dist/
+static/
+doc/
+logs/
+runtime/
+.tmp*/
+tools/migration-candidate/
+tools/tmp/
