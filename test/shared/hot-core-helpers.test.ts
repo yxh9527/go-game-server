@@ -13,8 +13,8 @@ import {
 
 test("five shared projection and sampling helpers are selected without replacing resident wallet or room owners", () => {
   assert.equal(collectibleCoreHelperFiles.length, 5);
-  assert.equal(collectibleModuleFiles.length, 245);
-  assert.equal(new Set<any>(collectibleModuleFiles).size, 245);
+  assert.equal(collectibleModuleFiles.length, 240);
+  assert.equal(new Set<any>(collectibleModuleFiles).size, 240);
   const loader = createCollectibleEntryLoader();
   for (const file of collectibleCoreHelperFiles) {
     assert.ok(fs.existsSync(file));

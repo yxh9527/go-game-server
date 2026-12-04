@@ -130,7 +130,7 @@ test(
         }),
       );
       async function admin(body) {
-        const r = await fetch("http://" + match.address + "/admin/v1/matches", {
+        const r = await fetch("http://" + match.address + "/internal/v1/management/matches", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
@@ -391,7 +391,11 @@ test(
       const stop = async () =>
         (
           await fetch(
-            "http://" + match.address + "/admin/v1/matches/" + revival.id + "/terminate",
+            "http://" +
+              match.address +
+              "/internal/v1/management/matches/" +
+              revival.id +
+              "/terminate",
             {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -532,7 +536,7 @@ test("native ticket selection uses coupons first and pays the remaining or full 
   );
   async function create(required) {
     const body = await (
-      await fetch(match + "/admin/v1/matches", {
+      await fetch(match + "/internal/v1/management/matches", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

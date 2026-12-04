@@ -133,7 +133,7 @@ const publicProduction = {
 const matchControlSecret = '实际随机比赛签名密钥';
 ```
 
-它同时用于 game-server 和 match。services.match.admin_token 填独立平台管理凭证；代理管理令牌在 admin_agents 配置，不能和玩家 token 混用。
+它同时用于 game-server 和 match。services.match.admin_token 使用与 gogames/web-api 的 GOGAME_ADMIN_TOKEN 一致的服务间凭证。web-api 的 GOGAME_MATCH_INTERNAL_URL 指向内网 match:11040，然后通过 NewAdminclient 的平台登录进入比赛管理。
 
 services['client-web'].client_web_workers 可直接填 4 或 'auto'（auto 最多 4 个），填 1 为单进程。PM2 只管理一个 fork 主进程，不再额外 scale。保留 game-server.finance 的完整现金玩法覆盖和 production 在线钱包配置。
 

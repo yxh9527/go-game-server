@@ -20,7 +20,7 @@ async function services(f, x, revision) {
 test("match business factories are selected while scheduler transport stays resident", () => {
   const loader = createCollectibleEntryLoader();
   assert.equal(collectibleMatchServiceFiles.length, 15);
-  assert.equal(collectibleModuleFiles.length, 245);
+  assert.equal(collectibleModuleFiles.length, 240);
   for (const file of collectibleMatchServiceFiles)
     assert.equal(loader.handles(pathToFileURL(file).href), true);
   assert.equal(

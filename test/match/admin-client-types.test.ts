@@ -3,15 +3,15 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { historyFixture } from "../fixtures/hot-history.mts";
-import { createAdminRequests } from "../../match/src/admin-requests.ts";
-import { createAdminSubmissions } from "../../match/src/admin-submissions.ts";
-import { createAdminRefresh } from "../../match/src/admin-refresh.ts";
+import { createAdminRequests } from "../fixtures/legacy-match-ui/admin-requests.ts";
+import { createAdminSubmissions } from "../fixtures/legacy-match-ui/admin-submissions.ts";
+import { createAdminRefresh } from "../fixtures/legacy-match-ui/admin-refresh.ts";
 import type {
   AdminRequestsOptions,
   AdminRequestOptions,
   AdminResponse,
   AdminRefreshTicket,
-} from "../../match/src/admin-client-types.ts";
+} from "../fixtures/legacy-match-ui/admin-client-types.ts";
 
 test("admin client contracts retain concrete submission and ticket types while request data defaults to unknown", async () => {
   const client = createAdminRequests({
@@ -118,7 +118,7 @@ test("serialized typed admin factories execute independently and retain mutation
 
 test("real request-helper replacement preserves old decode ownership while new reads retain their own controller until completion", async () => {
   const hot = historyFixture([
-    fileURLToPath(new URL("../../match/src/admin-requests.ts", import.meta.url)),
+    fileURLToPath(new URL("../fixtures/legacy-match-ui/admin-requests.ts", import.meta.url)),
   ]);
   let identity = { token: "key", agent: "7" },
     decode!: (value: unknown) => void,
@@ -129,7 +129,10 @@ test("real request-helper replacement preserves old decode ownership while new r
     calls: { options: AdminRequestOptions; resolve: (response: AdminResponse) => void }[] = [];
   try {
     hot.write(0);
-    const old: typeof import("../../match/src/admin-requests.ts") = await hot.load(0, 0),
+    const old: typeof import("../fixtures/legacy-match-ui/admin-requests.ts") = await hot.load(
+        0,
+        0,
+      ),
       first = old.createAdminRequests({
         identity: () => identity,
         send: (_url, options) =>

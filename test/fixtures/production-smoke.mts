@@ -120,8 +120,8 @@ assert.equal(
 // Cover every selected module, including lazy config and compatibility paths.
 const { collectibleModuleFiles } = await fromBundle("shared/hot-entry-factory.ts");
 for (const file of collectibleModuleFiles) await fromFactory(path.relative(root, file));
-assert.equal(collectibleHotStats().activeEntries, 245);
-assert.equal(collectibleHotStats().compiledEntries, 245);
+assert.equal(collectibleHotStats().activeEntries, 240);
+assert.equal(collectibleHotStats().compiledEntries, 240);
 assert.equal(collectibleHotStats().compileFailures, 0);
 for (const [app, url] of [
   [hall, "/21/0?userId=1&userToken=smoke&openId=1&v=2.0.1279"],

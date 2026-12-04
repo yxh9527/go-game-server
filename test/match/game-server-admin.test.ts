@@ -45,7 +45,7 @@ test("only platform administrators may list/drain game-server instances and assi
     const response = await fetch(
       "http://127.0.0.1:" +
         (server.address() as import("node:net").AddressInfo).port +
-        "/admin/v1/game-servers" +
+        "/internal/v1/management/game-servers" +
         path,
       {
         method: body ? "POST" : "GET",

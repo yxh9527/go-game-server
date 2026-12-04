@@ -3,15 +3,15 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { historyFixture } from "../fixtures/hot-history.mts";
-import { createAdminUi, installAdminPolling } from "../../match/src/admin-forms.ts";
-import { createAdminSubmissions } from "../../match/src/admin-submissions.ts";
-import { createAdminRefresh } from "../../match/src/admin-refresh.ts";
+import { createAdminUi, installAdminPolling } from "../fixtures/legacy-match-ui/admin-forms.ts";
+import { createAdminSubmissions } from "../fixtures/legacy-match-ui/admin-submissions.ts";
+import { createAdminRefresh } from "../fixtures/legacy-match-ui/admin-refresh.ts";
 import type {
   AdminUiContext,
   AdminPollingContext,
   AdminPollingState,
   AdminPollingRow,
-} from "../../match/src/admin-ui-types.ts";
+} from "../fixtures/legacy-match-ui/admin-ui-types.ts";
 
 function fixture() {
   let scope = 1;
@@ -151,13 +151,13 @@ test("serialized UI buttons retain their captured scope and restore busy state a
 
 test("real UI module replacement shares original form locks and ignores errors from a prior page identity", async () => {
   const hot = historyFixture([
-      fileURLToPath(new URL("../../match/src/admin-forms.ts", import.meta.url)),
+      fileURLToPath(new URL("../fixtures/legacy-match-ui/admin-forms.ts", import.meta.url)),
     ]),
     x = fixture();
   let reject!: (error: unknown) => void;
   try {
     hot.write(0);
-    const old: typeof import("../../match/src/admin-forms.ts") = await hot.load(0, 0),
+    const old: typeof import("../fixtures/legacy-match-ui/admin-forms.ts") = await hot.load(0, 0),
       first = old.createAdminUi(x.context),
       form = x.form as unknown as HTMLElement;
     const pending = first.submitForm(

@@ -57,8 +57,8 @@ function fixture() {
 
 test("ticket factories are selected without moving inventory, money or original queue ownership", () => {
   assert.equal(collectibleTicketFiles.length, 3);
-  assert.equal(collectibleModuleFiles.length, 245);
-  assert.equal(new Set<any>(collectibleModuleFiles).size, 245);
+  assert.equal(collectibleModuleFiles.length, 240);
+  assert.equal(new Set<any>(collectibleModuleFiles).size, 240);
   const loader = createCollectibleEntryLoader();
   for (const file of collectibleTicketFiles) {
     assert.ok(fs.existsSync(file));

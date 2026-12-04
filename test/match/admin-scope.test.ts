@@ -44,7 +44,7 @@ test("backoffice publishes agent-owned matches and schedules; foreign reads and 
     const response = await fetch(
       "http://127.0.0.1:" +
         (server.address() as import("node:net").AddressInfo).port +
-        "/admin/v1" +
+        "/internal/v1/management" +
         path,
       {
         method,
@@ -221,7 +221,7 @@ test("production admin routes fail closed without configured credentials", async
   const response = await fetch(
     "http://127.0.0.1:" +
       (server.address() as import("node:net").AddressInfo).port +
-      "/admin/v1/matches?agent_id=11",
+      "/internal/v1/management/matches?agent_id=11",
   );
   assert.equal(response.status, 403);
 });

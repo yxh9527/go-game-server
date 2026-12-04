@@ -22,8 +22,8 @@ const deferred = () => {
 
 test("ten room runtime modules use factories while registry, session control and tournament owners stay outside", () => {
   assert.equal(collectibleRoomRuntimeFiles.length, 10);
-  assert.equal(collectibleModuleFiles.length, 245);
-  assert.equal(new Set<any>(collectibleModuleFiles).size, 245);
+  assert.equal(collectibleModuleFiles.length, 240);
+  assert.equal(new Set<any>(collectibleModuleFiles).size, 240);
   const loader = createCollectibleEntryLoader();
   for (const file of collectibleRoomRuntimeFiles) {
     assert.ok(fs.existsSync(file));

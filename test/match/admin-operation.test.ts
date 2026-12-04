@@ -3,14 +3,20 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { historyFixture } from "../fixtures/hot-history.mts";
-import { createAdminFields, createAdminOperationEditor } from "../../match/src/admin-forms.ts";
-import type { AdminFieldContext, AdminFieldData } from "../../match/src/admin-field-types.ts";
+import {
+  createAdminFields,
+  createAdminOperationEditor,
+} from "../fixtures/legacy-match-ui/admin-forms.ts";
+import type {
+  AdminFieldContext,
+  AdminFieldData,
+} from "../fixtures/legacy-match-ui/admin-field-types.ts";
 import type {
   AdminOperationContext,
   AdminOperationEditorState,
   AdminOperationElements,
   AdminIssueRequest,
-} from "../../match/src/admin-operation-types.ts";
+} from "../fixtures/legacy-match-ui/admin-operation-types.ts";
 
 class Element {
   children: Element[] = [];
@@ -204,12 +210,12 @@ test("replacing an unfinished schedule with another editor or closing it prevent
 
 test("real operation module replacement keeps original page accessors and rejects an old identity before installing schedule metadata", async () => {
   const hot = historyFixture([
-      fileURLToPath(new URL("../../match/src/admin-forms.ts", import.meta.url)),
+      fileURLToPath(new URL("../fixtures/legacy-match-ui/admin-forms.ts", import.meta.url)),
     ]),
     x = fixture();
   try {
     hot.write(0);
-    const old: typeof import("../../match/src/admin-forms.ts") = await hot.load(0, 0),
+    const old: typeof import("../fixtures/legacy-match-ui/admin-forms.ts") = await hot.load(0, 0),
       first = old.createAdminOperationEditor(x.context),
       pending = first.openOperation({ id: 8 }),
       rejected = assert.rejects(pending, { staleAdminRequest: true });

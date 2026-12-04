@@ -101,11 +101,10 @@ test("real HTTP app replacement keeps one resident listener, lets old requests f
     assert.notEqual(old.createApp, next.createApp);
     active = await next.createApp(x.runtime);
     assert.equal((await (await fetch(origin + "/health")).json()).data.hotVersion, "http-new");
-    const denied = await fetch(origin + "/admin/v1/matches?agent_id=7");
+    const denied = await fetch(origin + "/internal/v1/management/matches?agent_id=7");
     assert.equal(denied.status, 403);
     const page = await fetch(origin + "/admin");
-    assert.equal(page.status, 200);
-    assert.equal(page.headers.get("cache-control"), "no-store");
+    assert.equal(page.status, 404);
     release();
     const completed = await pending;
     assert.equal(completed.status, 200);

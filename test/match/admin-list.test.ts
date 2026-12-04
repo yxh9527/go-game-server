@@ -3,16 +3,16 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { historyFixture } from "../fixtures/hot-history.mts";
-import { createAdminLists } from "../../match/src/admin-forms.ts";
-import { createAdminRefresh } from "../../match/src/admin-refresh.ts";
+import { createAdminLists } from "../fixtures/legacy-match-ui/admin-forms.ts";
+import { createAdminRefresh } from "../fixtures/legacy-match-ui/admin-refresh.ts";
 import type {
   AdminListContext,
   AdminListState,
   AdminListElements,
   AdminListRow,
   AdminMatchListRow,
-} from "../../match/src/admin-list-types.ts";
-import type { AdminUiWork } from "../../match/src/admin-ui-types.ts";
+} from "../fixtures/legacy-match-ui/admin-list-types.ts";
+import type { AdminUiWork } from "../fixtures/legacy-match-ui/admin-ui-types.ts";
 
 class Element {
   children: Element[] = [];
@@ -269,13 +269,13 @@ test("blind rendering preserves malformed-plan fallback, selected editor data an
 
 test("real list factory replacement rejects an older read without releasing the current ticket or replacing the new collection", async () => {
   const hot = historyFixture([
-      fileURLToPath(new URL("../../match/src/admin-forms.ts", import.meta.url)),
+      fileURLToPath(new URL("../fixtures/legacy-match-ui/admin-forms.ts", import.meta.url)),
     ]),
     x = fixture();
   x.defer();
   try {
     hot.write(0);
-    const old: typeof import("../../match/src/admin-forms.ts") = await hot.load(0, 0),
+    const old: typeof import("../fixtures/legacy-match-ui/admin-forms.ts") = await hot.load(0, 0),
       first = old.createAdminLists(x.context),
       pending = first.load(),
       rejected = assert.rejects(pending, { staleAdminRequest: true });

@@ -17,8 +17,8 @@ import {
 
 test("pure finance helpers remain selected alongside controllers while resident ownership and RPC stay separate", () => {
   assert.equal(collectibleFinanceHelperFiles.length, 3);
-  assert.equal(collectibleModuleFiles.length, 245);
-  assert.equal(new Set<any>(collectibleModuleFiles).size, 245);
+  assert.equal(collectibleModuleFiles.length, 240);
+  assert.equal(new Set<any>(collectibleModuleFiles).size, 240);
   const loader = createCollectibleEntryLoader();
   for (const file of collectibleFinanceHelperFiles) {
     assert.ok(fs.existsSync(file));

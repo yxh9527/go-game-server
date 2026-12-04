@@ -93,7 +93,7 @@ test("an original data-center callback transaction finishes across business repl
 
 test("RPC transport and injected Redis dependency remain resident outside business factories", () => {
   assert.equal(collectibleRpcAccessFiles.length, 6);
-  assert.equal(collectibleModuleFiles.length, 245);
+  assert.equal(collectibleModuleFiles.length, 240);
   const resolver = installHotResolver(),
     loader = createCollectibleEntryLoader();
   for (const file of [

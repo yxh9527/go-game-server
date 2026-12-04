@@ -4,7 +4,10 @@ import { historyFixture } from "./hot-history.mts";
 import { collectibleClientResponseFiles } from "../../shared/hot-entry-factory.ts";
 
 export function clientResponseFixture() {
-  const f = historyFixture(collectibleClientResponseFiles),
+  const legacyHelpers = ["admin-requests.ts", "admin-submissions.ts", "admin-refresh.ts"].map(
+    (file) => fileURLToPath(new URL("./legacy-match-ui/" + file, import.meta.url)),
+  );
+  const f = historyFixture([...collectibleClientResponseFiles, ...legacyHelpers]),
     root = fileURLToPath(new URL("../../static/", import.meta.url));
   for (const item of f.sources)
     (item as any).source = (item as any).source.replace(

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createAdminSubmissions } from "../../match/src/admin-submissions.ts";
+import { createAdminSubmissions } from "../fixtures/legacy-match-ui/admin-submissions.ts";
 
 test("repeated submits share one form lock and execute only the first operation", async () => {
   const state = createAdminSubmissions(),

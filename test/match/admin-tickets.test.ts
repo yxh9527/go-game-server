@@ -36,7 +36,7 @@ test("operator issuance checks player ownership and inventory, retries once, and
     const r = await fetch(
       "http://127.0.0.1:" +
         (server.address() as import("node:net").AddressInfo).port +
-        "/admin/v1" +
+        "/internal/v1/management" +
         path,
       {
         method,

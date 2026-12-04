@@ -50,8 +50,8 @@ function rpcFixture() {
 
 test("the complete reviewed wallet facade chain is selected without selecting resident RPC or registry modules", () => {
   assert.equal(collectibleWalletFacadeFiles.length, 5);
-  assert.equal(collectibleModuleFiles.length, 245);
-  assert.equal(new Set<any>(collectibleModuleFiles).size, 245);
+  assert.equal(collectibleModuleFiles.length, 240);
+  assert.equal(new Set<any>(collectibleModuleFiles).size, 240);
   const loader = createCollectibleEntryLoader();
   for (const file of collectibleWalletFacadeFiles) {
     assert.ok(fs.existsSync(file));

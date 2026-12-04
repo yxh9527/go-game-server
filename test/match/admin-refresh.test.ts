@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createAdminRefresh } from "../../match/src/admin-refresh.ts";
+import { createAdminRefresh } from "../fixtures/legacy-match-ui/admin-refresh.ts";
 
 function fixture() {
   let view = "matches",

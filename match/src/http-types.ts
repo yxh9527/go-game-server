@@ -54,11 +54,6 @@ export interface MatchHttpRuntime {
 export interface MatchAppExports {
   createApp(runtime: import("../../shared/types.ts").GameRuntime): Promise<Application>;
 }
-/** Markup modules are still dynamic internally; the HTTP entry only consumes
- * their original string export. */
-export interface MatchAdminMarkup {
-  adminPage: string;
-}
 export interface MatchDirectoryExports {
   createGameServerDirectory: typeof import("../../shared/game-server-routing.ts").createGameServerDirectory;
 }

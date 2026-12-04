@@ -62,8 +62,8 @@ async function walletFixture(f) {
 
 test("three financial controllers use collectible factories while RPC, registry and carry ownership remain resident", async () => {
   assert.equal(collectibleFinanceControllerFiles.length, 3);
-  assert.equal(collectibleModuleFiles.length, 245);
-  assert.equal(new Set<any>(collectibleModuleFiles).size, 245);
+  assert.equal(collectibleModuleFiles.length, 240);
+  assert.equal(new Set<any>(collectibleModuleFiles).size, 240);
   const loader = createCollectibleEntryLoader();
   for (const file of collectibleFinanceControllerFiles) {
     assert.ok(fs.existsSync(file));

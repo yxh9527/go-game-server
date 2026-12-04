@@ -3,13 +3,19 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { historyFixture } from "../fixtures/hot-history.mts";
-import { createAdminMatchEditor, createAdminFields } from "../../match/src/admin-forms.ts";
+import {
+  createAdminMatchEditor,
+  createAdminFields,
+} from "../fixtures/legacy-match-ui/admin-forms.ts";
 import type {
   AdminMatchEditorContext,
   AdminMatchEditorState,
   AdminMatchEditorElements,
-} from "../../match/src/admin-editor-types.ts";
-import type { AdminFieldContext, AdminFieldData } from "../../match/src/admin-field-types.ts";
+} from "../fixtures/legacy-match-ui/admin-editor-types.ts";
+import type {
+  AdminFieldContext,
+  AdminFieldData,
+} from "../fixtures/legacy-match-ui/admin-field-types.ts";
 
 function fixture() {
   let backing: AdminMatchEditorState = {
@@ -164,12 +170,12 @@ test("switching editor target or closing the form rejects its old response befor
 
 test("a pending editor crossing real module replacement and identity reset reads original page accessors without reviving stale metadata", async () => {
   const hot = historyFixture([
-      fileURLToPath(new URL("../../match/src/admin-forms.ts", import.meta.url)),
+      fileURLToPath(new URL("../fixtures/legacy-match-ui/admin-forms.ts", import.meta.url)),
     ]),
     x = fixture();
   try {
     hot.write(0);
-    const old: typeof import("../../match/src/admin-forms.ts") = await hot.load(0, 0),
+    const old: typeof import("../fixtures/legacy-match-ui/admin-forms.ts") = await hot.load(0, 0),
       first = old.createAdminMatchEditor(x.context);
     const pending = first.openMatch({ id: 9, name: "old identity" }),
       rejected = assert.rejects(pending, { staleAdminRequest: true });

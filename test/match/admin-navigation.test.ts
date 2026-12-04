@@ -3,15 +3,21 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { historyFixture } from "../fixtures/hot-history.mts";
-import { createAdminNavigation, createAdminMatchEditor } from "../../match/src/admin-forms.ts";
-import { createAdminRequests } from "../../match/src/admin-requests.ts";
-import { createAdminRefresh } from "../../match/src/admin-refresh.ts";
+import {
+  createAdminNavigation,
+  createAdminMatchEditor,
+} from "../fixtures/legacy-match-ui/admin-forms.ts";
+import { createAdminRequests } from "../fixtures/legacy-match-ui/admin-requests.ts";
+import { createAdminRefresh } from "../fixtures/legacy-match-ui/admin-refresh.ts";
 import type {
   AdminNavigationContext,
   AdminNavigationState,
   AdminNavigationElements,
-} from "../../match/src/admin-navigation-types.ts";
-import type { AdminRequestsOptions, AdminResponse } from "../../match/src/admin-client-types.ts";
+} from "../fixtures/legacy-match-ui/admin-navigation-types.ts";
+import type {
+  AdminRequestsOptions,
+  AdminResponse,
+} from "../fixtures/legacy-match-ui/admin-client-types.ts";
 
 function fixture() {
   const state: AdminNavigationState = {
@@ -198,7 +204,7 @@ test("tab and operation navigation retain original visibility, ticket invalidati
 
 test("real navigation module replacement clears the original page owner and invalidates an old pending read without replaying mutations", async () => {
   const hot = historyFixture([
-      fileURLToPath(new URL("../../match/src/admin-forms.ts", import.meta.url)),
+      fileURLToPath(new URL("../fixtures/legacy-match-ui/admin-forms.ts", import.meta.url)),
     ]),
     x = fixture();
   let identity = { token: "old", agent: "7" },
@@ -215,7 +221,7 @@ test("real navigation module replacement clears the original page owner and inva
   const client = createAdminRequests(options);
   try {
     hot.write(0);
-    const old: typeof import("../../match/src/admin-forms.ts") = await hot.load(0, 0);
+    const old: typeof import("../fixtures/legacy-match-ui/admin-forms.ts") = await hot.load(0, 0);
     navigation = old.createAdminNavigation(x.context);
     const read = client.request("/matches").catch((error: unknown) => error),
       mutation = client

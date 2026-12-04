@@ -38,11 +38,6 @@ export async function createApp(rawRuntime: GameRuntime): Promise<Application> {
     "./admin-scope.ts",
     v,
   );
-  const { adminPage } = await rel<typeof import("./admin-page.ts")>(
-    import.meta.url,
-    "./admin-page.ts",
-    v,
-  );
   const matches = await createMatchService(rawRuntime);
   const meta = await createMetaService(rawRuntime);
   const { createTournaments } = await rel<typeof import("./tournaments.ts")>(
@@ -62,9 +57,6 @@ export async function createApp(rawRuntime: GameRuntime): Promise<Application> {
   }
 
   const app = express();
-  app.get("/admin", (_req, res) =>
-    res.set("Cache-Control", "no-store").type("html").send(adminPage),
-  );
   app.locals.tournaments = tournaments;
   app.use(express.json({ limit: "2mb" }));
   app.get("/health", (_req, res) => {
@@ -395,7 +387,7 @@ export async function createApp(rawRuntime: GameRuntime): Promise<Application> {
     ),
   );
 
-  app.use("/admin/v1", admin);
+  app.use("/internal/v1/management", admin);
   app.use((rawError: unknown, _req: Request, res: Response, _next: NextFunction) => {
     const err = rawError as MatchHttpError;
     const status = Number(err.status) || 500;

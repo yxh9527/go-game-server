@@ -32,13 +32,9 @@ export const collectibleEntryFiles = Object.freeze(
 // Reviewed dependencies contain functions/constants or markup, with no room,
 // wallet, socket, timer or other resident state created at module evaluation.
 export const collectibleDependencyFiles = Object.freeze(
-  [
-    "game-server/src/codec.ts",
-    "hall/src/decode.ts",
-    "hall/src/to-client.ts",
-    "match/src/admin-page.ts",
-    "match/src/admin-forms.ts",
-  ].map((file) => path.join(root, file)),
+  ["game-server/src/codec.ts", "hall/src/decode.ts", "hall/src/to-client.ts"].map((file) =>
+    path.join(root, file),
+  ),
 );
 // Explicitly reviewed game wrappers.
 // The five arcade wrappers construct a game instance;
@@ -316,8 +312,7 @@ export const collectibleSessionFiles = Object.freeze(
     path.join(root, "game-server/src", file),
   ),
 );
-// Asset response caches belong to each mounted HTTP app. Admin request and
-// submission state is created only inside the browser/page factory.
+// Asset response caches belong to each mounted HTTP app.
 export const collectibleClientResponseFiles = Object.freeze(
   [
     ...[
@@ -328,9 +323,6 @@ export const collectibleClientResponseFiles = Object.freeze(
       "room-ui-response.ts",
       "hundred-cleanup-response.ts",
     ].map((file) => "client-web/src/" + file),
-    ...["admin-requests.ts", "admin-submissions.ts", "admin-refresh.ts"].map(
-      (file) => "match/src/" + file,
-    ),
   ].map((file) => path.join(root, file)),
 );
 // Match/table/checkpoint state and request-cache entries remain on runtime.

@@ -37,8 +37,8 @@ async function controller(f, x, revision) {
 
 test("eight tournament modules use factories while runtime, transport timer and session owners stay resident", () => {
   assert.equal(collectibleTournamentFiles.length, 8);
-  assert.equal(collectibleModuleFiles.length, 245);
-  assert.equal(new Set<any>(collectibleModuleFiles).size, 245);
+  assert.equal(collectibleModuleFiles.length, 240);
+  assert.equal(new Set<any>(collectibleModuleFiles).size, 240);
   const loader = createCollectibleEntryLoader();
   for (const file of collectibleTournamentFiles) {
     assert.ok(fs.existsSync(file));

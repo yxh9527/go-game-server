@@ -13,8 +13,8 @@ import {
 
 test("reviewed history modules retain runtime state ownership and exclude resident financial transports", () => {
   assert.equal(collectibleHistoryFiles.length, 11);
-  assert.equal(collectibleModuleFiles.length, 245);
-  assert.equal(new Set<any>(collectibleModuleFiles).size, 245);
+  assert.equal(collectibleModuleFiles.length, 240);
+  assert.equal(new Set<any>(collectibleModuleFiles).size, 240);
   const loader = createCollectibleEntryLoader();
   for (const file of collectibleHistoryFiles) {
     assert.ok(fs.existsSync(file));

@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { historyFixture } from "../fixtures/hot-history.mts";
-import { createAdminFields } from "../../match/src/admin-forms.ts";
+import { createAdminFields } from "../fixtures/legacy-match-ui/admin-forms.ts";
 import type {
   AdminFieldContext,
   AdminFieldData,
   AdminInputType,
   AdminMetadataKind,
   AdminMetadataOption,
-} from "../../match/src/admin-field-types.ts";
+} from "../fixtures/legacy-match-ui/admin-field-types.ts";
 
 // Minimal fixture for the DOM capabilities used here, including value's native
 // string conversion. Full-page syntax/UI regressions remain in existing tests.
@@ -234,12 +234,12 @@ test("serialized field factory runs without module globals and keeps date, numer
 
 test("real field module replacement retains old rendered control ownership and reads new metadata without rewriting existing edits", async () => {
   const hot = historyFixture([
-      fileURLToPath(new URL("../../match/src/admin-forms.ts", import.meta.url)),
+      fileURLToPath(new URL("../fixtures/legacy-match-ui/admin-forms.ts", import.meta.url)),
     ]),
     x = fixture();
   try {
     hot.write(0);
-    const old: typeof import("../../match/src/admin-forms.ts") = await hot.load(0, 0),
+    const old: typeof import("../fixtures/legacy-match-ui/admin-forms.ts") = await hot.load(0, 0),
       first = old.createAdminFields(x.context);
     first.buildMatchFields(html(x.container), { init_point: 100, ticket_id: 1 });
     const controls = fields(x.container),

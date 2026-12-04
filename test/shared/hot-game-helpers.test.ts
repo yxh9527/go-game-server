@@ -11,8 +11,8 @@ import {
 
 test("reviewed helper whitelist includes 26 card, rule and strategy modules without resident financial state", () => {
   assert.equal(collectibleGameHelperFiles.length, 26);
-  assert.equal(collectibleModuleFiles.length, 245);
-  assert.equal(new Set<any>(collectibleModuleFiles).size, 245);
+  assert.equal(collectibleModuleFiles.length, 240);
+  assert.equal(new Set<any>(collectibleModuleFiles).size, 240);
   const loader = createCollectibleEntryLoader();
   for (const file of collectibleGameHelperFiles) {
     assert.ok(fs.existsSync(file));

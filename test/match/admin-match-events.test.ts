@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { historyFixture } from "../fixtures/hot-history.mts";
-import { createAdminMatchEvents } from "../../match/src/admin-forms.ts";
-import { createAdminSubmissions } from "../../match/src/admin-submissions.ts";
+import { createAdminMatchEvents } from "../fixtures/legacy-match-ui/admin-forms.ts";
+import { createAdminSubmissions } from "../fixtures/legacy-match-ui/admin-submissions.ts";
 import type {
   AdminMatchEventContext,
   AdminMatchEventElements,
   AdminMatchEventState,
-} from "../../match/src/admin-match-event-types.ts";
-import type { AdminFieldData } from "../../match/src/admin-field-types.ts";
+} from "../fixtures/legacy-match-ui/admin-match-event-types.ts";
+import type { AdminFieldData } from "../fixtures/legacy-match-ui/admin-field-types.ts";
 
 function fixture() {
   const state: AdminMatchEventState = {
@@ -197,12 +197,12 @@ test("blind saves retain original name and parsed plan, keep the form lock, and 
 
 test("a pending match save across real module replacement keeps the original form lock and cannot close a newer editor", async () => {
   const hot = historyFixture([
-      fileURLToPath(new URL("../../match/src/admin-forms.ts", import.meta.url)),
+      fileURLToPath(new URL("../fixtures/legacy-match-ui/admin-forms.ts", import.meta.url)),
     ]),
     x = fixture();
   try {
     hot.write(0);
-    const old: typeof import("../../match/src/admin-forms.ts") = await hot.load(0, 0),
+    const old: typeof import("../fixtures/legacy-match-ui/admin-forms.ts") = await hot.load(0, 0),
       first = old.createAdminMatchEvents(x.context);
     first.submitMatch(x.event);
     assert.equal(x.requests[0].path, "/matches/9");

@@ -2,7 +2,6 @@ import type { GameRuntime } from "../../shared/types.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import vm from "node:vm";
 import { createApp } from "../../match/src/create-app.ts";
 import { createMemoryStore } from "../../cache/rpc/store.ts";
 import { createMatchStore, attachMatchMetadata } from "../../hall/src/store.ts";
@@ -34,18 +33,13 @@ test("blind administration validates plans, guards references and broadcasts del
   t.after(() => clearInterval(runtime.tournamentIdempotency.timer));
   const origin = "http://127.0.0.1:" + (server.address() as import("node:net").AddressInfo).port;
   async function req(path, method = "GET", body?: any, token = "platform") {
-    const response = await fetch(origin + "/admin/v1" + path, {
+    const response = await fetch(origin + "/internal/v1/management" + path, {
       method,
       headers: { "Content-Type": "application/json", "X-Admin-Token": token },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     return { status: response.status, ...(await response.json()) };
   }
-  const page = await fetch(origin + "/admin");
-  assert.equal(page.status, 200);
-  assert.match(page.headers.get("cache-control"), /no-store/);
-  const html = await page.text();
-  new vm.Script(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
   const levels = [
     { level: 1, min: 10, max: 20, bet: 0, interval: 300, type: 1 },
     { type: 3, interval: 60 },

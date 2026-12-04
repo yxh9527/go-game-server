@@ -29,8 +29,6 @@
 | ws://172.21.211.219:10033/hundred | http://172.21.211.216:11041/hundred | game-server-1 百人辅助连接 |
 | ws://172.21.211.219:10034/ | http://172.21.211.216:11142/ | game-server-2 主连接 |
 | ws://172.21.211.219:10034/hundred | http://172.21.211.216:11142/hundred | game-server-2 百人辅助连接 |
-| http://172.21.211.219:10039/admin | http://172.21.211.216:11040/admin | 比赛管理页面 |
-| http://172.21.211.219:10039/admin/v1/… | http://172.21.211.216:11040/admin/v1/… | 管理 API，保留原路径和认证请求头 |
 | http://172.21.211.219:10039/health | http://172.21.211.216:11040/health | match 健康检查 |
 
 平台保持 WebSocket Upgrade、Connection 和长连接，公开端口 10033/10034 各自固定一个实例，不能随机负载均衡。两个端口的 /hundred 都要可用，不能全部转发到实例 1。match 的 `/internal/v1/tournament` 只供 Docker 内部 hall 调用，无需对外发布。
@@ -266,7 +264,7 @@ docker compose exec hall node /usr/local/lib/gogame-validate.cjs /Server
 
 - 大厅：`http://172.21.211.219:10031`，正式玩家使用既有 open-api 发放的真实登录链接。
 - 游戏资源：`http://172.21.211.219:10032/2.0.1279/`，这是资源页面，不是独立的生产登录接口。
-- 管理后台：`http://172.21.211.219:10039/admin`，填写独立平台管理凭证及实际代理 ID。
+- 比赛管理：登录现有 NewAdminclient，打开「比赛管理」并选择代理。平台网关将 `/api/auth/v1/gogame-match/*` 转给 web-api。web-api 的 `GOGAME_MATCH_INTERNAL_URL` 指向 match 内网地址，`GOGAME_ADMIN_TOKEN` 与 match 配置一致。
 
 生产不能用 `token=dev` 或 `userToken=dev` 验收。真实登录后核对入房、主辅 WS、现金结算、刮刮乐票务及比赛原路退款；健康检查通过不等于资金业务已完成联调。
 
@@ -276,7 +274,7 @@ docker compose exec hall node /usr/local/lib/gogame-validate.cjs /Server
 read -r -s -p 'Admin token: ' ADMIN_TOKEN
 printf '\n'
 curl -fsS -H "X-Admin-Token: $ADMIN_TOKEN" \
-  http://172.21.211.219:10039/admin/v1/game-servers
+  http://127.0.0.1:11040/internal/v1/management/game-servers
 unset ADMIN_TOKEN
 ```
 
@@ -284,7 +282,7 @@ unset ADMIN_TOKEN
 
 ## 9. 后续增加第三实例
 
-先让平台增加第三实例的固定入口 10035；管理入口继续使用 10039：
+先让平台增加第三实例的固定入口 10035：
 
 ```text
 ws://172.21.211.219:10035/        → 172.21.211.216:11143/
@@ -317,7 +315,7 @@ const publicProduction = {
 };
 ```
 
-第二游戏实例自动使用 8446，第三使用 8447；管理入口可由平台提供 `https://game.example.com:8448/admin`。只有一个域名，不需要每服务申请一个域名。平台终止 HTTPS/WSS，容器内部仍是 HTTP/WS。
+第二游戏实例自动使用 8446，第三使用 8447。只有一个域名，不需要每服务申请一个域名。平台终止 HTTPS/WSS，容器内部仍是 HTTP/WS。
 
 公开地址和服务配置是启动快照；已经有玩家在线时，按维护流程更换相关配置，不能靠刷新浏览器让旧进程自动读取新配置。
 

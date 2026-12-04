@@ -46,8 +46,8 @@ function room(roomType = 19) {
 
 test("six player service modules use factories without replacing resident RPC, registry or watcher owners", () => {
   assert.equal(collectiblePlayerServiceFiles.length, 6);
-  assert.equal(collectibleModuleFiles.length, 245);
-  assert.equal(new Set<any>(collectibleModuleFiles).size, 245);
+  assert.equal(collectibleModuleFiles.length, 240);
+  assert.equal(new Set<any>(collectibleModuleFiles).size, 240);
   const loader = createCollectibleEntryLoader();
   for (const file of collectiblePlayerServiceFiles) {
     assert.ok(fs.existsSync(file));

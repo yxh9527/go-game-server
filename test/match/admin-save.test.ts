@@ -3,14 +3,17 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { historyFixture } from "../fixtures/hot-history.mts";
-import { createAdminFields, createAdminOperationSubmissions } from "../../match/src/admin-forms.ts";
-import { createAdminSubmissions } from "../../match/src/admin-submissions.ts";
-import type { AdminFieldContext } from "../../match/src/admin-field-types.ts";
+import {
+  createAdminFields,
+  createAdminOperationSubmissions,
+} from "../fixtures/legacy-match-ui/admin-forms.ts";
+import { createAdminSubmissions } from "../fixtures/legacy-match-ui/admin-submissions.ts";
+import type { AdminFieldContext } from "../fixtures/legacy-match-ui/admin-field-types.ts";
 import type {
   AdminOperationSaveContext,
   AdminSaveElements,
-} from "../../match/src/admin-save-types.ts";
-import type { AdminIssueRequest } from "../../match/src/admin-operation-types.ts";
+} from "../fixtures/legacy-match-ui/admin-save-types.ts";
+import type { AdminIssueRequest } from "../fixtures/legacy-match-ui/admin-operation-types.ts";
 
 function fixture() {
   const state = {
@@ -199,12 +202,12 @@ test("failed issuance retains the original request key for an explicit retry and
 
 test("an accepted old save crossing real module replacement cannot close or overwrite the newer editor or issuance key", async () => {
   const hot = historyFixture([
-      fileURLToPath(new URL("../../match/src/admin-forms.ts", import.meta.url)),
+      fileURLToPath(new URL("../fixtures/legacy-match-ui/admin-forms.ts", import.meta.url)),
     ]),
     x = fixture();
   try {
     hot.write(0);
-    const old: typeof import("../../match/src/admin-forms.ts") = await hot.load(0, 0),
+    const old: typeof import("../fixtures/legacy-match-ui/admin-forms.ts") = await hot.load(0, 0),
       first = old.createAdminOperationSubmissions(x.context);
     x.state.issueRequest = { id: 5, count: 1, userId: 42, requestId: "ticket:old" };
     first.submitOperation(x.event);
