@@ -1,6 +1,7 @@
 import http from "node:http";
 import cluster from "node:cluster";
 import { availableParallelism } from "node:os";
+import { initializeHotImportRuntime } from "../../shared/hotImport";
 import { loadEnv, loadServiceConfig } from "../../shared/rpc/env";
 import type { ClientServiceConfig, ClientShutdownMessage } from "./service-types";
 
@@ -131,6 +132,7 @@ async function main(config: ClientServiceConfig) {
 }
 
 async function start() {
+  initializeHotImportRuntime();
   const config = loadConfig();
   const count = workerCount(config);
   if (cluster.isPrimary && count > 1) startCluster(count);

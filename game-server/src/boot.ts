@@ -1,6 +1,7 @@
 import type { GameBootRuntime, GameBootHandler, GameBootError } from "./boot-types";
 import type { RoomState } from "../../shared/types";
 import http from "node:http";
+import { initializeHotImportRuntime } from "../../shared/hotImport";
 import { closeRpc, env, initRpc, loadServiceConfig } from "../../shared/rpc/index";
 import { createRegistry, findConfig } from "./registry";
 import { createRpcWallet } from "./wallet/rpcWallet";
@@ -18,6 +19,7 @@ function loadConfig() {
 }
 
 async function main() {
+  initializeHotImportRuntime();
   const config = loadConfig();
   const log = console;
   const rpc = await initRpc(config, log);
