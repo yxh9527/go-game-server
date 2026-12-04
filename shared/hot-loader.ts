@@ -16,6 +16,7 @@ const projectRoot = fileURLToPath(new URL("../", import.meta.url));
 const residentPaths = [
   "shared/hot-loader.ts",
   "shared/hot-import.ts",
+  "shared/hot-watch.ts",
   "shared/rpc/env.ts",
   "shared/rpc/index.ts",
   "shared/hot-source-pins.ts",

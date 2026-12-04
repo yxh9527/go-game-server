@@ -34,7 +34,7 @@ test("actual config refresh reuses one watcher, replaces only seed projections a
   }) as unknown as fs.FSWatcher;
   // Capture the real module's listener while retaining its original fs.stat
   // and versioned import against fixture-owned source copies.
-  t.mock.method(fs, "watch", (_file, listener) => {
+  t.mock.method(fs, "watch", (_file, _options, listener) => {
     watches++;
     callback = listener as () => void;
     return watcher;
@@ -73,7 +73,8 @@ test("actual config refresh reuses one watcher, replaces only seed projections a
     const first = runtime.configs;
     assert.equal(watches, 1);
     assert.equal(unrefs, 1);
-    assert.equal(runtime.devRoomConfigWatcher, watcher);
+    const residentWatch = runtime.devRoomConfigWatcher;
+    assert.ok(residentWatch);
     assert.equal(runtime.configs, rows[0]);
     await module.refreshRoomConfigs(runtime);
     assert.equal(watches, 1);
@@ -102,11 +103,27 @@ test("actual config refresh reuses one watcher, replaces only seed projections a
     notified = undefined;
     assert.equal(errors[0], failure);
     assert.equal(watches, 1);
-    assert.equal(runtime.devRoomConfigWatcher, watcher);
+    assert.equal(runtime.devRoomConfigWatcher, residentWatch);
+    runtime.roomStore!.replace = (value) => rows.push(value);
+    const seed = hot.sources.find((item) => item.file.endsWith("seed.ts"))!;
+    const previousConfigs = runtime.configs;
+    fs.renameSync(seed.copy, seed.copy + ".saving");
+    callback();
+    await new Promise<void>((resolve) => setTimeout(resolve, 350));
+    assert.equal(runtime.configs, previousConfigs);
+    assert.equal(errors.length, 1, "temporary seed loss must retain the previous projection");
+    fs.renameSync(seed.copy + ".saving", seed.copy);
+    const deadline = Date.now() + 3000;
+    while (runtime.configs === previousConfigs) {
+      assert.ok(Date.now() < deadline, "restored seeds were not adopted");
+      await new Promise<void>((resolve) => setTimeout(resolve, 30));
+    }
+    assert.equal(runtime.wallet, wallet);
+    assert.equal((await store.getMatch(match.id))!.state, 0);
     await module.refreshRoomConfigs({ env: "dev" });
     assert.equal(watches, 1);
   } finally {
-    watcher.close();
+    runtime.devRoomConfigWatcher?.close();
     hot.close();
     assert.equal(closed, 1);
   }
