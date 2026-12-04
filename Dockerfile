@@ -40,6 +40,7 @@ RUN case "$GOGAME_SERVER_FORMAT" in \
       jsc) npm run build:prod ;; \
       *) echo "Unsupported GOGAME_SERVER_FORMAT: $GOGAME_SERVER_FORMAT" >&2; exit 1 ;; \
     esac
+RUN node --import tsx scripts/build-docker-tools.ts "$GOGAME_SERVER_FORMAT"
 
 FROM node-base AS runtime
 WORKDIR /Server
@@ -50,6 +51,7 @@ RUN useradd --uid 10001 --user-group --create-home --shell /bin/bash gogame \
     && npm install --global pm2@${PM2_VERSION}
 COPY --from=builder --chown=gogame:gogame /build/dist/production/ ./
 RUN npm ci --omit=dev && chown -R gogame:gogame /Server
+COPY --from=builder /build/dist/docker-tools/ /usr/local/lib/gogame/
 COPY --chmod=755 docker/gogame-tool /usr/local/bin/gogame-tool
 ENV NODE_ENV=production GOGAME_ENV=prod IS_DEV=0 GOGAME_DOCKER=1
 USER gogame

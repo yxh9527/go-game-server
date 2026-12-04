@@ -54,7 +54,7 @@ compose.yaml 的 x-node.volumes 已配置七项挂载，四个服务共同继承
 
 修改宿主机部署位置时，统一替换七个 source 的 `/opt/gogame/production` 前缀。Windows Docker Desktop 使用实际可共享的绝对路径，例如 `D:/deploy/gogame`。
 
-挂载为只读，容器读取宿主机发布的文件。不要整体挂载 `/Server`：`/Server/node_modules` 和 `/Server/docker` 都由镜像提供，不由宿主机覆盖。目录内必须是配套编译后的生产包；缺少挂载源直接报错，不会创建空目录冒充代码/配置。运行账号 UID 10001 需要读取文件和遍历目录。
+挂载为只读，容器读取宿主机发布的文件。不要整体挂载 `/Server`：`/Server/node_modules` 由镜像提供，不由宿主机覆盖。目录内必须是配套编译后的生产包；缺少挂载源直接报错，不会创建空目录冒充代码/配置。运行账号 UID 10001 需要读取文件和遍历目录。
 
 ## 3. 首次构建和导出
 
@@ -73,7 +73,7 @@ docker compose build hall
 
 默认构建 JSC 字节码，除原样保留的 `static/` 外不输出 `.js` 文件；`ecosystem.config.cjs` 仍可编辑。需要纯 JS 包时用 `docker compose build --build-arg GOGAME_SERVER_FORMAT=js hall`。该参数只控制镜像内的构建产物，不用于运行时。容器始终从 `ecosystem.config.cjs` 启动，按实际部署包的 `shared/cjs-manifest.json` 选择 JS 或 JSC 入口；镜像内置产物与宿主机挂载产物均支持。切换格式时使用同一构建导出的完整挂载包，不要混用不同构建的服务目录与 `shared/`。JSC 要求构建与运行的 Node.js、V8、操作系统及 CPU 架构一致。
 
-健康检查、导出和部署验证统一通过 `/usr/local/bin/gogame-tool` 执行。命令按镜像自带的 `/Server/docker` 文件选择执行格式，与宿主机挂载的服务格式无关。
+健康检查、导出和部署验证统一通过 `/usr/local/bin/gogame-tool` 执行。构建阶段把工具单独编译到 `dist/docker-tools/`，镜像将它们安装到 `/usr/local/lib/gogame/`，不纳入应用生产包。命令根据镜像自带工具的 `.js` 或 `.jsc` 文件选择执行格式，与宿主机挂载的服务格式无关。
 
 四服务复用镜像 `gogame-node:production`。首次导出到空的宿主机目录（使用 Linux 示例路径）：
 
@@ -84,7 +84,7 @@ docker run --rm --user 0 --entrypoint /usr/local/bin/gogame-tool \
   gogame-node:production export-production
 ```
 
-导出辅助容器完成即退出，不连接业务后端、不运行 PM2、不复制 node_modules。非空目录拒绝导出，已有线上生产包不要覆盖。修改了挂载路径或镜像 tag 时同步替换命令。Windows 使用 PowerShell 创建实际宿主机目录，并将 `--mount` 的 source 替换为它的绝对路径。
+导出辅助容器完成即退出，不连接业务后端、不运行 PM2，只导出应用生产包，不复制 `node_modules` 或镜像中的 Docker 工具。非空目录拒绝导出，已有线上生产包不要覆盖。修改了挂载路径或镜像 tag 时同步替换命令。Windows 使用 PowerShell 创建实际宿主机目录，并将 `--mount` 的 source 替换为它的绝对路径。
 
 ## 4. 直接编辑集中配置
 
@@ -167,6 +167,8 @@ docker compose logs -f --tail=100 hall
 ```
 
 不需要复制或加载环境配置文件。game-server 健康后启动 match，hall 等待这两项，client-web 独立启动。容器内 pm2-runtime 前台托管应用，不需要 pm2 save/startup。unhealthy 标记本身不自动重建容器。
+
+需要排查部署包的文件变化时，可在 Compose 对应服务的 `environment` 设置 `GOGAME_IMPORT_WATCH_ROOT: /Server/shared`。默认不开启；开启后只记录 `shared/` 清单中 JS／JSC 模块的变化，忽略 `static/`，不会重启或重新加载模块。
 
 首次部署需检查已有进程是否占用映射端口；在实际部署机验证 `docker compose config`、镜像构建和启动。
 

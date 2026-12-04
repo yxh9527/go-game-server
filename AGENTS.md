@@ -6,7 +6,7 @@ hall、game-server、match 使用 TypeScript（Node.js 24.14.1+）。源码 .ts/
 
 ## 生产构建与 Docker
 
-- `npm run build:prod` 只生成 `.jsc` 服务模块、启动器和部署工具。原版 `static/` 保持原格式；其余目录不保留 `.js`，唯一的 `.cjs` 是可编辑的 PM2 配置 `ecosystem.config.cjs`。`npm run build:prodJs` 生成纯 CommonJS `.js`，不生成 `.jsc`。两者都输出到 `dist/production/`。
+- `npm run build:prod` 生成 `.jsc` 服务模块与运行时。原版 `static/` 保持原格式；其余目录不保留 `.js`，唯一的 `.cjs` 是可编辑的 PM2 配置 `ecosystem.config.cjs`。`npm run build:prodJs` 生成纯 CommonJS `.js`，不生成 `.jsc`。两者都输出到 `dist/production/`，不包含 `scripts/` 或 `docker/`；Docker 工具只随镜像交付。
 - Docker 默认 `docker compose build hall` 构建 JSC；改为纯 JS 时用 `docker compose build --build-arg GOGAME_SERVER_FORMAT=js hall`。
 - `GOGAME_SERVER_FORMAT` 只控制 Docker 构建格式。运行时 `ecosystem.config.cjs` 按挂载包的 `shared/cjs-manifest.json` 选择 `boot.jsc` 或 `boot.js`；发布包的服务目录和 `shared/` 必须配套。`bytenode` 是 npm 生产依赖，不需要 Docker 插件；JSC 要求构建与运行的 Node.js、V8、系统和架构一致。详见 `doc/Docker部署.md`。
-- 生产的动态 `import()` 接入 `global.importEx`，按调用文件解析并复用同一份模块实例，不监听文件。
+- 生产的动态 `import()` 接入 `global.importEx`，按调用文件解析并复用同一份模块实例。可传入 `GOGAME_IMPORT_WATCH_ROOT` 监听当前包的 `shared/` 清单模块（排除 `static/`）；仅记日志，不重载。

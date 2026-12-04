@@ -2,7 +2,7 @@
 
 case "${1-}" in
   healthcheck|export-production|validate-deployment)
-    tool="/Server/docker/$1"
+    tool="/usr/local/lib/gogame/$1"
     shift
     ;;
   *)

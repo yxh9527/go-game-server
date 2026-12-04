@@ -1,53 +1,75 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { exportProduction } from "../../docker/export-production";
+import { createRequire } from "node:module";
+import { buildDockerTools } from "../../scripts/build-docker-tools";
+import type * as ProductionExporter from "../../docker/export-production";
 import yaml from "js-yaml";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const compose: any = yaml.load(fs.readFileSync(path.join(root, "compose.yaml"), "utf8"));
 
-test("first-time mount export preserves compiled files and refuses to overwrite an existing deployment", async (t) => {
-  const directory = fs.mkdtempSync(path.join(root, ".tmp-compose-export-"));
+test("image tools export a production package without overwriting an existing deployment", async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "gogame-compose-export-"));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
-  const source = path.join(directory, "image"),
-    destination = path.join(directory, "mounted");
-  fs.mkdirSync(source);
-  fs.mkdirSync(destination);
-  fs.writeFileSync(
-    path.join(source, "build-manifest.json"),
-    JSON.stringify({
-      generator: "gogame-build-prod",
-      serverFormat: "commonjs-async-factory",
-    }),
-  );
-  for (const name of [
-    "hall",
-    "match",
-    "client-web",
-    "game-server",
-    "shared",
-    "static",
-    "node_modules",
-  ]) {
-    fs.mkdirSync(path.join(source, name));
-    fs.writeFileSync(path.join(source, name, "preserve.txt"), name);
+  const tools = path.join(directory, "tools");
+  const require = createRequire(import.meta.url);
+
+  for (const format of ["jsc", "js"] as const) {
+    const appFormat = format === "jsc" ? "js" : "jsc";
+    await t.test(`${format} tools export a ${appFormat} app`, async () => {
+      await buildDockerTools(format, tools);
+      assert.deepEqual(fs.readdirSync(tools).sort(), [
+        `export-production.${format}`,
+        `healthcheck.${format}`,
+        `validate-deployment.${format}`,
+      ]);
+      const { exportProduction }: typeof ProductionExporter = require(
+        path.join(tools, `export-production.${format}`),
+      );
+      const source = path.join(directory, `image-${format}`);
+      const destination = path.join(directory, `mounted-${format}`);
+      fs.mkdirSync(source);
+      fs.mkdirSync(destination);
+      fs.writeFileSync(
+        path.join(source, "build-manifest.json"),
+        JSON.stringify({ generator: "gogame-build-prod", serverFormat: "commonjs-async-factory" }),
+      );
+      for (const name of [
+        "hall/src",
+        "match",
+        "client-web",
+        "game-server",
+        "shared",
+        "static",
+        "node_modules",
+      ]) {
+        fs.mkdirSync(path.join(source, name), { recursive: true });
+      }
+      const boot = `hall/src/boot.${appFormat}`;
+      const payload =
+        appFormat === "js" ? Buffer.from('"use strict";') : Buffer.from([0x70, 0x61, 0x00, 0x80]);
+      fs.writeFileSync(path.join(source, boot), payload);
+      fs.writeFileSync(path.join(source, "shared/preserve.txt"), "shared");
+      fs.writeFileSync(path.join(source, "ecosystem.config.cjs"), "module.exports={apps:[]};");
+      await exportProduction(source, destination);
+      assert.equal(
+        fs.existsSync(path.join(destination, "node_modules")),
+        false,
+        "host export must not replace Linux image dependencies",
+      );
+      assert.deepEqual(fs.readFileSync(path.join(destination, boot)), payload);
+      assert.equal(fs.readFileSync(path.join(destination, "shared/preserve.txt"), "utf8"), "shared");
+      const config = path.join(destination, "ecosystem.config.cjs");
+      fs.writeFileSync(config, "preserve-live-config");
+      await assert.rejects(exportProduction(source, destination), /must be empty/);
+      assert.equal(fs.readFileSync(config, "utf8"), "preserve-live-config");
+    });
   }
-  fs.writeFileSync(path.join(source, "ecosystem.config.cjs"), "module.exports={apps:[]};");
-  await exportProduction(source, destination);
-  assert.equal(
-    fs.existsSync(path.join(destination, "node_modules")),
-    false,
-    "host export must not replace Linux image dependencies",
-  );
-  assert.equal(fs.readFileSync(path.join(destination, "shared/preserve.txt"), "utf8"), "shared");
-  const config = path.join(destination, "ecosystem.config.cjs");
-  fs.writeFileSync(config, "preserve-live-config");
-  await assert.rejects(exportProduction(source, destination), /must be empty/);
-  assert.equal(fs.readFileSync(config, "utf8"), "preserve-live-config");
 });
 
 test("Compose publishes four independent game-server instances with the shared backends", () => {
@@ -96,7 +118,7 @@ test("Compose publishes four independent game-server instances with the shared b
         "/Server/shared",
         "/Server/static",
       ],
-      "host mounts must not hide image dependencies or Docker tools",
+      "host mounts must not hide image dependencies",
     );
     for (const volume of app.volumes) {
       assert.ok(volume.source.startsWith("/opt/gogame/production/"));

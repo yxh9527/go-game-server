@@ -9,7 +9,7 @@ import type {
   DeploymentHealthBody,
 } from "./deployment-types";
 import type { StoredDirectoryNode } from "../shared/game-server-routing-types";
-// The helper also works outside /Server, where ws must resolve from the app.
+// Resolve dependencies and configuration from the app, not the image's tool directory.
 const root = path.resolve(process.argv[2] || "/Server");
 const appRequire = createRequire(path.join(root, "package.json"));
 const WebSocket: typeof WebSocketClient = appRequire("ws");

@@ -16,7 +16,7 @@ x-node: &node
     - "host.docker.internal:host-gateway"
   # Host deployment path: change /opt/gogame/production in the seven sources below.
   # Service settings are read from the mounted ecosystem.config.cjs; no .env needed.
-  # Mount subdirectories to preserve /Server/node_modules and /Server/docker from the image.
+  # Mount subdirectories to preserve /Server/node_modules from the image.
   volumes:
     - type: bind
       source: /opt/gogame/production/hall

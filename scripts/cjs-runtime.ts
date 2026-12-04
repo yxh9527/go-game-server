@@ -1,3 +1,5 @@
+import cluster from "node:cluster";
+import { realpathSync, watch } from "node:fs";
 import path from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
@@ -100,10 +102,46 @@ export function load(file: string): Promise<CjsNamespace> {
   return evaluation;
 }
 
+function watchSharedModules(root: string): void {
+  const shared = import.meta.dirname;
+  if (realpathSync(root) !== realpathSync(shared)) {
+    throw new Error(`GOGAME_IMPORT_WATCH_ROOT must point to ${shared}`);
+  }
+
+  const directories = new Set<string>();
+  for (const file of modules) {
+    const relative = path.relative(shared, file);
+    const parts = relative.split(path.sep);
+    if (parts[0] === ".." || path.isAbsolute(relative) || parts.includes("static")) continue;
+    if (path.extname(relative) === extension) directories.add(path.dirname(file));
+  }
+
+  for (const directory of directories) {
+    const warn = (error: unknown) => console.warn(`[importEx] watch failed: ${directory}`, error);
+    try {
+      watch(directory, { persistent: false }, (event, name) => {
+        if (!name) return;
+        const file = path.join(directory, name);
+        if (modules.has(file)) console.info(`[importEx] ${event}: ${path.relative(shared, file)}`);
+      }).on("error", warn);
+    } catch (error) {
+      warn(error);
+    }
+  }
+}
+
 export async function start(file: string): Promise<void> {
   process.env.NODE_ENV = "production";
   process.env.GOGAME_ENV = "prod";
   process.env.IS_DEV = "0";
+  const watchRoot = process.env.GOGAME_IMPORT_WATCH_ROOT;
+  if (watchRoot && cluster.isPrimary) {
+    try {
+      watchSharedModules(watchRoot);
+    } catch (error) {
+      console.warn(`[importEx] watch disabled: ${watchRoot}`, error);
+    }
+  }
   try {
     await load(file);
   } catch (error) {

@@ -152,7 +152,7 @@ npm run client-web
 
 ## 模块加载
 
-源码通过 `tsx` 解析无后缀导入。生产构建保留标准 `import()` 的按需加载语义，内部按部署格式映射到 `.jsc` 或 `.js`；显式 `global.importEx()` 与动态导入共用同一个加载器和缓存。进程不会监听文件或替换已加载模块。
+源码通过 `tsx` 解析无后缀导入。生产构建保留标准 `import()` 的按需加载语义，内部按部署格式映射到 `.jsc` 或 `.js`；显式 `global.importEx()` 与动态导入共用同一个加载器和缓存。文件默认不监听。需要记录生产文件变化时，启动时传 `GOGAME_IMPORT_WATCH_ROOT=/实际部署路径/shared`（容器内为 `/Server/shared`）。只监听该包清单中 `shared/` 下与包格式一致的模块，跳过 `static/`；不清缓存、不重新执行模块、不重启进程。
 
 ## 生产构建和 Docker
 
@@ -166,10 +166,9 @@ dist/production/match/src/boot.jsc
 dist/production/client-web/src/boot.jsc
 dist/production/shared/cjs-runtime.jsc
 dist/production/shared/cjs-manifest.json
-dist/production/docker/*.jsc
 ```
 
-产物不含 TypeScript 源码，不依赖 TypeScript 编译器或 tsx；生产安装仍是 `npm ci --omit=dev`。原版 static 不变。Dockerfile 复制编译后的部署工具，Compose 仍挂载 `ecosystem.config.cjs` 并交给 pm2-runtime。
+产物不含 TypeScript 源码，不依赖 TypeScript 编译器或 tsx；生产安装仍是 `npm ci --omit=dev`。原版 static 不变。`scripts/` 和 `docker/` 不进入生产包；Docker 专用工具由镜像独立构建，Compose 仍挂载 `ecosystem.config.cjs` 并交给 pm2-runtime。
 
 `npm run build:prodJs` 可改为输出纯 CommonJS `.js` 包，不生成服务端 `.jsc`。两条命令都输出到 `dist/production/`，后一次构建替换前一次。字节码必须用与部署端一致的 Node.js、V8、操作系统和 CPU 架构构建，不要把 macOS 构建的字节码复制到 Linux。
 

@@ -56,6 +56,8 @@
 
 导出后，/opt/gogame/production 应该包含 ecosystem.config.cjs、hall/、client-web/、match/、game-server/、shared/ 和 static/。源码目录也有一个同名 CJS，它是源码入口。线上使用镜像导出的那份文件。
 
+`gogame-tool` 使用镜像内 `/usr/local/lib/gogame/` 的工具，工具的执行格式与挂载包的 JS 或 JSC 格式无关。Docker 工具和镜像依赖不会导出到宿主机。
+
 ## 3. 修改生产配置
 
 ```bash

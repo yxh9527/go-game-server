@@ -84,14 +84,9 @@ async function checkProductionBundle(bytecode: boolean) {
       assert.ok(file.endsWith(`.${suffix}`) && outputFiles.has(file), file);
     }
     assert.ok(runtimeManifest.modules.includes(`game-server/src/create-handler.${suffix}`));
-    for (const file of [
-      "scripts/prod",
-      "shared/cjs-runtime",
-      "docker/healthcheck",
-      "docker/export-production",
-      "docker/validate-deployment",
-    ]) {
-      assert.ok(outputFiles.has(`${file}.${suffix}`), file);
+    assert.ok(outputFiles.has(`shared/cjs-runtime.${suffix}`));
+    for (const directory of ["scripts", "docker"]) {
+      await assert.rejects(fs.stat(path.join(outputDir, directory)), { code: "ENOENT" });
     }
     assert.ok(manifest.files.every(isProductionPath));
     assert.equal(

@@ -75,7 +75,7 @@ docker run --rm --user 0 --entrypoint /usr/local/bin/gogame-tool \
 sudo chown -R 10001:10001 /opt/gogame/production
 ```
 
-导出辅助容器完成后立即退出，不启动任何业务。非空目标目录会拒绝导出，防止覆盖已有配置。node_modules 保留在镜像中，不复制到宿主机；默认服务端产物为 JSC。用 `docker compose build --build-arg GOGAME_SERVER_FORMAT=js hall` 可构建纯 JS 包，实际启动格式由部署包的 `shared/cjs-manifest.json` 决定。static 浏览器文件保持原格式。源码配置主体是 ecosystem.config.ts；线上只编辑构建生成的独立 ecosystem.config.cjs，不能用源码薄入口覆盖它。
+导出辅助容器完成后立即退出，不启动任何业务。非空目标目录会拒绝导出，防止覆盖已有配置。`node_modules` 和 `/usr/local/lib/gogame/` 中的 Docker 工具保留在镜像中，不复制到宿主机。默认服务端产物为 JSC。用 `docker compose build --build-arg GOGAME_SERVER_FORMAT=js hall` 可构建纯 JS 包，实际启动格式由挂载包的 `shared/cjs-manifest.json` 决定，与镜像内的工具格式无关。static 浏览器文件保持原格式。源码配置主体是 ecosystem.config.ts；线上只编辑构建生成的独立 ecosystem.config.cjs，不能用源码薄入口覆盖它。
 
 默认 JSC 构建的目录关系（纯 JS 包的服务入口为 `boot.js`）：
 
@@ -219,7 +219,7 @@ docker compose run --rm --no-deps --entrypoint node hall \
 | /opt/gogame/production/static | /Server/static |
 | /opt/gogame/production/ecosystem.config.cjs | /Server/ecosystem.config.cjs |
 
-挂载全部只读，容器读宿主机发布内容；`/Server/node_modules` 和 `/Server/docker` 使用镜像自带的文件。改部署目录时同步修改这七个 source 和导出命令，不把整个目录覆盖 `/Server`。
+挂载全部只读，容器读宿主机发布内容；`/Server/node_modules` 使用镜像自带的文件。改部署目录时同步修改这七个 source 和导出命令，不把整个目录覆盖 `/Server`。
 
 ## 7. 一次启动七个容器
 

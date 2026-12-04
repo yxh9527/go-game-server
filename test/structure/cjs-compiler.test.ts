@@ -5,6 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import Module, { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
+import { fork } from "node:child_process";
+import { once } from "node:events";
+import { createInterface } from "node:readline";
 import { compileCjs, compileSyncCjs } from "../../scripts/compile-cjs";
 import type { CjsManifest, CjsRuntime } from "../../scripts/cjs-types";
 
@@ -150,3 +153,62 @@ test("compiled async import cycles reject rather than hanging", { timeout: 2000 
     assert.match(String(result.reason), /Cyclic async CommonJS import/);
   }
 });
+
+for (const bytecode of [false, true]) {
+  const suffix = bytecode ? "jsc" : "js";
+  test(`production ${suffix} watcher observes shared modules without reloading`, { timeout: 5000 }, async (t) => {
+    const { directory, cleanup } = await fixture({
+      "feature/boot.ts": `
+        await import("../shared/nested/dependency");
+        process.once("message", async () => {
+          console.log((await globalThis.importEx("../shared/nested/dependency")).value);
+          process.disconnect();
+        });
+        console.log("READY");
+      `,
+      "shared/nested/dependency.ts": `export const value = "ORIGINAL";`,
+      "shared/nested/static/asset.ts": `export {};`,
+      "static/asset.ts": `export {};`,
+      "feature/outside.ts": `export {};`,
+    }, bytecode);
+    t.after(cleanup);
+
+    const child = fork(path.join(directory, `feature/boot.${suffix}`), [], {
+      cwd: os.tmpdir(),
+      env: { ...process.env, GOGAME_IMPORT_WATCH_ROOT: path.join(directory, "shared") },
+      execArgv: bytecode ? ["--require", require.resolve("bytenode")] : [],
+      stdio: ["ignore", "pipe", "inherit", "ipc"],
+    });
+    t.signal.addEventListener("abort", () => child.kill());
+    t.after(() => child.kill());
+    const closed = once(child, "close");
+    const lines = createInterface({ input: child.stdout! });
+    const seen: string[] = [];
+    lines.on("line", (line) => seen.push(line));
+    const output = lines[Symbol.asyncIterator]();
+    assert.equal((await output.next()).value, "READY");
+
+    for (const file of [
+      "static/asset",
+      "shared/nested/static/asset",
+      "feature/outside",
+      "shared/nested/unlisted",
+    ]) {
+      await fs.writeFile(path.join(directory, `${file}.${suffix}`), "ignored");
+    }
+    const replacement = path.join(directory, "shared/nested/replacement.tmp");
+    await fs.writeFile(replacement, "not a loadable module");
+    const dependency = path.join("nested", `dependency.${suffix}`);
+    await fs.rename(replacement, path.join(directory, "shared", dependency));
+
+    const notice = (await output.next()).value;
+    assert.ok(notice?.startsWith("[importEx] ") && notice.endsWith(`: ${dependency}`), notice);
+    child.send("check cache");
+    assert.deepEqual(await closed, [0, null]);
+    assert.ok(seen.includes("ORIGINAL"));
+    assert.ok(
+      seen.filter((line) => line.startsWith("[importEx] ")).every((line) => line.endsWith(`: ${dependency}`)),
+      seen.join("\n"),
+    );
+  });
+}
