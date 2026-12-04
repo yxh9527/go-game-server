@@ -32,7 +32,7 @@ const common: ServiceConfig = {
   data_center_service: "go-datacenter",
   data_center_token: "",
   redis: {
-    host: ["172.21.211.214:6379"],
+    host: ["172.21.211.219:9531"],
     user: "",
     pwd: "",
   },
@@ -129,7 +129,7 @@ const services: Record<ServiceName, ServiceConfig> = {
     server_ip: "0.0.0.0",
     server_port: 11040,
     // 原 match 配置保留项；Node 业务不使用它直连 ES，查询仍经 data-center。
-    elastic: { hosts: ["http://172.21.211.214:9200"], username: "elastic", password: "000000" },
+    elastic: { hosts: ["http://172.21.211.219:9530"], username: "elastic", password: "000000" },
     game_server: configuredGameServers[0]!.address,
     match_control_secret: matchControlSecret,
     // 独立的管理凭证，不是玩家 userToken。生产启用前必须填写。

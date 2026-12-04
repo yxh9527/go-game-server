@@ -1,5 +1,8 @@
 test
-cache
+# TypeScript resolves dev-only imports during the builder's typecheck.
+# The production packager excludes cache/ from the runtime image.
+cache/**
+!cache/**/*.ts
 **/*.test.js
 **/*.spec.js
 **/*.test.ts
