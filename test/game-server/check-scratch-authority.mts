@@ -14,6 +14,7 @@ import { createHandler } from "../../game-server/src/create-handler.ts";
 import { encodeFrame, decodeFrame } from "../../game-server/src/codec.ts";
 import { closeLotteryClients } from "../../shared/rpc/utils/lotteryGrpc.ts";
 import { closeGogameStorageClient } from "../../shared/rpc/utils/gogameStorageGrpc.ts";
+import { useDataCenterRegistration } from "../fixtures/data-center-registry.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url)),
   binary = path.join(root, "cache/scratch-rpc-fixture.exe");
@@ -47,9 +48,9 @@ try {
       reject(Error("Go fixture exit " + code + ": " + logs));
     });
   });
+  useDataCenterRegistration(Number(address.split(":").at(-1)));
   loadEnv({
     env: "prod",
-    data_center: address,
     data_center_token: "scratch-fixture-token",
     lottery: { address },
     lottery_timeout_ms: 10000,

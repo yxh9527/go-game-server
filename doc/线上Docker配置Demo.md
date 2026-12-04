@@ -37,16 +37,20 @@
 
 ## 2. 导出生产包
 
-首次部署用下面的命令。导出工具要求目标目录为空。若目录已有线上文件，先确认当前挂载和配置。更新已有部署时，把新镜像的生产包导出到另一个空目录，保留现有线上配置，再按维护流程切换 Compose 挂载。
+在你的源码目录 `/root/games/go/game-server` 执行。第一步从这里构建镜像，第二步从镜像导出已编译的生产包。导出目标 `/opt/gogame/production` 是当前 `compose.yaml` 中的宿主机挂载目录。
+
+首次导出要求目标目录为空。已有生产包时保留其中的线上配置。更新版本时先将新镜像导出到另一个空目录，再按维护流程切换 Compose 挂载。
 
 ```bash
 (
   set -e
-  mkdir -p /opt/gogame/production
-  docker run --rm --user 0 --entrypoint node \
-    --mount type=bind,source=/opt/gogame/production,target=/export \
-    gogame-node:production /usr/local/lib/gogame-export.cjs
-  chown -R 10001:10001 /opt/gogame/production
+  cd /root/games/go/game-server
+  prod=/opt/gogame/production
+  mkdir -p "$prod"
+  mount_arg="type=bind,source=$prod,target=/export"
+  docker run --rm --user 0 --entrypoint node --mount "$mount_arg" gogame-node:production /usr/local/lib/gogame-export.cjs
+  test -s "$prod/ecosystem.config.cjs"
+  chown -R 10001:10001 "$prod"
 )
 ```
 
@@ -85,7 +89,7 @@ const publicProduction = {
 };
 ```
 
-- data-center 和 lottery 都从 Redis DB 0 发现。旧配置如果有 data_center 或 lottery 固定地址，删除该字段即可启用默认发现。若已按代理配置 lottery.nodes/agents，则保留既有路由。默认的 go-lottery 注册名下应只有一个有效地址。
+- data-center 和 lottery 都从 Redis DB 0 发现。data-center 有多个注册实例时，每条 gRPC 客户端连接随机选择一个，注册消失后重新选择。旧版 `data_center` 固定地址已不参与解析。lottery 默认要求一个有效地址，已有 `lottery.nodes/agents` 路由时继续沿用。
 - 注册地址要能从 Docker 容器访问。两个 Redis 键前缀分别是 `/grpc/registry/go-datacenter/` 和 `/grpc/registry/go-lottery/`。CJS 中的 `data_center_token` 填 Go data-center 进程配置的 `GOGAME_DATA_CENTER_TOKEN`。
 - 比赛签名密钥可以用 openssl rand -hex 32 生成，填一次即可。配置文件里的 services.match.admin_token 是 web-api 调用比赛服务的独立凭证，使用另一个随机值。
 

@@ -16,11 +16,17 @@ import {
   getGogameStorageClient,
 } from "../../../shared/rpc/utils/gogameStorageGrpc.ts";
 
-test("both data-center clients follow Redis leases while retaining their existing client objects", async (t) => {
+test("both data-center channels pick one random Redis node and reselect after its lease disappears", async (t) => {
   const redis = await temporaryRedis(t);
   if (!redis) return;
   const previous = { config: env.config, redis: prodDeps.redis };
-  loadEnv({ env: "prod", data_center_token: "isolated-token", data_center_timeout_ms: 1200 });
+  loadEnv({
+    env: "prod",
+    data_center: "127.0.0.1:1",
+    dataCenter: "127.0.0.1:2",
+    data_center_token: "isolated-token",
+    data_center_timeout_ms: 1200,
+  });
   setProdDeps({ redis });
   t.after(() => {
     closeDataCenterClient();
@@ -85,29 +91,36 @@ test("both data-center clients follow Redis leases while retaining their existin
     45,
   );
   await register(1, first);
+  await register(2, second);
+  // Select the last address in the resolver's sorted list. Round-robin or
+  // always choosing the first address would fail the checks below.
+  t.mock.method(Math, "random", () => 0.99);
+  const selected = String(first) > String(second) ? "first" : "second";
+  const remaining = selected === "first" ? "second" : "first";
   const gateway = await getDataCenterClient();
   const storage = await getGogameStorageClient();
-  assert.equal((await gateway.getValue<{ value: string }>({})).value, "first");
-  assert.deepEqual(await storage.call("probe"), { node: "first", token: "isolated-token" });
-  assert.deepEqual(calls, ["value:first", "storage:first"]);
-  await redis.del(key(1));
-  await register(2, second);
+  for (let i = 0; i < 4; i++) {
+    assert.equal((await gateway.getValue<{ value: string }>({})).value, selected);
+    assert.deepEqual(await storage.call("probe"), { node: selected, token: "isolated-token" });
+  }
+  assert.equal(calls.length, 8);
+  await redis.del(key(selected === "first" ? 1 : 2));
   const deadline = Date.now() + 12000;
   while (Date.now() < deadline) {
-    if ((await gateway.getValue<{ value: string }>({}).catch(() => null))?.value === "second")
+    if ((await gateway.getValue<{ value: string }>({}).catch(() => null))?.value === remaining)
       break;
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
-  assert.equal(calls.at(-1), "value:second");
+  assert.equal(calls.at(-1), "value:" + remaining);
   assert.equal(await getDataCenterClient(), gateway);
   assert.equal(await getGogameStorageClient(), storage);
   for (;;) {
     const result = await storage.call<{ node: string }>("probe").catch(() => null);
-    if (result?.node === "second") break;
+    if (result?.node === remaining) break;
     assert.ok(Date.now() < deadline, "storage client did not adopt the live lease");
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
-  await redis.del(key(2));
+  await redis.del(key(remaining === "first" ? 1 : 2));
   const removalDeadline = Date.now() + 12000;
   while (Date.now() < removalDeadline) {
     try {

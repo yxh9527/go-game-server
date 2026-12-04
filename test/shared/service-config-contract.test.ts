@@ -12,8 +12,7 @@ test("service configuration names native endpoints while opaque extensions and u
     server_port: 11041,
     client_web_port: 4000,
     client_web_workers: "auto",
-    data_center: "127.0.0.1:50051",
-    dataCenter: "127.0.0.1:50052",
+    data_center_service: "go-datacenter",
     data_center_token: "isolated",
     data_center_timeout_ms: "3000",
     lottery: { agents: { 7: "one" }, nodes: { one: "127.0.0.1:50053" } },
@@ -23,9 +22,9 @@ test("service configuration names native endpoints while opaque extensions and u
     admin_agents: [{ agent_id: 7, token: "isolated-agent" }],
     tournament_scheduler: false,
   };
-  const address: string | undefined = config.data_center,
+  const service: string | undefined = config.data_center_service,
     port: number | undefined = config.client_web_port;
-  assert.equal(address, "127.0.0.1:50051");
+  assert.equal(service, "go-datacenter");
   assert.equal(port, 4000);
   assert.equal(resolveLotteryAddress(config.lottery, 7), "127.0.0.1:50053");
   const verify = () => {
@@ -36,8 +35,8 @@ test("service configuration names native endpoints while opaque extensions and u
     void workers;
     // @ts-expect-error Raw manager credentials are interpreted by the existing authorization parser.
     config.admin_agents.map((agent) => agent.agent_id);
-    // @ts-expect-error An internal gRPC address is a string, not an arbitrary nested object.
-    config.data_center = { address: "local" };
+    // @ts-expect-error The Redis registry name is a string.
+    config.data_center_service = { address: "local" };
     // @ts-expect-error Published listen ports retain their numeric settings contract.
     config.server_port = "11041";
   };

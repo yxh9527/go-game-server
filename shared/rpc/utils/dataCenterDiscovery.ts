@@ -72,6 +72,7 @@ function register(grpc: Grpc) {
     private timer?: ReturnType<typeof setInterval>;
     private loading = false;
     private previous = "";
+    private selectedAddress?: string;
     private generation = 0;
     private readonly target: GrpcUri;
     private readonly listener: ResolverListener;
@@ -92,6 +93,7 @@ function register(grpc: Grpc) {
       clearInterval(this.timer);
       this.timer = undefined;
       this.previous = "";
+      this.selectedAddress = undefined;
       this.loading = false;
       this.generation++;
     }
@@ -116,6 +118,16 @@ function register(grpc: Grpc) {
         note = `Multiple Redis registrations for ${service}; expected one write owner`;
       }
       if (this.generation !== generation) return;
+      if (this.target.scheme === scheme) {
+        // Keep one node on this channel while its lease is present. Choose
+        // again for future RPCs when that registration disappears.
+        const selected =
+          endpoints.find(
+            (endpoint) => JSON.stringify(endpoint.addresses) === this.selectedAddress,
+          ) ?? endpoints[Math.floor(Math.random() * endpoints.length)];
+        this.selectedAddress = selected && JSON.stringify(selected.addresses);
+        endpoints = selected ? [selected] : [];
+      }
       this.loading = false;
       const state = JSON.stringify([endpoints, note]);
       if (state !== this.previous && this.listener(statusOrFromValue(endpoints), {}, null, note)) {
@@ -135,8 +147,7 @@ export function redisGrpcTarget(name: string, singleOwner = false): string {
 }
 
 export function dataCenterTarget(): string {
-  const override = (env.config.data_center || env.config.dataCenter || "").trim();
-  return override || redisGrpcTarget(env.config.data_center_service || "go-datacenter");
+  return redisGrpcTarget(env.config.data_center_service || "go-datacenter");
 }
 
 export function redisGrpcChannelOptions(grpc: Grpc, target: string): ChannelOptions {

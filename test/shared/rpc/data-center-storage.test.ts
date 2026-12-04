@@ -14,6 +14,7 @@ import {
   closeGogameStorageClient,
 } from "../../../shared/rpc/utils/gogameStorageGrpc.ts";
 import { createTournaments } from "../../../match/src/tournaments.ts";
+import { useDataCenterRegistration } from "../../fixtures/data-center-registry.ts";
 
 async function fixture(t) {
   const definition = loader.loadSync(
@@ -194,9 +195,9 @@ async function fixture(t) {
       error ? reject(error) : resolve(port),
     ),
   );
+  t.after(useDataCenterRegistration(port));
   const config = {
     env: "prod",
-    data_center: "127.0.0.1:" + port,
     data_center_token: "test-secret",
   } satisfies ServiceConfig;
   Object.defineProperty(config, "mysql", {
@@ -326,7 +327,7 @@ test("production lobby fetches configuration and manager data only through authe
     () => getGogameStorageClient().then((c) => c.call("listRooms")),
     (error: any) => error.status === 403,
   );
-  loadEnv({ env: "prod", data_center: f.config.data_center });
+  loadEnv({ env: "prod" });
   const token = process.env.GOGAME_DATA_CENTER_TOKEN;
   process.env.GOGAME_DATA_CENTER_TOKEN = "test-secret";
   try {

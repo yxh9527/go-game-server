@@ -28,9 +28,8 @@ const common: ServiceConfig = {
   // 百人实例按可信代理固定分配；同代理全部百人玩法共用该实例。
   // 从上一版固定槽位迁移时，原分片总数。保留它以避开以前预留的 roomIndex。
   game_server_legacy_index_count: 2,
-  // 默认从共享 Redis 发现 go-datacenter。只在需要直连时设置地址覆盖。
+  // 从共享 Redis 发现 go-datacenter。
   data_center_service: "go-datacenter",
-  // data_center: "实际主机:端口",
   data_center_token: "",
   redis: {
     host: ["172.21.211.214:6379"],

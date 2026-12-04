@@ -13,6 +13,7 @@ import { closeGogameStorageClient } from "../../../shared/rpc/utils/gogameStorag
 import { GatewayRpcProd } from "../../../shared/rpc/implementations/prod/gatewayRpcProd.ts";
 import { env, loadEnv } from "../../../shared/rpc/env.ts";
 import { rpcAccessFixture } from "../../fixtures/hot-rpc-access.mts";
+import { useDataCenterRegistration } from "../../fixtures/data-center-registry.ts";
 import type {
   DataCenterMethod,
   DataCenterUnaryClient,
@@ -213,9 +214,9 @@ async function fixture(t: TestContext) {
       error ? reject(error) : resolve(value),
     ),
   );
+  t.after(useDataCenterRegistration(port));
   loadEnv({
     env: "prod",
-    data_center: "127.0.0.1:" + port,
     data_center_token: "isolated-gateway-test",
     data_center_timeout_ms: 10000,
   });
