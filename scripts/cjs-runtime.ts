@@ -1,13 +1,17 @@
 import path from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import type { CjsDefinition, CjsManifest, CjsNamespace } from "./cjs-types";
+import { getCallSites } from "node:util";
+import { compileFunction, constants } from "node:vm";
+import type { CjsDefinition, CjsImporter, CjsManifest, CjsNamespace } from "./cjs-types";
 
 const requireModule = createRequire(import.meta.url);
 const manifest: CjsManifest = requireModule("./cjs-manifest.json");
+const extension = manifest.bytecodeTarget ? ".jsc" : ".js";
 const modules = new Set(manifest.modules.map((file) => path.resolve(import.meta.dirname, "..", file)));
 const evaluations = new Map<string, Promise<CjsNamespace>>();
 const waiting = new Map<string, Set<string>>();
+const nativeImporters = new Map<string, CjsImporter>();
 
 function waitsFor(file: string, target: string, seen = new Set<string>()): boolean {
   if (file === target) return true;
@@ -18,31 +22,70 @@ function waitsFor(file: string, target: string, seen = new Set<string>()): boole
   return false;
 }
 
+function resolveLocal(request: string, file: string): string | undefined {
+  const target = path.isAbsolute(request)
+    ? path.normalize(request)
+    : /^(?:\.{1,2}\/|file:)/.test(request)
+      ? fileURLToPath(new URL(request, pathToFileURL(file)))
+      : undefined;
+  if (!target || modules.has(target)) return target;
+  const ext = path.extname(target);
+  const candidate = /^(?:\.ts|\.js|\.jsc)$/.test(ext)
+    ? target.slice(0, -ext.length) + extension
+    : target + extension;
+  if (modules.has(candidate)) return candidate;
+  const index = path.join(target, "index" + extension);
+  if (modules.has(index)) return index;
+}
+
+async function importFrom(
+  file: string,
+  request: string,
+  options?: ImportCallOptions,
+): Promise<CjsNamespace> {
+  const target = resolveLocal(request, file);
+  if (!target) {
+    // Resolve native ESM imports in the caller's module scope, even when the caller is bytecode.
+    let nativeImport = nativeImporters.get(file);
+    if (!nativeImport) {
+      nativeImport = compileFunction("return import(specifier, options)", ["specifier", "options"], {
+        filename: file,
+        importModuleDynamically: constants.USE_MAIN_CONTEXT_DEFAULT_LOADER,
+      }) as CjsImporter;
+      nativeImporters.set(file, nativeImport);
+    }
+    return nativeImport(path.isAbsolute(request) ? pathToFileURL(request).href : request, options);
+  }
+  const dependencies = waiting.get(file);
+  if (!dependencies) return load(target);
+  if (waiting.has(target) && waitsFor(target, file))
+    throw new Error("Cyclic async CommonJS import: " + target);
+  dependencies.add(target);
+  try {
+    return await load(target);
+  } finally {
+    dependencies.delete(target);
+  }
+}
+
+globalThis.importEx = async function <T>(
+  specifier: string | URL,
+  options?: ImportCallOptions,
+  parentFile?: string,
+): Promise<T> {
+  const caller = parentFile ?? getCallSites(2)[1].scriptName;
+  const file = caller.startsWith("file:") ? fileURLToPath(caller) : caller;
+  return importFrom(file, String(specifier), options) as Promise<T>;
+};
+
 async function evaluate(file: string): Promise<CjsNamespace> {
   const definition: CjsDefinition = requireModule(file);
-  const meta = pathToFileURL(file).href;
   waiting.set(file, new Set());
-  async function localImport(specifier: string, options?: ImportCallOptions): Promise<CjsNamespace> {
-    const request = String(specifier);
-    const target = /^(?:\.{1,2}\/|\/|file:)/.test(request)
-      ? fileURLToPath(new URL(request, meta))
-      : undefined;
-    if (!target || !modules.has(target)) return definition.nativeImport(request, options);
-    const dependencies = waiting.get(file);
-    if (!dependencies) return load(target);
-    if (waiting.has(target) && waitsFor(target, file))
-      throw new Error("Cyclic async CommonJS import: " + target);
-    dependencies.add(target);
-    try {
-      return await load(target);
-    } finally {
-      dependencies.delete(target);
-    }
-  }
   try {
     const imports: CjsNamespace[] = [];
-    for (const specifier of definition.imports) imports.push(await localImport(specifier));
-    return await definition.execute(imports, localImport, meta);
+    for (const specifier of definition.imports) imports.push(await importFrom(file, specifier));
+    const dynamic: CjsImporter = (specifier, options) => globalThis.importEx(specifier, options, file);
+    return await definition.execute(imports, dynamic, pathToFileURL(file).href);
   } finally {
     waiting.delete(file);
   }

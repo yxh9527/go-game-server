@@ -2,7 +2,7 @@
 
 全部自动化测试集中在此，目录对应业务服务，不再混在 src 内。
 
-使用 Node.js 24.14.1+。源码、测试和工具为 TypeScript，先运行 npm run typecheck；npm run check 会依次类型检查和完整回归。当前动态游戏/测试替身采用渐进类型，不使用 ts-nocheck 绕过检查。
+使用 Node.js 24.14.1+。`npm run typecheck` 严格检查自有源码，并用 `test/tsconfig.json` 兼容检查测试；新增测试无需登记，不使用 `ts-nocheck` 绕过检查。`npm run check` 会依次类型检查和完整回归。
 
 - 全量：npm test
 - 某服务：npm test --workspace=game-server（hall、match、client-web 同理）

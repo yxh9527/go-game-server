@@ -1,0 +1,22 @@
+#!/bin/sh
+
+case "${1-}" in
+  healthcheck|export-production|validate-deployment)
+    tool="/Server/docker/$1"
+    shift
+    ;;
+  *)
+    echo 'Usage: gogame-tool {healthcheck|export-production|validate-deployment} [args...]' >&2
+    exit 2
+    ;;
+esac
+
+if [ -f "$tool.jsc" ]; then
+  exec node --require /Server/node_modules/bytenode "$tool.jsc" "$@"
+fi
+if [ -f "$tool.js" ]; then
+  exec node "$tool.js" "$@"
+fi
+
+echo "Missing Docker tool: $tool.jsc or $tool.js" >&2
+exit 1

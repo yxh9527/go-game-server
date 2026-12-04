@@ -46,7 +46,7 @@ export function compileSyncCjs(source: string, fileName: string): string {
   const replacements: Record<string, string> = {
     dirname: "__dirname",
     url: 'require("node:url").pathToFileURL(__filename).href',
-    main: "(require.main === module)",
+    main: "(require.main === module || process.mainModule === module)",
   };
   const edits: SourceEdit[] = [];
   visit(parse(js, { ecmaVersion: "latest", sourceType: "module" }), (node) => {
@@ -89,7 +89,7 @@ function boundNames(node: AnyNode | null | undefined, result: string[] = []): st
 export function compileCjs(
   source: string,
   file: string,
-  { root, files }: CjsCompileOptions,
+  { root, files, bytecode }: CjsCompileOptions,
 ): string {
   if (/\.[cm]?ts$/.test(file)) source = stripTypeScriptTypes(source, { mode: "strip" });
   const ast = parse(source, { ecmaVersion: "latest", sourceType: "module" });
@@ -99,6 +99,9 @@ export function compileCjs(
     stars: number[] = [],
     bindings: [string, string][] = [],
     removed = new Set<AnyNode>();
+  let browserSerializers: Set<string> | undefined;
+  const extension = bytecode ? ".jsc" : ".js";
+  const browserSource = bytecode ? path.join(root, "shared/browser-function-source" + extension) : null;
   let prefix = "__gogameCjs";
   while (source.includes(prefix)) prefix += "_";
   const modules = prefix + "Modules",
@@ -110,15 +113,23 @@ export function compileCjs(
   const rewrite = (value: string): string => {
     if (!/^\.{1,2}\//.test(value)) return value;
     const resolved = path.resolve(path.dirname(file), value);
-    if (files.has(resolved + ".ts")) return value + ".cjs";
-    if (files.has(path.join(resolved, "index.ts"))) return value.replace(/\/$/, "") + "/index.cjs";
+    if (files.has(resolved + ".ts")) return value + extension;
+    if (files.has(path.join(resolved, "index.ts")))
+      return value.replace(/\/$/, "") + "/index" + extension;
     return value;
   };
   for (const statement of ast.body) {
     if (statement.type === "ImportDeclaration") {
       removed.add(statement);
-      const index = imports.push(rewrite(statement.source.value as string)) - 1;
+      const specifier = rewrite(statement.source.value as string);
+      const index = imports.push(specifier) - 1;
       for (const item of statement.specifiers) {
+        if (
+          browserSource &&
+          item.type === "ImportSpecifier" &&
+          ((item.imported as Identifier).name ?? (item.imported as Literal).value) === "browserFunctionSource" &&
+          path.resolve(path.dirname(file), specifier) === browserSource
+        ) (browserSerializers ??= new Set()).add(item.local.name);
         if (item.type === "ImportNamespaceSpecifier") {
           bindings.push([item.local.name, `${modules}[${index}]`]);
           continue;
@@ -182,6 +193,35 @@ export function compileCjs(
   }
   visit(ast, (node) => {
     if (removed.has(node)) return false;
+    // V8 cached bytecode does not retain Function#toString source. Embed the stripped browser
+    // function at its serialization site instead of shipping the entire server module as JS.
+    if (
+      node.type === "CallExpression" &&
+      node.callee.type === "Identifier" &&
+      browserSerializers?.has(node.callee.name)
+    ) {
+      const [argument] = node.arguments;
+      let browserText: string | undefined;
+      if (node.arguments.length === 1 && argument.type === "Identifier") {
+        for (const statement of ast.body) {
+          const declaration =
+            statement.type === "ExportNamedDeclaration" || statement.type === "ExportDefaultDeclaration"
+              ? statement.declaration
+              : statement;
+          if (declaration?.type === "FunctionDeclaration" && declaration.id?.name === argument.name) {
+            browserText = source.slice(declaration.start, declaration.end);
+            break;
+          }
+        }
+      }
+      if (browserText === undefined) throw new Error("Expected a local browser function declaration in " + file);
+      edits.push({
+        start: node.start,
+        end: node.end,
+        text: JSON.stringify(browserText),
+      });
+      return false;
+    }
     if (node.type === "ImportExpression") {
       edits.push({ start: node.start, end: node.start + 6, text: dynamic });
       const specifier = node.source;
@@ -216,9 +256,8 @@ export function compileCjs(
         `for(const key of Object.keys(${modules}[${index}]))if(key!=='default'&&!Object.hasOwn(${namespace},key))Object.defineProperty(${namespace},key,{enumerable:true,get:()=>${modules}[${index}][key]});`,
     )
     .join("\n");
-  const outputFile = file.slice(0, -3) + ".cjs";
   let runtime = path
-    .relative(path.dirname(outputFile), path.join(root, "shared/cjs-runtime.cjs"))
+    .relative(path.dirname(file), path.join(root, "shared/cjs-runtime" + extension))
     .replaceAll("\\", "/");
   if (!runtime.startsWith(".")) runtime = "./" + runtime;
   // PM2 and its cluster workers require the boot entry instead of making it the Node main module.
@@ -226,8 +265,9 @@ export function compileCjs(
   const entryCondition =
     path.basename(file) === "boot.ts"
       ? `module.parent?.filename!==require.resolve(${runtimeSpecifier})`
-      : "require.main===module";
+      : "require.main===module||process.mainModule===module";
   // The getter scope preserves live imports while lexical scopes in the strict
   // body still handle parameter shadowing and shorthand properties naturally.
-  return `module.exports={imports:${JSON.stringify(imports)},nativeImport:(specifier,options)=>import(specifier,options),execute:function(${modules},${dynamic},${meta}){\nconst ${scope}=Object.create(null);Object.defineProperties(${scope},{${importGetters}});\nwith(${scope})return (async function(){"use strict";\n${body}\nconst ${namespace}=Object.create(null);Object.defineProperties(${namespace},{${descriptors}});\n${starExports}\nObject.defineProperty(${namespace},Symbol.toStringTag,{value:"Module"});return Object.freeze(${namespace});\n}).call(undefined);\n}};\nif(${entryCondition})require(${runtimeSpecifier}).start(__filename);\n`;
+  const factory = `module.exports={imports:${JSON.stringify(imports)},execute:function(${modules},${dynamic},${meta}){\nconst ${scope}=Object.create(null);Object.defineProperties(${scope},{${importGetters}});\nwith(${scope})return (async function(){"use strict";\n${body}\nconst ${namespace}=Object.create(null);Object.defineProperties(${namespace},{${descriptors}});\n${starExports}\nObject.defineProperty(${namespace},Symbol.toStringTag,{value:"Module"});return Object.freeze(${namespace});\n}).call(undefined);\n}};\n`;
+  return factory + `if(${entryCondition})require(${runtimeSpecifier}).start(__filename);\n`;
 }

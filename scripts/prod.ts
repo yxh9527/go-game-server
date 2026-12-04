@@ -7,9 +7,17 @@ const root = path.resolve(path.dirname(filename), "..");
 const services = new Set<string>(["hall", "game-server", "match", "client-web"]);
 const [service, ...args] = process.argv.slice(2);
 if (!services.has(service!))
-  throw new Error("Usage: node scripts/prod.ts hall|game-server|match|client-web [--config path]");
-const entry = path.join(root, service!, "src", "boot" + path.extname(filename));
-const loader = filename.endsWith(".ts") ? ["--import", "tsx"] : [];
+  throw new Error(
+    `Usage: node ${path.relative(root, filename)} hall|game-server|match|client-web [--config path]`,
+  );
+const extension = path.extname(filename);
+const entry = path.join(root, service!, "src", "boot" + extension);
+const loader =
+  extension === ".ts"
+    ? ["--import", "tsx"]
+    : extension === ".jsc"
+      ? ["--require", path.join(root, "ecosystem.config.cjs")]
+      : [];
 const child = spawn(process.execPath, [...loader, entry, ...args], {
   cwd: root,
   env: { ...process.env, NODE_ENV: "production", GOGAME_ENV: "prod", IS_DEV: "0" },

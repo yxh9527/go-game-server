@@ -1,6 +1,6 @@
 # TypeScript 类型质量盘点
 
-运行 `npm run audit:types` 查看，运行 `npm run audit:types -- --write` 更新本文。统计以 TypeScript 编译器实际推断为准，覆盖根 tsconfig 中的自有源码。
+下表为历史盘点快照。运行 `npm run audit:types` 查看当前结果，运行 `npm run audit:types -- --write` 更新本文。统计按源码和测试各自的 TypeScript 配置推断；两边共用的源码按严格配置统计一次。
 
 未标注参数不一定有问题：回调可以从调用位置正确推断类型。any 参数则表示该参数当前失去类型约束，包括显式 any 和推断出的 any。此表不统计所有局部变量、返回值以及对象内部字段中的 any，因此不能用它证明某个模块已完成严格类型迁移。
 
@@ -50,8 +50,8 @@
 
 ## 当前边界与剩余工作
 
-- 全仓仍是渐进检查，不能称为完整严格 TypeScript。旧 ExtensionFields/RoomState/PlayerSession 的 any 扩展、资金及比赛状态、各游戏内部成员和协议适配仍需逐个收紧。
-- tsconfig.strict-core.json 已纳入 npm run typecheck 和生产构建。严格检查包括基础合同、德州/炸金花/牛牛/三公/十三水/21点/麻将牌型、三公/十三水/麻将结算辅助、麻将配置、比赛排期/奖励/状态/定时器、大厅人数计算及浏览器地址配置；它不代表整个 game-server、hall 或 match 已开启 strict。
+- `npm run typecheck` 先严格检查自有源码，再按 `test/tsconfig.json` 兼容检查测试；新增文件不需要更新清单。
+- strict 不禁止显式 any；旧 ExtensionFields/RoomState/PlayerSession 的 any 扩展与动态协议边界仍需按实际合同收紧。
 
 ## 历史迁移记录
 

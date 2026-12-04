@@ -16,7 +16,7 @@ x-node: &node
     - "host.docker.internal:host-gateway"
   # Host deployment path: change /opt/gogame/production in the seven sources below.
   # Service settings are read from the mounted ecosystem.config.cjs; no .env needed.
-  # Mount subdirectories to preserve /Server/node_modules from the image.
+  # Mount subdirectories to preserve /Server/node_modules and /Server/docker from the image.
   volumes:
     - type: bind
       source: /opt/gogame/production/hall
@@ -81,7 +81,7 @@ services:
       - "0.0.0.0:11045:11045"
     healthcheck:
       <<: *health
-      test: ["CMD", "node", "/usr/local/lib/gogame-healthcheck.cjs", "game-server"]
+      test: ["CMD", "/usr/local/bin/gogame-tool", "healthcheck", "game-server"]
 
   game-server-2:
     <<: *node
@@ -92,7 +92,7 @@ services:
       - "0.0.0.0:11046:11045"
     healthcheck:
       <<: *health
-      test: ["CMD", "node", "/usr/local/lib/gogame-healthcheck.cjs", "game-server"]
+      test: ["CMD", "/usr/local/bin/gogame-tool", "healthcheck", "game-server"]
 
   game-server-3:
     <<: *node
@@ -103,7 +103,7 @@ services:
       - "0.0.0.0:11047:11045"
     healthcheck:
       <<: *health
-      test: ["CMD", "node", "/usr/local/lib/gogame-healthcheck.cjs", "game-server"]
+      test: ["CMD", "/usr/local/bin/gogame-tool", "healthcheck", "game-server"]
 
   game-server-4:
     <<: *node
@@ -114,7 +114,7 @@ services:
       - "0.0.0.0:11048:11045"
     healthcheck:
       <<: *health
-      test: ["CMD", "node", "/usr/local/lib/gogame-healthcheck.cjs", "game-server"]
+      test: ["CMD", "/usr/local/bin/gogame-tool", "healthcheck", "game-server"]
 
   match:
     <<: *node
@@ -133,7 +133,7 @@ services:
         condition: service_healthy
     healthcheck:
       <<: *health
-      test: ["CMD", "node", "/usr/local/lib/gogame-healthcheck.cjs", "match"]
+      test: ["CMD", "/usr/local/bin/gogame-tool", "healthcheck", "match"]
 
   client-web:
     <<: *node
@@ -143,7 +143,7 @@ services:
       - "0.0.0.0:4000:4000"
     healthcheck:
       <<: *health
-      test: ["CMD", "node", "/usr/local/lib/gogame-healthcheck.cjs", "client-web"]
+      test: ["CMD", "/usr/local/bin/gogame-tool", "healthcheck", "client-web"]
 
   hall:
     <<: *node
@@ -164,7 +164,7 @@ services:
         condition: service_healthy
     healthcheck:
       <<: *health
-      test: ["CMD", "node", "/usr/local/lib/gogame-healthcheck.cjs", "hall"]
+      test: ["CMD", "/usr/local/bin/gogame-tool", "healthcheck", "hall"]
 
 networks:
   gogame:

@@ -14,11 +14,6 @@ interface FileCounts extends Counts {
 }
 
 const root = process.cwd();
-const config = ts.readConfigFile(path.join(root, "tsconfig.json"), ts.sys.readFile);
-if (config.error) throw new Error(ts.flattenDiagnosticMessageText(config.error.messageText, "\n"));
-const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root);
-const program = ts.createProgram(parsed.fileNames, parsed.options);
-const checker = program.getTypeChecker();
 const groups = new Map<string, Counts>();
 const files: FileCounts[] = [];
 const empty = (): Counts => ({
@@ -28,26 +23,43 @@ const empty = (): Counts => ({
   anyParameters: 0,
   explicitAny: 0,
 });
-for (const source of program.getSourceFiles()) {
-  const relative = path.relative(root, source.fileName).replaceAll("\\", "/");
-  if (source.isDeclarationFile || relative.startsWith("../") || relative.includes("node_modules/"))
-    continue;
-  const counts: FileCounts = { file: relative, ...empty(), files: 1 };
-  const visit = (node: ts.Node): void => {
-    if (ts.isParameter(node)) {
-      counts.parameters++;
-      if (!node.type) counts.unannotatedParameters++;
-      if (checker.getTypeAtLocation(node).flags & ts.TypeFlags.Any) counts.anyParameters++;
-    }
-    if (node.kind === ts.SyntaxKind.AnyKeyword) counts.explicitAny++;
-    ts.forEachChild(node, visit);
-  };
-  visit(source);
-  files.push(counts);
-  const group = relative.includes("/") ? relative.split("/")[0]! : "(root)";
-  const total = groups.get(group) ?? empty();
-  for (const key of Object.keys(total) as (keyof Counts)[]) total[key] += counts[key];
-  groups.set(group, total);
+const seen = new Set<string>();
+const throwDiagnostic = (diagnostic: ts.Diagnostic): never => {
+  throw new Error(ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"));
+};
+for (const project of ["tsconfig.json", "test/tsconfig.json"]) {
+  const config = ts.getParsedCommandLineOfConfigFile(
+    path.join(root, project),
+    {},
+    { ...ts.sys, onUnRecoverableConfigFileDiagnostic: throwDiagnostic },
+  );
+  if (!config) throw new Error(`Cannot read ${project}`);
+  if (config.errors.length) throwDiagnostic(config.errors[0]);
+  const program = ts.createProgram(config.fileNames, config.options);
+  const checker = program.getTypeChecker();
+  for (const source of program.getSourceFiles()) {
+    if (source.isDeclarationFile) continue;
+    const relative = path.relative(root, source.fileName).replaceAll("\\", "/");
+    if (relative.startsWith("../") || relative.includes("node_modules/") || seen.has(relative))
+      continue;
+    seen.add(relative);
+    const counts: FileCounts = { file: relative, ...empty(), files: 1 };
+    const visit = (node: ts.Node): void => {
+      if (ts.isParameter(node)) {
+        counts.parameters++;
+        if (!node.type) counts.unannotatedParameters++;
+        if (checker.getTypeAtLocation(node).flags & ts.TypeFlags.Any) counts.anyParameters++;
+      }
+      if (node.kind === ts.SyntaxKind.AnyKeyword) counts.explicitAny++;
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+    files.push(counts);
+    const group = relative.includes("/") ? relative.split("/")[0]! : "(root)";
+    const total = groups.get(group) ?? empty();
+    for (const key of Object.keys(total) as (keyof Counts)[]) total[key] += counts[key];
+    groups.set(group, total);
+  }
 }
 
 const report = {
@@ -63,7 +75,7 @@ if (process.argv.includes("--json")) {
   const lines = [
     "# TypeScript 类型质量盘点",
     "",
-    "运行 `npm run audit:types` 查看，运行 `npm run audit:types -- --write` 更新本文。统计以 TypeScript 编译器实际推断为准，覆盖根 tsconfig 中的自有源码。",
+    "运行 `npm run audit:types` 查看，运行 `npm run audit:types -- --write` 更新本文。统计按源码和测试各自的 TypeScript 配置推断；两边共用的源码按严格配置统计一次。",
     "",
     "未标注参数不一定有问题：回调可以从调用位置正确推断类型。any 参数则表示该参数当前失去类型约束，包括显式 any 和推断出的 any。此表不统计所有局部变量、返回值以及对象内部字段中的 any，因此不能用它证明某个模块已完成严格类型迁移。",
     "",
@@ -84,8 +96,8 @@ if (process.argv.includes("--json")) {
     "",
     "## 当前边界与剩余工作",
     "",
-    "- 全仓仍是渐进检查，不能称为完整严格 TypeScript。旧 ExtensionFields/RoomState/PlayerSession 的 any 扩展、资金及比赛状态、各游戏内部成员和协议适配仍需逐个收紧。",
-    "- tsconfig.strict-core.json 已纳入 npm run typecheck 和生产构建。严格检查包括基础合同、德州/炸金花/牛牛/三公/十三水/21点/麻将牌型、三公/十三水/麻将结算辅助、麻将配置、比赛排期/奖励/状态/定时器、大厅人数计算及浏览器地址配置；它不代表整个 game-server、hall 或 match 已开启 strict。",
+    "- `npm run typecheck` 先严格检查自有源码，再按 `test/tsconfig.json` 兼容检查测试；新增文件不需要更新清单。",
+    "- strict 不禁止显式 any；旧 ExtensionFields/RoomState/PlayerSession 的 any 扩展与动态协议边界仍需按实际合同收紧。",
     "",
     "## 历史迁移记录",
     "",

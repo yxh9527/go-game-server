@@ -15,7 +15,7 @@ Docker 默认始终使用线上模式：NODE_ENV=production、GOGAME_ENV=prod、
 | [compose.yaml](../compose.yaml) | 宿主机挂载路径、端口映射、镜像 tag、Node/PM2 构建版本 |
 | 宿主机生产目录下的 ecosystem.config.cjs | 四个服务全部业务配置、后端地址、凭证、公开 URL、worker 数 |
 
-源码配置主体是 [ecosystem.config.ts](../ecosystem.config.ts)，根目录 `ecosystem.config.cjs` 仅为 PM2 兼容入口。构建导出独立的生产 `ecosystem.config.cjs`，线上仍挂载该 `.cjs` 文件。不能拿源码配置或薄入口覆盖生产配置：生产入口为 `boot.cjs`，不依赖 TypeScript 源文件。
+源码配置主体是 [ecosystem.config.ts](../ecosystem.config.ts)，根目录 `ecosystem.config.cjs` 仅为 PM2 兼容入口。构建导出独立的生产 `ecosystem.config.cjs`，线上仍挂载该文件。不能拿源码配置或薄入口覆盖生产配置：生产服务从实际包的 `src/boot.jsc` 或 `src/boot.js` 启动，不依赖 TypeScript 源文件。
 
 ## 1. 网络与端口
 
@@ -54,7 +54,7 @@ compose.yaml 的 x-node.volumes 已配置七项挂载，四个服务共同继承
 
 修改宿主机部署位置时，统一替换七个 source 的 `/opt/gogame/production` 前缀。Windows Docker Desktop 使用实际可共享的绝对路径，例如 `D:/deploy/gogame`。
 
-挂载为只读，容器读取宿主机发布的文件。没有整体挂载 /Server，镜像中 /Server/node_modules 不会被宿主机目录覆盖。目录内必须是配套编译后的生产包；缺少挂载源直接报错，不会创建空目录冒充代码/配置。运行账号 UID 10001 需要读取文件和遍历目录。
+挂载为只读，容器读取宿主机发布的文件。不要整体挂载 `/Server`：`/Server/node_modules` 和 `/Server/docker` 都由镜像提供，不由宿主机覆盖。目录内必须是配套编译后的生产包；缺少挂载源直接报错，不会创建空目录冒充代码/配置。运行账号 UID 10001 需要读取文件和遍历目录。
 
 ## 3. 首次构建和导出
 
@@ -71,13 +71,17 @@ docker compose config --quiet
 docker compose build hall
 ```
 
+默认构建 JSC 字节码，除原样保留的 `static/` 外不输出 `.js` 文件；`ecosystem.config.cjs` 仍可编辑。需要纯 JS 包时用 `docker compose build --build-arg GOGAME_SERVER_FORMAT=js hall`。该参数只控制镜像内的构建产物，不用于运行时。容器始终从 `ecosystem.config.cjs` 启动，按实际部署包的 `shared/cjs-manifest.json` 选择 JS 或 JSC 入口；镜像内置产物与宿主机挂载产物均支持。切换格式时使用同一构建导出的完整挂载包，不要混用不同构建的服务目录与 `shared/`。JSC 要求构建与运行的 Node.js、V8、操作系统及 CPU 架构一致。
+
+健康检查、导出和部署验证统一通过 `/usr/local/bin/gogame-tool` 执行。命令按镜像自带的 `/Server/docker` 文件选择执行格式，与宿主机挂载的服务格式无关。
+
 四服务复用镜像 `gogame-node:production`。首次导出到空的宿主机目录（使用 Linux 示例路径）：
 
 ```sh
 sudo mkdir -p /opt/gogame/production
-docker run --rm --user 0 --entrypoint node \
+docker run --rm --user 0 --entrypoint /usr/local/bin/gogame-tool \
   --mount type=bind,source=/opt/gogame/production,target=/export \
-  gogame-node:production /usr/local/lib/gogame-export.cjs
+  gogame-node:production export-production
 ```
 
 导出辅助容器完成即退出，不连接业务后端、不运行 PM2、不复制 node_modules。非空目录拒绝导出，已有线上生产包不要覆盖。修改了挂载路径或镜像 tag 时同步替换命令。Windows 使用 PowerShell 创建实际宿主机目录，并将 `--mount` 的 source 替换为它的绝对路径。
@@ -172,10 +176,10 @@ docker compose logs -f --tail=100 hall
 docker compose logs --tail=100 game-server-1 game-server-2 game-server-3 game-server-4
 docker compose logs --tail=100 match
 docker compose logs --tail=100 client-web
-docker compose exec hall node /usr/local/lib/gogame-healthcheck.cjs hall
-docker compose exec game-server-1 node /usr/local/lib/gogame-healthcheck.cjs game-server
+docker compose exec hall /usr/local/bin/gogame-tool healthcheck hall
+docker compose exec game-server-1 /usr/local/bin/gogame-tool healthcheck game-server
 
-docker compose exec hall node /usr/local/lib/gogame-validate.cjs /Server
+docker compose exec hall /usr/local/bin/gogame-tool validate-deployment /Server
 
 docker compose port game-server-1 11045  # 宿主机 11045
 docker compose port game-server-2 11045  # 宿主机 11046

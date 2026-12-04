@@ -34,7 +34,12 @@ COPY game-server/package.json ./game-server/package.json
 RUN npm ci
 COPY . .
 # Emit the existing production bundle; source files stay out of the final image.
-RUN npm run build:prod
+ARG GOGAME_SERVER_FORMAT=jsc
+RUN case "$GOGAME_SERVER_FORMAT" in \
+      js) npm run build:prodJs ;; \
+      jsc) npm run build:prod ;; \
+      *) echo "Unsupported GOGAME_SERVER_FORMAT: $GOGAME_SERVER_FORMAT" >&2; exit 1 ;; \
+    esac
 
 FROM node-base AS runtime
 WORKDIR /Server
@@ -45,11 +50,10 @@ RUN useradd --uid 10001 --user-group --create-home --shell /bin/bash gogame \
     && npm install --global pm2@${PM2_VERSION}
 COPY --from=builder --chown=gogame:gogame /build/dist/production/ ./
 RUN npm ci --omit=dev && chown -R gogame:gogame /Server
-COPY --from=builder --chown=gogame:gogame /build/dist/production/docker/healthcheck.cjs /usr/local/lib/gogame-healthcheck.cjs
-COPY --from=builder --chown=gogame:gogame /build/dist/production/docker/export-production.cjs /usr/local/lib/gogame-export.cjs
-COPY --from=builder --chown=gogame:gogame /build/dist/production/docker/validate-deployment.cjs /usr/local/lib/gogame-validate.cjs
+COPY --chmod=755 docker/gogame-tool /usr/local/bin/gogame-tool
 ENV NODE_ENV=production GOGAME_ENV=prod IS_DEV=0 GOGAME_DOCKER=1
 USER gogame
 # Compose selects exactly one application per Node container with --only.
+# The mounted bundle's launcher and shared/cjs-manifest.json select JS or JSC.
 ENTRYPOINT ["pm2-runtime"]
 CMD ["start", "ecosystem.config.cjs", "--only", "gogame-hall"]

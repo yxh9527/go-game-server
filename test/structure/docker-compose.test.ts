@@ -79,24 +79,24 @@ test("Compose publishes four independent game-server instances with the shared b
     assert.equal(app.stop_grace_period, "25s");
     assert.deepEqual(app.healthcheck.test, [
       "CMD",
-      "node",
-      "/usr/local/lib/gogame-healthcheck.cjs",
+      "/usr/local/bin/gogame-tool",
+      "healthcheck",
       service.startsWith("game-server-") ? "game-server" : service,
     ]);
     assert.equal(app.image, compose.services.hall.image);
     const targets = app.volumes.map((volume) => volume.target).sort();
-    assert.deepEqual(targets, [
-      "/Server/client-web",
-      "/Server/ecosystem.config.cjs",
-      "/Server/game-server",
-      "/Server/hall",
-      "/Server/match",
-      "/Server/shared",
-      "/Server/static",
-    ]);
-    assert.ok(
-      !targets.includes("/Server") && !targets.includes("/Server/node_modules"),
-      "host mounts must not hide installed dependencies",
+    assert.deepEqual(
+      targets,
+      [
+        "/Server/client-web",
+        "/Server/ecosystem.config.cjs",
+        "/Server/game-server",
+        "/Server/hall",
+        "/Server/match",
+        "/Server/shared",
+        "/Server/static",
+      ],
+      "host mounts must not hide image dependencies or Docker tools",
     );
     for (const volume of app.volumes) {
       assert.ok(volume.source.startsWith("/opt/gogame/production/"));

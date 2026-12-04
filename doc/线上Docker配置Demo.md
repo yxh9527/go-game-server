@@ -9,7 +9,7 @@
 | Docker 镜像 | `gogame-node:production` |
 | 对外域名示例 | `game.example.com` |
 
-容器运行生产包中的 **`.cjs`**。源码用于构建镜像。部署时编辑导出的 `/opt/gogame/production/ecosystem.config.cjs`，Compose 将它作为 `/Server/ecosystem.config.cjs` 挂载给 PM2。gogame 的业务配置集中在这份文件，Docker 无需另外创建 `.env`。
+容器由 PM2 读取生产包的 `ecosystem.config.cjs`，按 `shared/cjs-manifest.json` 运行 JSC 字节码或纯 JS。源码用于构建镜像。部署时编辑导出的 `/opt/gogame/production/ecosystem.config.cjs`，Compose 将它作为 `/Server/ecosystem.config.cjs` 挂载给 PM2。gogame 的业务配置集中在这份文件，Docker 无需另外创建 `.env`。
 
 ## 1. 补齐资源并构建镜像
 
@@ -48,7 +48,7 @@
   prod=/opt/gogame/production
   mkdir -p "$prod"
   mount_arg="type=bind,source=$prod,target=/export"
-  docker run --rm --user 0 --entrypoint node --mount "$mount_arg" gogame-node:production /usr/local/lib/gogame-export.cjs
+  docker run --rm --user 0 --entrypoint /usr/local/bin/gogame-tool --mount "$mount_arg" gogame-node:production export-production
   test -s "$prod/ecosystem.config.cjs"
   chown -R 10001:10001 "$prod"
 )
@@ -128,10 +128,15 @@ GOGAME_ADMIN_TOKEN=<与 services.match.admin_token 一致>
   cd /root/games/go/game-server
   prod=/opt/gogame/production
 
-  for file in ecosystem.config.cjs hall/src/boot.cjs match/src/boot.cjs \
-    client-web/src/boot.cjs game-server/src/boot.cjs shared/cjs-runtime.cjs \
+  for file in ecosystem.config.cjs shared/cjs-manifest.json \
     static/hall/21/0/index.html static/client/2.0.1279/index.html; do
     test -s "$prod/$file" || { echo "生产包缺少：$prod/$file" >&2; exit 1; }
+  done
+  for entry in hall/src/boot match/src/boot client-web/src/boot game-server/src/boot shared/cjs-runtime; do
+    test -s "$prod/$entry.jsc" || test -s "$prod/$entry.js" || {
+      echo "生产包缺少：$prod/$entry.jsc 或 $prod/$entry.js" >&2
+      exit 1
+    }
   done
 
   docker compose up -d --no-build --wait --wait-timeout 180
@@ -151,7 +156,7 @@ for port in 11041 11142 11143 11144; do
   printf '\n'
 done
 curl -fsSI http://127.0.0.1:4000/2.0.1279/
-docker compose exec -T hall node /usr/local/lib/gogame-validate.cjs /Server
+docker compose exec -T hall /usr/local/bin/gogame-tool validate-deployment /Server
 ```
 
 大厅、比赛、四个游戏服的健康响应应显示 `env=prod`，游戏服应显示 `wallet=online`。最后一条命令检查公开大厅、资源、Redis 实例目录以及四个游戏服的主 WS 和 `/hundred` 心跳。再用正式 open-api 登录链接走一次大厅进房，并在 NewAdminclient 选择代理查看比赛列表。

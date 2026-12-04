@@ -54,7 +54,7 @@ Docker 默认启动四个 game-server。普通棋牌按桌承载，单场比赛�
 
 不要删除历史房号、资金、会话或比赛键。动态目录模式不再要求清除旧 `gogame:game-server-topology:v1` 指纹，该键只约束仍使用旧模式的进程。首次升级后，后续增容才可以按下一节在线进行。
 
-构建、挂载、PM2 启动见 [Docker部署](Docker部署.md)。镜像与挂载包使用相同 Node.js 24.14.1 编译、运行，业务使用 `.cjs`。
+构建、挂载、PM2 启动见 [Docker部署](Docker部署.md)。挂载的各服务目录、`shared/` 和 `ecosystem.config.cjs` 应来自同一个生产包，容器按该包的清单启动 JS 或 JSC；JSC 的构建与运行必须使用相同的 Node.js、V8、操作系统及 CPU 架构。
 
 ## 4. 在线增容
 
@@ -151,7 +151,7 @@ Compose 当前日志策略每容器最多约 100MB（20MB × 5），需要长期
 npm test
 node --import tsx --test test/shared/game-server-directory.test.ts test/game-server/directory-room-pool.test.ts test/match/distributed-tables.test.ts test/hall/distributed-room-route.test.ts
 node --import tsx test/performance/game-server-load.ts --instances=2 --clients=128 --seconds=5 --output=load-result.json
-docker compose exec hall node /usr/local/lib/gogame-validate.cjs /Server
+docker compose exec hall /usr/local/bin/gogame-tool validate-deployment /Server
 ```
 
 Redis 集成测试启动全新、仅回环监听且不持久化的临时 Redis，从不连接业务 Redis；需安装 redis-server 或通过 `GOGAME_TEST_REDIS_SERVER` 指向测试程序，否则会明确 skip。Windows 本次使用 Microsoft 存档版 3.0.504 验证实际 Lua/租约/原子序列，生产 Redis 版本仍需在部署环境验证。

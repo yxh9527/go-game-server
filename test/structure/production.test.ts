@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { createRequire } from "node:module";
 import { buildProduction, isProductionPath } from "../../scripts/build-prod";
+import type { CjsManifest } from "../../scripts/cjs-types";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 test("business trees contain no tests or static cache imports", async () => {
@@ -50,13 +51,48 @@ test("production filter excludes development files but retains runtime caches an
   }
 });
 
-test("actual production bundle loads without test/cache and never falls back to dev", async () => {
-  const outputDir = path.join(root, "dist", "test-production-" + process.pid);
+function npmEntryArgs(script: string) {
+  const [command, ...args] = script.split(" ");
+  assert.equal(command, "node");
+  return args;
+}
+
+async function checkProductionBundle(bytecode: boolean) {
+  const outputDir = path.join(root, `dist/test-production-${bytecode ? "jsc" : "js"}-${process.pid}`);
   try {
-    await buildProduction({ outputDir, includeStatic: false });
+    await buildProduction({ outputDir, includeStatic: false, ...(!bytecode && { bytecode: false }) });
     const manifest = JSON.parse(
       await fs.readFile(path.join(outputDir, "build-manifest.json"), "utf8"),
     );
+    const runtimeManifestFile = path.join(outputDir, "shared/cjs-manifest.json");
+    const runtimeManifest: CjsManifest = JSON.parse(await fs.readFile(runtimeManifestFile, "utf8"));
+    assert.equal(Boolean(runtimeManifest.bytecodeTarget), bytecode);
+    const suffix = runtimeManifest.bytecodeTarget ? "jsc" : "js";
+    const outputFiles = new Set<string>();
+    const forbidden = bytecode ? /\.(?:[cm]?js|[cm]?ts)$/ : /\.(?:[cm]js|[cm]?ts|jsc)$/;
+    for (const entry of await fs.readdir(outputDir, { recursive: true, withFileTypes: true })) {
+      if (entry.isDirectory()) continue;
+      const file = path
+        .relative(outputDir, path.join(entry.parentPath, entry.name))
+        .replaceAll("\\", "/");
+      outputFiles.add(file);
+      if (file !== "ecosystem.config.cjs" && !file.startsWith("static/")) {
+        assert.doesNotMatch(file, forbidden);
+      }
+    }
+    for (const file of runtimeManifest.modules) {
+      assert.ok(file.endsWith(`.${suffix}`) && outputFiles.has(file), file);
+    }
+    assert.ok(runtimeManifest.modules.includes(`game-server/src/create-handler.${suffix}`));
+    for (const file of [
+      "scripts/prod",
+      "shared/cjs-runtime",
+      "docker/healthcheck",
+      "docker/export-production",
+      "docker/validate-deployment",
+    ]) {
+      assert.ok(outputFiles.has(`${file}.${suffix}`), file);
+    }
     assert.ok(manifest.files.every(isProductionPath));
     assert.equal(
       manifest.files.some((file) => file.startsWith("cache/") || file.startsWith("test/")),
@@ -64,11 +100,16 @@ test("actual production bundle loads without test/cache and never falls back to 
     );
     assert.ok(manifest.files.includes("ecosystem.config.cjs"));
     assert.ok(manifest.files.includes(".npmrc"), "npm 12 must allow the pinned root tarball");
+    const ecosystemFile = path.join(outputDir, "ecosystem.config.cjs");
     const previousDockerMode = process.env.GOGAME_DOCKER;
-    process.env.GOGAME_DOCKER = "1";
-    const ecosystem = createRequire(import.meta.url)(path.join(outputDir, "ecosystem.config.cjs"));
-    if (previousDockerMode === undefined) delete process.env.GOGAME_DOCKER;
-    else process.env.GOGAME_DOCKER = previousDockerMode;
+    let ecosystem;
+    try {
+      process.env.GOGAME_DOCKER = "1";
+      ecosystem = createRequire(import.meta.url)(ecosystemFile);
+    } finally {
+      if (previousDockerMode === undefined) delete process.env.GOGAME_DOCKER;
+      else process.env.GOGAME_DOCKER = previousDockerMode;
+    }
     const names = ecosystem.apps.map((app) => app.name);
     assert.deepEqual(
       names.filter((name) => name.startsWith("gogame-game-server-")),
@@ -88,7 +129,8 @@ test("actual production bundle loads without test/cache and never falls back to 
       const service = app.name.startsWith("gogame-game-server-")
         ? "game-server"
         : app.name.slice("gogame-".length);
-      assert.equal(app.script, path.join(outputDir, service, "src/boot.cjs"));
+      assert.equal(app.script, path.join(outputDir, service, `src/boot.${suffix}`));
+      assert.deepEqual(app.node_args ?? [], bytecode ? ["--require", ecosystemFile] : []);
       await fs.access(app.script);
       assert.equal(app.exec_mode, "fork");
       assert.equal(app.instances, 1);
@@ -108,10 +150,6 @@ test("actual production bundle loads without test/cache and never falls back to 
       false,
     );
     assert.equal(manifest.serverFormat, "commonjs-async-factory");
-    assert.equal(
-      manifest.files.some((file) => !file.startsWith("static/") && /\.m?js$/.test(file)),
-      false,
-    );
     for (const service of ["hall", "client-web", "game-server", "match"]) {
       const app =
         ecosystem.apps.find((item) => item.name === `gogame-${service}`) ||
@@ -133,31 +171,46 @@ test("actual production bundle loads without test/cache and never falls back to 
       }
     }
     const pkg = JSON.parse(await fs.readFile(path.join(outputDir, "package.json"), "utf8"));
+    assert.equal(pkg.type, "commonjs");
     assert.equal(pkg.scripts.dev, undefined);
     assert.equal(pkg.scripts.test, undefined);
     for (const service of pkg.workspaces) {
-      const args = pkg.scripts[service].split(" ");
-      assert.equal(args.shift(), "node");
-      // Reach the service's own argument handling without contacting Redis or data-center.
-      const launch = spawnSync(process.execPath, [...args, "--config"], {
-        cwd: outputDir,
-        encoding: "utf8",
-        timeout: 5000,
-        windowsHide: true,
-      });
-      assert.equal(launch.status, 1, launch.stderr || launch.error?.message);
-      assert.match(launch.stderr, /--config requires a file path/);
-      assert.ok(launch.stderr.includes(path.join(outputDir, service, "src", "boot.cjs")));
+      const workspaceDir = path.join(outputDir, service);
+      const workspace = JSON.parse(await fs.readFile(path.join(workspaceDir, "package.json"), "utf8"));
+      assert.equal(workspace.type, "commonjs");
+      for (const [cwd, script] of [
+        [outputDir, pkg.scripts[service]],
+        [workspaceDir, workspace.scripts.start],
+      ]) {
+        // Reach the service's own argument handling without contacting Redis or data-center.
+        const launch = spawnSync(process.execPath, [...npmEntryArgs(script), "--config"], {
+          cwd,
+          encoding: "utf8",
+          timeout: 5000,
+          windowsHide: true,
+        });
+        assert.equal(launch.status, 1, launch.stderr || launch.error?.message);
+        assert.match(launch.stderr, /--config requires a file path/);
+        assert.ok(launch.stderr.includes(path.join(workspaceDir, "src", `boot.${suffix}`)));
+      }
     }
     const lock = JSON.parse(await fs.readFile(path.join(outputDir, "package-lock.json"), "utf8"));
     assert.deepEqual(lock.packages[""].workspaces, pkg.workspaces);
     for (const service of pkg.workspaces) assert.ok(lock.packages[service]);
-    for (const file of ["static/hall/21/0/index.html", "static/client/2.0.1279/index.html"]) {
-      await fs.mkdir(path.dirname(path.join(outputDir, file)), { recursive: true });
-      await fs.writeFile(
-        path.join(outputDir, file),
-        "<!doctype html><head></head><body>production fixture</body>",
-      );
+    const page = "<!doctype html><head></head><body>production fixture</body>";
+    for (const [file, content] of Object.entries({
+      "static/hall/21/0/index.html": page,
+      "static/client/2.0.1279/index.html": page,
+      "static/client/2.0.1279/assets/main/index.smoke.js": `
+aE['prototype']['onExitRoomClick']=function(){};
+Object['defineProperty'](N,'roomSocket',{'get':function(){},'enumerable':true});
+({'chatPanel':[function(){
+Y['prototype']['init']=function(Z){};
+}],'chatSelf':[]});`,
+    })) {
+      const outputFile = path.join(outputDir, file);
+      await fs.mkdir(path.dirname(outputFile), { recursive: true });
+      await fs.writeFile(outputFile, content);
     }
     const result = spawnSync(
       process.execPath,
@@ -178,17 +231,43 @@ test("actual production bundle loads without test/cache and never falls back to 
         cwd: outputDir,
         encoding: "utf8",
         timeout: 40000,
-        env: { ...process.env, NODE_ENV: "production", GOGAME_ENV: "prod", IS_DEV: "0" },
+        env: {
+          ...process.env,
+          NODE_ENV: "production",
+          GOGAME_ENV: "prod",
+          IS_DEV: "0",
+          GOGAME_DOCKER: "1",
+        },
         windowsHide: true,
       },
     );
     assert.equal(cluster.status, 0, cluster.stdout + cluster.stderr);
     assert.match(cluster.stdout, /PASS_CJS_CLUSTER/);
+    if (runtimeManifest.bytecodeTarget) {
+      runtimeManifest.bytecodeTarget.node = "0.0.0";
+      await fs.writeFile(runtimeManifestFile, JSON.stringify(runtimeManifest));
+      const mismatch = spawnSync(process.execPath, npmEntryArgs(pkg.scripts["client-web"]), {
+        cwd: outputDir,
+        encoding: "utf8",
+        timeout: 5000,
+        windowsHide: true,
+      });
+      assert.equal(mismatch.status, 1, mismatch.stderr || mismatch.error?.message);
+      assert.match(mismatch.stderr, /Incompatible JSC bundle: built for Node 0\.0\.0/);
+    }
   } finally {
     // This exact path is a disposable build created by this test.
     await fs.rm(outputDir, { recursive: true, force: true });
   }
-});
+}
+
+test("actual JS production bundle loads without test/cache and never falls back to dev", () =>
+  checkProductionBundle(false),
+);
+
+test("default JSC production bundle loads with plain Node and rejects an incompatible runtime", () =>
+  checkProductionBundle(true),
+);
 
 test("builder refuses source-tree and unmarked output paths", async () => {
   await assert.rejects(

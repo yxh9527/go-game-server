@@ -17,9 +17,9 @@ async function main() {
   );
   const port = (reservation.address() as net.AddressInfo).port;
   await new Promise<any>((resolve: (value?: any) => void) => reservation.close(resolve));
-  // Launch exactly the compiled entry used by PM2, without a dev source tree.
+  // Match the PM2 entry and its Node preload; cluster inherits the Node arguments.
   const loader = path.join(import.meta.dirname, "cjs-pm2-loader.ts");
-  const child = spawn(app.interpreter, [loader, app.script], {
+  const child = spawn(app.interpreter, [...(app.node_args ?? []), loader, app.script], {
     cwd: root,
     windowsHide: true,
     stdio: ["ignore", "pipe", "pipe", "ipc"],

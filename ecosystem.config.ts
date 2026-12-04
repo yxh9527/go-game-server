@@ -1,4 +1,6 @@
 import path from "node:path";
+import { createRequire } from "node:module";
+import type { CjsManifest } from "./scripts/cjs-types";
 import type { ServiceConfig, PublicEndpoints, GameServerNode } from "./shared/types";
 import type {
   DeploymentService,
@@ -13,6 +15,32 @@ type ServiceName = DeploymentService;
 const root = import.meta.dirname;
 // 生产构建会将此值改为 false，移除 PM2 开发环境入口。
 const developmentEnabled = true;
+
+function productionExtension(): ".js" | ".jsc" {
+  const requireBundle = createRequire(import.meta.url);
+  const { bytecodeTarget: target }: CjsManifest = requireBundle("./shared/cjs-manifest.json");
+  if (!target) return ".js";
+  if (
+    target.node !== process.versions.node ||
+    target.v8 !== process.versions.v8 ||
+    target.platform !== process.platform ||
+    target.arch !== process.arch
+  ) {
+    throw new Error(
+      `Incompatible JSC bundle: built for Node ${target.node}, V8 ${target.v8}, ${target.platform}/${target.arch}; ` +
+      `running Node ${process.versions.node}, V8 ${process.versions.v8}, ${process.platform}/${process.arch}. Rebuild on the deployment target.`,
+    );
+  }
+  requireBundle("bytenode");
+  return ".jsc";
+}
+
+const entryExtension = developmentEnabled ? ".ts" : productionExtension();
+const nodeArgs = developmentEnabled
+  ? ["--import", "tsx"]
+  : entryExtension === ".jsc"
+    ? ["--require", path.join(root, "ecosystem.config.cjs")]
+    : undefined;
 // Compose 自动传入运行拓扑，部署人员只在本文件填写业务配置。
 const docker = process.env.GOGAME_DOCKER === "1";
 const gameHttpPort = 11041;
@@ -191,9 +219,9 @@ function app(
   return {
     name: `gogame-${name}`,
     cwd: root,
-    script: path.join(root, service, "src", "boot.ts"),
+    script: path.join(root, service, "src", "boot" + entryExtension),
     interpreter: process.execPath,
-    ...(developmentEnabled ? { node_args: ["--import", "tsx"] } : {}),
+    ...(nodeArgs && { node_args: nodeArgs }),
     // client-web owns its own Node cluster; PM2 manages only its primary.
     exec_mode: "fork",
     instances: 1,

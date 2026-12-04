@@ -1,15 +1,21 @@
 export interface CjsCompileOptions {
   root: string;
   files: ReadonlySet<string>;
+  bytecode?: boolean;
 }
 export interface CjsManifest {
   modules: string[];
+  bytecodeTarget?: {
+    node: string;
+    v8: string;
+    platform: NodeJS.Platform;
+    arch: NodeJS.Architecture;
+  };
 }
 export type CjsNamespace = Readonly<Record<string, unknown>>;
 export type CjsImporter = (specifier: string, options?: ImportCallOptions) => Promise<CjsNamespace>;
 export interface CjsDefinition {
   imports: readonly string[];
-  nativeImport: CjsImporter;
   execute(modules: readonly CjsNamespace[], importer: CjsImporter, meta: string): Promise<CjsNamespace>;
 }
 export interface CjsRuntime {
@@ -19,6 +25,7 @@ export interface CjsRuntime {
 export interface ProductionBuildOptions {
   outputDir?: string;
   includeStatic?: boolean;
+  bytecode?: boolean;
 }
 export interface ProductionBuildManifest {
   generator: "gogame-build-prod";
@@ -28,6 +35,7 @@ export interface ProductionBuildManifest {
   serverFormat?: "commonjs-async-factory";
 }
 export interface ProductionPackage extends Record<string, unknown> {
+  type?: "module" | "commonjs";
   scripts?: Record<string, string>;
   workspaces?: string[];
   devDependencies?: unknown;

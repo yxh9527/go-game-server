@@ -4,13 +4,25 @@ import path from "node:path";
 import http from "node:http";
 import { once } from "node:events";
 import { createRequire } from "node:module";
+import { Script } from "node:vm";
+import { pathToFileURL } from "node:url";
+import type { CjsManifest } from "../../scripts/cjs-types";
 
 const root = path.resolve(process.argv[2]);
-const cjs = createRequire(import.meta.url)(path.join(root, "shared/cjs-runtime.cjs"));
-const fromBundle = (file: string) => cjs.load(path.join(root, file.replace(/\.[jt]s$/, ".cjs")));
+const require = createRequire(import.meta.url);
+const manifest: CjsManifest = require(path.join(root, "shared/cjs-manifest.json"));
+const extension = manifest.bytecodeTarget ? ".jsc" : ".js";
+if (manifest.bytecodeTarget) require(path.join(root, "ecosystem.config.cjs"));
+const cjs = require(path.join(root, "shared/cjs-runtime" + extension));
+assert.equal(typeof globalThis.importEx, "function");
+const fromBundle = (file: string) => cjs.load(path.join(root, file.replace(/\.ts$/, extension)));
 assert.equal(fs.existsSync(path.join(root, "test")), false);
 assert.equal(fs.existsSync(path.join(root, "cache")), false);
-const { env, loadEnv, RpcAdapter } = await fromBundle("shared/rpc/index.ts");
+const rpcModule = await fromBundle("shared/rpc/index.ts");
+for (const file of ["shared/rpc/index", "shared/rpc/index.js"]) {
+  assert.equal(await globalThis.importEx(pathToFileURL(path.join(root, file)).href), rpcModule);
+}
+const { env, loadEnv, RpcAdapter } = rpcModule;
 assert.equal(env.isDev, false, "production is set before the first business-module import");
 loadEnv({ env: "dev" });
 assert.equal(env.isDev, false, "production launcher overrides a stale dev YAML");
@@ -87,10 +99,13 @@ await match.createApp({
   store: {},
   bus: {},
 });
+const client = createClientApp();
+const scriptUrl = "/2.0.1279/assets/main/index.smoke.js";
 for (const [app, url] of [
   [hall, "/21/0?userId=1&userToken=smoke&openId=1&v=2.0.1279"],
   [hall, "/api/internal/v1/do?op=38&gameType=1004"],
-  [createClientApp(), "/2.0.1279/"],
+  [client, "/2.0.1279/"],
+  [client, scriptUrl],
 ]) {
   const server = http.createServer(app);
   await new Promise<any>((resolve: (value?: any) => void) =>
@@ -131,6 +146,11 @@ for (const [app, url] of [
         Number.isSafeInteger(count) && count > 0,
         "shared population is available without dev cache",
       );
+    } else if (url === scriptUrl) {
+      assert.match(response.body, /\bfunction preventSeatedRoomExit\(/);
+      assert.match(response.body, /\bfunction selectHundredRoomSocket\s*\(/);
+      assert.match(response.body, /\bfunction canonicalPanelProfile\s*\(/);
+      new Script(response.body);
     }
   } finally {
     await new Promise<any>((resolve: (value?: any) => void) => server.close(resolve));

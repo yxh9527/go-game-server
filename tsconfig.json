@@ -15,29 +15,22 @@
     "noEmit": true,
     "verbatimModuleSyntax": true,
     "erasableSyntaxOnly": true,
-    "strict": false,
+    "strict": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": [
-    "hall/**/*.ts",
-    "game-server/**/*.ts",
-    "match/**/*.ts",
-    "client-web/**/*.ts",
-    "shared/**/*.ts",
-    "cache/**/*.ts",
-    "scripts/**/*.ts",
-    "docker/**/*.ts",
-    "test/**/*.ts",
-    "tools/*.ts",
-    "ecosystem.config.ts"
-  ],
+  "include": ["**/*.ts"],
   "exclude": [
-    "node_modules",
+    "**/node_modules",
     "static",
     "dist",
     "doc",
-    ".tmp*",
+    "runtime",
+    "logs",
+    "mock-server",
+    "tools/migration-candidate",
+    "test",
+    "**/.tmp*",
     "cache/ts-*"
   ]
 }

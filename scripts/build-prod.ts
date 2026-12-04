@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import Module, { createRequire } from "node:module";
 import { compileCjs, compileSyncCjs } from "./compile-cjs";
 import type {
   CjsManifest,
@@ -36,7 +37,11 @@ export function isProductionPath(relative: string): boolean {
 export async function buildProduction({
   outputDir = path.join(root, "dist/production"),
   includeStatic = true,
+  bytecode = true,
 }: ProductionBuildOptions = {}) {
+  const compileBytecode: typeof import("bytenode").compileCode | undefined = bytecode
+    ? createRequire(import.meta.url)("bytenode").compileCode
+    : undefined;
   const destination = path.resolve(outputDir);
   const dist = path.join(root, "dist");
   const relative = path.relative(dist, destination);
@@ -80,16 +85,32 @@ export async function buildProduction({
   }
   sourceFiles.push(path.join(root, "scripts/prod.ts"));
   const compilationFiles = new Set<string>(sourceFiles);
-  const compiledName = (file: string): string => file.replace(/\.[cm]?[jt]s$/, ".cjs");
+  const extension = bytecode ? ".jsc" : ".js";
+  const compiledName = (file: string): string => file.replace(/\.ts$/, extension);
+  const launch = (base: string, service: string): string =>
+    `node ${bytecode ? `--require ${base}ecosystem.config.cjs ` : ""}${base}scripts/prod${extension} ${service}`;
   const relativeName = (file: string): string => path.relative(root, file).replaceAll("\\", "/");
   const cjsManifest: CjsManifest = {
+    ...(bytecode && {
+      bytecodeTarget: {
+        node: process.versions.node,
+        v8: process.versions.v8,
+        platform: process.platform,
+        arch: process.arch,
+      },
+    }),
     modules: sourceFiles.map((file) => compiledName(relativeName(file))),
   };
-  const write = async (file: string, content: string): Promise<void> => {
+  const write = async (file: string, content: string | Buffer): Promise<void> => {
     await fs.mkdir(path.dirname(path.join(destination, file)), { recursive: true });
     await fs.writeFile(path.join(destination, file), content);
     manifest.files.push(file);
   };
+  const writeModule = (file: string, javascript: string): Promise<void> =>
+    write(
+      compiledName(file),
+      compileBytecode ? compileBytecode(Module.wrap(javascript)) : javascript,
+    );
   async function copy(relativePath: string): Promise<void> {
     if (!isProductionPath(relativePath)) return;
     const source = path.join(root, relativePath);
@@ -100,13 +121,18 @@ export async function buildProduction({
       for (const item of await fs.readdir(source)) await copy(relativePath + "/" + item);
     } else if (stat.isFile()) {
       if (compilationFiles.has(source) && relativePath.endsWith(".ts")) {
-        const contents = compileCjs(await fs.readFile(source, "utf8"), source, {
-          root,
-          files: compilationFiles,
-        });
-        await write(compiledName(relativePath), contents);
+        await writeModule(
+          relativePath,
+          compileCjs(await fs.readFile(source, "utf8"), source, {
+            root,
+            files: compilationFiles,
+            bytecode,
+          }),
+        );
         return;
       }
+      if (bytecode && !relativePath.startsWith("static/") && /\.[cm]?[jt]s$/.test(relativePath))
+        throw new Error("Uncompiled server source in JSC package: " + relativePath);
       await fs.mkdir(path.dirname(path.join(destination, relativePath)), { recursive: true });
       await fs.copyFile(source, path.join(destination, relativePath));
       manifest.files.push(relativePath);
@@ -117,14 +143,15 @@ export async function buildProduction({
     const pkg = JSON.parse(
       await fs.readFile(path.join(root, service, "package.json"), "utf8"),
     ) as ProductionPackage;
-    pkg.scripts = { start: "node ../scripts/prod.cjs " + service };
+    pkg.type = "commonjs";
+    pkg.scripts = { start: launch("../", service) };
     await write(service + "/package.json", JSON.stringify(pkg, null, 2) + "\n");
   }
   await copy("shared");
   await copy("scripts/prod.ts");
   const runtimeFile = "scripts/cjs-runtime.ts";
-  await write(
-    "shared/cjs-runtime.cjs",
+  await writeModule(
+    "shared/cjs-runtime.ts",
     compileSyncCjs(await fs.readFile(path.join(root, runtimeFile), "utf8"), runtimeFile),
   );
   await write("shared/cjs-manifest.json", JSON.stringify(cjsManifest, null, 2) + "\n");
@@ -135,25 +162,24 @@ export async function buildProduction({
   await write(
     "ecosystem.config.cjs",
     compileSyncCjs(
-      ecosystem
-        .replace("const developmentEnabled = true;", "const developmentEnabled = false;")
-        .replace(/(["'])src\1\s*,\s*(["'])boot\.ts\2/, '"src", "boot.cjs"'),
+      ecosystem.replace("const developmentEnabled = true;", "const developmentEnabled = false;"),
       ecosystemFile,
     ),
   );
   if (includeStatic) await copy("static");
   for (const helper of ["healthcheck", "export-production", "validate-deployment"]) {
     const sourceFile = `docker/${helper}.ts`;
-    await write(
-      "docker/" + helper + ".cjs",
+    await writeModule(
+      sourceFile,
       compileSyncCjs(await fs.readFile(path.join(root, sourceFile), "utf8"), sourceFile),
     );
   }
   const pkg = JSON.parse(
     await fs.readFile(path.join(root, "package.json"), "utf8"),
   ) as ProductionPackage;
+  pkg.type = "commonjs";
   pkg.scripts = Object.fromEntries(
-    services.map((service) => [service, "node scripts/prod.cjs " + service]),
+    services.map((service) => [service, launch("./", service)]),
   );
   pkg.workspaces = services;
   delete pkg.devDependencies;
@@ -161,9 +187,12 @@ export async function buildProduction({
   await write("package.json", JSON.stringify(pkg, null, 2) + "\n");
   await copy("package-lock.json");
   await copy(".npmrc");
+  const moduleFormat = bytecode
+    ? "All server modules, launchers and deployment helpers use V8 `.jsc` bytecode; no `.js` files are emitted outside browser static assets. Build and run with the same Node.js, V8, operating system, and CPU architecture."
+    : "Server modules are compiled to asynchronous CommonJS `.js` files without `.jsc` bytecode.";
   await write(
     "DEPLOY.md",
-    "# Production bundle\n\nInstall dependencies with npm ci --omit=dev and install the PM2 CLI on the deployment host. Configure all four services and their credentials in the exported ecosystem.config.cjs before starting PM2. No service config.yaml files are generated.\n\nAll first-party server JavaScript is compiled to asynchronous CommonJS modules (.cjs). PM2 entries point to src/boot.cjs and service npm commands use scripts/prod.cjs. Browser static files and installed third-party dependencies retain their original formats.\n\nStart with pm2 start ecosystem.config.cjs, check each service's health and logs, then run pm2 save. Configure boot recovery using pm2 startup and the command it prints. All four applications use fork mode with one instance and PM2 watch disabled; client-web manages its own workers behind one port. The ecosystem configuration sets NODE_ENV=production, GOGAME_ENV=prod and IS_DEV=0. Deploy code changes as a new build and restart the affected services.\n\nAll production database access is delegated to gogames data-center. Data-center is discovered through the shared Redis registry (go-datacenter by default). Each gRPC channel randomly selects a registered instance and reselects when it disappears. Set data_center_token in ecosystem.config.cjs to match the server. Node services do not require MySQL connection settings. Deploy the matching GogameStorageService protocol, Go implementation and schema changes before enabling these Node adapters. Overlay tests alone do not apply the data-center changes or migrate the database. Authoritative payment integration must be verified separately.\n\nThe existing npm run hall/game-server/match/client-web commands remain available as alternative production launchers; do not run them alongside the same PM2-managed services. test/ and cache/ are intentionally absent. Existing runtime room/ranking state and production Redis caching remain in the service code. The production package disables the development launch profile; online wallet and all cash finance room types are defined centrally. The source repository's doc/部署文档.md describes the outer nginx and full deployment sequence; its templates are distributed separately.\n",
+    `# Production bundle\n\nInstall dependencies with npm ci --omit=dev and install the PM2 CLI on the deployment host. Configure all four services and their credentials in the exported ecosystem.config.cjs before starting PM2. No service config.yaml files are generated.\n\nThe production package declares \`"type": "commonjs"\`. ${moduleFormat} PM2 entries point to src/boot${extension} and service npm commands use scripts/prod${extension}. Browser static files and installed third-party dependencies retain their original formats.\n\nStart with pm2 start ecosystem.config.cjs, check each service's health and logs, then run pm2 save. Configure boot recovery using pm2 startup and the command it prints. All four applications use fork mode with one instance and PM2 watch disabled; client-web manages its own workers behind one port. The ecosystem configuration sets NODE_ENV=production, GOGAME_ENV=prod and IS_DEV=0. Deploy code changes as a new build and restart the affected services.\n\nAll production database access is delegated to gogames data-center. Data-center is discovered through the shared Redis registry (go-datacenter by default). Each gRPC channel randomly selects a registered instance and reselects when it disappears. Set data_center_token in ecosystem.config.cjs to match the server. Node services do not require MySQL connection settings. Deploy the matching GogameStorageService protocol, Go implementation and schema changes before enabling these Node adapters. Overlay tests alone do not apply the data-center changes or migrate the database. Authoritative payment integration must be verified separately.\n\nThe existing npm run hall/game-server/match/client-web commands remain available as alternative production launchers; do not run them alongside the same PM2-managed services. test/ and cache/ are intentionally absent. Existing runtime room/ranking state and production Redis caching remain in the service code. The production package disables the development launch profile; online wallet and all cash finance room types are defined centrally. The source repository's doc/部署文档.md describes the outer nginx and full deployment sequence; its templates are distributed separately.\n`,
   );
   manifest.files.sort();
   await fs.writeFile(
@@ -174,5 +203,10 @@ export async function buildProduction({
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  console.log(JSON.stringify(await buildProduction(), null, 2));
+  const [format, ...extra] = process.argv.slice(2);
+  if (extra.length || (format !== undefined && format !== "--js")) {
+    throw new Error("Usage: node --import tsx scripts/build-prod.ts [--js]");
+  }
+  const options = format === "--js" ? { bytecode: false } : undefined;
+  console.log(JSON.stringify(await buildProduction(options), null, 2));
 }

@@ -68,26 +68,26 @@ docker compose build hall
 ```bash
 sudo mkdir -p /opt/gogame/production
 
-docker run --rm --user 0 --entrypoint node \
+docker run --rm --user 0 --entrypoint /usr/local/bin/gogame-tool \
   --mount type=bind,source=/opt/gogame/production,target=/export \
-  gogame-node:production /usr/local/lib/gogame-export.cjs
+  gogame-node:production export-production
 
 sudo chown -R 10001:10001 /opt/gogame/production
 ```
 
-导出辅助容器完成后立即退出，不启动任何业务。非空目标目录会拒绝导出，防止覆盖已有配置。node_modules 保留在镜像中，不复制到宿主机；服务端 TypeScript 源码已编译为 `.cjs`，static 浏览器文件保持原格式。源码配置主体是 ecosystem.config.ts；线上只编辑构建生成的独立 ecosystem.config.cjs，不能用源码薄入口覆盖它。
+导出辅助容器完成后立即退出，不启动任何业务。非空目标目录会拒绝导出，防止覆盖已有配置。node_modules 保留在镜像中，不复制到宿主机；默认服务端产物为 JSC。用 `docker compose build --build-arg GOGAME_SERVER_FORMAT=js hall` 可构建纯 JS 包，实际启动格式由部署包的 `shared/cjs-manifest.json` 决定。static 浏览器文件保持原格式。源码配置主体是 ecosystem.config.ts；线上只编辑构建生成的独立 ecosystem.config.cjs，不能用源码薄入口覆盖它。
 
-最终目录关系：
+默认 JSC 构建的目录关系（纯 JS 包的服务入口为 `boot.js`）：
 
 ```text
 /opt/gogame/source/                    构建源码与 compose.yaml
 /opt/gogame/production/
   ecosystem.config.cjs                线上唯一业务配置
-  hall/src/boot.cjs
-  match/src/boot.cjs
-  client-web/src/boot.cjs
-  game-server/src/boot.cjs
-  shared/                             CJS 热更新运行时和业务模块
+  hall/src/boot.jsc
+  match/src/boot.jsc
+  client-web/src/boot.jsc
+  game-server/src/boot.jsc
+  shared/                             公共模块和加载运行时
   static/                             游戏、大厅和头像资源
 ```
 
@@ -99,7 +99,7 @@ sudo chown -R 10001:10001 /opt/gogame/production
 sudo vi /opt/gogame/production/ecosystem.config.cjs
 ```
 
-只替换下列配置块/字段，保留其余 app、configuration、gameServers 等生成逻辑。不要用源码版本覆盖它：产物已关闭 development profile，PM2 入口是 boot.cjs。
+只替换下列配置块/字段，保留其余 app、configuration、gameServers 等生成逻辑。不要用源码版本覆盖它：产物已关闭 development profile，并按实际部署包选择 PM2 入口。
 
 ### 公共依赖
 
@@ -199,13 +199,11 @@ client_web_workers: 4,
 sudo chown 10001:10001 /opt/gogame/production/ecosystem.config.cjs
 sudo chmod 640 /opt/gogame/production/ecosystem.config.cjs
 
-docker run --rm --entrypoint node \
-  --mount type=bind,source=/opt/gogame/production/ecosystem.config.cjs,target=/Server/ecosystem.config.cjs,readonly \
-  gogame-node:production \
+docker compose run --rm --no-deps --entrypoint node hall \
   -e 'const c=require("/Server/ecosystem.config.cjs"); for(const a of c.apps){const x=JSON.parse(a.env.GOGAME_SERVICE_CONFIG); console.log(a.name, a.script, x.env, x.wallet.mode);}'
 ```
 
-预期列出七个 app，全部 prod/online，入口全部是 `/Server/…/src/boot.cjs`。此命令只解析配置。
+预期列出七个 app，全部 prod/online，入口是 `/Server/…/src/boot.jsc`（纯 JS 包为 `boot.js`）。此命令使用正式启动时的挂载，只解析配置，不启动业务。
 
 ## 6. 挂载在哪里设置
 
@@ -221,7 +219,7 @@ docker run --rm --entrypoint node \
 | /opt/gogame/production/static | /Server/static |
 | /opt/gogame/production/ecosystem.config.cjs | /Server/ecosystem.config.cjs |
 
-挂载全部只读，容器读宿主机发布内容；运行所需 node_modules 使用镜像里的 `/Server/node_modules`。改部署目录时同步修改这七个 source 和导出命令，不把整个空目录覆盖 `/Server`。
+挂载全部只读，容器读宿主机发布内容；`/Server/node_modules` 和 `/Server/docker` 使用镜像自带的文件。改部署目录时同步修改这七个 source 和导出命令，不把整个目录覆盖 `/Server`。
 
 ## 7. 一次启动七个容器
 
@@ -269,7 +267,7 @@ curl -I http://172.21.211.219:10032/2.0.1279/
 curl -fsS http://172.21.211.219:10033/
 curl -fsS http://172.21.211.219:10034/
 
-docker compose exec hall node /usr/local/lib/gogame-validate.cjs /Server
+docker compose exec hall /usr/local/bin/gogame-tool validate-deployment /Server
 ```
 
 最后的只读检查验证公开 hall、资源、Redis 在线目录、四个实例主 WS 和百人 WS 心跳。

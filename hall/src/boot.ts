@@ -5,7 +5,7 @@ import type {
 } from "./boot-types";
 import type { HallMatchPlayerRow, HallMatchTableRow } from "./store-types";
 import http from "node:http";
-import { initializeHotImportRuntime } from "../../shared/hotImport";
+import { initializeImportEx } from "../../shared/install-import-ex";
 import { closeRpc, env, initRpc, loadServiceConfig } from "../../shared/rpc/index";
 import { createRpcWallet } from "../../game-server/src/wallet/rpcWallet";
 import { attachGameProxy } from "./game-proxy";
@@ -40,7 +40,7 @@ async function loadSnapshot(runtime: HallBootRuntime) {
 }
 
 async function main() {
-  initializeHotImportRuntime();
+  initializeImportEx();
   const config = loadConfig();
   const log = console;
   const rpc = await initRpc(config, log);

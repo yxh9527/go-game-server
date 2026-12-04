@@ -1,12 +1,9 @@
-test
-# TypeScript resolves dev-only imports during the builder's typecheck.
-# The production packager excludes cache/ from the runtime image.
+# The builder typechecks test/ and dev-only imports from cache/.
+# The production packager excludes both from the runtime image.
 cache/**
 !cache/**/*.ts
 **/*.test.js
 **/*.spec.js
-**/*.test.ts
-**/*.spec.ts
 node_modules
 dist
 .git

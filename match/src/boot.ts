@@ -1,5 +1,5 @@
 import http from "node:http";
-import { initializeHotImportRuntime } from "../../shared/hotImport";
+import { initializeImportEx } from "../../shared/install-import-ex";
 import { closeRpc, env, initRpc, loadServiceConfig } from "../../shared/rpc/index";
 import type { GameRuntime } from "../../shared/types";
 function loadConfig() {
@@ -7,7 +7,7 @@ function loadConfig() {
 }
 
 async function main() {
-  initializeHotImportRuntime();
+  initializeImportEx();
   const config = loadConfig();
   const log = console;
   const rpc = await initRpc(config, log);

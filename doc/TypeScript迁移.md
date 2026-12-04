@@ -23,15 +23,15 @@ npm test
 npm run build:prod
 ```
 
-`tsconfig.json` 包含服务、共享、cache、测试、脚本、部署工具和自有 tools。类型检查使用 `module: ESNext`、`moduleResolution: Bundler`、`noEmit`、`verbatimModuleSyntax` 和 `erasableSyntaxOnly`。内部 TypeScript 模块导入省略文件后缀；JSON 等资源和直接执行的入口文件名仍保留实际后缀。测试替身、原版浏览器 VM 以及可扩展游戏边界保留显式 any；严格类型检查由 `tsconfig.strict-core.json` 覆盖已迁移范围。
+根 `tsconfig.json` 使用 `**/*.ts` 自动发现自有源码并开启 `strict: true`，排除测试、原版／第三方资源、文档、生成产物及临时文件。`test/tsconfig.json` 继承根配置，递归收录 `test/` 下的 TypeScript；旧测试和夹具保留兼容模式。`npm run typecheck` 和生产构建运行两套检查，新增文件不需要更新清单。
 
 `shared/types.ts` 定义 ServiceConfig、GameServerNode、GameRegistry、GameRuntime、GameTable、GameSession、RoomConfig、FinanceOperation、RoundFinanceState 等。协议边界先做既有运行时校验，再使用类型合同；类型断言不替代鉴权、资金校验或状态确认。
 
-本轮补充了游戏钩子的 GameContext、TableIO、RoomConfig 和消息号参数类型，RPC 的实际 TypeScript 接口及网关 implements 检查，消息帧的输入/返回类型、JSON 载荷类型守卫，以及金额校验的 unknown 收窄。独立 tsconfig.strict-core.json 对基础游戏合同、消息帧、房间注册、金额校验、RPC 合同及大厅参数解析执行 strict 检查；npm run typecheck 会同时运行全仓兼容检查和此严格检查，生产构建也执行两者。尚未把所有玩法、比赛和 RPC 实现纳入 strict。
+类型检查使用 `module: ESNext`、`moduleResolution: Bundler`、`noEmit`、`verbatimModuleSyntax` 和 `erasableSyntaxOnly`。内部 TypeScript 模块导入省略文件后缀；JSON 等资源和直接执行的入口文件名仍保留实际后缀。
 
 GameContext 中沿用的 GameTable/PlayerSession 仍存在旧扩展 any。标准 `import()` 使用被导入模块的实际导出类型；接口文件的存在不代表全部字段和调用已经安全。剩余模块必须按实际状态继续收紧，不能通过批量补 any、强制断言或取消检查掩盖问题。测试专用 fixtureGameContext 只用于刻意缺省/非法的单元测试依赖，不作为业务实现的转换工具。
 
-后续补充的严格检查范围包括德州、炸金花、牛牛、三公、十三水、21 点和麻将牌型；麻将牌墙与配置；麻将、三公、十三水结算辅助；比赛排期、奖励校验、状态流转、错误及常驻定时器；大厅人数计算、浏览器对外地址配置。牌型结果、推荐牌组、番型、转账对象、奖金分配结果和赛程字段均由实际函数使用，不是另放一份未接入业务的类型声明。范围以 tsconfig.strict-core.json 为准，全仓仍未全部开启 strict。
+下文的逐批 strict 文件范围和数量是历史记录，不再用于维护检查范围。strict 不会禁止显式 any，也不会检查嵌入字符串中的 JavaScript。
 
 三公进一步接入独立的 SgayTable、SgayHand、SgayPlayer、SgayRules、请求与结算/回放 DTO。引擎、SgayGame 入口、机器人决策、配置及 cache 中的开发回放均实际使用这些合同；状态没有 RoomState 的 any 扩展索引。结算以类型守卫确认所有下注已完成，资金计算使用已收窄的数值；客户端动作仍按 unknown 输入运行原有校验。共享玩家展示、机器人抽样和配置加载同步纳入严格检查，三公批次明确纳入的文件达到 44 个。开发回放实现也由类型测试对照引擎使用的合同检查。生产构建仍剔除 cache，不增加生产对开发代码的静态依赖。
 
@@ -152,26 +152,28 @@ npm run client-web
 
 ## 模块加载
 
-源码通过 `tsx` 解析无后缀内部导入，按需依赖继续使用 `import()`；生产构建将内部导入映射到 `.cjs`。类型导入没有运行时依赖。进程不会因源文件变化加载新版本；历史迁移记录中的热替换机制已停用。
+源码通过 `tsx` 解析无后缀导入。生产构建保留标准 `import()` 的按需加载语义，内部按部署格式映射到 `.jsc` 或 `.js`；显式 `global.importEx()` 与动态导入共用同一个加载器和缓存。进程不会监听文件或替换已加载模块。
 
 ## 生产构建和 Docker
 
-`npm run build:prod` 先执行 tsc，再把服务端源码编译为异步 CommonJS 工厂；PM2 配置和部署工具输出可同步加载的 `.cjs`，保持原生产路径：
+`npm run build:prod` 先执行 tsc，再生成纯 V8 `.jsc` 服务端产物；不附带 `.js` 装载入口或适配模块。浏览器响应仍能收到所需的函数源码，`static/` 原样复制。`package.json` 声明 `"type": "commonjs"`，PM2 仍使用可编辑的 `ecosystem.config.cjs`：
 
 ```text
 dist/production/ecosystem.config.cjs
-dist/production/hall/src/boot.cjs
-dist/production/game-server/src/boot.cjs
-dist/production/match/src/boot.cjs
-dist/production/client-web/src/boot.cjs
-dist/production/shared/cjs-runtime.cjs
+dist/production/hall/src/boot.jsc
+dist/production/game-server/src/boot.jsc
+dist/production/match/src/boot.jsc
+dist/production/client-web/src/boot.jsc
+dist/production/shared/cjs-runtime.jsc
 dist/production/shared/cjs-manifest.json
-dist/production/docker/*.cjs
+dist/production/docker/*.jsc
 ```
 
-产物不含 TypeScript 源码，不依赖 TypeScript 编译器或 tsx；生产安装仍是 `npm ci --omit=dev`。原版 static 不变。Dockerfile 复制编译后的部署工具，Compose 挂载和 pm2-runtime 命令保持 `.cjs`。
+产物不含 TypeScript 源码，不依赖 TypeScript 编译器或 tsx；生产安装仍是 `npm ci --omit=dev`。原版 static 不变。Dockerfile 复制编译后的部署工具，Compose 仍挂载 `ecosystem.config.cjs` 并交给 pm2-runtime。
 
-发布时使用同一构建的 CJS 产物，并安排受影响进程的维护。不要把 TypeScript 文件直接改名为 .cjs 后发布。
+`npm run build:prodJs` 可改为输出纯 CommonJS `.js` 包，不生成服务端 `.jsc`。两条命令都输出到 `dist/production/`，后一次构建替换前一次。字节码必须用与部署端一致的 Node.js、V8、操作系统和 CPU 架构构建，不要把 macOS 构建的字节码复制到 Linux。
+
+发布时使用同一构建的完整产物，并安排受影响进程的维护。不要把 TypeScript 文件直接改名为 `.js` 后发布。
 
 入座和首次带入随后继续迁移：sit/watch、carryPanel、onSitDown/onCarryIn/onCarryScore 及 expirePendingCarry 共 7 个方法移入原版本化 seat-admission 模块，新增 seat-funding-types，strict 明确文件数达到 136 个。已鉴权会话、座位、游戏钩子、面板响应、到期时间和过期玩家 Set 使用具体类型；请求的原金额和位置保持 unknown，经原流程转换校验。基类的委派仍保留旧上下文及虚方法兼容断言，不能算整个 SeatGame 已完成 strict。
 
