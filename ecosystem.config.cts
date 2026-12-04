@@ -29,9 +29,9 @@ const common: ServiceConfig = {
   // 百人实例按可信代理固定分配；同代理全部百人玩法共用该实例。
   // 从上一版固定槽位迁移时，原分片总数。保留它以避开以前预留的 roomIndex。
   game_server_legacy_index_count: 2,
-  data_center:
-    process.env.GOGAME_DATA_CENTER_ADDRESS ||
-    (docker ? "host.docker.internal:50051" : "127.0.0.1:50051"),
+  // 默认从共享 Redis 发现 go-datacenter。只在需要直连时设置地址覆盖。
+  data_center_service: process.env.GOGAME_DATA_CENTER_SERVICE || "go-datacenter",
+  data_center: process.env.GOGAME_DATA_CENTER_ADDRESS || undefined,
   // 可直接填写，也可通过 GOGAME_DATA_CENTER_TOKEN 环境变量提供；不要提交真实凭证。
   data_center_token: process.env.GOGAME_DATA_CENTER_TOKEN || "",
   redis: {

@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { env } from "../env.ts";
+import { dataCenterTarget, dataCenterChannelOptions } from "./dataCenterDiscovery.ts";
 import type {
   DataCenterMethod,
   DataCenterRpcError,
@@ -81,7 +82,7 @@ export function closeDataCenterClient() {
 }
 
 export async function getDataCenterClient(): Promise<DataCenterTransport> {
-  const address = String(env.config.data_center || env.config.dataCenter || "127.0.0.1:10081");
+  const address = dataCenterTarget();
   const timeoutMs = Number(env.config.data_center_timeout_ms || 3000),
     key = JSON.stringify([address, timeoutMs]);
   if (cached?.key === key) return cached.transport;
@@ -108,6 +109,7 @@ export async function getDataCenterClient(): Promise<DataCenterTransport> {
       throw new Error("datacenter.DataCenterService not found");
     }
     const client = new Service(address, grpc.credentials.createInsecure(), {
+      ...dataCenterChannelOptions(grpc, address),
       "grpc.max_receive_message_length": 32 * 1024 * 1024,
       "grpc.max_send_message_length": 32 * 1024 * 1024,
     });

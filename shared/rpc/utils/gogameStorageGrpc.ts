@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { env } from "../env.ts";
+import { dataCenterTarget, dataCenterChannelOptions } from "./dataCenterDiscovery.ts";
 import type {
   StorageRpcError,
   StorageClient,
@@ -126,7 +127,7 @@ export function createStorageTransport(
 }
 
 export async function getGogameStorageClient(): Promise<StorageTransport> {
-  const address = String(env.config.data_center || env.config.dataCenter || "127.0.0.1:50051");
+  const address = dataCenterTarget();
   const token = String(env.config.data_center_token || process.env.GOGAME_DATA_CENTER_TOKEN || "");
   if (!token) throw fail("未配置 data-center 业务存储凭证");
   if (cached && cached.address === address && cached.token === token) return cached.transport;
@@ -146,6 +147,7 @@ export async function getGogameStorageClient(): Promise<StorageTransport> {
       grpc.loadPackageDefinition(definition).datacenter as import("@grpc/grpc-js").GrpcObject
     ).GogameStorageService as import("@grpc/grpc-js").ServiceClientConstructor;
     const client = new Service(address, grpc.credentials.createInsecure(), {
+      ...dataCenterChannelOptions(grpc, address),
       "grpc.max_receive_message_length": 32 * 1024 * 1024,
       "grpc.max_send_message_length": 32 * 1024 * 1024,
     });

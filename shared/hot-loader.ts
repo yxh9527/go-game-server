@@ -24,6 +24,7 @@ const residentPaths = [
   "shared/tournament-dedup-timer.ts",
   "shared/session-revocation-listener.ts",
   "shared/rpc/utils/dataCenterGrpc.ts",
+  "shared/rpc/utils/dataCenterDiscovery.ts",
   "shared/rpc/utils/gogameStorageGrpc.ts",
   "shared/rpc/utils/lotteryGrpc.ts",
   "shared/rpc/implementations/prod/prodDeps.ts",

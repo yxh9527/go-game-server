@@ -9,7 +9,7 @@
 | 平台公开 IP | 172.21.211.219 | 浏览器实际能访问的平台 IP；也可换成同一个域名 |
 | Docker 宿主机 IP | 172.21.211.216 | 第三方平台能连通的本方服务器地址 |
 | 既有后端 IP | 172.21.211.214 | 实际 data-center、Redis、lottery 地址 |
-| data-center gRPC | 172.21.211.214:50051 | 50051 是本例值，按实际服务监听填写 |
+| data-center 注册名 | go-datacenter | 通过共享 Redis 查询实例的 gRPC 地址 |
 | lottery gRPC | 172.21.211.214:50052 | **50052 仅为演示端口，必须换成实际 lottery gRPC 端口** |
 | Redis | 172.21.211.214:6379 | 所有服务共用同一 Redis，填写实际用户和密码 |
 | 源码位置 | /opt/gogame/source | 当前完整源码，含 static、Dockerfile、docker/、package-lock.json 和 .npmrc |
@@ -112,8 +112,8 @@ const common = {
   // 上一版固定槽位数；首次新部署保留 2 即可，不清理房号高水位。
   game_server_legacy_index_count: 2,
 
-  // 既有 data-center 的业务 gRPC，不是 MySQL 地址。
-  data_center: '172.21.211.214:50051',
+  // 既有 data-center 的 Redis 注册名。
+  data_center_service: 'go-datacenter',
   // 必须和 data-center 服务端配置的业务存储凭证一致。
   data_center_token: '填写实际data-center凭证',
 

@@ -23,6 +23,13 @@ export interface SessionRedis {
   duplicate?(): RedisSubscriber;
 }
 export interface BusRedis extends SessionRedis {
+  scan?(
+    cursor: string,
+    match: "MATCH",
+    pattern: string,
+    count: "COUNT",
+    size: number,
+  ): Promise<[string, string[]]>;
   get(key: string): Promise<string | null>;
   set: BusRedisSet;
   publish(channel: string, message: string): unknown;

@@ -98,7 +98,7 @@ sudo vi /opt/gogame/production/ecosystem.config.cjs
 
 ```js
 const common = {
-  data_center: '172.21.211.214:50051',
+  data_center_service: 'go-datacenter',
   data_center_token: '实际data-center业务存储凭证',
   redis: {
     host: ['172.21.211.214:6379'],
@@ -110,7 +110,7 @@ const common = {
 };
 ```
 
-IP 为示例，按真实后端修改。data-center 凭证必须匹配后端；Redis 无密码时填空字符串。lottery 也支持既有 nodes/agents 路由对象。现有后端协议、数据库表、代理和房间配置必须已部署，不能用前端可打开代替资金接口联调。
+IP 为示例，按真实后端修改。data-center 地址通过同一套 Redis 的 `/grpc/registry/go-datacenter/go-datacenter-*` 发现。更新旧部署时清除固定地址 `data_center` 和环境变量 `GOGAME_DATA_CENTER_ADDRESS`。data-center 存储凭证仍需匹配后端。Redis 无密码时填空字符串。lottery 也支持既有 nodes/agents 路由对象。
 
 后端在 Docker 宿主机时可用 host.docker.internal:端口；后端要监听容器可达网卡。容器内的 127.0.0.1 指自己，不能访问其他容器或宿主机。Docker 下 `game_server`、`hundred_server` 和各节点 `address` 使用游戏容器的 11045；hall 的 `game_http_server` 是 `game-server-1:11041`（开发战绩查询），`match_server` 是 `match:11040`，通常不用修改。
 
