@@ -212,7 +212,7 @@ test("typed communication log porter keeps MQTT delivery and refuses ambiguous i
   assert.equal(fs.existsSync(absent), false);
 });
 
-test("typed development launcher retains four children, prefixed logs and signal cleanup without touching hosts", () => {
+test("development launcher starts restartable services and a type watcher and cleans up on exit", () => {
   class Child extends EventEmitter {
     stdout = new EventEmitter();
     stderr = new EventEmitter();
@@ -253,6 +253,7 @@ test("typed development launcher retains four children, prefixed logs and signal
       loadServiceConfig() {
         return { public: { hall_url: "http://fixture", client_url: "http://fixture-client" } };
       },
+      createRequire: () => ({ resolve: () => "/fixture/typescript/bin/tsc" }),
       spawn(exec: string, args: string[], options: (typeof calls)[number]["options"]) {
         calls.push({ exec, args, options });
         const child = new Child();
@@ -281,12 +282,17 @@ test("typed development launcher retains four children, prefixed logs and signal
     },
     { timeout: 1000 },
   );
-  assert.deepEqual(calls.map((call) => call.args.at(-1)), [
+  const services = calls.filter((call) => call.args.includes("--import"));
+  assert.deepEqual(services.map((call) => call.args.at(-1)), [
     "match/src/boot.ts",
     "game-server/src/boot.ts",
     "client-web/src/boot.ts",
     "hall/src/boot.ts",
   ]);
+  assert.ok(services.every((call) => call.args.includes("--watch")));
+  const watch = calls.find((call) => call.args.includes("--noEmit"))!;
+  assert.equal(watch.args[0], "/fixture/typescript/bin/tsc");
+  assert.ok(watch.args.includes("--watch"));
   for (const call of calls) {
     assert.equal(call.exec, "fixture-node");
     assert.equal(call.options.env.GOGAME_ENV, "dev");
@@ -297,10 +303,12 @@ test("typed development launcher retains four children, prefixed logs and signal
   children[0].stdout.emit("data", Buffer.from("one\n\ntwo\n"));
   children[0].stderr.emit("data", "error");
   children[0].emit("exit", 7);
+  children[calls.indexOf(watch)].stdout.emit("data", "Found 1 error. Watching for file changes.");
   assert.equal(out[0], "\u001b[36m[match]\u001b[0m one\n");
   assert.equal(out[1], "\u001b[36m[match]\u001b[0m two\n");
   assert.equal(errors[0], "\u001b[36m[match]\u001b[0m error\n");
   assert.ok(out.includes("[match] exit 7\n"));
+  assert.equal(out.at(-1), "\u001b[90m[tsc]\u001b[0m Found 1 error. Watching for file changes.\n");
   assert.ok(children.every((child) => child.kills === 0));
   events.emit("SIGTERM");
   assert.ok(children.every((child) => child.kills === 1));

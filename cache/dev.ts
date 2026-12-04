@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadServiceConfig } from "../shared/rpc/env";
@@ -8,11 +9,22 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const publicConfig =
   loadServiceConfig("hall", { environment: { GOGAME_ENV: "dev", IS_DEV: "1" } }).public || {};
 
-const services = [
-  { name: "match", file: "match/src/boot.ts", color: "36" },
-  { name: "game-server", file: "game-server/src/boot.ts", color: "33" },
-  { name: "client-web", file: "client-web/src/boot.ts", color: "35" },
-  { name: "hall", file: "hall/src/boot.ts", color: "32" },
+const serviceArgs = ["--watch", "--watch-preserve-output", "--import", "tsx"];
+const processes = [
+  { name: "match", args: [...serviceArgs, "match/src/boot.ts"], color: "36" },
+  { name: "game-server", args: [...serviceArgs, "game-server/src/boot.ts"], color: "33" },
+  { name: "client-web", args: [...serviceArgs, "client-web/src/boot.ts"], color: "35" },
+  { name: "hall", args: [...serviceArgs, "hall/src/boot.ts"], color: "32" },
+  {
+    name: "tsc",
+    args: [
+      createRequire(import.meta.url).resolve("typescript/bin/tsc"),
+      "--noEmit",
+      "--watch",
+      "--preserveWatchOutput",
+    ],
+    color: "90",
+  },
 ];
 
 function ensureLocalHosts(): void {
@@ -57,16 +69,16 @@ function prefix(
   }
 }
 
-for (const svc of services) {
-  const child = spawn(process.execPath, ["--import", "tsx", svc.file], {
+for (const { name, args, color } of processes) {
+  const child = spawn(process.execPath, args, {
     cwd: root,
     env: { ...process.env, GOGAME_ENV: "dev", IS_DEV: "1" },
     stdio: ["ignore", "pipe", "pipe"],
   });
-  child.stdout.on("data", (data: unknown) => prefix(svc.name, svc.color, data, process.stdout));
-  child.stderr.on("data", (data: unknown) => prefix(svc.name, svc.color, data, process.stderr));
+  child.stdout.on("data", (data: unknown) => prefix(name, color, data, process.stdout));
+  child.stderr.on("data", (data: unknown) => prefix(name, color, data, process.stderr));
   child.on("exit", (code) => {
-    process.stdout.write(`[${svc.name}] exit ${code}\n`);
+    process.stdout.write(`[${name}] exit ${code}\n`);
   });
   children.push(child);
 }
