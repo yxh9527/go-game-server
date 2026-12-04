@@ -1,3 +1,4 @@
+import { browserFunctionSource } from "../../shared/browser-function-source";
 import type { HallDevWindow, HallDevMessage } from "./browser-types";
 
 // This function is serialized for the browser; keep its runtime dependencies
@@ -153,7 +154,8 @@ export const installHallDevelopmentPatch = function (): void {
     });
     // Do not watch style: the sync below writes styles. Class changes are
     // needed because React can remount the iframe shell without replacing it.
-    obs.observe(document.documentElement, {
+    // Observe the document, even if its root element is not available yet.
+    obs.observe(document, {
       subtree: true,
       childList: true,
       attributes: true,
@@ -162,4 +164,4 @@ export const installHallDevelopmentPatch = function (): void {
   } catch (e: unknown) {}
 };
 
-export const HALL_DEV_PATCH = `<script>\n(${installHallDevelopmentPatch.toString()})();\n</script>`;
+export const HALL_DEV_PATCH = `<script>\n(${browserFunctionSource(installHallDevelopmentPatch)})();\n</script>`;

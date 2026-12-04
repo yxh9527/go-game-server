@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
+import { browserFunctionSource } from "../../shared/browser-function-source";
 import {
   adaptRoomUiResponse,
   preventSeatedRoomExit,
@@ -42,7 +43,7 @@ test("native competition transfer resolves an authenticated route and reconnects
       },
     },
   };
-  const transfer = vm.runInNewContext("(" + transferTournamentRoom.toString() + ")", {
+  const transfer = vm.runInNewContext("(" + browserFunctionSource(transferTournamentRoom) + ")", {
     URLSearchParams,
     AbortSignal,
     setTimeout,

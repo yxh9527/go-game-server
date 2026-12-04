@@ -159,5 +159,12 @@ export function createClientApp(): Application {
 
   app.use(`/${version}`, express.static(clientDir));
   app.use(express.static(clientDir));
+  if (version === "2.0.1279") {
+    // Cocos can preload this shared texture under the Holdem bundle without
+    // its hash. Dzjh and Dznn both declare the identical original texture.
+    const alias = "/assets/Holdem/native/19/191afff0f.png";
+    const original = path.join(clientDir, "assets/Dzjh/native/19/191afff0f.37075.png");
+    app.get([`/${version}${alias}`, alias], (_req, res) => res.sendFile(original));
+  }
   return app;
 }

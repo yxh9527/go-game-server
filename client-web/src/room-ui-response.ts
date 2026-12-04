@@ -1,3 +1,4 @@
+import { browserFunctionSource } from "../../shared/browser-function-source";
 const menuMethod = "aE['prototype']['onShowBtnsClick']=function(aF,aG){";
 const menuGuard =
   "/* GOGAME_ROOM_UI_V1 */aE['prototype']['onShowBtnsClick']=function(aF,aG){if(!cc['app']||!cc['app']['gameRoom']||typeof cc['app']['gameRoom']['getRoomInfo']!=='function'||!cc['app']['gameRoom']['getRoomInfo']()){if(this['btnLayer'])this['btnLayer']['active']=!1;return;}";
@@ -101,7 +102,7 @@ export function adaptRoomUiResponse(source: unknown): unknown {
       transfer,
       transfer +
         "/* GOGAME_MTT_TRANSFER_V2 */if(window.__GOGAME_ENDPOINTS__&&window.__GOGAME_ENDPOINTS__.game_server_directory){AbortAllCancelblePromise(this.inst);z.default.offTarget(this.inst);C.default.closeViewByName('roomListInside');return (" +
-        transferTournamentRoom.toString() +
+        browserFunctionSource(transferTournamentRoom) +
         ")(J,K,L,{room:cc.app.gameRoom,sockets:A.default.instance,events:z.default,codes:B.default,ui:C.default,globals:D.default,opType:y.OpType.MttChangeRoom});}",
     );
   }
@@ -118,7 +119,7 @@ export function adaptRoomUiResponse(source: unknown): unknown {
   if (!result.includes("GOGAME_SEATED_EXIT_V1")) {
     const check =
       "/* GOGAME_SEATED_EXIT_V1 */if((" +
-      preventSeatedRoomExit.toString() +
+      browserFunctionSource(preventSeatedRoomExit) +
       ")(cc['app']['gameRoom'],function(message){__require('GameUtils')['default']['showMoveTips'](message);}))return;";
     result = result.replace(
       "aE['prototype']['onExitRoomClick']=function(){",

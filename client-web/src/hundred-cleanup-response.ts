@@ -1,3 +1,4 @@
+import { browserFunctionSource } from "../../shared/browser-function-source";
 import type {
   NativeRoomSocket,
   NativeSocketSelection,
@@ -225,7 +226,7 @@ export function adaptHundredCleanupResponse(source: string): string {
     source =
       source.slice(0, body) +
       "function(){/* GOGAME_HUNDRED_SOCKET_V1 */return (" +
-      selectHundredRoomSocket.toString() +
+      browserFunctionSource(selectHundredRoomSocket) +
       ")(this,E['default']['instance']['connectRoomData'],[C['default']['ins'],D['default']['ins']],G['default']['canKiwi']);}" +
       source.slice(end);
   }
@@ -233,7 +234,7 @@ export function adaptHundredCleanupResponse(source: string): string {
     source = source.replace(
       "Z['prototype']['sendLogin']=function(a0,a1){",
       "Z['prototype']['sendLogin']=function(a0,a1){/* GOGAME_AUXILIARY_LOGIN_V2 */if((" +
-        prepareSocketLogin.toString() +
+        browserFunctionSource(prepareSocketLogin) +
         ")(this,Array['prototype']['slice']['call'](arguments),this['channel']===2?__require('RoomSocket')['default']['ins']:null,W['default']['isInBairenQpGame'],K['default']))return;",
     );
     source = source.replace(
@@ -277,9 +278,9 @@ export function adaptHundredCleanupResponse(source: string): string {
   if (end < start || source.slice(start, end).includes("GOGAME_HUNDRED_CLEANUP_V1")) return source;
   const replacement =
     "K['prototype']['sendUnregRoomsReq']=function(){/* GOGAME_HUNDRED_CLEANUP_V1 */return (" +
-    unregisterHundredRooms.toString() +
+    browserFunctionSource(unregisterHundredRooms) +
     ")(this,C['default'],E['BRMBDef'],F['default'],(" +
-    unavailableCleanupSocket.toString() +
+    browserFunctionSource(unavailableCleanupSocket) +
     "));}";
   return source.slice(0, start) + replacement + source.slice(end);
 }

@@ -1,3 +1,4 @@
+import { browserFunctionSource } from "../../shared/browser-function-source";
 import type {
   NativePanelProfile,
   CanonicalPanelProfile,
@@ -354,13 +355,13 @@ export function adaptPlayerPanelResponse(source: string): string {
   if (module.includes("GOGAME_PLAYER_PANEL"))
     throw new Error("Player panel adapter expects the original asset");
   module = module.replace("'chatPanel':[", "'chatPanel':[/* GOGAME_PLAYER_PANEL_V2 */");
-  const canonical = "(" + canonicalPanelProfile.toString() + ")";
+  const canonical = "(" + browserFunctionSource(canonicalPanelProfile) + ")";
   module = module.replace(
     "Y['prototype']['initView0']=function(){",
     "Y['prototype']['initView0']=function(){if((" +
-      renderPanelGameStats.toString() +
+      browserFunctionSource(renderPanelGameStats) +
       ")(this,cc,cc['app']['gameRoom']['_conf']['roomType'],(" +
-      panelGameStatRows.toString() +
+      browserFunctionSource(panelGameStatRows) +
       ")))return;",
   );
   module = module.replace(
@@ -372,7 +373,7 @@ export function adaptPlayerPanelResponse(source: string): string {
   module = module.replace(
     "Y['prototype']['show']=function(){",
     "Y['prototype']['show']=function(){if(!this['data']||!this['data']['playerId'])return;if(this['private_option_dropdown_panel'])this['private_option_dropdown_panel']['active']=false;(" +
-      updatePanelGameTab.toString() +
+      browserFunctionSource(updatePanelGameTab) +
       ")(this,cc,cc['app']['gameRoom']['_conf']['roomType']);",
   );
   module = module.replace(
@@ -394,7 +395,7 @@ export function adaptPlayerPanelResponse(source: string): string {
   module = module.replace(
     "Y['prototype']['initView1']=function(){",
     "Y['prototype']['initView1']=function(){(" +
-      updatePanelRecordCaption.toString() +
+      browserFunctionSource(updatePanelRecordCaption) +
       ")(this,function(group,key){return M['default']['getLangText'](group,key);},cc['Label']);",
   );
   module = module.replace(
@@ -415,7 +416,7 @@ export function adaptPlayerPanelResponse(source: string): string {
   module = module.replace(
     "M['default']['loadBase64Img'](this['data']['imageUrl'],this['head_sprite']['getComponent'](cc['Sprite']))",
     "(" +
-      loadPanelAvatar.toString() +
+      browserFunctionSource(loadPanelAvatar) +
       ")(this,this['head_sprite']['getComponent'](cc['Sprite']),this['data']['imageUrl'],function(url,target){M['default']['loadBase64Img'](url,target);})",
   );
   module = module.replace(

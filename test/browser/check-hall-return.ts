@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { HALL_DEV_PATCH } from "../../hall/src/web";
+import { browserFunctionSource } from "../../shared/browser-function-source";
 
 // Isolated UI regression with the original CSS. Does not access live rooms,
 // user accounts or an existing browser profile. Pass a Chromium executable.
@@ -68,7 +69,7 @@ const html =
   " #hall{position:fixed;inset:0;background:white} #result{position:fixed;top:400px}</style></head>" +
   '<body><div id="hall">HALL</div><div class="game-iframe_gameIframe__blCWg"><iframe src="/child"></iframe></div>' +
   '<pre id="result">pending</pre><script>(' +
-  browserCheck.toString() +
+  browserFunctionSource(browserCheck) +
   ")();</script></body></html>";
 const server = http.createServer((req, res) => {
   res.setHeader("Content-Type", "text/html");

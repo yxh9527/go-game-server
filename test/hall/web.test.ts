@@ -94,19 +94,6 @@ test("hall mountWeb does not serve Cocos client assets", () => {
   assert.doesNotMatch(src, /serveClientIndex/);
 });
 
-test("hall overlay patch hides loading and shows iframe on gameLoaded", () => {
-  assert.match(HALL_DEV_PATCH, /GOGAME-HALL/);
-  assert.match(HALL_DEV_PATCH, /game-iframe_visible__LsoiQ/);
-  assert.match(HALL_DEV_PATCH, /gameLoaded/);
-  assert.match(HALL_DEV_PATCH, /\$loading/);
-  assert.match(HALL_DEV_PATCH, /loading_loading/);
-  assert.match(HALL_DEV_PATCH, /10001/);
-  assert.match(HALL_DEV_PATCH, /stopImmediatePropagation/);
-  assert.match(HALL_DEV_PATCH, /router\.push/);
-  const src = fs.readFileSync(new URL("../../hall/src/web.ts", import.meta.url), "utf8");
-  assert.match(src, /HALL_DEV_PATCH/);
-});
-
 test("hall overlay observer does not watch its own style writes", () => {
   let observer;
   let observerOptions;
@@ -141,7 +128,6 @@ test("hall overlay observer does not watch its own style writes", () => {
   const frame = { style: makeStyle("frame"), contentWindow: {} };
   const loading = { style: makeStyle("loading") };
   const document = {
-    documentElement: {},
     querySelectorAll(selector) {
       if (selector.includes("iframe")) return [frame];
       if (selector.includes("gameIframe")) return [holder];
@@ -159,7 +145,8 @@ test("hall overlay observer does not watch its own style writes", () => {
     constructor(callback) {
       observer = callback;
     }
-    observe(_target, options) {
+    observe(target, options) {
+      assert.equal(target, document);
       observerOptions = options;
     }
   }

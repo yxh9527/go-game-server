@@ -131,6 +131,27 @@ test("client app serves local avatar files by avatar ID", async () => {
   }
 });
 
+test("the Holdem preload alias serves the original shared card texture", async (t) => {
+  const original = fs.readFileSync(
+    new URL(
+      "../../static/client/2.0.1279/assets/Dzjh/native/19/191afff0f.37075.png",
+      import.meta.url,
+    ),
+  );
+  const server = http.createServer(createClientApp());
+  t.after(() => server.close());
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as import("node:net").AddressInfo;
+  for (const prefix of ["/2.0.1279", ""]) {
+    const response = await fetch(
+      `http://127.0.0.1:${port}${prefix}/assets/Holdem/native/19/191afff0f.png`,
+    );
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("content-type"), "image/png");
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), original);
+  }
+});
+
 test("local overrides serve scripts, assets and cache validations with CORS", async () => {
   const server = http.createServer(createClientApp());
   await new Promise<any>((resolve: (value?: any) => void) =>
