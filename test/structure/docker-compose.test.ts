@@ -147,7 +147,7 @@ test("Compose publishes four independent game-server instances with the shared b
   assert.ok(!JSON.stringify(compose).includes("NGINX_CONFIG"));
 });
 
-test("central ecosystem resolves container DNS separately from browser addresses", () => {
+test("central ecosystem resolves container DNS and ignores old business environment overrides", () => {
   const result = spawnSync(
     process.execPath,
     [
@@ -165,11 +165,13 @@ test("central ecosystem resolves container DNS separately from browser addresses
         ...process.env,
         GOGAME_DOCKER: "1",
         GOGAME_GAME_SERVER_COUNT: "",
+        GOGAME_DATA_CENTER_SERVICE: "wrong-datacenter",
         GOGAME_DATA_CENTER_ADDRESS: "backend.example:50051",
         GOGAME_DATA_CENTER_TOKEN: "test-storage-token",
         GOGAME_REDIS_ADDRESS: "redis.example:6379",
         GOGAME_REDIS_USER: "test-user",
         GOGAME_REDIS_PASSWORD: "test-password",
+        GOGAME_LOTTERY_ADDRESS: "lottery.example:50052",
         GOGAME_MATCH_CONTROL_SECRET: "test-control-secret",
         GOGAME_ADMIN_TOKEN: "test-admin-token",
         GOGAME_PUBLIC_HALL_URL: "http://172.21.211.219:10031",
@@ -203,20 +205,26 @@ test("central ecosystem resolves container DNS separately from browser addresses
     const server = configs["gogame-" + node.id];
     assert.equal(server.game_server_instance_slot, slot);
     assert.equal(server.game_server_instance_count, 4);
-    assert.equal(new URL(node.public_ws_url).port, String(10033 + slot));
-    assert.equal(node.public_hundred_ws_url, `ws://172.21.211.219:${10033 + slot}/hundred`);
+    assert.equal(new URL(node.public_ws_url).port, String(8445 + slot));
+    assert.equal(node.public_hundred_ws_url, `wss://game.example.com:${8445 + slot}/hundred`);
   }
   assert.equal(hall.game_server_legacy_index_count, 2);
-  assert.equal(client.client_web_workers, 2);
+  assert.equal(client.client_web_workers, "auto");
   assert.deepEqual(hall.public, client.public);
-  assert.equal(client.public.hall_url, "http://172.21.211.219:10031");
-  assert.equal(client.public.game_ws_url, "ws://172.21.211.219:10033");
+  assert.equal(client.public.hall_url, "https://game.example.com");
+  assert.equal(client.public.client_url, "https://game.example.com:8444");
+  assert.equal(client.public.game_ws_url, "wss://game.example.com:8445");
+  assert.equal(match.admin_token, "");
   for (const config of Object.values<any>(configs)) {
-    assert.equal(config.data_center, "backend.example:50051");
-    assert.equal(config.redis.host[0], "redis.example:6379");
+    assert.equal(config.data_center_service, "go-datacenter");
+    assert.equal(config.data_center, undefined);
+    assert.equal(config.data_center_token, "");
+    assert.deepEqual(config.redis, { host: ["172.21.211.214:6379"], user: "", pwd: "" });
+    assert.equal(config.lottery, "");
     assert.equal(config.server_ip, "0.0.0.0");
     assert.equal(config.env, "prod");
     assert.equal(config.wallet.mode, "online");
   }
-  assert.equal(match.match_control_secret, configs["gogame-game-server-1"].match_control_secret);
+  assert.ok(match.match_control_secret !== "test-control-secret");
+  assert.ok(match.match_control_secret === configs["gogame-game-server-1"].match_control_secret);
 });

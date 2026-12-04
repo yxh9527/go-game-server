@@ -128,7 +128,7 @@ export function createStorageTransport(
 
 export async function getGogameStorageClient(): Promise<StorageTransport> {
   const address = dataCenterTarget();
-  const token = String(env.config.data_center_token || process.env.GOGAME_DATA_CENTER_TOKEN || "");
+  const token = String(env.config.data_center_token || "");
   if (!token) throw fail("未配置 data-center 业务存储凭证");
   if (cached && cached.address === address && cached.token === token) return cached.transport;
   if (opening && opening.address === address && opening.token === token) return opening.promise;

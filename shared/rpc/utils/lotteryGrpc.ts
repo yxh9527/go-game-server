@@ -82,10 +82,7 @@ export function createLotteryTransport(
 }
 
 export async function getLotteryClient(agent: unknown): Promise<LotteryTransport> {
-  const address = resolveLotteryAddress(
-    env.config.lottery ?? process.env.GOGAME_LOTTERY_ADDRESS,
-    agent,
-  );
+  const address = resolveLotteryAddress(env.config.lottery, agent);
   const timeoutMs = Number(env.config.lottery_timeout_ms || 3000);
   const key = JSON.stringify([address, timeoutMs]);
   if (!transports.has(key)) {

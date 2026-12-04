@@ -328,11 +328,12 @@ test("production lobby fetches configuration and manager data only through authe
   );
   loadEnv({ env: "prod", data_center: f.config.data_center });
   const token = process.env.GOGAME_DATA_CENTER_TOKEN;
-  delete process.env.GOGAME_DATA_CENTER_TOKEN;
+  process.env.GOGAME_DATA_CENTER_TOKEN = "test-secret";
   try {
     await assert.rejects(() => getGogameStorageClient(), /存储凭证/);
   } finally {
-    if (token !== undefined) process.env.GOGAME_DATA_CENTER_TOKEN = token;
+    if (token === undefined) delete process.env.GOGAME_DATA_CENTER_TOKEN;
+    else process.env.GOGAME_DATA_CENTER_TOKEN = token;
   }
 });
 

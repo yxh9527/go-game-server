@@ -35,6 +35,8 @@ sudo chown -R 10001:10001 /opt/gogame/production
 
 编辑 `/opt/gogame/production/ecosystem.config.cjs`。只改下面对应的配置块和字段，保留镜像生成的 PM2 配置及 `boot.cjs` 入口。
 
+gogame 的业务参数直接写在这份 CJS，旧的 shell 环境变量不会覆盖这些值。Compose 自动传入 Docker 拓扑，PM2 自动传递配置快照。
+
 ```js
 const common = {
   game_server_directory: docker,
@@ -60,7 +62,7 @@ const publicProduction = {
 };
 ```
 
-Redis 要与 Go data-center 注册服务时使用的是同一套 Redis（DB 0）。默认注册名为 `go-datacenter`，路径为 `/grpc/registry/go-datacenter/go-datacenter-*`。删除旧版配置里的 `data_center` 固定地址，并取消 `GOGAME_DATA_CENTER_ADDRESS` 覆盖，才能启用发现。存储调用使用的 `data_center_token` 仍需和 Go 服务一致。注册记录里的地址和端口必须能从容器访问。此配置需要使用包含 Redis 发现支持的新镜像和 CJS 产物。
+Redis 要与 Go data-center 注册服务时使用的是同一套 Redis（DB 0）。默认注册名为 `go-datacenter`，路径为 `/grpc/registry/go-datacenter/go-datacenter-*`。移除旧配置中的 `data_center` 固定地址即可启用发现。CJS 的 `data_center_token` 必须和 Go data-center 进程配置的凭证一致。注册地址和端口必须能从容器访问。此配置需要使用新版镜像和 CJS 产物。
 
 在 `services.match` 里将 `admin_token` 的值填为另一个独立的随机值 B。`matchControlSecret` 会由比赛服和游戏服共用。可以用 `openssl rand -hex 32` 分别生成 A 和 B。七个容器共用 Redis。容器访问同机后端时，可用 `host.docker.internal:实际端口`。
 

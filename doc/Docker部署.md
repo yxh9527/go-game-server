@@ -90,7 +90,7 @@ docker run --rm --user 0 --entrypoint node \
 sudo vi /opt/gogame/production/ecosystem.config.cjs
 ```
 
-文件中 `process.env.变量 || 默认值` 保留可选环境变量覆盖能力；不使用环境变量时，直接修改 `||` 右侧的值。Compose 只传运行模式和 Docker 开关，不再注入业务地址/凭证，挂载配置不会被 .env 覆盖。
+直接编辑导出的 CJS 配置值。Compose 自动传入运行模式、Docker 开关和实例数量，PM2 自动传递配置快照。业务地址、凭证和公开 URL 都由这份 CJS 提供。
 
 ### 公共后端
 
@@ -110,7 +110,7 @@ const common = {
 };
 ```
 
-IP 为示例，按真实后端修改。data-center 地址通过同一套 Redis 的 `/grpc/registry/go-datacenter/go-datacenter-*` 发现。更新旧部署时清除固定地址 `data_center` 和环境变量 `GOGAME_DATA_CENTER_ADDRESS`。data-center 存储凭证仍需匹配后端。Redis 无密码时填空字符串。lottery 也支持既有 nodes/agents 路由对象。
+IP 为示例，按真实后端修改。data-center 地址通过同一套 Redis 的 `/grpc/registry/go-datacenter/go-datacenter-*` 发现。更新旧部署时清除 CJS 的固定地址 `data_center`。data-center 存储凭证仍需匹配后端。Redis 无密码时填空字符串。lottery 也支持既有 nodes/agents 路由对象。
 
 后端在 Docker 宿主机时可用 host.docker.internal:端口；后端要监听容器可达网卡。容器内的 127.0.0.1 指自己，不能访问其他容器或宿主机。Docker 下 `game_server`、`hundred_server` 和各节点 `address` 使用游戏容器的 11045；hall 的 `game_http_server` 是 `game-server-1:11041`（开发战绩查询），`match_server` 是 `match:11040`，通常不用修改。
 
