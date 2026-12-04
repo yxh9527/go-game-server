@@ -421,6 +421,7 @@
     "game-server/src/session-control.ts",
     "game-server/src/boot-types.ts",
     "game-server/src/boot.ts",
+    "game-server/src/websocket-server.ts",
     "game-server/src/hot.ts",
     "shared/resident-tick.ts",
     "shared/finance-policy.ts",

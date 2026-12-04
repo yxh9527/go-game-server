@@ -19,15 +19,15 @@ Docker 默认启动四个 game-server。普通棋牌按桌承载，单场比赛�
 ## 2. 入口和配置
 
 ```text
-第三方 nginx / WSS :8445 → Docker 主机 :11041 → game-server-1:11041
-第三方 nginx / WSS :8446 → Docker 主机 :11142 → game-server-2:11041
-第三方 nginx / WSS :8447 → Docker 主机 :11143 → game-server-3:11041
-第三方 nginx / WSS :8448 → Docker 主机 :11144 → game-server-4:11041
+第三方 nginx / WSS :8445 → Docker 主机 :11045 → game-server-1:11045
+第三方 nginx / WSS :8446 → Docker 主机 :11046 → game-server-2:11045
+第三方 nginx / WSS :8447 → Docker 主机 :11047 → game-server-3:11045
+第三方 nginx / WSS :8448 → Docker 主机 :11048 → game-server-4:11045
 代理 A 的百人 /hundred                     → A 的固定实例
 代理 B 的百人 /hundred                     → B 的固定实例（可以与 A 不同）
 ```
 
-全部入口可以使用同一个域名、不同端口。每个入口必须固定转发到其对应实例，不可随机均衡。nginx 由第三方平台负责，不包含在 Compose 中。
+全部入口可以使用同一个域名、不同端口。每个入口必须固定转发到其对应实例，不可随机均衡。普通 HTTP 仍分别转到宿主机 11041、11142、11143、11144（容器内均为 11041）。nginx 由第三方平台负责，不包含在 Compose 中。
 
 集中配置仍是 `ecosystem.config.cjs`，不需要 `.env`：
 
@@ -37,7 +37,7 @@ Docker 默认启动四个 game-server。普通棋牌按桌承载，单场比赛�
 | 每节点 public_hundred_ws_url | 该节点百人辅助连接入口；默认与本节点公开游戏端口相同，路径 /hundred；所有节点都需配置转发 |
 | common.game_server_legacy_index_count | 上版固定槽位数量，默认 2；只用于避开历史预留房号，按实际旧部署填写 |
 | gameServerCount | 默认 Docker 4，Compose 显式传入 4。配套扩容文件仅给第五实例传入 5 |
-| gameServers() | 每个实例唯一 id、slot、内网地址、公开 WS 地址；默认公开端口依次递增 |
+| gameServers() | 每个实例唯一 id、slot、内网 WebSocket 地址（11045）、公开 WS 地址；默认公开端口依次递增 |
 | matchControlSecret | 所有比赛调度节点共用的服务间签名密钥 |
 | services.match.tournament_failure_timeout_ms | 可选，持续不可达观察时间，默认 60000；允许 1000～3600000 |
 | services.match.distributed_tournaments | 动态目录模式默认启用；不要在有活动比赛时改回旧模式 |
@@ -48,24 +48,30 @@ Docker 默认启动四个 game-server。普通棋牌按桌承载，单场比赛�
 
 从旧单实例或固定 slot 版切换到动态目录版，需要维护窗口：停止新入桌和新比赛，等待旧牌局、比赛结束，确认无未完成的带入责任，再升级启动器、CJS 清单和业务模块。不能把旧进程的内存桌直接转换成新目录归属。
 
+如果旧版在 11041 同时提供 HTTP/WS，即使已使用动态目录，本次拆分监听仍需维护窗口：协调游戏服与 hall/match 的配置和进程、Compose 端口映射和平台上游切换。保留公开 URL、原 HTTP 端口和 Redis 目录。详见 [Docker 部署的维护流程](Docker部署.md#7-配置更新和热更新)。
+
+仍使用固定多实例槽位（`game_server_directory: false`）的部署，修改内部地址会触发旧拓扑指纹保护。应在同一维护窗口排空后按本节迁移到动态目录，并保留实际旧槽位数量，不能仅修改端口后启动。
+
 不要删除历史房号、资金、会话或比赛键。动态目录模式不再要求清除旧 `gogame:game-server-topology:v1` 指纹，该键只约束仍使用旧模式的进程。首次升级后，后续增容才可以按下一节在线进行。
 
 构建、挂载、PM2 启动见 [Docker部署](Docker部署.md)。镜像与挂载包使用相同 Node.js 24.14.1 编译、运行，业务使用 `.cjs`。
 
 ## 4. 在线增容
 
-已有两个实例且已使用 Redis 动态目录时，先配置第三、第四个公开入口，再用当前 Compose 文件仅启动新增实例：
+已有两个实例且已完成独立 WS 监听迁移、使用 Redis 动态目录时，先配置第三、第四个公开入口，分别转发至宿主机 11047、11048，再用当前 Compose 文件仅启动新增实例：
 
 ```sh
 docker compose up -d --no-build --no-deps --wait --wait-timeout 180 game-server-3 game-server-4
 ```
 
-从四个增到五个时，平台先配置第五个入口 `wss://你的域名:8449 → Docker主机:11145`，并保留 WebSocket 升级。然后执行：
+从四个增到五个时，平台先配置第五个入口 `wss://你的域名:8449 → Docker主机:11049`，保留 `/`、`/hundred` 路径和 WebSocket 升级。普通 HTTP 走 11145。然后执行：
 
 ```sh
 docker compose -f compose.yaml -f compose.scale-out.yaml config
 docker compose -f compose.yaml -f compose.scale-out.yaml up -d --no-build --no-deps game-server-5
 docker compose -f compose.yaml -f compose.scale-out.yaml logs --tail=100 game-server-5
+docker compose -f compose.yaml -f compose.scale-out.yaml port game-server-5 11045  # 宿主机 11049
+curl -fsS http://127.0.0.1:11145/
 ```
 
 配套文件复用第四实例的镜像、只读挂载、健康检查与网络，覆盖应用名称、宿主机端口和该容器的实例数量。`ports: !override` 需要 Docker Compose 2.24.4 或更新版本，参见 [官方合并说明](https://docs.docker.com/reference/compose-file/merge/#replace-value)。新实例健康注册后可接收新普通桌，在后续比赛检查点也可接收比赛桌。
@@ -156,4 +162,4 @@ Redis 集成测试启动全新、仅回环监听且不持久化的临时 Redis�
 
 压测脚本启动独立 Node 进程和真实 WS/业务 handler，测旁观连接与心跳吞吐、延迟、CPU、RSS、事件循环延迟。它使用 dev 身份和钱包，没有真实下注结算，不代表线上用户容量。实测记录见 [多实例验证记录](多实例验证记录-2026-12-01.md)。
 
-部署检查脚本只读健康、共享目录和公开 WS 心跳，不做登录、下注或资金写入。它会拒绝重定向，列出失败项目。当前已使用临时 Docker Compose v2.32.4 验证 config，确认第三实例仅映射 11143、复用 7 项挂载并运行正确 PM2 应用；工作区没有 Docker daemon，未操作平台 nginx、生产 Redis、data-center 或 lottery，镜像 build/up、平台入口和真实资金故障联调仍需部署环境验收。
+部署检查脚本只读健康、共享目录和公开 WS 心跳，不做登录、下注或资金写入。它会拒绝重定向并列出失败项目。部署前用 `docker compose -f compose.yaml -f compose.scale-out.yaml config` 核对第五实例发布 11145:11041 和 11049:11045，保留七项只读挂载并启动正确的 PM2 应用。镜像构建/启动、平台入口和真实资金故障联调须在部署环境验收。

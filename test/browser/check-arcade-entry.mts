@@ -26,7 +26,7 @@ const browser = spawn(
 const delay = (ms) => new Promise<any>((resolve: (value?: any) => void) => setTimeout(resolve, ms));
 async function waitForEntryWindow(type) {
   if (!process.env.ARCADE_LATE_ENTRY) return;
-  const socket = new WebSocket("ws://127.0.0.1:11041");
+  const socket = new WebSocket("ws://127.0.0.1:11045");
   let snapshot,
     loggedIn = false;
   socket.on("message", (data) => {

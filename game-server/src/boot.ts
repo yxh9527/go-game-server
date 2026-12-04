@@ -8,12 +8,11 @@ import type { RoomState } from "../../shared/types.ts";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { WebSocketServer } from "ws";
 import { closeRpc, env, initRpc, loadServiceConfig } from "../../shared/rpc/index.ts";
 import { watchHot } from "./hot.ts";
 import { createRegistry, findConfig } from "./registry.ts";
 import { createRpcWallet } from "./wallet/rpcWallet.ts";
-import { MAX_FRAME_BYTES } from "./codec.ts";
+import { listenGameWebSockets } from "./websocket-server.ts";
 import { runResidentTick } from "../../shared/resident-tick.ts";
 import { validateProductionFinance } from "../../shared/finance-policy.ts";
 import {
@@ -143,6 +142,7 @@ async function main() {
       rel.endsWith("boot.ts") ||
       rel.endsWith(".test.ts") ||
       rel.endsWith("hot.ts") ||
+      rel.endsWith("websocket-server.ts") ||
       rel.endsWith("registry.ts"),
     onReload: apply,
     log,
@@ -171,31 +171,33 @@ async function main() {
       }),
     );
   });
-  const wss = new WebSocketServer({ server, maxPayload: MAX_FRAME_BYTES });
-  wss.on("connection", (ws) => {
-    ws.on("error", (error) =>
-      log.warn?.("[game-server] websocket error", (error as GameBootError).message),
-    );
-    ws.on("message", (data) => {
+  const host = config.server_ip || "0.0.0.0";
+  const wsPort = config.game_ws_port ?? 11045;
+  const sockets = listenGameWebSockets(host, wsPort, {
+    async onMessage(ws, data) {
       if (!handlerReady || (lease && !lease.isValid())) {
-        ws.close(1013, "game-server unavailable");
+        ws.close?.(1013, "game-server unavailable");
         return;
       }
-      Promise.resolve(handler.onMessage(ws, data)).catch((error: unknown) => {
+      try {
+        await handler.onMessage(ws, data);
+      } catch (error) {
         const session = registry.session(ws),
           table =
             session && registry.getTable(session.roomId as number, session.agentId, session.gameId);
         logGameServerFault(runtime, error, { event: "game-message-failed", session, table });
-      });
-    });
-    ws.on("close", () => {
+      }
+    },
+    async onClose(ws) {
       const session = registry.session(ws),
         table =
           session && registry.getTable(session.roomId as number, session.agentId, session.gameId);
-      Promise.resolve(handler.onClose?.(ws)).catch((error: unknown) =>
-        logGameServerFault(runtime, error, { event: "game-disconnect-failed", session, table }),
-      );
-    });
+      try {
+        await handler.onClose?.(ws);
+      } catch (error) {
+        logGameServerFault(runtime, error, { event: "game-disconnect-failed", session, table });
+      }
+    },
   });
 
   const tickLoop = (runtime.residentTick ||= { task: null });
@@ -214,18 +216,19 @@ async function main() {
   }, 1000);
 
   const port = config.server_port || 11041;
-  const host = config.server_ip || "0.0.0.0";
   await new Promise<void>((resolve) => server.listen(port, host, resolve));
   if (lease) {
     await lease!.renew(metrics());
     runtime.gameServerDraining = lease!.draining;
   }
-  log.info(`[game-server] listening ws://${host}:${port} env=${runtime.env}`);
+  log.info(
+    `[game-server] listening http://${host}:${port} ws://${host}:${sockets.port} env=${runtime.env}`,
+  );
 
   const shutdown = async () => {
     clearInterval(leaseTimer);
     clearInterval(tickTimer);
-    wss.close();
+    sockets.close();
     server.close();
     if (lease) await lease.release().catch((error: unknown) => log.error(error));
     await closeRpc();

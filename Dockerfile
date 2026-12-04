@@ -26,7 +26,7 @@ RUN set -eu; \
 
 FROM node-base AS builder
 WORKDIR /build
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json .npmrc ./
 COPY hall/package.json ./hall/package.json
 COPY match/package.json ./match/package.json
 COPY client-web/package.json ./client-web/package.json

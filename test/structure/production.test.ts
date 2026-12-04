@@ -63,6 +63,7 @@ test("actual production bundle loads without test/cache and never falls back to 
       false,
     );
     assert.ok(manifest.files.includes("ecosystem.config.cjs"));
+    assert.ok(manifest.files.includes(".npmrc"), "npm 12 must allow the pinned root tarball");
     const previousDockerMode = process.env.GOGAME_DOCKER;
     process.env.GOGAME_DOCKER = "1";
     const ecosystem = createRequire(import.meta.url)(path.join(outputDir, "ecosystem.config.cjs"));

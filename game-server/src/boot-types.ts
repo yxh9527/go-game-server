@@ -1,11 +1,11 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { WebSocket, RawData } from "ws";
 import type {
   GameRuntime,
   GameRegistry,
   RoomConfig,
   ServiceConfig,
   Environment,
+  GameSocket,
 } from "../../shared/types.ts";
 import type { RpcAdapter } from "../../shared/rpc/index.ts";
 import type { RpcWallet } from "./wallet/types.ts";
@@ -14,8 +14,8 @@ import type { FaultRoom } from "../../shared/game-server-routing-types.ts";
 
 /** The dispatcher internals remain a separate migration boundary. */
 export interface GameBootHandler {
-  onMessage(socket: WebSocket, data: RawData): unknown;
-  onClose?(socket: WebSocket): unknown;
+  onMessage(socket: GameSocket, data: Buffer): unknown;
+  onClose?(socket: GameSocket): unknown;
   tick(): unknown;
   handleLocalRequest?(request: IncomingMessage, response: ServerResponse): unknown;
   getDevHoldemRecordDetail?(

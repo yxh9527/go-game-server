@@ -32,6 +32,11 @@ test("all four services read the central config in direct and PM2 startup modes"
   }
   const hall = loadServiceConfig("hall", { argv: [], environment: {} });
   const client = loadServiceConfig("client-web", { argv: [], environment: {} });
+  const game = loadServiceConfig("game-server", { argv: [], environment: {} });
+  assert.equal(game.server_port, 11041);
+  assert.equal(game.game_ws_port, 11045);
+  assert.equal(hall.public.game_ws_url, "ws://127.0.0.1:11045");
+  assert.equal(hall.public.hundred_ws_url, "ws://127.0.0.1:11045/hundred");
   assert.deepEqual(hall.public, client.public);
   assert.equal(client.client_web_workers, "auto");
   assert.equal(client.client_web_port, 4000);

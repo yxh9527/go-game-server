@@ -62,19 +62,17 @@ test("Compose publishes four independent game-server instances with the shared b
     "match",
   ]);
   const ports = {
-    hall: 11042,
-    match: 11040,
-    "client-web": 4000,
-    "game-server-1": "0.0.0.0:11041:11041",
-    "game-server-2": "0.0.0.0:11142:11041",
-    "game-server-3": "0.0.0.0:11143:11041",
-    "game-server-4": "0.0.0.0:11144:11041",
+    hall: ["0.0.0.0:11042:11042"],
+    match: ["0.0.0.0:11040:11040"],
+    "client-web": ["0.0.0.0:4000:4000"],
+    "game-server-1": ["0.0.0.0:11041:11041", "0.0.0.0:11045:11045"],
+    "game-server-2": ["0.0.0.0:11142:11041", "0.0.0.0:11046:11045"],
+    "game-server-3": ["0.0.0.0:11143:11041", "0.0.0.0:11047:11045"],
+    "game-server-4": ["0.0.0.0:11144:11041", "0.0.0.0:11048:11045"],
   };
-  for (const service of Object.keys(ports)) {
+  for (const [service, published] of Object.entries(ports)) {
     const app = compose.services[service];
-    assert.equal(app.ports.length, 1);
-    if (service.startsWith("game-server-")) assert.equal(app.ports[0], ports[service]);
-    else assert.equal(app.ports[0], `0.0.0.0:${ports[service]}:${ports[service]}`);
+    assert.deepEqual(app.ports, published);
     assert.deepEqual(app.command, ["start", "ecosystem.config.cjs", "--only", `gogame-${service}`]);
     assert.equal(app.environment.GOGAME_DOCKER, "1");
     assert.equal(app.environment.IS_DEV, "0");
@@ -114,8 +112,17 @@ test("Compose publishes four independent game-server instances with the shared b
   for (const name of ["game-server-1", "game-server-2", "game-server-3", "game-server-4"]) {
     assert.equal(compose.services.match.depends_on[name].condition, "service_healthy");
     assert.equal(compose.services.hall.depends_on[name].condition, "service_healthy");
-    assert.equal(compose.services[name].expose[0], "11041");
+    assert.deepEqual(compose.services[name].expose, ["11041", "11045"]);
   }
+  const scaleOut = yaml.load(fs.readFileSync(path.join(root, "compose.scale-out.yaml"), "utf8"), {
+    schema: yaml.DEFAULT_SCHEMA.extend(new yaml.Type("!override", { kind: "sequence" })),
+  });
+  assert.ok(scaleOut && typeof scaleOut === "object" && "services" in scaleOut);
+  const { services } = scaleOut;
+  assert.ok(services && typeof services === "object" && "game-server-5" in services);
+  const fifth = services["game-server-5"];
+  assert.ok(fifth && typeof fifth === "object" && "ports" in fifth);
+  assert.deepEqual(fifth.ports, ["0.0.0.0:11145:11041", "0.0.0.0:11049:11045"]);
   const env = compose.services.hall.environment;
   assert.deepEqual(
     env,
@@ -157,6 +164,7 @@ test("central ecosystem resolves container DNS separately from browser addresses
       env: {
         ...process.env,
         GOGAME_DOCKER: "1",
+        GOGAME_GAME_SERVER_COUNT: "",
         GOGAME_DATA_CENTER_ADDRESS: "backend.example:50051",
         GOGAME_DATA_CENTER_TOKEN: "test-storage-token",
         GOGAME_REDIS_ADDRESS: "redis.example:6379",
@@ -177,16 +185,18 @@ test("central ecosystem resolves container DNS separately from browser addresses
   const hall = configs["gogame-hall"],
     client = configs["gogame-client-web"],
     match = configs["gogame-match"];
-  assert.equal(hall.game_server, "game-server-1:11041");
+  assert.equal(hall.game_server, "game-server-1:11045");
+  assert.equal(hall.hundred_server, "game-server-1:11045");
+  assert.equal(hall.game_http_server, "game-server-1:11041");
   assert.equal(hall.match_server, "match:11040");
   assert.equal(match.game_server, hall.game_server);
   assert.deepEqual(
     hall.game_servers.map((node) => [node.id, node.slot, node.address]),
     [
-      ["game-server-1", 0, "game-server-1:11041"],
-      ["game-server-2", 1, "game-server-2:11041"],
-      ["game-server-3", 2, "game-server-3:11041"],
-      ["game-server-4", 3, "game-server-4:11041"],
+      ["game-server-1", 0, "game-server-1:11045"],
+      ["game-server-2", 1, "game-server-2:11045"],
+      ["game-server-3", 2, "game-server-3:11045"],
+      ["game-server-4", 3, "game-server-4:11045"],
     ],
   );
   for (const [slot, node] of hall.game_servers.entries()) {

@@ -23,20 +23,20 @@ Docker 默认始终使用线上模式：NODE_ENV=production、GOGAME_ENV=prod、
 浏览器 → 第三方平台 nginx
            ├─ 大厅入口 → Docker主机:11042 → hall:11042
            ├─ 资源入口 → Docker主机:4000  → client-web:4000
-           ├─ WS入口A  → Docker主机:11041 → game-server-1:11041
-           ├─ WS入口B  → Docker主机:11142 → game-server-2:11041
-           ├─ WS入口C  → Docker主机:11143 → game-server-3:11041
-           └─ WS入口D  → Docker主机:11144 → game-server-4:11041
+           ├─ WS入口A  → Docker主机:11045 → game-server-1:11045
+           ├─ WS入口B  → Docker主机:11046 → game-server-2:11045
+           ├─ WS入口C  → Docker主机:11047 → game-server-3:11045
+           └─ WS入口D  → Docker主机:11048 → game-server-4:11045
 
-hall → game-server-1～4:11041、match:11040（Docker 内部网络）
-match → 全场协调，不同比赛桌分配到 game-server-1～4:11041
+hall → game-server-1～4:11045（WS）、match:11040（HTTP）
+match → 全场协调，不同比赛桌分配到 game-server-1～4:11045（WS）
 web-api → Docker 主机内网:11040 → match:11040
 Node → 既有 data-center、lottery、Redis
 ```
 
 默认端口写在 Compose 各服务 ports，例如 `0.0.0.0:11042:11042`。第一个地址是宿主机绑定网卡，中间是宿主机端口，最后是容器内部端口。可将 0.0.0.0 改为平台可达的内网网卡，或修改宿主机端口避免占用。不要随意改最后的内部端口，否则需同步服务配置、内部连接和健康检查。
 
-第三方平台需要 Docker 主机可达 IP、大厅与资源端口、四个 WS 映射端口。平台公开域名和端口与后端端口独立。
+第三方平台需要 Docker 主机可达 IP、大厅与资源端口、四个 WS 映射端口。公开域名和端口与后端独立。同一游戏公开入口按是否升级协议转发：WS 走 11045～11048，普通 HTTP 继续走各实例原端口 11041、11142、11143、11144。
 
 ## 2. 实际挂载目录
 
@@ -60,7 +60,9 @@ compose.yaml 的 x-node.volumes 已配置七项挂载，四个服务共同继承
 
 宿主机准备 Docker Engine / Docker Desktop Linux 容器模式与 Compose V2，不必安装 Node、PM2。镜像为 Ubuntu 24.04，构建和运行共用 Node 24.14.1，工作目录 /Server。
 
-构建版本在 compose.yaml 的 build.args 中直接设置：NODE_VERSION 默认 24.14.1，PM2_VERSION 默认 6；正式发布可固定已验证的精确 PM2 版本。Dockerfile 下载官方 Node 安装包并校验 SHA256，构建 CJS 生产包后安装 Linux 生产依赖。现有 Node 24.14.1 的 Windows 兼容性测试已通过，仍需在部署机验证实际镜像。
+构建版本在 compose.yaml 的 build.args 中直接设置：NODE_VERSION 默认 24.14.1，PM2_VERSION 默认 6；正式发布可固定已验证的精确 PM2 版本。Dockerfile 下载官方 Node 安装包并校验 SHA256，构建 CJS 生产包后安装 Linux 生产依赖。
+
+游戏 WebSocket 使用 uWebSockets.js v20.72.0 的官方预编译包，依赖固定在 GitHub 提交 SHA，支持当前 Node.js 24。上游提供 Linux glibc amd64/arm64、macOS x64/arm64、Windows x64 的二进制；本镜像使用 Ubuntu glibc。构建时保留 `.npmrc`、`package.json` 与 `package-lock.json`；项目仅允许根依赖声明的固定 URL。升级必须重新构建镜像安装这份依赖，不能只替换挂载文件。
 
 在源仓库根目录执行：
 
@@ -110,7 +112,7 @@ const common = {
 
 IP 为示例，按真实后端修改。data-center 凭证必须匹配后端；Redis 无密码时填空字符串。lottery 也支持既有 nodes/agents 路由对象。现有后端协议、数据库表、代理和房间配置必须已部署，不能用前端可打开代替资金接口联调。
 
-后端在 Docker 宿主机时可用 host.docker.internal:端口；后端要监听容器可达网卡。容器内的 127.0.0.1 指自己，不能访问其他容器或宿主机。Docker 模式下内部 gameAddress/matchAddress 已自动使用 game-server-1:11041、match:11040，通常不用修改。
+后端在 Docker 宿主机时可用 host.docker.internal:端口；后端要监听容器可达网卡。容器内的 127.0.0.1 指自己，不能访问其他容器或宿主机。Docker 下 `game_server`、`hundred_server` 和各节点 `address` 使用游戏容器的 11045；hall 的 `game_http_server` 是 `game-server-1:11041`（开发战绩查询），`match_server` 是 `match:11040`，通常不用修改。
 
 ### 第三方平台公开地址
 
@@ -145,7 +147,7 @@ services['client-web'].client_web_workers 可直接填 4 或 'auto'（auto 最�
 
 ### game-server 按桌分配
 
-Compose 默认启动 `game-server-1` 到 `game-server-4`，宿主机端口依次为 11041、11142、11143、11144。容器内部都监听 11041。平台将四个公开 WS 地址分别转到这四个宿主机端口。集中配置默认对应公开端口 8445～8448。
+Compose 默认启动 `game-server-1` 到 `game-server-4`。容器内部的 `server_port`（HTTP）均为 11041，`game_ws_port`（WS）均为 11045；宿主机映射见第 1 节。集中配置默认公开端口为 8445～8448。
 
 普通棋牌房间池（roomType 19/24/25/26/27/28/30/31/32）使用 Redis 动态目录和全局原子 roomIndex 高水位。同桌玩家和重连拿到原桌主地址，新桌在可接收实例间分配。单场比赛可跨实例分桌，match 全场统一检查点和时钟。百人游戏按代理固定实例，同代理同游戏同玩法只有一个房间。四个实例的 /hundred 路径都由平台转发到各自后端。
 
@@ -162,7 +164,7 @@ docker compose logs -f --tail=100 hall
 
 不需要复制或加载环境配置文件。game-server 健康后启动 match，hall 等待这两项，client-web 独立启动。容器内 pm2-runtime 前台托管应用，不需要 pm2 save/startup。unhealthy 标记本身不自动重建容器。
 
-首次部署需检查已有进程是否占用映射端口。已使用临时 Compose v2.32.4 验证默认及增容配置，当前环境没有 Docker daemon，仍需在实际部署机验证 build/up。
+首次部署需检查已有进程是否占用映射端口；在实际部署机验证 `docker compose config`、镜像构建和启动。
 
 ## 6. 验证和第三方对接
 
@@ -174,6 +176,11 @@ docker compose exec hall node /usr/local/lib/gogame-healthcheck.cjs hall
 docker compose exec game-server-1 node /usr/local/lib/gogame-healthcheck.cjs game-server
 
 docker compose exec hall node /usr/local/lib/gogame-validate.cjs /Server
+
+docker compose port game-server-1 11045  # 宿主机 11045
+docker compose port game-server-2 11045  # 宿主机 11046
+docker compose port game-server-3 11045  # 宿主机 11047
+docker compose port game-server-4 11045  # 宿主机 11048
 
 curl -fsS http://127.0.0.1:11042/health
 curl -fsS http://127.0.0.1:11040/health
@@ -191,6 +198,8 @@ curl -I http://127.0.0.1:4000/2.0.1279/
 ## 7. 配置更新和热更新
 
 业务配置由 PM2 在启动时从挂载文件生成快照；修改集中配置不会自动热生效。安排维护窗口更新受影响进程/容器，game-server 重启会影响连接和进程内房间/比赛状态，不能当作普通业务热更新。
+
+从旧的 HTTP/WS 共用端口升级时，先安排维护窗口排空牌局、结清资金责任。准备配套的新版镜像与挂载包，保留线上凭证和公开 URL，更新挂载的集中配置、Compose 映射和平台 nginx 上游（提前确认新端口未占用且平台可访问）。在窗口内使用 `docker compose up -d --no-build --force-recreate --wait --wait-timeout 180` 重新创建容器；已有第三实例时也传入 `-f compose.yaml -f compose.scale-out.yaml`。随后切换平台上游并验证原 HTTP 与所有实例的 `/`、`/hundred` 升级。仅替换热加载文件或运行 `docker compose restart` 不会应用新的端口映射。
 
 已有业务模块的 CJS 可在宿主机备份后原子替换，利用原有 watcher，不需重启容器：
 

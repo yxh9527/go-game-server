@@ -2,8 +2,9 @@ import { spawn } from "node:child_process";
 import path from "node:path";
 import net from "node:net";
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { fileURLToPath } from "node:url";
-import WebSocket from "ws";
+import WebSocket, { type RawData } from "ws";
 import { encodeFrame, decodeFrame } from "../../game-server/src/codec.ts";
 import type { ServiceConfig } from "../../shared/types.ts";
 
@@ -18,15 +19,18 @@ async function port(): Promise<number> {
   return value;
 }
 try {
-  const game = await port(),
-    hall = await port(),
-    match = await port(),
-    client = await port();
+  const [game, gameWs, hall, match, client] = await Promise.all([
+    port(),
+    port(),
+    port(),
+    port(),
+    port(),
+  ]);
   const publicEndpoints = {
     hall_url: `http://127.0.0.1:${hall}`,
     client_url: `http://localhost:${client}`,
-    game_ws_url: `ws://127.0.0.1:${game}`,
-    hundred_ws_url: `ws://127.0.0.1:${game}/hundred`,
+    game_ws_url: `ws://127.0.0.1:${gameWs}`,
+    hundred_ws_url: `ws://127.0.0.1:${gameWs}/hundred`,
   };
   for (const [service, listen] of [
     ["game-server", game],
@@ -38,10 +42,12 @@ try {
       env: "dev",
       server_ip: "127.0.0.1",
       server_port: listen,
+      game_ws_port: gameWs,
       client_web_port: client,
       client_web_workers: 1,
-      game_server: `127.0.0.1:${game}`,
-      hundred_server: `127.0.0.1:${game}`,
+      game_http_server: `127.0.0.1:${game}`,
+      game_server: `127.0.0.1:${gameWs}`,
+      hundred_server: `127.0.0.1:${gameWs}`,
       match_server: `127.0.0.1:${match}`,
       wallet: { mode: "local", local_balance: 1000000 },
       public: publicEndpoints,
@@ -91,21 +97,31 @@ try {
     }
     assert.ok(ready, "TypeScript service not ready " + name + " " + logs.slice(-10).join("\n"));
   }
-  await new Promise<void>((resolve, reject) => {
-    const socket = new WebSocket(publicEndpoints.game_ws_url),
-      timer = setTimeout(() => {
-        socket.terminate();
-        reject(Error("typed WS ping timed out"));
-      }, 3000);
-    socket.once("open", () => socket.send(encodeFrame(1200)));
-    socket.once("error", reject);
-    socket.once("message", (raw) => {
-      clearTimeout(timer);
+  async function exchange(url: string, message: string | Buffer): Promise<[RawData, boolean]> {
+    const socket = new WebSocket(url);
+    socket.once("open", () => socket.send(message));
+    try {
+      const [raw, binary] = await once(socket, "message", { signal: AbortSignal.timeout(3000) });
+      return [raw, binary];
+    } finally {
+      // ws emits an error if a timeout cancels a pending handshake.
+      if (socket.readyState === WebSocket.CONNECTING) socket.once("error", () => {});
       socket.close();
-      assert.equal(decodeFrame(raw).msgid, 1200);
-      resolve();
-    });
-  });
+    }
+  }
+  for (const url of [publicEndpoints.game_ws_url, publicEndpoints.hundred_ws_url]) {
+    const [raw, binary] = await exchange(url, encodeFrame(1200));
+    assert.equal(binary, true);
+    assert.equal(decodeFrame(raw)?.msgid, 1200);
+  }
+  const [raw, binary] = await exchange(
+    publicEndpoints.hundred_ws_url + "/main",
+    JSON.stringify({ type: "room-pool", action: "list", userId: 0 }),
+  );
+  assert.equal(binary, false);
+  const response = JSON.parse(raw.toString());
+  assert.equal(response.type, "room-pool-result");
+  assert.equal(response.code, 401);
   if (process.argv.includes("--browser")) {
     const browser = spawn(process.execPath, ["test/browser/check-scratch-reentry.mts"], {
       cwd: root,
@@ -126,6 +142,7 @@ try {
       services: 4,
       isolatedPorts: true,
       game,
+      gameWs,
       hall,
       match,
       client,

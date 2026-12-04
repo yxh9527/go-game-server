@@ -51,6 +51,7 @@ export interface ServiceConfig extends Record<string, unknown> {
   env?: Environment;
   server_ip?: string;
   server_port?: number;
+  game_ws_port?: number;
   client_web_port?: number;
   client_web_workers?: unknown;
   data_center?: string;
@@ -62,6 +63,7 @@ export interface ServiceConfig extends Record<string, unknown> {
   log?: string;
   game_server?: string;
   hundred_server?: string;
+  game_http_server?: string;
   match_server?: string;
   game_servers?: readonly GameServerNode[];
   game_server_directory?: boolean;

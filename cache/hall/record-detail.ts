@@ -10,7 +10,9 @@ export async function getDevHoldemRecordDetail(
   params: HallHttpParams = {},
 ): Promise<HallDevelopmentRecordData | null> {
   if (!gameRoomId || !inningNum) return null;
-  const configured = String(runtime.config.game_server || "127.0.0.1:11041");
+  // Older single-listener configurations supplied the HTTP target as game_server.
+  const configured =
+    runtime.config.game_http_server || runtime.config.game_server || "127.0.0.1:11041";
   const base = /^https?:\/\//i.test(configured) ? configured : `http://${configured}`;
   const endpoint = new URL("/internal/dev/holdem-record-detail", base);
   endpoint.searchParams.set("roomId", String(gameRoomId));

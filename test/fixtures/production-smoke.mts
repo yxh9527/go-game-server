@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import http from "node:http";
+import { once } from "node:events";
 import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 
@@ -30,6 +31,29 @@ const wallets = await fromFactory("game-server/src/wallet/index.ts");
 assert.throws(() => wallets.createWallet({ mode: "local" }), /only available in dev/);
 assert.throws(() => wallets.walletOf({}), /production wallet is required/);
 assert.equal(wallets.createWallet({ mode: "online" }).mode, "online");
+const { listenGameWebSockets } = await fromBundle("game-server/src/websocket-server.ts");
+const sockets = listenGameWebSockets("127.0.0.1", 0, {
+  onMessage(peer, frame) {
+    queueMicrotask(() => peer.send(frame));
+  },
+  onClose() {},
+});
+try {
+  const ws = new WebSocket(`ws://127.0.0.1:${sockets.port}/hundred`);
+  ws.binaryType = "arraybuffer";
+  const signal = AbortSignal.timeout(3000);
+  await once(ws, "open", { signal });
+  const frame = Uint8Array.of(0xc0, 0x00, 0x01, 0xff);
+  const reply = once(ws, "message", { signal });
+  ws.send(frame);
+  const [event] = await reply;
+  assert.deepEqual(new Uint8Array(event.data), frame);
+  const closed = once(ws, "close", { signal });
+  ws.close();
+  await closed;
+} finally {
+  sockets.close();
+}
 const { createRegistry } = await fromBundle("game-server/src/registry.ts");
 const { createHandler } = await fromFactory("game-server/src/create-handler.ts");
 const registry = createRegistry();

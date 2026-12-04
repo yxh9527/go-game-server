@@ -155,7 +155,7 @@ export function normalizeGameServers(
         {
           id: config.game_server_instance_id || "game-server-1",
           slot: 0,
-          address: config.game_server || "127.0.0.1:11041",
+          address: config.game_server || `127.0.0.1:${config.game_ws_port || 11045}`,
           public_ws_url: config.public?.game_ws_url || "",
           public_hundred_ws_url: config.public?.hundred_ws_url || config.public?.game_ws_url || "",
         },

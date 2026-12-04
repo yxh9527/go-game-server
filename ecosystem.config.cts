@@ -15,7 +15,9 @@ const root = __dirname;
 const developmentEnabled = true;
 // Compose 设置此开关，内部地址自动使用容器服务名；不影响现有宿主机部署。
 const docker = process.env.GOGAME_DOCKER === "1";
-const gameAddress = docker ? "game-server-1:11041" : "127.0.0.1:11041";
+const gameHttpPort = 11041;
+const gameWsPort = 11045;
+const gameHttpAddress = `${docker ? "game-server-1" : "127.0.0.1"}:${gameHttpPort}`;
 const matchAddress = docker ? "match:11040" : "127.0.0.1:11040";
 
 // 公共内部依赖。填写主机:端口，不带 http:// 或 ws://。
@@ -56,10 +58,10 @@ const publicProduction: PublicEndpoints = {
 };
 // npm run dev / PM2 --env development 使用；生产不要使用开发凭证。
 const publicDevelopment: PublicEndpoints = {
-  hall_url: "http://172.21.211.216:11042",
-  client_url: "http://172.21.211.216:4000",
-  game_ws_url: "ws://172.21.211.216:11041",
-  hundred_ws_url: "ws://172.21.211.216:11041/hundred",
+  hall_url: "http://127.0.0.1:11042",
+  client_url: "http://127.0.0.1:4000",
+  game_ws_url: `ws://127.0.0.1:${gameWsPort}`,
+  hundred_ws_url: `ws://127.0.0.1:${gameWsPort}/hundred`,
 };
 
 function withPort(value: string, port: number): string {
@@ -69,18 +71,20 @@ function withPort(value: string, port: number): string {
 }
 
 // Docker 默认四个实例；在线新增实例通过 Redis 目录发现，旧桌归属保持不变。
-// 第三方平台公开 WS 8445–8448 分别转发到宿主机 11041、11142、11143、11144。
+// 第三方公开 WS 8445–8448 分别转发到宿主机 11045–11048。
 // compose.scale-out.yaml 仅为第五实例传入 5，无需改动现有容器。
 const gameServerCount = docker ? Number(process.env.GOGAME_GAME_SERVER_COUNT || 4) : 1;
 if (!Number.isSafeInteger(gameServerCount) || gameServerCount < 1 || gameServerCount > 64)
   throw new Error("game-server count must be 1..64");
 function gameServers(development: boolean): GameServerNode[] {
   const publicConfig = development ? publicDevelopment : publicProduction;
-  const basePort = Number(new URL(publicConfig.game_ws_url!).port || (development ? 11041 : 8445));
+  const basePort = Number(
+    new URL(publicConfig.game_ws_url!).port || (development ? gameWsPort : 8445),
+  );
   return Array.from({ length: gameServerCount }, (_, slot) => ({
     id: `game-server-${slot + 1}`,
     slot,
-    address: docker ? `game-server-${slot + 1}:11041` : gameAddress,
+    address: `${docker ? `game-server-${slot + 1}` : "127.0.0.1"}:${gameWsPort}`,
     public_ws_url:
       slot === 0 ? publicConfig.game_ws_url : withPort(publicConfig.game_ws_url!, basePort + slot),
     // 每实例都提供百人连接；hall 按代理固定归属返回对应辅助入口。
@@ -99,7 +103,8 @@ const services: Record<ServiceName, ServiceConfig> = {
     server_port: 11042,
     // 服务间连接；hall 与 game-server/match 跨机器时改成对应内网 IP。
     game_server: configuredGameServers[0]!.address,
-    hundred_server: gameAddress,
+    hundred_server: configuredGameServers[0]!.address,
+    game_http_server: gameHttpAddress,
     match_server: matchAddress,
   },
   "client-web": {
@@ -113,7 +118,8 @@ const services: Record<ServiceName, ServiceConfig> = {
   },
   "game-server": {
     server_ip: "0.0.0.0",
-    server_port: 11041,
+    server_port: gameHttpPort,
+    game_ws_port: gameWsPort,
     // 与 match 的密钥必须相同；也可以在两处填写同一随机密钥。
     match_control_secret: matchControlSecret,
     finance: {

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import http from "node:http";
+import type { AddressInfo } from "node:net";
 import test from "node:test";
 import { createApp } from "../../hall/src/create-app.ts";
 
@@ -21,7 +22,8 @@ test("dev op 46 loads a matching Holdem detail from game-server memory", async (
     hotVersion: 1,
     config: {
       server_port: 11042,
-      game_server: `127.0.0.1:${(gameServer.address() as import("node:net").AddressInfo).port}`,
+      game_server: "127.0.0.1:0",
+      game_http_server: `127.0.0.1:${(gameServer.address() as AddressInfo).port}`,
     },
     log: { error() {} },
     matchStore: { listMatches: () => [] },
@@ -33,7 +35,7 @@ test("dev op 46 loads a matching Holdem detail from game-server memory", async (
     server.listen(0, "127.0.0.1", resolve),
   );
   try {
-    const port = (server.address() as import("node:net").AddressInfo).port;
+    const port = (server.address() as AddressInfo).port;
     const param = Buffer.from("op=46&gameRoomId=700001&inningNum=4").toString("base64");
     const response = await fetch(`http://127.0.0.1:${port}/internal/v1/do?param=${param}`);
     const body = await response.json();

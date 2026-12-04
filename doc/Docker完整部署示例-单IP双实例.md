@@ -12,7 +12,7 @@
 | data-center gRPC | 172.21.211.214:50051 | 50051 是本例值，按实际服务监听填写 |
 | lottery gRPC | 172.21.211.214:50052 | **50052 仅为演示端口，必须换成实际 lottery gRPC 端口** |
 | Redis | 172.21.211.214:6379 | 所有服务共用同一 Redis，填写实际用户和密码 |
-| 源码位置 | /opt/gogame/source | 当前完整源码，含 static、Dockerfile、docker/、package-lock.json 等 |
+| 源码位置 | /opt/gogame/source | 当前完整源码，含 static、Dockerfile、docker/、package-lock.json 和 .npmrc |
 | 生产挂载位置 | /opt/gogame/production | 从镜像导出的编译产物和线上配置 |
 
 后端由既有部署提供。本 Compose 只启动 hall、match、client-web、game-server，不新建 nginx、Redis、data-center 或 lottery。配套后端协议、房间配置、资金游戏映射和表结构须先发布。这里是首次部署步骤，旧版本有活动房间时先按维护流程结清，不能直接覆盖运行目录。
@@ -25,12 +25,14 @@
 | --- | --- | --- |
 | http://172.21.211.219:10031 | http://172.21.211.216:11042 | hall 页面、API 和 /health |
 | http://172.21.211.219:10032 | http://172.21.211.216:4000 | 游戏静态资源，保留 /2.0.1279/ 等路径 |
-| ws://172.21.211.219:10033/ | http://172.21.211.216:11041/ | game-server-1 主连接 |
-| ws://172.21.211.219:10033/hundred | http://172.21.211.216:11041/hundred | game-server-1 百人辅助连接 |
-| ws://172.21.211.219:10034/ | http://172.21.211.216:11142/ | game-server-2 主连接 |
-| ws://172.21.211.219:10034/hundred | http://172.21.211.216:11142/hundred | game-server-2 百人辅助连接 |
-| ws://172.21.211.219:10035/ 和 /hundred | http://172.21.211.216:11143/ 和 /hundred | game-server-3 |
-| ws://172.21.211.219:10036/ 和 /hundred | http://172.21.211.216:11144/ 和 /hundred | game-server-4 |
+| ws://172.21.211.219:10033/ 和 /hundred | http://172.21.211.216:11045/ 和 /hundred | game-server-1 |
+| ws://172.21.211.219:10034/ 和 /hundred | http://172.21.211.216:11046/ 和 /hundred | game-server-2 |
+| ws://172.21.211.219:10035/ 和 /hundred | http://172.21.211.216:11047/ 和 /hundred | game-server-3 |
+| ws://172.21.211.219:10036/ 和 /hundred | http://172.21.211.216:11048/ 和 /hundred | game-server-4 |
+| http://172.21.211.219:10033/ | http://172.21.211.216:11041/ | game-server-1 普通 HTTP（未升级） |
+| http://172.21.211.219:10034/ | http://172.21.211.216:11142/ | game-server-2 普通 HTTP（未升级） |
+| http://172.21.211.219:10035/ | http://172.21.211.216:11143/ | game-server-3 普通 HTTP（未升级） |
+| http://172.21.211.219:10036/ | http://172.21.211.216:11144/ | game-server-4 普通 HTTP（未升级） |
 | http://172.21.211.219:10039/health | http://172.21.211.216:11040/health | match 健康检查 |
 
 平台保持 WebSocket Upgrade、Connection 和长连接，公开端口 10033～10036 各自固定一个实例。四个端口的 /hundred 都转发到对应实例。match 的 `/internal/v1/tournament` 只供内网 hall 调用。
@@ -149,14 +151,14 @@ const publicProduction = {
 
 默认 gameServerCount 在 Docker 中是 4。生成的内部、公开地址如下：
 
-| 实例 | Docker 内网 | 浏览器主连接 | 浏览器辅助连接 |
+| 实例 | Docker 内网 WS | 浏览器主连接 | 浏览器辅助连接 |
 | --- | --- | --- | --- |
-| game-server-1 | game-server-1:11041 | ws://172.21.211.219:10033 | ws://172.21.211.219:10033/hundred |
-| game-server-2 | game-server-2:11041 | ws://172.21.211.219:10034 | ws://172.21.211.219:10034/hundred |
-| game-server-3 | game-server-3:11041 | ws://172.21.211.219:10035 | ws://172.21.211.219:10035/hundred |
-| game-server-4 | game-server-4:11041 | ws://172.21.211.219:10036 | ws://172.21.211.219:10036/hundred |
+| game-server-1 | game-server-1:11045 | ws://172.21.211.219:10033 | ws://172.21.211.219:10033/hundred |
+| game-server-2 | game-server-2:11045 | ws://172.21.211.219:10034 | ws://172.21.211.219:10034/hundred |
+| game-server-3 | game-server-3:11045 | ws://172.21.211.219:10035 | ws://172.21.211.219:10035/hundred |
+| game-server-4 | game-server-4:11045 | ws://172.21.211.219:10036 | ws://172.21.211.219:10036/hundred |
 
-四个游戏容器内部都监听 11041。宿主机发布端口分别是 11041、11142、11143、11144，公开端口为 10033～10036。
+四个游戏容器内部都监听 HTTP 11041、WS 11045，网络命名空间独立。宿主机 WS 端口为 11045～11048，公开端口仍为 10033～10036。
 
 ### 比赛密钥、管理凭证和 worker
 
@@ -250,6 +252,8 @@ curl -fsS http://127.0.0.1:11143/
 curl -fsS http://127.0.0.1:11144/
 curl -I http://127.0.0.1:4000/2.0.1279/
 
+docker compose port game-server-1 11045  # 0.0.0.0:11045
+docker compose port game-server-2 11045  # 0.0.0.0:11145
 docker compose exec game-server-1 pm2 list
 docker compose exec game-server-2 pm2 list
 docker compose exec game-server-3 pm2 list
@@ -262,6 +266,8 @@ JSON 健康响应应该显示 env=prod。再核对平台公开入口：
 curl -fsS http://172.21.211.219:10031/health
 curl -fsS http://172.21.211.219:10039/health
 curl -I http://172.21.211.219:10032/2.0.1279/
+curl -fsS http://172.21.211.219:10033/
+curl -fsS http://172.21.211.219:10034/
 
 docker compose exec hall node /usr/local/lib/gogame-validate.cjs /Server
 ```
@@ -293,8 +299,9 @@ unset ADMIN_TOKEN
 先让平台增加第五实例的固定入口 10037：
 
 ```text
-ws://172.21.211.219:10037/        → 172.21.211.216:11145/
-ws://172.21.211.219:10037/hundred → 172.21.211.216:11145/hundred
+ws://172.21.211.219:10037/        → 172.21.211.216:11049/
+ws://172.21.211.219:10037/hundred → 172.21.211.216:11049/hundred
+http://172.21.211.219:10037/      → 172.21.211.216:11145/（未升级）
 ```
 
 然后执行：
@@ -304,6 +311,8 @@ cd /opt/gogame/source
 docker compose -f compose.yaml -f compose.scale-out.yaml config --quiet
 docker compose -f compose.yaml -f compose.scale-out.yaml up -d --no-build --no-deps game-server-5
 docker compose -f compose.yaml -f compose.scale-out.yaml logs --tail=100 game-server-5
+docker compose -f compose.yaml -f compose.scale-out.yaml port game-server-5 11045  # 宿主机 11049
+curl -fsS http://127.0.0.1:11145/
 ```
 
 新实例健康后，原 hall/match 自动发现它，不需要重启旧实例。已有普通桌、已绑定百人代理不因扩容重分配。百人同代理同玩法仍只有一个房间。
@@ -325,7 +334,7 @@ const publicProduction = {
 
 四个游戏实例自动使用 8445～8448，共用同一域名。平台终止 HTTPS/WSS，容器内部使用 HTTP/WS。
 
-公开地址和服务配置是启动快照；已经有玩家在线时，按维护流程更换相关配置，不能靠刷新浏览器让旧进程自动读取新配置。
+公开地址和服务配置是启动快照。旧部署迁移到独立 WS 监听时保留公开 URL，按 [Docker 部署的维护流程](Docker部署.md#7-配置更新和热更新) 协调新版镜像、挂载配置、端口映射、容器重建与平台上游切换，不能热更新。
 
 ## 11. 排查入口
 
@@ -336,9 +345,9 @@ const publicProduction = {
 | 权限错误 | UID 10001 能否遍历生产目录并读取配置 |
 | 游戏服反复退出 | Redis 连通性、实例 ID 重复、lottery/资金映射、控制密钥、启动日志 |
 | 平台 502 | 平台能否访问 216 的宿主机映射端口 |
-| 只有实例 1 可进 | 平台第二入口与 /hundred 是否转到 11142，公开 URL 是否匹配 |
+| 只有实例 1 可进 | 平台第二入口的 WS 升级（含 /hundred）是否转到 11046，公开 URL 是否匹配 |
 | 仍显示 dev/local | 是否用到旧容器、旧镜像、源码 ecosystem 或手工旧启动命令 |
 | 配置改了没有生效 | 是否修改挂载配置，以及是否按维护流程更新启动快照 |
 | 普通页面正常、购票/退款失败 | 实际 data-center/lottery 协议、地址、凭证和权威资金回执 |
 
-当前已验证代码回归、生产 CJS 编译与隔离加载、Compose config；未在本工作区执行 Docker daemon 的 build/up，也未替第三方平台发布入口。请在实际 Linux 部署机执行本例，并完成真实后端资金验收。
+请在实际 Linux 部署机执行本例并验证平台转发和真实后端资金链路。

@@ -43,6 +43,7 @@ const residentPaths = [
   "shared/rpc/game-session-store.ts",
   "shared/rpc/implementations/prod/busRpcProd.ts",
   "game-server/src/boot.ts",
+  "game-server/src/websocket-server.ts",
   "hall/src/boot.ts",
   "match/src/boot.ts",
   "client-web/src/boot.ts",

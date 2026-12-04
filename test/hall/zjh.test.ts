@@ -5,6 +5,7 @@ import { createRoomLogic } from "../../hall/src/rooms.ts";
 import * as decode from "../../hall/src/decode.ts";
 import { seedRooms } from "../../cache/rpc/seed.ts";
 import http from "node:http";
+import type { AddressInfo } from "node:net";
 import { handleLocalRequest } from "../../cache/game-server/http.ts";
 import { getDevHoldemRecordDetail } from "../../cache/hall/record-detail.ts";
 
@@ -87,7 +88,7 @@ test("dev detail transport verifies token and trusted agent without joining or c
   t.after(() => new Promise<any>((resolve: (value?: any) => void) => server.close(resolve)));
   const hall = {
     config: {
-      game_server: "127.0.0.1:" + (server.address() as import("node:net").AddressInfo).port,
+      game_http_server: "127.0.0.1:" + (server.address() as AddressInfo).port,
     },
   };
   assert.deepEqual(

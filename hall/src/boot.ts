@@ -84,7 +84,7 @@ async function main() {
     app(req, res);
   });
   if (env.isDev) {
-    attachGameProxy(server, config.game_server || "127.0.0.1:11041", log);
+    attachGameProxy(server, config.game_server || "127.0.0.1:11045", log);
   }
 
   async function apply(mod: HallAppExports, version: string, reason: string) {

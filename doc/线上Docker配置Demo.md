@@ -63,12 +63,14 @@ sudo chmod 640 /opt/gogame/production/ecosystem.config.cjs
 | --- | --- |
 | `https://game.example.com:10031` | `http://172.21.211.216:11042`（大厅） |
 | `https://game.example.com:10032` | `http://172.21.211.216:4000`（游戏资源） |
-| `wss://game.example.com:10033/` 和 `/hundred` | `http://172.21.211.216:11041`（游戏服 1） |
-| `wss://game.example.com:10034/` 和 `/hundred` | `http://172.21.211.216:11142`（游戏服 2） |
-| `wss://game.example.com:10035/` 和 `/hundred` | `http://172.21.211.216:11143`（游戏服 3） |
-| `wss://game.example.com:10036/` 和 `/hundred` | `http://172.21.211.216:11144`（游戏服 4） |
+| `wss://game.example.com:10033/` 和 `/hundred` | `http://172.21.211.216:11045`（游戏服 1） |
+| `wss://game.example.com:10034/` 和 `/hundred` | `http://172.21.211.216:11046`（游戏服 2） |
+| `wss://game.example.com:10035/` 和 `/hundred` | `http://172.21.211.216:11047`（游戏服 3） |
+| `wss://game.example.com:10036/` 和 `/hundred` | `http://172.21.211.216:11048`（游戏服 4） |
 
 游戏服 2～4 的对外端口从第一个端口开始依次加 1。四个 WS 入口各自绑定一个实例，保留原路径及 `Upgrade`、`Connection` 请求头。如果浏览器从资源域请求 `/internal/v1/do` 或 `/api/internal/v1/do`，网关应将这两条路径转到大厅 `11042`。宿主机端口只向需要访问的内网节点开放。
+
+上述游戏入口的普通 HTTP 请求不升级协议，仍分别转到宿主机端口 11041、11142、11143、11144。
 
 比赛后台继续用现有 NewAdminclient 的域名。它的 `/api/auth/v1/gogame-match/*` 走现有 web-api 网关，并保留原路径。给 **web-api 进程**设置：
 

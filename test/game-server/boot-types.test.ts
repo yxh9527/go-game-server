@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import test from "node:test";
 import type { TestContext } from "node:test";
 import fs from "node:fs";
@@ -9,11 +10,12 @@ import { parse } from "acorn";
 import vm from "node:vm";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { WebSocket, WebSocketServer } from "ws";
+import { WebSocket } from "ws";
 import { createRegistry, findConfig } from "../../game-server/src/registry.ts";
-import { MAX_FRAME_BYTES } from "../../game-server/src/codec.ts";
+import { encodeFrame, MAX_FRAME_BYTES } from "../../game-server/src/codec.ts";
 import { runResidentTick } from "../../shared/resident-tick.ts";
 import { productionFinanceConfig, validateProductionFinance } from "../../shared/finance-policy.ts";
+import { listenGameWebSockets } from "../../game-server/src/websocket-server.ts";
 import type {
   GameBootRuntime,
   GameBootHandler,
@@ -37,6 +39,8 @@ async function boot(t: TestContext, { failInitial = false } = {}) {
   let runtime!: GameBootRuntime,
     watch!: HotWatchOptions<GameHandlerExports>,
     server!: http.Server,
+    wsPort = 0,
+    closeWebSockets: (() => void) | undefined,
     valid = true,
     renewFailure: unknown,
     closed = 0,
@@ -91,11 +95,19 @@ async function boot(t: TestContext, { failInitial = false } = {}) {
     "import.meta.url",
     JSON.stringify(new URL("../../game-server/src/boot.ts", import.meta.url).href),
   );
+  const listenWebSockets: typeof listenGameWebSockets = (host, _port, handlers) => {
+    const listener = listenGameWebSockets(host, 0, handlers);
+    wsPort = listener.port;
+    closeWebSockets = () => {
+      closeWebSockets = undefined;
+      listener.close();
+    };
+    return { port: wsPort, close: closeWebSockets };
+  };
   const context = vm.createContext({
     path,
     fileURLToPath,
-    WebSocketServer,
-    MAX_FRAME_BYTES,
+    listenGameWebSockets: listenWebSockets,
     createRegistry,
     findConfig,
     runResidentTick,
@@ -160,12 +172,14 @@ async function boot(t: TestContext, { failInitial = false } = {}) {
     () =>
       new Promise<void>((resolve) => {
         for (const ws of sockets) ws.terminate();
+        closeWebSockets?.();
         for (const timer of [...timers]) timers.delete(timer);
         server.closeAllConnections();
         server.close(() => resolve());
       }),
   );
   const origin = "http://127.0.0.1:" + (server.address() as AddressInfo).port;
+  const wsOrigin = "ws://127.0.0.1:" + wsPort;
   return {
     runtime,
     watch,
@@ -203,7 +217,7 @@ async function boot(t: TestContext, { failInitial = false } = {}) {
       await watch.onReload(next, "replacement-version", "test");
     },
     async connect() {
-      const ws = new WebSocket(origin.replace("http:", "ws:"));
+      const ws = new WebSocket(wsOrigin);
       sockets.push(ws);
       await new Promise<void>((resolve, reject) => {
         ws.once("open", resolve);
@@ -254,6 +268,7 @@ test("resident game boot preserves a pending tick and old socket request while a
     messageStarted = deferred();
   let oldTicks = 0,
     newTicks = 0;
+  let retainedMessage: Buffer | undefined;
   await f.reload(
     f.make({
       async tick() {
@@ -261,9 +276,10 @@ test("resident game boot preserves a pending tick and old socket request while a
         tickStarted.resolve();
         await tickGate.promise;
       },
-      async onMessage(ws) {
+      async onMessage(ws, data) {
         messageStarted.resolve();
         await messageGate.promise;
+        retainedMessage = data;
         ws.send("old request");
       },
     }),
@@ -274,7 +290,8 @@ test("resident game boot preserves a pending tick and old socket request while a
   const pending = f.runtime.residentTick!.task,
     ws = await f.connect(),
     reply = new Promise<string>((resolve) => ws.once("message", (raw) => resolve(raw.toString())));
-  ws.send("pending");
+  const request = encodeFrame(1105, { userId: 42 });
+  ws.send(request);
   await messageStarted.promise;
   try {
     await assert.rejects(
@@ -305,6 +322,7 @@ test("resident game boot preserves a pending tick and old socket request while a
     assert.equal(newTicks, 1);
     messageGate.resolve();
     assert.equal(await reply, "old request");
+    assert.deepEqual(retainedMessage, request);
     const current = new Promise<string>((resolve) =>
       ws.once("message", (raw) => resolve(raw.toString())),
     );
@@ -318,6 +336,34 @@ test("resident game boot preserves a pending tick and old socket request while a
     ws.close();
   }
 });
+
+test(
+  "native game sockets reject messages above the frame limit before dispatch",
+  { timeout: 5000 },
+  async (t) => {
+    const f = await boot(t);
+    let messages = 0;
+    await f.reload(
+      f.make({
+        onMessage(peer, data) {
+          messages++;
+          peer.send(String(data.length));
+        },
+        tick() {},
+      }),
+    );
+    const ws = await f.connect();
+    const reply = once(ws, "message");
+    ws.send(Buffer.alloc(MAX_FRAME_BYTES));
+    const [raw] = await reply;
+    assert.equal(raw.toString(), String(MAX_FRAME_BYTES));
+
+    const closed = once(ws, "close");
+    ws.send(Buffer.alloc(MAX_FRAME_BYTES + 1));
+    await closed;
+    assert.equal(messages, 1);
+  },
+);
 
 test("expired game lease blocks HTTP and socket actions and renewal failures keep the original fatal fault", async (t) => {
   const f = await boot(t),
@@ -370,7 +416,8 @@ test("game tick faults preserve scoped table diagnostics and shutdown clears the
   await f.runtime.residentTick!.task;
   assert.equal(f.faults[1].error, global);
   assert.equal(f.faults[1].options.fatal, true);
-  for (const file of ["boot.ts", "registry.ts", "hot.ts"]) assert.equal(f.watch.skip!(file), true);
+  for (const file of ["boot.ts", "registry.ts", "hot.ts", "websocket-server.ts"])
+    assert.equal(f.watch.skip!(file), true);
   await f.signals.get("SIGTERM")!();
   assert.equal(f.timers.size, 0);
   assert.equal(f.closed, 1);

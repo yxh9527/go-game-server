@@ -312,7 +312,7 @@ test("typed development launcher retains four children, prefixed logs and signal
 
 test("typed development detail transport keeps original token precedence and its existing response container checks", async (t) => {
   const requests: URL[] = [],
-    runtime = { config: { game_server: "http://127.0.0.1:12345/path" } },
+    runtime = { config: { game_http_server: "http://127.0.0.1:12345/path" } },
     data = { exploitsInfoMsgs: [{ gameInningId: "1_2" }, "opaque"], extra: { kept: true } };
   let body: unknown = { code: 0, data },
     status = 200;
@@ -332,6 +332,7 @@ test("typed development detail transport keeps original token precedence and its
     }),
     data,
   );
+  assert.equal(requests[0].origin, "http://127.0.0.1:12345");
   assert.equal(requests[0].pathname, "/internal/dev/holdem-record-detail");
   assert.equal(requests[0].searchParams.get("token"), "first");
   assert.equal(requests[0].searchParams.get("userId"), "7");
