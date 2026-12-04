@@ -96,8 +96,17 @@ async function main() {
     log.error("load room config failed", (err as GameBootError).message);
   }
 
-  const { createHandler } = await import("./create-handler");
-  const handler: GameBootHandler = await createHandler(runtime);
+  let handler: GameBootHandler;
+  try {
+    const { createHandler } = await import("./create-handler");
+    handler = await createHandler(runtime);
+  } catch (error) {
+    // PM2 can retry before the lease expires, even when startup never listened.
+    clearInterval(leaseTimer);
+    if (lease) await lease.release().catch((failure: unknown) => log.error(failure));
+    await closeRpc().catch((failure: unknown) => log.error(failure));
+    throw error;
+  }
   runtime.getDevHoldemRecordDetail = handler.getDevHoldemRecordDetail;
   handlerReady = true;
 

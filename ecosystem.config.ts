@@ -58,7 +58,7 @@ const common: ServiceConfig = {
   game_server_legacy_index_count: 2,
   // 从共享 Redis 发现 go-datacenter。
   data_center_service: "go-datacenter",
-  data_center_token: "",
+  data_center_token: "d07687a19662d989660ba4d6f716448add620758131383ce70dba13bf88cd6d9",
   redis: {
     host: ["172.21.211.219:9531"],
     user: "",

@@ -47,8 +47,11 @@
   cd /root/games/go/game-server
   prod=/opt/gogame/production
   mkdir -p "$prod"
-  mount_arg="type=bind,source=$prod,target=/export"
-  docker run --rm --user 0 --entrypoint /usr/local/bin/gogame-tool --mount "$mount_arg" gogame-node:production export-production
+  args=(--rm --user 0 --entrypoint node)
+  args+=(--mount "type=bind,source=$prod,target=/export")
+  args+=(gogame-node:production)
+  args+=(/usr/local/lib/gogame-export.cjs)
+  docker run "${args[@]}"
   test -s "$prod/ecosystem.config.cjs"
   chown -R 10001:10001 "$prod"
 )
@@ -92,7 +95,7 @@ const publicProduction = {
 ```
 
 - data-center 和 lottery 都从 Redis DB 0 发现。data-center 有多个注册实例时，每条 gRPC 客户端连接随机选择一个，注册消失后重新选择。旧版 `data_center` 固定地址已不参与解析。lottery 默认要求一个有效地址，已有 `lottery.nodes/agents` 路由时继续沿用。
-- 注册地址要能从 Docker 容器访问。两个 Redis 键前缀分别是 `/grpc/registry/go-datacenter/` 和 `/grpc/registry/go-lottery/`。CJS 中的 `data_center_token` 填 Go data-center 进程配置的 `GOGAME_DATA_CENTER_TOKEN`。
+- 注册地址要能从 Docker 容器访问。两个 Redis 键前缀分别是 `/grpc/registry/go-datacenter/` 和 `/grpc/registry/go-lottery/`。新版 Go data-center 在实际加载的 `config.yaml` 顶层读取 `gogame_storage_token`。它要与 gogame 生产 CJS 的 `common.data_center_token` 一致。升级 Go 程序后再按 YAML 配置启动。
 - 比赛签名密钥可以用 openssl rand -hex 32 生成，填一次即可。配置文件里的 services.match.admin_token 是 web-api 调用比赛服务的独立凭证，使用另一个随机值。
 
 ```bash
@@ -169,6 +172,7 @@ docker compose exec -T hall /usr/local/bin/gogame-tool validate-deployment /Serv
 | --- | --- |
 | ENOENT: /build/static | 源码目录缺静态资源。补齐第 1 节要求的文件，再构建镜像。 |
 | bind source path does not exist | 生产包未导出，或 Compose 的 source 路径指错了。必须先完成第 2 节。 |
+| -bash: /usr/local/lib/gogame-export.cjs: No such file or directory | 导出命令被断行，Bash 在宿主机执行了镜像内的脚本路径。复制第 2 节完整命令块。 |
 | lottery 连接失败或超时 | 确认已构建新版、Redis 地址正确，go-lottery 有一个有效注册地址且容器可达。 |
 | 容器没通过健康检查 | 运行 docker compose ps 和 docker compose logs --tail=100 服务名，查看第一个失败的服务。 |
 | 公网 /health 返回 HTML | 检查平台网关的大厅入口是否转向 11042。 |

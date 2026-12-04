@@ -32,10 +32,14 @@ interface Timer {
   delay: number;
   unref(): void;
 }
-async function boot(t: TestContext, {
-  failInitial = false,
-  handler = { onMessage() {}, tick() {} } as GameBootHandler,
-} = {}) {
+async function boot(
+  t: TestContext,
+  {
+    failInitial = false,
+    handlerFailure = undefined as Error | undefined,
+    handler = { onMessage() {}, tick() {} } as GameBootHandler,
+  } = {},
+) {
   let runtime!: GameBootRuntime,
     server!: http.Server,
     wsPort = 0,
@@ -43,6 +47,7 @@ async function boot(t: TestContext, {
     valid = true,
     renewFailure: unknown,
     closed = 0,
+    released = 0,
     loads = 0;
   const timers = new Set<Timer>(),
     signals = new Map<string, (...args: unknown[]) => unknown>(),
@@ -59,6 +64,7 @@ async function boot(t: TestContext, {
       if (renewFailure) throw renewFailure;
     },
     async release() {
+      released++;
       return true;
     },
   };
@@ -77,6 +83,7 @@ async function boot(t: TestContext, {
   const importedHandler: GameHandlerExports = {
     async createHandler(raw) {
       runtime = raw as GameBootRuntime;
+      if (handlerFailure) throw handlerFailure;
       return handler;
     },
   };
@@ -88,7 +95,7 @@ async function boot(t: TestContext, {
   for (const node of [...ast.body].reverse())
     if (node.type === "ImportDeclaration" || node === ast.body.at(-1))
       source = source.slice(0, node.start) + source.slice(node.end);
-  source = source.replace('import("./create-handler")', 'Promise.resolve(importedHandler)');
+  source = source.replace('import("./create-handler")', "Promise.resolve(importedHandler)");
   const listenWebSockets: typeof listenGameWebSockets = (host, _port, handlers) => {
     const listener = listenGameWebSockets(host, 0, handlers);
     wsPort = listener.port;
@@ -155,7 +162,11 @@ async function boot(t: TestContext, {
   });
   vm.runInContext(source, context);
   const main = vm.runInContext("main", context) as () => Promise<void>;
-  await main();
+  if (handlerFailure) {
+    await assert.rejects(main(), (error) => error === handlerFailure);
+  } else {
+    await main();
+  }
   const sockets: WebSocket[] = [];
   t.after(
     () =>
@@ -163,11 +174,12 @@ async function boot(t: TestContext, {
         for (const ws of sockets) ws.terminate();
         closeWebSockets?.();
         for (const timer of [...timers]) timers.delete(timer);
+        if (!server) return resolve();
         server.closeAllConnections();
         server.close(() => resolve());
       }),
   );
-  const origin = "http://127.0.0.1:" + (server.address() as AddressInfo).port;
+  const origin = "http://127.0.0.1:" + (server?.address() as AddressInfo | null)?.port;
   const wsOrigin = "ws://127.0.0.1:" + wsPort;
   return {
     runtime,
@@ -181,6 +193,9 @@ async function boot(t: TestContext, {
     renewals,
     get closed() {
       return closed;
+    },
+    get released() {
+      return released;
     },
     get loads() {
       return loads;
@@ -211,6 +226,14 @@ async function boot(t: TestContext, {
   };
 }
 
+test("game boot releases its Redis lease immediately when handler startup fails", async (t) => {
+  const f = await boot(t, { handlerFailure: Error("storage unavailable") });
+  assert.equal(f.released, 1);
+  assert.equal(f.closed, 1);
+  assert.equal(f.timers.size, 0);
+  assert.equal(f.server, undefined);
+});
+
 test("game boot logs an unavailable initial config source and serves health once its handler is ready", async (t) => {
   const f = await boot(t, { failInitial: true });
   assert.ok(
@@ -240,16 +263,21 @@ test("game boot logs an unavailable initial config source and serves health once
 });
 
 test("game boot does not overlap ticks while a WebSocket request arrives", async (t) => {
-  const tickGate = deferred(), tickStarted = deferred();
+  const tickGate = deferred(),
+    tickStarted = deferred();
   let ticks = 0;
-  const f = await boot(t, { handler: {
-    async tick() {
-      ticks++;
-      tickStarted.resolve();
-      await tickGate.promise;
+  const f = await boot(t, {
+    handler: {
+      async tick() {
+        ticks++;
+        tickStarted.resolve();
+        await tickGate.promise;
+      },
+      onMessage(ws, data) {
+        ws.send(String(data.length));
+      },
     },
-    onMessage(ws, data) { ws.send(String(data.length)); },
-  } });
+  });
   const timer = f.timer(1000);
   timer.work();
   await tickStarted.promise;
@@ -275,13 +303,15 @@ test(
   { timeout: 5000 },
   async (t) => {
     let messages = 0;
-    const f = await boot(t, { handler: {
-      onMessage(peer, data) {
-        messages++;
-        peer.send(String(data.length));
+    const f = await boot(t, {
+      handler: {
+        onMessage(peer, data) {
+          messages++;
+          peer.send(String(data.length));
+        },
+        tick() {},
       },
-      tick() {},
-    } });
+    });
     const ws = await f.connect();
     const reply = once(ws, "message");
     ws.send(Buffer.alloc(MAX_FRAME_BYTES));
@@ -320,10 +350,14 @@ test("game tick faults preserve scoped table diagnostics and shutdown clears the
   const table = { roomId: 700000 },
     error = Object.assign(Error("table failure"), { gameTable: table });
   let tickError: Error = error;
-  const f = await boot(t, { handler: {
-    onMessage() {},
-    tick() { throw tickError; },
-  } });
+  const f = await boot(t, {
+    handler: {
+      onMessage() {},
+      tick() {
+        throw tickError;
+      },
+    },
+  });
   f.timer(1000).work();
   await f.runtime.residentTick!.task;
   assert.equal(f.faults[0].error, error);
