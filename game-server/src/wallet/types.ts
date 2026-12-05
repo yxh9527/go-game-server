@@ -504,7 +504,8 @@ export interface CashReport {
 }
 export type FinanceAction = () => unknown | PromiseLike<unknown>;
 export type CashOrder =
-  { step: CashStep; action?: never } | { action: FinanceAction; step?: never };
+  | { step: CashStep; action?: never; wager?: never }
+  | { action: FinanceAction; step?: never; wager?: { table: AuthorityTable; round: AuthorityRound } };
 export interface CashTransaction {
   accounts: Map<string, CachedCashAccount>;
   keys: Map<string, number>;
@@ -527,6 +528,7 @@ export interface AuthorityState<M extends AuthorityMember = AuthorityMember> {
   members: Set<M>;
   tail: Promise<unknown>;
   unconfirmedAccounts: Set<string>;
+  unconfirmedWagers: WeakMap<AuthorityTable, string>;
   readSerial: number;
   finance?: FinanceController | null;
   financeTypes?: Set<number>;

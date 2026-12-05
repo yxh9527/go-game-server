@@ -293,10 +293,11 @@ export async function createHandler(rawRuntime: GameRuntime) {
     finishPendingJoin,
     processGameMessage,
   });
-  function processMessage(ws: ControlSocket, data: unknown) {
+  function processMessage(ws: ControlSocket, data: unknown, receivedWindow: number) {
     return messageProcessor.processMessage(
       ws as import("./types").MessageSocket,
       data,
+      receivedWindow,
     );
   }
 

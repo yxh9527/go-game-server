@@ -437,7 +437,7 @@ export interface RequestDispatchContext {
   codec: Pick<typeof import("./codec"), "MAX_FRAME_BYTES">;
   SEND: Pick<typeof import("./messages").SEND, "PING" | "ROOM_PING" | "ROOM_LOGIN">;
   send(socket: ControlSocket, messageId: number, payload?: unknown): unknown;
-  processMessage(socket: ControlSocket, data: unknown): unknown;
+  processMessage(socket: ControlSocket, data: unknown, receivedWindow: number): unknown;
   closeSession(socket: ControlSocket): unknown;
 }
 

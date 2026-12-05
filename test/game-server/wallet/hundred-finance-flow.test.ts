@@ -1,6 +1,7 @@
 import type { RoomConfig, PlayerSession, GameRuntime } from "../../../shared/types";
 import type { FinanceResponse } from "../../../game-server/src/wallet/types";
 import test from "node:test";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import assert from "node:assert/strict";
 import { loadGames } from "../../../game-server/src/games/catalog";
 import { seedRooms } from "../../../cache/rpc/seed";
@@ -263,6 +264,103 @@ for (const game of games.list.filter((game) => game.kind === "hundred"))
       assert.equal(f.session.wallet, f.balances.get(42));
     },
   );
+
+for (const game of games.list.filter((game) => game.kind === "hundred"))
+  test(`${game.id} rejects wagers at the deadline and during settlement before any Lottery RPC`, async () => {
+    const f = await fixture(game), balance = f.session.wallet;
+    f.table.phaseEndsAt = Date.now();
+    assert.equal(await f.bet(), false);
+    f.table.state = game.engine.PHASE?.SETTLING ?? 6;
+    f.table.phaseEndsAt = Date.now() + 60000;
+    assert.equal(await f.bet(), false);
+    assert.equal(f.table.playerBets.size, 0);
+    assert.equal(f.session.wallet, balance);
+    assert.deepEqual(f.calls, []);
+  });
+
+test("reveal and payout wait for both wager receipts, including the last delayed reply", async () => {
+  const f = await fixture(games.list.find((game) => game.id === "arcade-bcbm"));
+  const invoke = f.common.finance;
+  const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+  let bets = 0;
+  f.common.finance = async (...args) => {
+    const response = await invoke(...args);
+    if (args[0] === "bet" && ++bets === 2) {
+      entered.resolve();
+      await release.promise;
+    }
+    return response;
+  };
+  const first = f.bet(), second = f.bet();
+  await entered.promise;
+  const inning = f.table.inning, state = f.table.state;
+  f.table.phaseEndsAt = Date.now() - 1;
+  const clock = () => f.wallet.run(() => f.game.engine.tick(f.ctx.io, f.table, f.table.phaseEndsAt + 1, f.ctx), f.runtime);
+  const finishing = Promise.all([clock(), clock(), clock()]).then(async () => {
+    if (!f.calls.some((c) => c.method === "prePay")) await reveal(f);
+    if (!f.calls.some((c) => c.method === "settlement"))
+      await f.wallet.run(() => f.game.engine.settleRound(f.ctx), f.runtime);
+  });
+  try {
+    await nextTurn();
+    assert.deepEqual(f.calls.map((c) => c.method), ["bet", "bet"]);
+    assert.equal(f.table.inning, inning);
+    assert.equal(f.table.state, state);
+    assert.equal(f.messages.filter((m) => m.payload?.code === 0 && m.payload?.myBets?.length).length, 1);
+    assert.ok(!f.events.includes("message:" + PUSH.SHOWDOWN_POKERS));
+  } finally {
+    release.resolve();
+  }
+  await Promise.all([first, second, finishing]);
+  assert.deepEqual(f.calls.map((c) => c.method), ["bet", "bet", "prePay", "settlement"]);
+  assert.equal(f.calls.at(-1).request.betDigest, "digest-2");
+});
+
+test("unknown first wager pauses its table after rollback, retaining the remote round ID", async () => {
+  const f = await fixture(games.list.find((game) => game.id === "arcade-bcbm"));
+  const invoke = f.common.finance;
+  f.common.finance = async (...args) => {
+    if (args[0] === "bet") await invoke(...args); // Committed, but its reply is lost.
+    throw Object.assign(new Error("unreachable"), { code: 14 });
+  };
+  await assert.rejects(f.bet(), { code: "FINANCE_CONFIRMATION_REQUIRED" });
+  assert.equal(f.table.playerBets.size, 0);
+  const pause = { code: "CASH_CONFIRMATION_REQUIRED", roundId: f.calls[0].request.roundId };
+  await assert.rejects(f.wallet.run(() => f.wallet.guardCashTable(f.table), f.runtime), pause);
+  await assert.rejects(f.bet(), pause);
+  assert.deepEqual(f.calls.map((c) => c.method), ["bet"]);
+});
+
+test("definitively rejected first wager does not pause the table", async () => {
+  const f = await fixture(games.list.find((game) => game.id === "arcade-bcbm"));
+  const invoke = f.common.finance;
+  f.common.finance = async (method, request) => ({
+    code: 0, state: "BETTING", roundId: request.roundId, betDigest: "no-bets",
+    items: request.items.map((item) => ({ ...item, accepted: false, code: 8 })),
+  });
+  await assert.rejects(f.bet(), { code: "FINANCE_WAGER_REJECTED" });
+  f.common.finance = invoke;
+  assert.equal(await f.bet(), true);
+  await reveal(f);
+  assert.deepEqual(f.calls.map((c) => c.method), ["bet", "prePay"]);
+});
+
+test("a later rejection cannot erase an earlier committed wager in the same wallet action", async () => {
+  const f = await fixture(games.list.find((game) => game.id === "arcade-bcbm"));
+  const invoke = f.common.finance;
+  f.common.finance = async (method, request) => f.calls.length === 0
+    ? invoke(method, request)
+    : { code: 0, state: "BETTING", roundId: request.roundId, betDigest: "digest-1",
+        items: request.items.map((item) => ({ ...item, accepted: false, code: 8 })) };
+  await assert.rejects(f.wallet.run(async () => {
+    await f.bet();
+    await f.bet();
+  }, f.runtime), { code: "FINANCE_WAGER_REJECTED" });
+  assert.equal(f.table.playerBets.size, 0);
+  await assert.rejects(f.wallet.run(() => f.wallet.guardCashTable(f.table), f.runtime), {
+    code: "CASH_CONFIRMATION_REQUIRED", roundId: f.calls[0].request.roundId,
+  });
+});
 
 test("insufficient pool cannot publish a prepared final result or issue a payout", async () => {
   const f = await fixture(games.list.find((game) => game.id === "arcade-bcbm"));

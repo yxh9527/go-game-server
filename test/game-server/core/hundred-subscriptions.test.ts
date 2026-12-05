@@ -59,6 +59,22 @@ async function fixture(type = 60, agentId = 7) {
   return { ...f, main };
 }
 
+for (const [requestId, responseId] of [[6101, 6201], [6125, 6226]])
+  test(`${requestId} received during settlement cannot become a wager in the next betting window`, async () => {
+    const f = await fixture(58), table = f.main;
+    const body = { roomId: table.roomId, roomType: 58, params: [{ areaId: 1, total: 100 }] };
+    const balance = f.session.wallet;
+    table.state = 6;
+    const late = f.send(requestId, body);
+    applyCycle({ send() {}, broadcast() {}, sendUser() {}, forEachPlayer() {} }, table as unknown as BaccaratTable, 0);
+    await late;
+    assert.equal(f.messages.findLast((m) => m.msgid === responseId).payload.code, 1);
+    assert.equal(f.session.wallet, balance);
+    await f.send(requestId, body);
+    assert.equal(f.messages.findLast((m) => m.msgid === responseId).payload.code, 0);
+    assert.equal(f.session.wallet, balance - 100);
+  });
+
 test("6106 before 6105 detaches a direct hundred visitor but settles the accepted bet", async () => {
   const f = await connectedFixture();
   const room = { roomId: 1000001, roomType: 50 };

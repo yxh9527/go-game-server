@@ -467,7 +467,10 @@ export function createRoomTick({
           if (table.smartTasks?.size) {
             closing.push(
               (async () => {
-                await smartBet.tick(table as unknown as RoomState);
+                const placed = await smartBet.tick(table as unknown as RoomState);
+                // The wallet submits staged bets only after this action returns. Let the
+                // next tick advance the clock, after every receipt in this batch commits.
+                if (placed && runtime.wallet.authoritative) return;
                 if (!currentTable()) return;
                 await game.tick(context);
                 if (!currentTable()) return;

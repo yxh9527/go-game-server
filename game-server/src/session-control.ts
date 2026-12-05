@@ -37,6 +37,7 @@ import type {
 import type { GameRuntime } from "../../shared/types";
 import { createHash, randomUUID } from "node:crypto";
 import { seatFundingOf } from "./core/seat/funding-policy";
+import { currentWagerWindow, markReceivedWager } from "./core/hundred/wager-window";
 
 export function createSessionControl(
   rawRuntime: GameRuntime,
@@ -406,10 +407,11 @@ export function createRequestDispatcher({
       return Promise.resolve();
     }
     if (admission) admission.pending++;
+    const receivedWindow = currentWagerWindow(); // Before either the session or wallet queue.
     const action = () =>
       cashRequest
-        ? runtime.wallet.run(() => processMessage(ws, data), runtime)
-        : processMessage(ws, data);
+        ? runtime.wallet.run(() => processMessage(ws, data, receivedWindow), runtime)
+        : processMessage(ws, data, receivedWindow);
     socket.pendingMessages = (socket.pendingMessages || 0) + 1;
     let task: Promise<unknown>;
     try {
@@ -771,7 +773,7 @@ export function createMessageProcessor({
   processGameMessage,
 }: MessageProcessingContext) {
   const runtime = rawRuntime as unknown as MessageRuntime;
-  async function processMessage(ws: MessageSocket, data: unknown): Promise<unknown> {
+  async function processMessage(ws: MessageSocket, data: unknown, receivedWindow = currentWagerWindow()): Promise<unknown> {
     if (sessions.socketState(ws).closed) return;
     const raw = Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer);
     if (raw[0] === 0x7b) {
@@ -800,6 +802,7 @@ export function createMessageProcessor({
       return;
     }
     const { msgid, payload } = frame;
+    markReceivedWager(msgid, payload, receivedWindow);
     runtime.log.info?.(
       `[game-server] << ${msgid}`,
       payload && typeof payload === "object" ? Object.keys(payload) : payload,

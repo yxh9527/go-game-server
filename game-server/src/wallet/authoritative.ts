@@ -95,6 +95,7 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
     members: new Set<BoundMember>(),
     tail: Promise.resolve(),
     unconfirmedAccounts: new Set<string>(),
+    unconfirmedWagers: new WeakMap<AuthorityTable, string>(),
     readSerial: 0,
   });
   // Safety state only, not a journal or a pending-payment/replay mechanism.
@@ -108,6 +109,12 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
         status: 503,
       });
   };
+  function assertWagersConfirmed(table: AuthorityTable): void {
+    const roundId = state.unconfirmedWagers.get(table);
+    if (roundId) throw Object.assign(new Error(`下注结果待核验，已暂停该桌：${roundId}`), {
+      code: "CASH_CONFIRMATION_REQUIRED", status: 503, roundId,
+    });
+  }
   function retainedSessions(table: AuthorityTable): WalletSession[] {
     const list: (WalletSession | undefined)[] = [...(table.playerSessions?.values() || [])];
     const participants: BoundMember[] = [
@@ -133,10 +140,11 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
     if (!t.keys.has(key)) t.keys.set(key, t.keys.size + 1);
     return key;
   }
-  function queueFinance(action: FinanceAction): void {
+  function queueFinance(action: FinanceAction, wager?: { table: AuthorityTable; round: AuthorityRound }): void {
+    if (wager) assertWagersConfirmed(wager.table);
     const t = requireTransaction();
     t.financeActions.push(action);
-    t.ordered.push({ action });
+    t.ordered.push({ action, wager });
   }
   function withFinalReports<T extends { session: WalletSession; record?: unknown }>(
     table: AuthorityTable,
@@ -329,6 +337,7 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
     return { token: binding.token, tableKey: binding.tableKey, revision: carry.revision };
   }
   function activeLottery(table: AuthorityTable): FinanceController | null {
+    assertWagersConfirmed(table);
     return state.finance && state.financeTypes!.has(Number(table?.roomType)) ? state.finance : null;
   }
   function seatLotteryFunding(table: AuthorityTable): SeatFundingMode | undefined {
@@ -667,9 +676,11 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
           { code: "FINANCE_MIXED_TRANSACTION", status: 409 },
         );
       let wrote = false,
-        cashWritten = false;
+        cashWritten = false,
+        attempted = 0;
       try {
         for (const operation of t.ordered) {
+          attempted++;
           if (operation.step) {
             const step = operation.step,
               original = t.request!.accounts[step.account - 1],
@@ -689,11 +700,13 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
           }
           wrote = true;
           const receipt = await operation.action();
-          if (receipt && typeof receipt === "object" && "ok" in receipt && receipt.ok === false)
+          if (receipt && typeof receipt === "object" && "ok" in receipt && receipt.ok === false) {
+            attempted--; // This operation was definitively rejected; earlier ones may have committed.
             throw Object.assign(new Error("Lottery rejected wager"), {
               code: "FINANCE_WAGER_REJECTED",
               status: 409,
             });
+          }
         }
         const accounts: CachedCashAccount[] = [];
         for (const [key, draft] of t.accounts) {
@@ -722,6 +735,15 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
       } catch (error) {
         const info = errorInfo(error);
         if (wrote && (cashWritten || info.code !== "FINANCE_WAGER_REJECTED")) info.uncertain = true;
+        // Game rollback can erase both the first bettor and the first lotteryRound.
+        // Keep the backend round ID on the wallet, keyed by the live table instead.
+        for (let i = 0; i < attempted; i++) {
+          const wager = t.ordered[i].wager;
+          if (!wager) continue;
+          const { roundId } = financeController().identity(wager.table, wager.round);
+          state.unconfirmedWagers.set(wager.table, roundId);
+          info.uncertain = true;
+        }
         throw error;
       }
     }
@@ -907,6 +929,7 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
       outcome: unknown,
     ): void {
       requireTransaction();
+      assertWagersConfirmed(table);
       const t = tx()!,
         controller = state.finance;
       if (!controller) throw new Error("Lottery controller is unavailable");
@@ -968,6 +991,7 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
           {},
           carry,
         ),
+        { table, round },
       );
     },
     bankerResult(table: AuthorityTable, item: BankerTransfer, apply: boolean): BankerFinanceResult {
@@ -1014,6 +1038,7 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
       outcome: unknown,
     ): void {
       requireTransaction();
+      assertWagersConfirmed(table);
       const t = tx()!;
       for (const item of results) {
         assertConfirmed(item.session);
@@ -1193,7 +1218,7 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
           throw new Error("Financial wager amount mismatch");
         markAccount(t, session);
         const operation = {};
-        queueFinance(() => financeController().bet(table, round, session, bets!, operation));
+        queueFinance(() => financeController().bet(table, round, session, bets!, operation), meta.finance);
       } else stage(session, "debit", amount, { meta, financeTable: meta?.table });
       v.balance -= amount;
       return { ok: true, balance: v.balance };

@@ -23,6 +23,7 @@ import type { AuthorityTable, FinanceSettlementInput } from "../../../wallet/typ
 import { env } from "../../../../../shared/rpc/env";
 import { credit, debit, walletOf, walletSucceeded, walletRejected } from "../../../wallet/index";
 import { scoreAmount, validWager, checkedTotal, beforeWagerDeadline } from "../../wager";
+import { openWagerWindow, predatesWagerWindow } from "../wager-window";
 import { PUSH } from "../../../messages";
 import { hundredWalletContext } from "../../robot/robot";
 import { canAddHundredBettor } from "../../../../../shared/cash-limits";
@@ -189,6 +190,7 @@ export function createBairenEngine(adapter: BairenAdapter) {
     adapter.prepareRound?.(table, table.hand);
     table.hand.createdAt = now;
     table.state = adapter.startBetting ? PHASE.BETTING : PHASE.DEALING;
+    if (adapter.startBetting) openWagerWindow(table);
     table.phaseEndsAt =
       now +
       (adapter.startBetting ? table.config.betSeconds || 20 : adapter.dealSeconds || 1) * 1000;
@@ -229,6 +231,7 @@ export function createBairenEngine(adapter: BairenAdapter) {
     if (
       !canAddHundredBettor(table, session.userId) ||
       table.closing ||
+      predatesWagerWindow(table, body) ||
       !beforeWagerDeadline(table.phaseEndsAt) ||
       table.hand?.cancelTask ||
       table.hand?.pendingCancel ||
@@ -698,6 +701,7 @@ export function createBairenEngine(adapter: BairenAdapter) {
     if (now < table.phaseEndsAt) return;
     if (table.state === PHASE.DEALING) {
       table.state = PHASE.BETTING;
+      openWagerWindow(table);
       // Incremental BETTING starts the original card's fixed 20-second clock.
       table.phaseEndsAt =
         now + (ctx.gameConfig?.betSeconds || table.config.betSeconds || 20) * 1000;

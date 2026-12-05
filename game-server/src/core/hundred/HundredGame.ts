@@ -14,6 +14,7 @@ import type { RoomState, PlayerSession } from "../../../../shared/types";
 import { SEND, PUSH } from "../../messages";
 import { debit, walletOf, walletSucceeded } from "../../wallet/index";
 import { scoreAmount, validWager, checkedTotal, beforeWagerDeadline } from "../wager";
+import { openWagerWindow, predatesWagerWindow } from "./wager-window";
 import { canAddHundredBettor } from "../../../../shared/cash-limits";
 import { wagerFinance } from "./finance";
 import { GameBase } from "../GameBase";
@@ -31,7 +32,7 @@ export class HundredGame extends GameBase<RoomState, HundredSettings> {
   createTable(roomId: number, roomType: number, roomRow: RoomConfig): HundredCreatedTable {
     // Concrete games apply their extra fields here. The shared registry still
     // supplies a legacy context; internal views retain the same room object.
-    return {
+    return openWagerWindow({
       ...super.createTable(roomId, roomType, roomRow),
       people: 0,
       inning: 1,
@@ -43,7 +44,7 @@ export class HundredGame extends GameBase<RoomState, HundredSettings> {
       totalBetsByArea: this.createAreas(),
       tick: 0,
       ...this.extraTableFields(roomRow),
-    } as unknown as HundredCreatedTable;
+    } as unknown as HundredCreatedTable);
   }
 
   extraTableFields(_roomRow: RoomConfig) {
@@ -180,6 +181,7 @@ export class HundredGame extends GameBase<RoomState, HundredSettings> {
       table.hundredCycleTask ||
       table.hundredBankers?.task ||
       table.state !== this.betState() ||
+      predatesWagerWindow(table, body) ||
       !beforeWagerDeadline(table.phaseEndsAt)
     ) {
       send(responseId, {

@@ -145,6 +145,22 @@ function fixture() {
   };
 }
 
+test("an authoritative tick staging smart bets commits them before advancing the game clock", async () => {
+  const f = fixture();
+  f.runtime.wallet.authoritative = true;
+  f.table.smartTasks = new Map([[1, {}]]);
+  let placed = true;
+  f.context.smartBet.tick = async () => {
+    if (!placed) return;
+    placed = false;
+    return true;
+  };
+  await f.ticker.tick();
+  assert.equal(f.events.filter((e) => e.name === "engine").length, 0);
+  await f.ticker.tick();
+  assert.equal(f.events.filter((e) => e.name === "engine").length, 1);
+});
+
 test("actual tick replacement shares one authoritative cash batch and renewal while older completions preserve newer task references", async () => {
   const f = fixture(),
     gate = deferred(),

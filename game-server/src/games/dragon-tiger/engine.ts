@@ -10,6 +10,7 @@ import type {
   DragonTigerPayoutAdapter,
 } from "./types";
 import { PUSH } from "../../messages";
+import { openWagerWindow } from "../../core/hundred/wager-window";
 import { makeDeck, shuffle } from "../../core/cards/deck";
 import config from "./config";
 import { areaIds, point, winningAreas, netScore } from "./rules";
@@ -204,6 +205,7 @@ export function applyCycle(io: TableIO, rawTable: DragonTigerTable, cycle: numbe
   const table = rawTable;
   if ([0, 1].includes(cycle)) {
     table.state = cycle === 1 ? 1 : 2;
+    if (cycle === 0) openWagerWindow(table);
     prepareHand(io, table);
   } else if (cycle === 3) {
     table.state = 3;

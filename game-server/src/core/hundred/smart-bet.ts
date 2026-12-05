@@ -531,13 +531,14 @@ export function createSmartBet(
       return false;
     }
   }
-  async function tick(rawTable: RoomState) {
+  async function tick(rawTable: RoomState): Promise<boolean | void> {
     const table = rawTable as unknown as SmartTable;
     void flush();
     if (!table.smartTasks?.size) return;
     if (!(await refreshControls(table))) return;
     const policy = gameOf(table.roomType, table)?.smartBet;
     if (table.closing || table.hundredCycleTask || (policy && !policy.isOpen(rawTable))) return;
+    let placed = false;
     for (const task of table.smartTasks!.values()) {
       if (
         task.status !== "running" ||
@@ -627,10 +628,12 @@ export function createSmartBet(
         writeLater(task);
         continue;
       }
+      placed = true;
       task.pendingInning = table.inning;
       task.version++;
       writeLater(task);
     }
+    return placed;
   }
   // Reconfirm stopped resident records once after this upgrade. Without the
   // original SQL acknowledgement, an old local stopped flag is not sufficient.
