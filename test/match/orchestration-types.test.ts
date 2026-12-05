@@ -13,7 +13,7 @@ import type {
   MatchScheduleDraft,
   MatchSaveScheduleContext,
   MatchTickContext,
-} from "../../match/src/orchestration-types";
+} from "../../match/src/types";
 
 async function fixture() {
   const at = Date.UTC(2026, 11, 3, 2),

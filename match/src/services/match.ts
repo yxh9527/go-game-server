@@ -4,7 +4,7 @@ import type {
   MatchPreparedTemplate,
   MatchNumberField,
   MatchTemplateRuntime,
-} from "./match-types";
+} from "../types";
 
 const MATCH_COLUMNS = [
   "agent_id",

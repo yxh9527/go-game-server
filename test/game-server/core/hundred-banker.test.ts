@@ -2,12 +2,12 @@ import type { PlayerSession } from "../../../shared/types";
 import type {
   HundredBankerEntry,
   HundredBankerHand,
-} from "../../../game-server/src/core/hundred-banker-types";
+} from "../../../game-server/src/core/hundred/card-shoe/types";
 import type { BaccaratPrepared } from "../../../game-server/src/games/baccarat/types";
 import { fixtureGameContext } from "../../fixtures/game-context";
 import test from "node:test";
 import assert from "node:assert/strict";
-import * as banker from "../../../game-server/src/core/hundred-banker";
+import * as banker from "../../../game-server/src/core/hundred/banker";
 import { BaccaratGame } from "../../../game-server/src/games/baccarat/BaccaratGame";
 import * as engine from "../../../game-server/src/games/baccarat/engine";
 import * as history from "../../../game-server/src/games/baccarat/history";

@@ -1,11 +1,11 @@
 import type { GameRuntime, RoomConfig, RoomState, PlayerSession } from "../../shared/types";
-import type { ControlSocket } from "./session-control-types";
-import type { DepartureTable, DepartureGame } from "./room-departure-types";
+import type { ControlSocket, DepartureTable, DepartureGame } from "./types";
 import { randomUUID } from "node:crypto";
 import { createGameReleases } from "./game-release";
+import { createRoomTransport } from "./core/room/transport";
 
 export async function createHandler(rawRuntime: GameRuntime) {
-  const runtime = rawRuntime as unknown as import("./handler-runtime-types").HandlerRuntime;
+  const runtime = rawRuntime as unknown as import("./types").HandlerRuntime;
   const { loadGameRoutes, resolveRoomGameRoute } = await import("../../shared/rpc/game-routes");
   const financeRoutes = await loadGameRoutes(runtime);
   const codec = await import("./codec");
@@ -25,10 +25,6 @@ export async function createHandler(rawRuntime: GameRuntime) {
   const { hundredOwner } = initializeHandlerRouting(runtime);
   const messages = await import("./messages");
   const catalog = await import("./games/catalog");
-  const holdemEngine = await import("./games/holdem/engine");
-  const zjhEngine = await import("./games/zjh/engine");
-  const sgayEngine = await import("./games/sgay/engine");
-  const mahjongEngine = await import("./games/mahjong/engine");
   const games = await catalog.loadGames();
   const releaseDirectory = runtime.env === "prod" ? process.env.GOGAME_GAME_RELEASES : undefined;
   const gameReleases = createGameReleases(games, {
@@ -39,23 +35,23 @@ export async function createHandler(rawRuntime: GameRuntime) {
   });
   const { gameOf } = gameReleases;
   await gameReleases.refresh();
-  const fair = await import("./core/fair-code");
-  const lifecycle = await import("./core/room-lifecycle");
-  const poolModule = await import("./core/room-pool");
-  const features = await import("./core/room-features");
-  const seatView = await import("./core/seat-view");
-  const subscriptionsModule = await import("./core/hundred-subscriptions");
+  const fair = await import("./core/fair/fair-code");
+  const lifecycle = await import("./core/room/lifecycle");
+  const poolModule = await import("./core/room/pool");
+  const features = await import("./core/room/features");
+  const seatView = await import("./core/seat/view");
+  const subscriptionsModule = await import("./core/hundred/subscriptions");
   const subscriptions = subscriptionsModule.createHundredSubscriptions(
     runtime,
-    gameOf as unknown as import("./core/hundred-subscription-types").HundredSubscriptionGameLookup,
+    gameOf as unknown as import("./core/hundred/types").HundredSubscriptionGameLookup,
     tableIo,
     (cfg: RoomConfig) => resolveRoomGameRoute(financeRoutes, cfg),
   );
-  const { createTournamentControl } = await import("./core/tournament");
+  const { createTournamentControl } = await import("./core/tournament/control");
   const tournament = await createTournamentControl(
     runtime,
     gameOf as unknown as Parameters<typeof createTournamentControl>[1],
-    tableIo as unknown as import("./core/tournament-types").TournamentGameIoOf,
+    tableIo as unknown as import("./core/tournament/types").TournamentGameIoOf,
   );
   const localHttp = runtime.env === "dev" ? await import("../../cache/game-server/http") : null;
   const { SEND, PUSH } = messages;
@@ -77,50 +73,44 @@ export async function createHandler(rawRuntime: GameRuntime) {
     const { createRoundFinance } = await import("./wallet/round-finance");
     runtime.wallet.configureLottery!(
       createRoundFinance(
-        runtime.rpc!.common as unknown as import("./wallet/round-types").FinanceRpc,
+        runtime.rpc!.common as unknown as import("./wallet/types").FinanceRpc,
         { routes: financeRoutes },
       ),
       runtime.config.finance.room_types,
       runtime,
     );
-    const { createRpcScratchTickets } = await import("./games/ggl-core/rpc-tickets");
+    const { createRpcScratchTickets } = await import("./core/scratch/rpc-tickets");
     runtime.scratchTickets = createRpcScratchTickets(
-      runtime.rpc!.common as import("./games/ggl-core/rpc-ticket-types").ScratchRpcGateway,
+      runtime.rpc!.common as import("./core/scratch/types").ScratchRpcGateway,
       { routes: financeRoutes! },
     );
   }
   const pool = poolModule.createRoomPool(
     runtime,
-    gameOf as unknown as import("./core/room-pool-types").PoolGameLookup,
+    gameOf as unknown as import("./core/room/types").PoolGameLookup,
   );
   const { walletOf, hasCarry } = await import("./wallet/index");
   const cashWallet = walletOf({ wallet: runtime.wallet });
-  const { installUserCenter } = await import("./core/user-center");
-  const legacyCenter =
-    runtime.env === "dev" ? await import("../../cache/game-server/user-center") : null;
-  const userCenter = installUserCenter(runtime, legacyCenter?.legacyUserCenterRecords);
-  const { createPlayerPanel } = await import("./core/player-panel");
-  const playerPanel = await createPlayerPanel(runtime);
-  const { createSmartBet } = await import("./core/smart-bet");
-  const smartBet = createSmartBet(
-    runtime,
-    gameOf as unknown as import("./core/smart-bet-types").SmartGameOf,
-    tableIo as unknown as Parameters<typeof createSmartBet>[2],
-  );
+  const { installUserCenter } = await import("./core/history/user-center");
+  const userCenter = installUserCenter(runtime);
+  const { createPlayerPanel } = await import("./core/history/player-panel");
+  const playerPanel = await createPlayerPanel(runtime, gameOf);
+  const { createSmartBet } = await import("./core/hundred/smart-bet");
+  const smartBet = createSmartBet(runtime, gameOf, tableIo);
   const { projectPlayerNotes } = await import("../../shared/player-panel");
 
-  const roomTransport = subscriptionsModule.createRoomTransport({
-    runtime: runtime as unknown as import("./core/room-transport-types").RoomTransportRuntime,
+  const roomTransport = createRoomTransport({
+    runtime: runtime as unknown as import("./core/room/types").RoomTransportRuntime,
     PUSH,
     codec,
     seatView,
     fair,
-    subscriptionsModule,
+    hundredContexts: subscriptionsModule.hundredContexts,
     projectPlayerNotes,
   });
   function send<TSocket extends ControlSocket>(ws: TSocket, msgid: number, payload?: unknown) {
     return roomTransport.send(
-      ws as unknown as import("./core/room-transport-types").RoomTransportSocket,
+      ws as unknown as import("./core/room/types").RoomTransportSocket,
       msgid,
       payload,
     );
@@ -128,7 +118,7 @@ export async function createHandler(rawRuntime: GameRuntime) {
 
   function tableIo(table: RoomState) {
     return roomTransport.tableIo(
-      table as unknown as import("./core/room-transport-types").RoomTransportTable,
+      table as unknown as import("./core/room/types").RoomTransportTable,
     );
   }
 
@@ -149,16 +139,9 @@ export async function createHandler(rawRuntime: GameRuntime) {
     };
   }
 
-  function pushPoint(ws: ControlSocket, session: PlayerSession) {
-    return roomTransport.pushPoint(
-      ws as import("./core/room-transport-types").RoomTransportSocket,
-      session,
-    );
-  }
-
   function sendWalletPoint(ws: ControlSocket, session: PlayerSession) {
     return roomTransport.sendWalletPoint(
-      ws as import("./core/room-transport-types").RoomTransportSocket,
+      ws as import("./core/room/types").RoomTransportSocket,
       session,
     );
   }
@@ -177,7 +160,7 @@ export async function createHandler(rawRuntime: GameRuntime) {
 
   const roomAccess = poolModule.createRoomAccess({
     runtime,
-    gameOf: gameOf as unknown as import("./core/room-pool-types").PoolGameLookup,
+    gameOf: gameOf as unknown as import("./core/room/types").PoolGameLookup,
     pool,
     financeRoutes,
     gameServerForRoom,
@@ -195,16 +178,13 @@ export async function createHandler(rawRuntime: GameRuntime) {
   }
   function hundredTable(
     session: PlayerSession,
-    body: import("./core/room-access-types").RoomAccessRequest = {},
+    body: import("./core/room/types").RoomAccessRequest = {},
   ) {
     return roomAccess.hundredTable(session, body) as RoomState | null;
   }
 
-  function leaveHundred(ws: ControlSocket, session: PlayerSession) {
-    return hundredRouting.leaveHundred(
-      ws as import("./message-processing-types").MessageSocket,
-      session,
-    );
+  function leaveHundred(session: PlayerSession) {
+    return hundredRouting.leaveHundred(session);
   }
 
   // hall-to-game internal query uses JSON on the existing socket listener.
@@ -226,34 +206,34 @@ export async function createHandler(rawRuntime: GameRuntime) {
     userCenter,
   });
   function internalRoomPool(
-    ws: import("./core/room-query-types").RoomQuerySocket,
-    body: import("./core/room-query-types").RoomQueryRequest,
+    ws: import("./core/room/types").RoomQuerySocket,
+    body: import("./core/room/types").RoomQueryRequest,
   ) {
     return roomQuery.internalRoomPool(ws, body);
   }
 
   const roomExpiry = lifecycle.createRoomExpiry({
-    runtime: runtime as unknown as import("./core/room-expiry-types").ExpiryRuntime,
+    runtime: runtime as unknown as import("./core/room/types").ExpiryRuntime,
     lifecycle,
     features,
     sessions,
     cashWallet,
     hasCarry,
     PUSH,
-    pushPoint,
+    pushPoint: sendWalletPoint,
     send,
     logGameServerFault:
-      logGameServerFault as unknown as import("./core/room-expiry-types").RoomExpiryContext["logGameServerFault"],
+      logGameServerFault as unknown as import("./core/room/types").RoomExpiryContext["logGameServerFault"],
   });
   function expireRoom(table: RoomState, now = Date.now()) {
     return roomExpiry.expireRoom(
-      table as unknown as import("./core/room-expiry-types").ExpiryTable,
+      table as unknown as import("./core/room/types").ExpiryTable,
       now,
     );
   }
 
   const requestDispatcher = createRequestDispatcher({
-    runtime: runtime as unknown as import("./request-dispatch-types").RequestDispatchRuntime,
+    runtime: runtime as unknown as import("./types").RequestDispatchRuntime,
     sessions,
     codec,
     SEND,
@@ -261,7 +241,7 @@ export async function createHandler(rawRuntime: GameRuntime) {
     processMessage,
     closeSession,
   });
-  function onMessage<TSocket extends import("./session-control-types").ControlSocket>(
+  function onMessage<TSocket extends import("./types").ControlSocket>(
     ws: TSocket,
     data: unknown,
   ) {
@@ -272,14 +252,14 @@ export async function createHandler(rawRuntime: GameRuntime) {
     return roomDeparture.finishPendingJoin(session);
   }
   const roomDeparture = createRoomDeparture({
-    runtime: runtime as unknown as import("./room-departure-types").DepartureRuntime,
+    runtime: runtime as unknown as import("./types").DepartureRuntime,
     PUSH,
     sessions,
     gameOf,
     ctxOf,
     send,
     leaveHundred,
-    pushPoint,
+    pushPoint: sendWalletPoint,
     persist,
   });
   const leaveTaskStatus = roomDeparture.leaveTaskStatus;
@@ -315,7 +295,7 @@ export async function createHandler(rawRuntime: GameRuntime) {
   });
   function processMessage(ws: ControlSocket, data: unknown) {
     return messageProcessor.processMessage(
-      ws as import("./message-processing-types").MessageSocket,
+      ws as import("./types").MessageSocket,
       data,
     );
   }
@@ -336,10 +316,10 @@ export async function createHandler(rawRuntime: GameRuntime) {
     processRoomMessage,
   });
   function processGameMessage(
-    ws: import("./message-processing-types").MessageSocket,
+    ws: import("./types").MessageSocket,
     msgid: number,
     payload: unknown,
-    session: import("./message-processing-types").MessageSession,
+    session: import("./types").MessageSession,
     currentSession: () => boolean,
   ) {
     return hundredRouting.processGameMessage(ws, msgid, payload, session, currentSession);
@@ -365,12 +345,12 @@ export async function createHandler(rawRuntime: GameRuntime) {
     leaveTable,
     sendLeaveResult,
     send,
-    pushPoint,
+    pushPoint: sendWalletPoint,
     persist,
     processTableMessage,
   });
 
-  const { createHandlerDisplay } = await import("./core/game-history");
+  const { createHandlerDisplay } = await import("./core/history/game-history");
   const handlerDisplay = createHandlerDisplay({
     runtime,
     SEND,
@@ -378,17 +358,13 @@ export async function createHandler(rawRuntime: GameRuntime) {
     fair,
     roomEntry,
     send,
-    holdemEngine,
-    zjhEngine,
-    sgayEngine,
-    mahjongEngine,
     localHttp,
   });
   function processRoomMessage(
-    ws: import("./message-processing-types").MessageSocket,
+    ws: import("./types").MessageSocket,
     msgid: number,
     payload: unknown,
-    session: import("./message-processing-types").MessageSession,
+    session: import("./types").MessageSession,
     currentSession: () => boolean,
   ) {
     return handlerDisplay.processRoomMessage(ws, msgid, payload, session, currentSession);
@@ -411,15 +387,15 @@ export async function createHandler(rawRuntime: GameRuntime) {
     rejectSeatedExit,
     leaveTable,
     send,
-    pushPoint,
+    pushPoint: sendWalletPoint,
     sendWalletPoint,
     persist,
   });
   function processTableMessage(
-    ws: import("./message-processing-types").MessageSocket,
+    ws: import("./types").MessageSocket,
     msgid: number,
     payload: unknown,
-    session: import("./message-processing-types").MessageSession,
+    session: import("./types").MessageSession,
     currentSession: () => boolean,
   ) {
     return tableMessages.processTableMessage(ws, msgid, payload, session, currentSession);
@@ -470,11 +446,11 @@ export async function createHandler(rawRuntime: GameRuntime) {
   function tick(onlyTable?: RoomState) {
     if (!onlyTable) void gameReleases.refresh();
     return roomTick.tick(
-      onlyTable as unknown as import("./core/room-tick-types").TickTable | undefined,
+      onlyTable as unknown as import("./core/room/types").TickTable | undefined,
     );
   }
 
-  function onClose<TSocket extends import("./session-control-types").ControlSocket>(
+  function onClose<TSocket extends import("./types").ControlSocket>(
     ws: TSocket,
   ) {
     return requestDispatcher.onClose(ws);

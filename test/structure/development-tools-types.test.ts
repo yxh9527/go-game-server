@@ -15,7 +15,7 @@ import type {
   SchemaAnalysis,
   JsonExample,
 } from "../../tools/client-analysis-types";
-import type { HallDevelopmentRecordData } from "../../hall/src/http-types";
+import type { HallDevelopmentRecordData } from "../../hall/src/types";
 import type { DevelopmentTokenBinding } from "../../cache/rpc/sharedState";
 import { getDevHoldemRecordDetail } from "../../cache/hall/record-detail";
 

@@ -1,11 +1,13 @@
 import type { RoomConfig, RoomState, PlayerSession } from "../../../../shared/types";
 import type { DragonTigerTable, DragonTigerSettings } from "./types";
-import { CardShoeGame } from "../../core/CardShoeGame";
+import { CardShoeGame } from "../../core/hundred/card-shoe/CardShoeGame";
 import config from "./config";
 import * as engine from "./engine";
-import * as history from "../../core/hundred-card-history";
+import * as history from "../../core/hundred/card-shoe/history";
+import { fixedAreaSmartBet } from "../../core/hundred/fixed-area-smart-bet";
 
 export class DragonTigerGame extends CardShoeGame<DragonTigerTable, DragonTigerSettings> {
+  readonly smartBet = fixedAreaSmartBet(this);
   declare config: DragonTigerSettings;
   declare engine: typeof engine;
   declare buildConf: (table: RoomState) => ReturnType<typeof engine.roomConf>;
@@ -21,9 +23,10 @@ export class DragonTigerGame extends CardShoeGame<DragonTigerTable, DragonTigerS
     super(config, engine, history);
   }
   extraTableFields(row: RoomConfig) {
+    const fields = super.extraTableFields(row);
     return {
-      ...super.extraTableFields(row),
-      totalBetsByArea: engine.emptyAreas(this.config.odds, Number(row?.play_mode || 0)),
+      ...fields,
+      totalBetsByArea: engine.emptyAreas(this.config.odds, fields.playMode),
     };
   }
 }

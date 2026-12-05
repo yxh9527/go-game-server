@@ -1,5 +1,5 @@
 import type { GameRuntime } from "../../shared/types";
-import type { MahjongTable } from "../../game-server/src/games/mahjong/entry-types";
+import type { MahjongTable } from "../../game-server/src/games/mahjong/types";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";

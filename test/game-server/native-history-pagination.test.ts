@@ -1,13 +1,9 @@
 import type { RoomState, PlayerSession, GameRuntime } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { queryNativeHistory } from "../../game-server/src/core/game-history";
-
-async function queryPlaybackList(...args: Parameters<typeof queryNativeHistory>) {
-  const result = await queryNativeHistory(...args);
-  assert.ok("playBackList" in result);
-  return result;
-}
+import { nativeHistory as zjh } from "../../game-server/src/games/zjh/history";
+import { nativeHistory as sgay } from "../../game-server/src/games/sgay/history";
+import { nativeHistory as mahjong } from "../../game-server/src/games/mahjong/history";
 
 function fixture(type = 25) {
   const requests = [],
@@ -89,12 +85,12 @@ function fixture(type = 25) {
       },
     },
   };
-  return { ctx: { table, session, runtime }, requests, records, cache, ttls };
+  return { ctx: { table, session, runtime }, history: type === 25 ? zjh : type === 32 ? sgay : mahjong, requests, records, cache, ttls };
 }
 
 test("Jinhua historical range outside the latest page returns its first twenty original innings", async () => {
   const f = fixture();
-  const result = await queryPlaybackList(f.ctx, { beginNum: 0, endNum: 49 });
+  const result = await f.history.query(f.ctx, { beginNum: 0, endNum: 49 });
   assert.deepEqual(
     result.playBackList.map((row) => row.currentInningNum),
     Array.from({ length: 20 }, (_, i) => i + 1),
@@ -109,21 +105,21 @@ test("Jinhua historical range outside the latest page returns its first twenty o
   assert.equal(f.requests[1].sortDesc, false);
   assert.equal(f.requests[1].size, 20);
   const calls = f.requests.length;
-  await queryNativeHistory(f.ctx, { beginNum: 0, endNum: 49 });
+  await f.history.query(f.ctx, { beginNum: 0, endNum: 49 });
   assert.equal(f.requests.length, calls);
   assert.ok(f.ttls.every((ttl) => ttl === 180));
 });
 
 test("Jinhua range within the latest hundred also selects the first twenty and preserves default newest-page order", async () => {
   const f = fixture();
-  const range = await queryPlaybackList(f.ctx, { beginNum: 149, endNum: 199 });
+  const range = await f.history.query(f.ctx, { beginNum: 149, endNum: 199 });
   assert.deepEqual(
     range.playBackList.map((row) => row.currentInningNum),
     Array.from({ length: 20 }, (_, i) => i + 150),
   );
   assert.equal(f.requests.length, 1);
   assert.equal(range.totalNum, 230);
-  const newest = await queryPlaybackList(f.ctx, {});
+  const newest = await f.history.query(f.ctx, {});
   assert.deepEqual(
     newest.playBackList.map((row) => row.currentInningNum),
     Array.from({ length: 20 }, (_, i) => i + 211),
@@ -133,7 +129,7 @@ test("Jinhua range within the latest hundred also selects the first twenty and p
 test("Jinhua excellent 0/0 request reads original room records outside the latest hundred without narrowing to inning one", async () => {
   const f = fixture(),
     before = structuredClone(f.records);
-  const result = await queryPlaybackList(f.ctx, { excellentGame: true, beginNum: 0, endNum: 0 });
+  const result = await f.history.query(f.ctx, { excellentGame: true, beginNum: 0, endNum: 0 });
   assert.deepEqual(
     result.playBackList.map((row) => row.currentInningNum),
     Array.from({ length: 20 }, (_, i) => 82 + i * 2),
@@ -149,21 +145,21 @@ test("Jinhua excellent 0/0 request reads original room records outside the lates
   assert.equal(f.requests[0].agentId, 7);
   assert.equal(f.requests[0].currency, "CNY");
   assert.equal(f.requests[0].roomId, 700025);
-  await queryNativeHistory(f.ctx, { excellentGame: true, beginNum: 0, endNum: 0 });
+  await f.history.query(f.ctx, { excellentGame: true, beginNum: 0, endNum: 0 });
   assert.equal(f.requests.length, 1);
-  await queryNativeHistory(f.ctx, { beginNum: 0, endNum: 0 });
+  await f.history.query(f.ctx, { beginNum: 0, endNum: 0 });
   assert.equal(f.requests.length, 3, "normal first inning must use different result caches");
   assert.deepEqual(f.records, before, "query cannot rewrite original settlement details");
 });
 
 test("Jinhua explicit excellent range and exact inning retain their own original semantics", async () => {
   const f = fixture();
-  const range = await queryPlaybackList(f.ctx, { excellentGame: true, beginNum: 0, endNum: 49 });
+  const range = await f.history.query(f.ctx, { excellentGame: true, beginNum: 0, endNum: 49 });
   assert.deepEqual(
     range.playBackList.map((row) => row.currentInningNum),
     Array.from({ length: 20 }, (_, i) => 2 + i * 2),
   );
-  const exact = await queryPlaybackList(f.ctx, {
+  const exact = await f.history.query(f.ctx, {
     excellentGame: true,
     inningNum: 10,
     beginNum: 0,
@@ -174,13 +170,13 @@ test("Jinhua explicit excellent range and exact inning retain their own original
     [10],
   );
   assert.equal(exact.totalNum, 230);
-  const notExcellent = await queryPlaybackList(f.ctx, { excellentGame: true, inningNum: 11 });
+  const notExcellent = await f.history.query(f.ctx, { excellentGame: true, inningNum: 11 });
   assert.deepEqual(notExcellent.playBackList, []);
 });
 
 test("an upper-bound-only old range queries its actual original interval rather than the latest page", async () => {
   const f = fixture();
-  const result = await queryPlaybackList(f.ctx, { endNum: 49 });
+  const result = await f.history.query(f.ctx, { endNum: 49 });
   assert.deepEqual(
     result.playBackList.map((row) => row.currentInningNum),
     Array.from({ length: 20 }, (_, i) => i + 1),
@@ -200,7 +196,7 @@ test("empty excellent history stays empty instead of falling back to non-excelle
     inning: 1,
     detail: { nativeHistory: { row: { currentInningNum: 1, excellentGame: true } } },
   });
-  const result = await queryPlaybackList(f.ctx, { excellentGame: true, beginNum: 0, endNum: 0 });
+  const result = await f.history.query(f.ctx, { excellentGame: true, beginNum: 0, endNum: 0 });
   assert.deepEqual(result.playBackList, []);
   assert.equal(result.totalNum, 230);
 });
@@ -209,7 +205,7 @@ for (const type of [26, 28, 30, 32])
   test("type " + type + " preserves its original latest-twenty range convention", async () => {
     const f = fixture(type);
     for (const row of f.records) row.detail.nativeHistory.row.excellentGame = false;
-    const result = await queryPlaybackList(f.ctx, { beginNum: 0, endNum: 49 });
+    const result = await f.history.query(f.ctx, { beginNum: 0, endNum: 49 });
     assert.deepEqual(
       result.playBackList.map((row) => row.currentInningNum),
       Array.from({ length: 20 }, (_, i) => i + 31),

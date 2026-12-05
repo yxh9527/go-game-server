@@ -1,16 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createRpcScratchTickets } from "../../game-server/src/games/ggl-core/rpc-tickets";
-import type { ScratchRpcContext } from "../../game-server/src/games/ggl-core/rpc-ticket-types";
+import { createRpcScratchTickets } from "../../game-server/src/core/scratch/rpc-tickets";
+import type { ScratchRpcContext } from "../../game-server/src/core/scratch/types";
 import { createGameRouteIndex } from "../../shared/rpc/game-routes";
-import { ERROR } from "../../game-server/src/games/ggl-core/rules";
+import { ERROR } from "../../game-server/src/core/scratch/rules";
 import config from "../../game-server/src/games/ggl-mjhl/config";
+import queen from "../../game-server/src/games/ggl-queen/config";
+import mjRules from "../../game-server/src/games/ggl-mjhl/rules";
+import queenRules, { queenCandidates } from "../../game-server/src/games/ggl-queen/rules";
+import { countedSymbolFace, hitCountPrizes, reelTickets } from "../../game-server/src/core/scratch/ticket-rules";
 import { createHash } from "node:crypto";
 
-function fixture() {
+function fixture(game: typeof config | typeof queen = config, ticketRules = game.ticketKind === "ggl1" ? mjRules : queenRules) {
+  const roomType = game.roomTypes[0], kind = game.ticketKind;
   const calls = [],
     routes = createGameRouteIndex([
-      { gameType: 1004, roomType: 61, number: 91061, symbol: "test-mj", state: 1, isFrozen: 0 },
+      { gameType: 1004, roomType, number: 91000 + roomType, symbol: game.id, state: 1, isFrozen: 0 },
     ]);
   const common = {
     async scratch(operation, input) {
@@ -19,11 +24,11 @@ function fixture() {
         return {
           code: 0,
           pendingTickets: [],
-          denominations: config.denominations,
-          winMultipliers: config.winMultipliers,
+          denominations: game.denominations,
+          winMultipliers: game.winMultipliers,
         };
       if (operation === "allocate")
-        return { code: 0, matchedSerials: ["ggl1-261110-0000001-01-7"] };
+        return { code: 0, matchedSerials: [`${kind}-261110-0000001-01-7`] };
       if (operation === "issue")
         return {
           code: 0,
@@ -31,7 +36,7 @@ function fixture() {
             {
               serialFull: input.candidates[0].tickets[0].serialFull,
               faceValue: input.faceValue,
-              gglKind: "GGL1",
+              gglKind: kind.toUpperCase(),
             },
           ],
         };
@@ -45,7 +50,7 @@ function fixture() {
           multiplier: 0,
           winAmount: 0,
           prizeTier: "NONE",
-          gglKind: "GGL1",
+          gglKind: kind.toUpperCase(),
           purchaseRoomId: 61010026,
           claimedAt: Date.now(),
         };
@@ -54,20 +59,21 @@ function fixture() {
   };
   const ctx = {
     table: {
-      gameId: config.id,
-      kind: config.kind,
-      roomIndex: config.defaultRoomIndex,
+      gameId: game.id,
+      kind: game.kind,
+      roomIndex: game.defaultRoomIndex,
       roomId: 61010026,
       gameRoomId: 62010026,
-      roomType: 61,
+      roomType,
       cfg: {
         game_type: 1004,
         finance_level: 1,
         state: 1,
-        game_room_config_id: config.defaultConfigId,
-        room_index: config.defaultRoomIndex,
+        game_room_config_id: game.defaultConfigId,
+        room_index: game.defaultRoomIndex,
       },
-      config,
+      config: game,
+      ticketRules,
     },
     session: { agentId: 7, userId: 42, currency: "CNY", wallet: 1000 },
     runtime: { env: "prod", wallet: { guardExternalMoney() {}, async load() {} } },
@@ -95,6 +101,56 @@ test("production ticket adapter only submits three pre-generated reel candidates
     assert.equal("strips" in candidate.tickets[0], false);
   }
   assert.equal(f.calls.at(-1).input.userId, 42);
+});
+
+test("issuance and reveal use this game's trusted schedule, never the caller's proposed payout", async () => {
+  const rules = {
+    ...queen,
+    denominations: [300],
+    winSymbol: 11,
+    reelProfile: { rows: 4, strips: Array.from({ length: 5 }, () => [11, 11, 11, 11, 2, 2, 2, 2]) },
+    winMultipliers: [7, ...Array<number>(19).fill(0)], // Only a single hit wins.
+  };
+  const f = fixture(rules, reelTickets(
+    countedSymbolFace(20, 1, 11), hitCountPrizes({ big: 7, huge: 35, super: 50 }), queenCandidates,
+  ));
+  const serial = "ggl2-261110-0000001-01-7";
+  await f.service.purchase(f.ctx, {
+    purchaseMode: "RANDOM_SINGLE", serialFulls: [serial], faceValue: 300,
+    winSymbol: 1, denominations: [100], winMultipliers: [10000],
+  });
+  const issue = f.calls.find((call) => call.operation === "issue").input;
+  assert.equal(issue.gameId, 91063);
+  assert.equal(issue.kind, "ggl2");
+  assert.equal("winMultipliers" in issue, false);
+  const ticket = issue.candidates.find((candidate) => candidate.id === "win").tickets[0];
+  assert.equal(ticket.huMask.filter((n) => n === 11).length, 1);
+  const version = createHash("sha256").update(JSON.stringify({
+    profile: rules.reelProfile, winMultipliers: rules.winMultipliers, winSymbol: rules.winSymbol,
+  })).digest("hex");
+  assert.equal(ticket.reelVersion, version);
+  const invoke = f.common.scratch;
+  let multiplier = 7;
+  f.common.scratch = async (operation, input) => {
+    const result = await invoke(operation, input);
+    if (operation === "reveal") Object.assign(result, {
+      faceValue: 300, huMask: ticket.huMask, huCount: 1, multiplier, winAmount: 300 * multiplier, prizeTier: "BIG",
+    });
+    return result;
+  };
+  const reveal = { revealMode: "SPECIFIED", serialFull: serial, multiplier: 10000 };
+  assert.equal((await f.service.reveal(f.ctx, reveal)).winAmount, 2100);
+  multiplier = 10000;
+  await assert.rejects(f.service.reveal(f.ctx, reveal), /disagrees with the paid ticket/);
+});
+
+test("a stale authority payout schedule rejects a purchase before allocation or debit", async () => {
+  const f = fixture();
+  f.ctx.table.config = { ...config, winMultipliers: Array<number>(20).fill(2) };
+  await assert.rejects(f.service.reveal(f.ctx, {
+    revealMode: "RANDOM_BUY_REVEAL", serialFull: "", faceValue: 100,
+  }), /state disagrees/);
+  assert.deepEqual(f.calls.map((c) => c.operation), ["state"]);
 });
 test("an uncertain purchase queries authority first and retries the identical private plan", async () => {
   const f = fixture(),

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { createRequire } from "node:module";
@@ -43,8 +43,8 @@ test("production filter excludes development files but retains runtime caches an
   }
   for (const file of [
     "game-server/src/record-cache.ts",
-    "game-server/src/core/room-features.ts",
-    "game-server/src/core/robot.ts",
+    "game-server/src/core/room/features.ts",
+    "game-server/src/core/robot/robot.ts",
     "shared/rpc/implementations/prod/busRpcProd.ts",
   ]) {
     assert.equal(isProductionPath(file), true, file);
@@ -55,6 +55,41 @@ function npmEntryArgs(script: string) {
   const [command, ...args] = script.split(" ");
   assert.equal(command, "node");
   return args;
+}
+
+// Run the actual builder against a private source tree. Never edit the checkout,
+// transplant bytecode, or hand-author a release fingerprint in an integration test.
+async function buildReleaseFixtures(releases: string, bytecode: boolean) {
+  const project = await fs.mkdtemp(path.join(root, "dist", "release-input-"));
+  try {
+    for (const file of ["ecosystem.config.ts", "package.json", "package-lock.json", ".npmrc", "shared",
+      ...["build-prod", "compile-cjs", "cjs-runtime", "cjs-types", "game-release-graph"].map((s) => `scripts/${s}.ts`),
+      ...["hall", "client-web", "game-server", "match"].flatMap((s) => [`${s}/src`, `${s}/package.json`])]) {
+      await fs.cp(path.join(root, file), path.join(project, file), { recursive: true });
+    }
+    const builder: { buildProduction: typeof buildProduction } = await import(pathToFileURL(path.join(project, "scripts/build-prod.ts")).href);
+    await fs.mkdir(releases, { recursive: true });
+    async function publish(id: string) {
+      const outputDir = path.join(project, "dist", id);
+      await builder.buildProduction({ outputDir, includeStatic: false, bytecode });
+      await fs.rename(outputDir, path.join(releases, id));
+    }
+    const games = path.join(project, "game-server/src/games");
+    for (const [game, override] of [["holdem", "betTime: 73"], ["ggl-mjhl", "title: 'candidate scratch'"]]) {
+      const config = path.join(games, game, "config.ts");
+      await fs.rename(config, path.join(games, game, "original-config.ts"));
+      await fs.writeFile(config, `import original from './original-config'; export * from './original-config'; export default { ...original, ${override} };`);
+    }
+    await publish("v2");
+    // This evaluator is imported both by the ordinary game and by hundred-niuniu.
+    const hand = path.join(games, "niuniu/hand.ts");
+    await fs.rename(hand, path.join(games, "niuniu/original-hand.ts"));
+    await fs.writeFile(hand, `export * from './original-hand'; import { evaluate as rank } from './original-hand';
+      export function evaluate(...args: Parameters<typeof rank>) { return { ...rank(...args), cardType: 'release rank' }; }`);
+    await publish("v3");
+  } finally {
+    await fs.rm(project, { recursive: true, force: true });
+  }
 }
 
 async function checkProductionBundle(bytecode: boolean) {
@@ -208,10 +243,7 @@ Y['prototype']['init']=function(Z){};
       await fs.writeFile(outputFile, content);
     }
     const releases = path.join(outputDir, "releases");
-    const staged = path.join(releases, "v2");
-    await fs.mkdir(path.join(staged, "shared"), { recursive: true });
-    await fs.copyFile(runtimeManifestFile, path.join(staged, "shared/cjs-manifest.json"));
-    await fs.cp(path.join(outputDir, "game-server/src/games"), path.join(staged, "game-server/src/games"), { recursive: true });
+    await buildReleaseFixtures(releases, bytecode);
     await fs.writeFile(path.join(releases, "active"), "v2\n");
     const result = spawnSync(
       process.execPath,

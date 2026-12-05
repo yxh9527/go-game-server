@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import * as lifecycle from "../../../game-server/src/core/room-lifecycle";
+import * as lifecycle from "../../../game-server/src/core/room/lifecycle";
 import type {
   ExpiryTable,
   ExpirySession,
   RoomExpiryContext,
-} from "../../../game-server/src/core/room-expiry-types";
-import type { ControlSocket } from "../../../game-server/src/session-control-types";
+} from "../../../game-server/src/core/room/types";
+import type { ControlSocket } from "../../../game-server/src/types";
 import { PUSH } from "../../../game-server/src/messages";
 
 const deferred = () => {

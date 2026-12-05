@@ -1,7 +1,9 @@
 import type { RoomState, PlayerSession } from "../../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { projectSeatMessage as project, restoreSeatRequest as restore, needsSeatViewRefresh } from "../../../game-server/src/core/seat-view";
+import { projectSeatMessage as project, restoreSeatRequest as restore, needsSeatViewRefresh } from "../../../game-server/src/core/seat/view";
+import zjh from "../../../game-server/src/games/zjh/config";
+import niuniu from "../../../game-server/src/games/niuniu/config";
 
 // These protocol fixtures expect each message to retain its payload shape.
 function projectSeatMessage<T>(table: RoomState, session: PlayerSession, id: number, payload: T): T {
@@ -11,11 +13,13 @@ function restoreSeatRequest<T>(table: RoomState, session: PlayerSession, id: num
   return restore(table, session, id, payload) as T;
 }
 
-for (const gameId of ["zjh", "niuniu"]) {
+for (const config of [zjh, niuniu]) {
+  const gameId = config.id;
   test(`${gameId}: sparse spectator seats and all position pushes use the same projection`, () => {
     const table: RoomState = {
       kind: "normal",
       gameId,
+      config,
       agentId: 1,
       roomId: 1,
       roomRules: { maxPeople: 7 },
@@ -44,9 +48,9 @@ for (const gameId of ["zjh", "niuniu"]) {
     );
     assert.deepEqual(mapped.OBmemberList, info.OBmemberList);
     assert.ok(!mapped.memberList.some((m) => m.userInfo?.uid === 99));
-    for (const id of [2202, 3741])
+    for (const id of gameId === "zjh" ? [2202, 3741] : [2202])
       assert.equal(projectSeatMessage(table, session, id, { uid: 12, pos: 6 }).pos, 4);
-    for (const id of [3606, 3610, 3732]) {
+    for (const id of gameId === "zjh" ? [3732] : [3606, 3610]) {
       const cards = [
         { uid: 11, pos: 2, cardList: [] },
         { uid: 12, pos: 6, cardList: [] },
@@ -60,10 +64,10 @@ for (const gameId of ["zjh", "niuniu"]) {
         [2, 6],
       );
     }
-    assert.equal(
-      projectSeatMessage(table, session, 3731, { bankerId: 12, bankerPos: 6 }).bankerPos,
-      4,
-    );
+    const banker = { bankerId: 12, bankerPos: 6 };
+    if (gameId === "zjh")
+      assert.equal(projectSeatMessage(table, session, 3731, banker).bankerPos, 4);
+    else assert.equal(projectSeatMessage(table, session, 3731, banker), banker);
     const snapshot = {
       memberDeskInfos: [
         { uid: 11, pos: 2, handPais: [] },
@@ -102,6 +106,7 @@ for (const gameId of ["zjh", "niuniu"]) {
     const table: RoomState = {
       kind: "normal",
       gameId,
+      config,
       roomId: 1,
       roomRules: { maxPeople: 7 },
       members: [

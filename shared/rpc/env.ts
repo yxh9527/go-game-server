@@ -1,12 +1,10 @@
 import type { ServiceConfig } from "../types";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import yaml from "js-yaml";
 
 const require = createRequire(import.meta.url);
-const ecosystemFile = fileURLToPath(new URL("../../ecosystem.config.cjs", import.meta.url));
 export interface LoadServiceOptions {
   argv?: readonly string[];
   environment?: NodeJS.ProcessEnv;
@@ -34,7 +32,7 @@ export function loadServiceConfig(
   } else if (environment.GOGAME_SERVICE_CONFIG) {
     config = JSON.parse(environment.GOGAME_SERVICE_CONFIG);
   } else {
-    const apps: ConfiguredApp[] = require(ecosystemFile).apps;
+    const apps: ConfiguredApp[] = require("../../ecosystem.config.cjs").apps;
     const app =
       service === "game-server"
         ? apps.find(

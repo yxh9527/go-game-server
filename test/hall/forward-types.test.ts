@@ -12,8 +12,8 @@ import type {
   HallMatchForwardRuntime,
   HallSmartParams,
   HallSmartMarket,
-} from "../../hall/src/forward-types";
-import type { HallPoolRuntime } from "../../hall/src/room-pool-types";
+  HallPoolRuntime,
+} from "../../hall/src/types";
 
 async function sockets(
   t: TestContext,

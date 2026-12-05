@@ -36,7 +36,6 @@ function fixture({
   const rival = { uid: 2, pos: 1, point: 2000, streetBet: bet, totalBet: pot - 20 };
   const table: HoldemRobotTable = {
     bigBlind: 20,
-    betTime: 11,
     members: [actor, rival],
     hand: {
       board,
@@ -44,6 +43,7 @@ function fixture({
       currentBet: bet,
       minRaise: 20,
       pot,
+      deadline: 12000,
       acted: new Set(),
       actorUid: actor.uid,
     },
@@ -249,7 +249,6 @@ test("robots do not raise against all-in rivals or count empty seats as opponent
 
 test("robot thinking time varies and is bounded by the action deadline", () => {
   const { table, actor } = fixture();
-  table.hand.deadline = 12000;
   scheduleTurn(table, actor, 1000, () => 0);
   const first = table.hand.botActAt;
   scheduleTurn(table, actor, 1000, () => 0.9);

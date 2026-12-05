@@ -2,7 +2,7 @@ import { fixtureGameContext } from "../../fixtures/game-context";
 import type { PlayerSession } from "../../../shared/types";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SlotsGame } from "../../../game-server/src/core/SlotsGame";
+import { SlotsGame } from "../../../game-server/src/core/slots/SlotsGame";
 import { SEND, PUSH } from "../../../game-server/src/messages";
 
 class DemoSlots extends SlotsGame {

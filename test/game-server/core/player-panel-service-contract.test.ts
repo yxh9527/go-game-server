@@ -5,8 +5,8 @@ import type {
   PanelServiceTable,
   PanelSession,
   MemoryPlayerNotes,
-} from "../../../game-server/src/core/player-panel-service-types";
-import { createPlayerPanel } from "../../../game-server/src/core/player-panel";
+} from "../../../game-server/src/core/history/player-panel-types";
+import { createTestPlayerPanel } from "../../fixtures/player-panel";
 
 function fixture(agentId = 7) {
   const table: PanelServiceTable = {
@@ -32,7 +32,7 @@ function fixture(agentId = 7) {
 
 test("resident notes and daily gift usage survive service recreation and remain scoped to the original agent", async () => {
   const runtime: GameRuntime = { env: "dev" },
-    panel = await createPlayerPanel(runtime),
+    panel = await createTestPlayerPanel(runtime),
     { session, table } = fixture();
   await panel.remark(session, table, { targetId: 43, remark: "first agent" });
   assert.equal(
@@ -44,7 +44,7 @@ test("resident notes and daily gift usage survive service recreation and remain 
     18,
   );
   const store = runtime.playerPanelLocalNotes as MemoryPlayerNotes,
-    recreated = await createPlayerPanel(runtime);
+    recreated = await createTestPlayerPanel(runtime);
   assert.equal(runtime.playerPanelLocalNotes, store);
   assert.equal(await recreated.quota(session, table), 18);
   const other = fixture(8);
@@ -75,7 +75,7 @@ test("a failed remote note write retains the viewer cache and invalid gifts do n
       },
     },
   };
-  const panel = await createPlayerPanel(runtime);
+  const panel = await createTestPlayerPanel(runtime);
   await assert.rejects(
     panel.remark(session, table, { targetId: 43, remark: "unconfirmed" }),
     /note storage unavailable/,

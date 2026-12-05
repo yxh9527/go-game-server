@@ -2,24 +2,25 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { Socket } from "node:net";
-import { createHandlerDisplay } from "../../../game-server/src/core/game-history";
+import { createHandlerDisplay } from "../../../game-server/src/core/history/game-history";
+import { bindRoomGame } from "../../../game-server/src/game-release";
 import type {
   HandlerDisplayContext,
   HandlerDisplayRuntime,
   HandlerDisplayTable,
   DevelopmentRecordResult,
   DevelopmentHttpRuntime,
-} from "../../../game-server/src/core/handler-display-types";
+} from "../../../game-server/src/core/history/handler-display-types";
 import type {
   MessageSession,
   MessageSocket,
-} from "../../../game-server/src/message-processing-types";
+} from "../../../game-server/src/types";
 import type { GameRuntime, RoomState } from "../../../shared/types";
-import type { FairProof } from "../../../game-server/src/core/fair-types";
-import * as fair from "../../../game-server/src/core/fair-code";
+import type { FairProof } from "../../../game-server/src/core/fair/types";
+import * as fair from "../../../game-server/src/core/fair/fair-code";
 import { handleLocalRequest } from "../../../cache/game-server/http";
 import { SEND, PUSH } from "../../../game-server/src/messages";
-import * as gameHistoryModule from "../../../game-server/src/core/game-history";
+import * as gameHistoryModule from "../../../game-server/src/core/history/game-history";
 
 function fixture() {
   const tables = new Map<string, RoomState>(),
@@ -28,8 +29,7 @@ function fixture() {
   const runtime: HandlerDisplayRuntime = {
     env: "dev",
     registry: {
-      getTable: (id, agent, game) => tables.get(`${agent}/${game}/${id}`) || null,
-      listByRoomType: (type) => [...tables.values()].filter((table) => table.roomType === type),
+      tables,
       listAgentGameRooms: (agent) =>
         [...tables.values()].filter((table) => table.agentId === agent) as HandlerDisplayTable[],
     },
@@ -46,30 +46,6 @@ function fixture() {
       },
     },
     send: (_ws, id, payload) => sent.push({ id, payload }),
-    holdemEngine: {
-      texasHistoryDetail(...args) {
-        calls.push({ name: "holdem", args });
-        return null;
-      },
-    },
-    zjhEngine: {
-      historyDetail(...args) {
-        calls.push({ name: "zjh", args });
-        return null;
-      },
-    },
-    sgayEngine: {
-      historyDetail(...args) {
-        calls.push({ name: "sgay", args });
-        return null;
-      },
-    },
-    mahjongEngine: {
-      historyDetail(...args) {
-        calls.push({ name: "mahjong", args });
-        return null;
-      },
-    },
     localHttp: null,
   };
   const socket: MessageSocket = { readyState: 1, send() {} },
@@ -103,8 +79,6 @@ test("proof display retains agent scope, ambiguous room rejection and original h
       currentInning: 1,
       createdAt: Date.now(),
       finishedAt: Date.now(),
-      holeEnd: 2,
-      isHoldem: true,
       holeCount: 1,
       playerIds: [42, 43],
       viewers: new Set([42]),
@@ -174,7 +148,13 @@ test("development history keeps provider priority, original table references and
     sgay = { ...zjh, roomType: 32, gameId: "sgay" },
     mahjong = { ...zjh, roomType: 26, gameId: "mahjong" },
     holdem = { ...zjh, roomType: 19, gameId: "holdem" };
-  for (const table of [zjh, sgay, mahjong, holdem]) f.tables.set(`7/${table.gameId}/700000`, table);
+  for (const [priority, table] of [...[zjh, sgay, mahjong, holdem].entries()].reverse()) {
+    const game = { kind: "normal", developmentHistory: {
+      priority, unscoped: table === holdem,
+      read(...args: unknown[]) { f.calls.push({ name: table.gameId!, args }); return null; },
+    } };
+    f.tables.set(`7/${table.gameId}/700000`, bindRoomGame(table, game));
+  }
   assert.equal(f.display.getDevHoldemRecordDetail(700000, 1, 42, 7), null);
   assert.deepEqual(f.calls.at(-1), { name: "zjh", args: [zjh, 1, 42] });
   assert.equal(f.calls.length, 1, "a selected provider returning null cannot fall through");
@@ -185,7 +165,10 @@ test("development history keeps provider priority, original table references and
   f.display.getDevHoldemRecordDetail(700000, 3, 42, 7);
   assert.deepEqual(f.calls.at(-1), { name: "mahjong", args: [mahjong, 3, 42] });
   f.display.getDevHoldemRecordDetail(700000, 4);
-  assert.deepEqual(f.calls.at(-1), { name: "holdem", args: [holdem, 4] });
+  assert.deepEqual(f.calls.at(-1), { name: "holdem", args: [holdem, 4, undefined] });
+  const before = f.calls.length;
+  assert.equal(f.display.getDevHoldemRecordDetail(700000, 4, 42, 99), null);
+  assert.equal(f.calls.length, before, "a scoped request cannot fall back to another agent's holdem room");
   f.runtime.env = "prod";
   const count = f.calls.length;
   assert.equal(f.display.getDevHoldemRecordDetail(700000, 1, 42, 7), null);
@@ -260,7 +243,7 @@ test("actual display replacement retains original downstream and HTTP providers 
     providers: string[] = [];
   const payload = { uninterpreted: ["value"] };
   try {
-    const old = (gameHistoryModule) as typeof import("../../../game-server/src/core/game-history"),
+    const old = (gameHistoryModule) as typeof import("../../../game-server/src/core/history/game-history"),
       first = old.createHandlerDisplay({
         ...f.context,
         roomEntry: {

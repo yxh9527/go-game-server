@@ -1,13 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createRoomAccess, createRoomPool } from "../../../game-server/src/core/room-pool";
+import { createRoomAccess, createRoomPool } from "../../../game-server/src/core/room/pool";
 import { createRegistry, findConfig } from "../../../game-server/src/registry";
 import * as routing from "../../../shared/game-server-routing";
 import { resolveRoomGameRoute, createGameRouteIndex } from "../../../shared/rpc/game-routes";
 import type { GameRuntime, RoomConfig } from "../../../shared/types";
-import type { PoolGame, PoolTable } from "../../../game-server/src/core/room-pool-types";
-import type { RoomAccessContext } from "../../../game-server/src/core/room-access-types";
-import * as roomPoolModule from "../../../game-server/src/core/room-pool";
+import type {
+  PoolGame,
+  PoolTable,
+  RoomAccessContext,
+} from "../../../game-server/src/core/room/types";
+import * as roomPoolModule from "../../../game-server/src/core/room/pool";
+import { loadGames } from "../../../game-server/src/games/catalog";
+
+const catalog = await loadGames();
 
 function fixture(
   configs: RoomConfig[] = [
@@ -17,16 +23,14 @@ function fixture(
   const registry = createRegistry(),
     made: PoolTable[] = [];
   const games = new Map<number, PoolGame>();
-  for (const [roomType, id, kind] of [
-    [19, "holdem", "normal"],
-    [101, "holdem", "normal"],
-    [50, "baccarat", "hundred"],
-    [53, "hundred-niuniu", "hundred"],
-    [62, "turntable", "hundred"],
-  ] as const) {
+  for (const roomType of [19, 101, 50, 53, 62]) {
+    const game = catalog.byRoomType.get(roomType)!;
+    const { id, kind } = game;
     games.set(roomType, {
       id,
-      kind,
+      ...(game.kind === "hundred"
+        ? { kind: game.kind, matchesRoomMode: game.matchesRoomMode.bind(game) }
+        : { kind: game.kind }),
       maxPeople: () => 7,
       createTable(roomId, type, cfg) {
         const table: PoolTable = {
@@ -146,9 +150,10 @@ test("hundred room selection retains default modes, canonical live room preferen
   assert.equal(f.access.ensureTable(510000, 50, 7), null);
   assert.equal(f.access.hundredTable(session, { roomType: 50, roomId: 510000 }), null);
   assert.equal(f.access.hundredTable(session, { roomType: 53 })!.roomId, 530000);
-  const turntable = f.access.hundredTable(session, { roomType: 62, playMode: 1 })!;
-  assert.equal(turntable.roomId, 620000);
-  assert.equal(f.access.hundredTable(session, { roomType: 62, playMode: 0 }), turntable);
+  const mahjong = f.access.hundredTable(session, { roomType: 62, playMode: 1 })!;
+  assert.equal(mahjong.roomId, 620000);
+  assert.equal(f.access.hundredTable(session, { roomType: 62, playMode: 0 }), mahjong);
+  assert.equal(f.access.hundredTable(session, { roomType: 62, playMode: 2 }), null);
   const other = f.access.hundredTable({ agentId: 8 });
   assert.notEqual(other, first);
   assert.equal(other!.agentId, 8);
@@ -175,7 +180,7 @@ test("hundred room selection retains default modes, canonical live room preferen
     510000,
     legacy as unknown as import("../../../shared/types").RoomState,
     7,
-    "baccarat",
+    legacy.gameId,
   );
   assert.equal(adopted.access.hundredTable(session), legacy);
   assert.equal(adopted.access.ensureTable(500000, 50, 7), null);
@@ -190,7 +195,7 @@ test("hundred room selection retains default modes, canonical live room preferen
 test("room access shares allocation progress without reviving removed room identities", async () => {
   const f = fixture();
   {
-    const old = (roomPoolModule) as typeof import("../../../game-server/src/core/room-pool"),
+    const old = (roomPoolModule) as typeof import("../../../game-server/src/core/room/pool"),
       before = old.createRoomAccess(f.context);
     const table = before.ensureTable(700000, 19, 7)!,
       owner = f.registry.roomPoolState;

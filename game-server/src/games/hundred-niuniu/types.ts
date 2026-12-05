@@ -1,12 +1,12 @@
 import type { RoomConfig } from "../../../../shared/types";
 import type { NiuHand } from "../niuniu/hand";
-import type { BairenRules } from "../../core/bairen-entry-types";
 import type {
+  BairenRules,
   BairenEngineHand,
   BairenEngineTable,
   BairenEngineSettings,
-} from "../../core/bairen-engine-types";
-import type { HundredHistoryRow } from "../../core/hundred-history-types";
+} from "../../core/hundred/bairen/types";
+import type { HundredHistoryRow } from "../../core/hundred/types";
 export type HundredNiuPosition = "a" | "b" | "c" | "banker";
 export interface HundredNiuMode {
   name: string;

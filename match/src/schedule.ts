@@ -9,8 +9,8 @@ import type {
   MatchScheduleDraft,
   MatchScheduleInput,
   MatchTickContext,
-} from "./orchestration-types";
-import type { MatchLifecycleError } from "./lifecycle-types";
+  MatchLifecycleError,
+} from "./types";
 export interface MatchSchedule {
   id: number | string;
   schedule_kind: string;

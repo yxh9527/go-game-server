@@ -3,9 +3,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { zjhPlayerActions, zjhRecordActions } from "../../shared/native-player-actions";
 import { playerPanelPersistedRecords, playerPanelStatistics } from "../../shared/player-panel";
-import { createPlayerPanel } from "../../game-server/src/core/player-panel";
+import { createTestPlayerPanel } from "../fixtures/player-panel";
 import { createRegistry } from "../../game-server/src/registry";
-import { installUserCenter } from "../../game-server/src/core/user-center";
+import { installUserCenter } from "../../game-server/src/core/history/user-center";
 import { seedRooms } from "../../cache/rpc/seed";
 import * as zjhModule from "../../game-server/src/games/zjh/index";
 import * as engineModule from "../../game-server/src/games/zjh/engine";
@@ -159,7 +159,7 @@ test("production profile validates data-center action counters and leaves old ev
       getUserCenter: async () => ({ paged: true, total: 4, totalScore: 0, records: [] }),
     },
   };
-  const panel = await createPlayerPanel(runtime),
+  const panel = await createTestPlayerPanel(runtime),
     profile = await panel.profile(session, table, 42);
   assert.equal(profile.joinPercent, 50);
   assert.equal(profile.flipManualBetPercent, 25);

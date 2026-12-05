@@ -1,5 +1,5 @@
 import type { RoomState } from "../../shared/types";
-import type { MahjongTable } from "../../game-server/src/games/mahjong/entry-types";
+import type { MahjongTable } from "../../game-server/src/games/mahjong/types";
 
 /** The old registry/seat-view adapters still accept RoomState. Keep that
  * compatibility only at their test calls; retain the concrete table elsewhere. */

@@ -9,11 +9,12 @@ import type {
   NiuniuCreatedTable,
   NiuniuRoomInfo,
 } from "./types";
-import { SeatGame } from "../../core/SeatGame";
+import { SeatGame } from "../../core/seat/SeatGame";
+import { playerPanel } from "./player-panel";
 import config, { roomRules } from "./config";
 import { SEND, PUSH } from "./messages";
 import * as engine from "./engine";
-import { queryNativeHistory } from "../../core/game-history";
+import { nativeHistory } from "./history";
 
 function isAutoRequest(
   body: Record<string, unknown>,
@@ -39,6 +40,8 @@ function isAutoRequest(
 }
 
 export class NiuniuGame extends SeatGame<NiuniuTable> {
+  readonly playerPanel = playerPanel;
+  readonly nativeHistory = nativeHistory;
   declare config: typeof config;
   // These views are supplied by the inherited factory and virtual extra fields.
   declare createTable: (
@@ -132,7 +135,7 @@ export class NiuniuGame extends SeatGame<NiuniuTable> {
     }
     if (id === SEND.HISTORY) {
       if (ctx.runtime?.env === "prod")
-        return queryNativeHistory(ctx, body).then((data: unknown) => {
+        return this.nativeHistory.query(ctx, body).then((data) => {
           ctx.send(PUSH.HISTORY, data);
           return true;
         });

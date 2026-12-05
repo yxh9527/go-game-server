@@ -8,8 +8,9 @@ import { bindRoomGame, createGameReleases } from "../../game-server/src/game-rel
 import { loadGames } from "../../game-server/src/games/catalog";
 import type { CatalogEntry, GameCatalog } from "../../game-server/src/games/catalog-types";
 import { createRegistry } from "../../game-server/src/registry";
-import { configuredHundredRooms } from "../../game-server/src/core/hundred-subscriptions";
+import { configuredHundredRooms } from "../../game-server/src/core/hundred/subscriptions";
 import { captureGameState } from "../../game-server/src/wallet/transaction-state";
+import { seatFundingOf } from "../../game-server/src/core/seat/funding-policy";
 import * as baccarat from "../../game-server/src/games/baccarat/engine";
 import type { BaccaratTable } from "../../game-server/src/games/baccarat/types";
 
@@ -73,6 +74,10 @@ test("cash desks switch independently, while tournament and scratch games stay o
   assert.equal(f.releases.gameOf(19, idle), old, "a failed wallet transaction rolls back the dispatch and config together");
   assert.equal(idle.config, old!.config);
   assert.equal(f.releases.atBoundary(tournament, at), old);
+  const matchDesk = f.create(19, 190003);
+  Object.assign(matchDesk, { mtt: { id: 1 } });
+  assert.equal(f.releases.gameOf(19, matchDesk), old);
+  assert.equal(f.releases.pending(matchDesk), false, "match hands must not defer a start for a cash release");
   const slots = f.base.list.find((game) => game.kind === "slots")!;
   assert.equal(f.releases.gameOf(slots.roomTypes[0]), slots);
 
@@ -86,6 +91,74 @@ test("cash desks switch independently, while tournament and scratch games stay o
   await f.select("base");
   await f.releases.refresh();
   assert.equal(f.releases.atBoundary(playing, at), old);
+});
+
+test("incompatible seat funding rejects the whole release before it reaches a new or existing cash table", async (t) => {
+  const f = await fixture(t, async (id, next) => {
+    if (id === "good") return next;
+    const candidate = nextCatalog(next);
+    if (id === "previous") return candidate;
+    const game = candidate.byRoomType.get(id === "bad-niuniu" || id === "bad-method" ? 24 : 31)!;
+    if (game.kind !== "normal") throw new Error("Expected a seat game");
+    if (id === "bad-method") {
+      const declared = game.seatFundingMode.bind(game);
+      game.seatFundingMode = (mode) => mode === 1 ? "wallet" : declared(mode);
+      return candidate;
+    }
+    game.config.seatFunding = id === "bad-casino" ? "carry-wager" : id === "bad-default"
+      ? { default: "carry-net", byPlayMode: { 1: "wallet" } }
+      : { default: "carry-net", byPlayMode: { 1: "carry-wager" } };
+    return candidate;
+  });
+  await f.select("previous");
+  await f.releases.refresh();
+  const old = f.releases.gameOf(31)!;
+  const oldNiuniu = f.releases.gameOf(24)!;
+  assert.notEqual(old, f.base.byRoomType.get(31));
+  const casino = old.createTable(310001, 31, { play_mode: 1 });
+  const regular = old.createTable(310002, 31, { play_mode: 0 });
+  for (const id of ["bad-casino", "bad-niuniu", "bad-default", "bad-method"]) {
+    await f.select(id);
+    await f.releases.refresh();
+    const selected = f.releases.gameOf(31)!;
+    const fresh = selected.createTable(310003, 31, { play_mode: 1 });
+    assert.equal(f.releases.gameOf(31, fresh), old);
+    assert.equal(seatFundingOf(fresh), "wallet");
+    assert.equal(f.releases.gameOf(24), oldNiuniu);
+    const niuniu = f.releases.gameOf(24)!.createTable(240001, 24, { play_mode: 1 });
+    assert.equal(seatFundingOf(niuniu), "carry-net");
+    assert.equal(f.releases.atBoundary(casino, at), old);
+    assert.equal(f.releases.atBoundary(regular, at), old);
+    assert.equal(f.releases.pending(casino), false);
+  }
+  assert.equal(f.warnings.length, 4);
+  await f.select("good");
+  await f.releases.refresh();
+  const next = f.next.byRoomType.get(31)!;
+  assert.equal(f.releases.atBoundary(casino, at), next);
+  assert.equal(f.releases.atBoundary(regular, at), next);
+  assert.equal(f.releases.gameOf(31, f.create(31)), next);
+});
+
+test("a funding method override cannot bind a new cash table or reclassify an existing one", async (t) => {
+  const f = await fixture(t);
+  const old = f.base.byRoomType.get(24)!;
+  const table = old.createTable(240001, 24, { play_mode: 1 });
+  const next = f.next.byRoomType.get(24)!;
+  if (next.kind !== "normal") throw new Error("Expected a seat game");
+  await f.select("v2");
+  await f.releases.refresh();
+  const active = f.releases.gameOf(24)!;
+  assert.equal(active, next);
+  const declared = next.seatFundingMode.bind(next);
+  next.seatFundingMode = (mode) => mode === 1 ? "wallet" : declared(mode);
+  assert.throws(() => active.createTable(240002, 24, { play_mode: 1 }), /Unauthorized seat funding/);
+  assert.equal(seatFundingOf(active.createTable(240003, 24, { play_mode: 987 })), "carry-net");
+  assert.equal(f.releases.pending(table), true);
+  assert.equal(f.releases.atBoundary(table, at), old);
+  assert.equal(table.config, old.config);
+  assert.equal(seatFundingOf(table), "carry-net");
+  assert.equal(f.releases.pending(table), false);
 });
 
 test("hundred rooms keep the old dispatch through bet settlement and preserve their roads and shoe", async (t) => {

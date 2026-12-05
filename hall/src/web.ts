@@ -6,7 +6,7 @@ import type {
   HallWebHostRequest,
   HallWebRequest,
   HallWebResponse,
-} from "./web-types";
+} from "./types";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

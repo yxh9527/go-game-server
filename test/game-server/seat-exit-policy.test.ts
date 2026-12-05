@@ -1,6 +1,6 @@
 import { fixtureGameContext } from "../fixtures/game-context";
-import { SeatGame } from "../../game-server/src/core/SeatGame";
-import type { HoldemEntryTable } from "../../game-server/src/games/holdem/entry-types";
+import { SeatGame } from "../../game-server/src/core/seat/SeatGame";
+import type { HoldemEntryTable } from "../../game-server/src/games/holdem/types";
 import type { ZjhCreatedTable, ZjhTable } from "../../game-server/src/games/zjh/types";
 import type { GameRuntime, PlayerSession } from "../../shared/types";
 import test from "node:test";

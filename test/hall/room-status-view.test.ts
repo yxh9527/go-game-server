@@ -9,7 +9,7 @@ import { createRegistry } from "../../game-server/src/registry";
 import {
   listHundredLobbyRooms,
   hundredLobbySnapshot,
-} from "../../game-server/src/core/hundred-lobby";
+} from "../../game-server/src/core/hundred/lobby";
 import { seedRooms } from "../../cache/rpc/seed";
 
 test("public card images preserve face zero and use the native back for hidden cards", () => {

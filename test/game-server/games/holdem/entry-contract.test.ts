@@ -6,7 +6,7 @@ import type {
   HoldemGameContext,
   HoldemEntryTable,
   HoldemTableContext,
-} from "../../../../game-server/src/games/holdem/entry-types";
+} from "../../../../game-server/src/games/holdem/types";
 import { fixtureGameContext } from "../../../fixtures/game-context";
 import { SEND, PUSH } from "../../../../game-server/src/messages";
 

@@ -2,17 +2,16 @@ import type {
   GameDefinition,
   GameTable,
   RoomConfig,
-  GameKind,
   Score,
 } from "../../../shared/types";
 import { PUSH } from "../messages";
 import type { GameContext, TableContext, GameTask, GameTableSeed } from "./game-types";
 import type { WireValue } from "../../../shared/wire-value";
 
-export class GameBase<TTable extends object = GameTable> {
-  declare config: GameDefinition;
+export class GameBase<TTable extends object = GameTable, TConfig extends GameDefinition = GameDefinition> {
+  declare config: TConfig;
 
-  constructor(config: GameDefinition) {
+  constructor(config: TConfig) {
     this.config = config;
   }
 
@@ -20,7 +19,7 @@ export class GameBase<TTable extends object = GameTable> {
     return this.config.id;
   }
 
-  get kind(): GameKind {
+  get kind(): TConfig["kind"] {
     return this.config.kind;
   }
 

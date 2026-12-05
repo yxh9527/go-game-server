@@ -1,6 +1,10 @@
-import type { WalletSession, WalletResult, WalletBalanceResult } from "./types";
-import type { FinanceCarry, FinanceSettlementInput, FinanceNetInput } from "./round-types";
 import type {
+  WalletSession,
+  WalletResult,
+  WalletBalanceResult,
+  FinanceCarry,
+  FinanceSettlementInput,
+  FinanceNetInput,
   CashIdentity,
   CashCarry,
   CashObservation,
@@ -25,18 +29,19 @@ import type {
   FinanceController,
   SeatBook,
   SeatFinanceResult,
-} from "./authority-types";
+} from "./types";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { captureGameState } from "./transaction-state";
 import { MAX_CASH_ACCOUNTS, MAX_CASH_STEPS } from "../../../shared/cash-limits";
+import { authorizedSeatFundingMode, seatFundingOf, type SeatFundingMode } from "../core/seat/funding-policy";
 
 const ownerKey = Symbol.for("gogame.authoritative.cash");
 const memberKey = Symbol.for("gogame.cash.carry.member");
 type BoundMember = AuthorityMember & { [memberKey]?: CashBinding };
 const TTL = 300000,
   RENEW = 60000;
-const netSeatTypes = new Set([24, 26, 27, 28, 30]);
+const hundredLotteryTypes = [50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 62];
 const identity = (s: WalletSession): string =>
   JSON.stringify([Number(s.agentId), Number(s.userId), s.currency || "CNY"]);
 const accountOf = (s: WalletSession): CashIdentity => ({
@@ -48,6 +53,16 @@ const tableKey = (t: AuthorityTable): string =>
   `${Number(t.agentId)}:${t.gameId}:${Number(t.roomId)}`;
 const fail = (message: string) =>
   Object.assign(new Error(message), { code: "CARRY_CONFLICT", status: 409 });
+
+// Finance authorizes a game's locked choice independently. A missing policy,
+// forged public field or misconfigured release must never bypass funded bets.
+function authorizedSeatFunding(table: AuthorityTable): SeatFundingMode | undefined {
+  const type = Number(table.roomType);
+  const mode = seatFundingOf(table);
+  if (mode !== authorizedSeatFundingMode(type, table.playMode))
+    throw fail("Seat funding policy does not match the authorized Lottery route");
+  return mode;
+}
 function validMoney(n: unknown): asserts n is number {
   if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 0)
     throw new Error("Invalid wallet amount");
@@ -313,6 +328,12 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
   function fields(binding: CashBinding, carry: CashCarry): FinanceCarry {
     return { token: binding.token, tableKey: binding.tableKey, revision: carry.revision };
   }
+  function activeLottery(table: AuthorityTable): FinanceController | null {
+    return state.finance && state.financeTypes!.has(Number(table?.roomType)) ? state.finance : null;
+  }
+  function seatLotteryFunding(table: AuthorityTable): SeatFundingMode | undefined {
+    return activeLottery(table) ? authorizedSeatFunding(table) : undefined;
+  }
   function bind(
     session: WalletSession,
     member: BoundMember,
@@ -347,7 +368,8 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
         const shadow = binding.netHand?.lotterySeatBooks?.get(Number(member.uid));
         const delta = value - (shadow?.netActive ? shadow.point : l.carry.amount);
         if (!delta) return;
-        if (wallet.lotteryFor(table) && netSeatTypes.has(Number(table.roomType))) {
+        const funding = seatLotteryFunding(table);
+        if (funding === "carry-net") {
           if (!shadow?.netActive)
             throw fail("A registered seat hand is required for net transfers");
           assertConfirmed(session);
@@ -356,7 +378,7 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
         }
         if (l.value.balance + delta < 0 || !Number.isSafeInteger(l.value.balance + delta))
           throw fail("余额不足");
-        if (wallet.lotteryFor(table) && [19, 25, 31, 32].includes(Number(table.roomType))) {
+        if (funding) {
           const hand = table.hand;
           if (!hand) throw fail("A live financial hand is required for seat chip changes");
           const book = seatBook(hand, member, session),
@@ -433,19 +455,15 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
   }
   function installSeatFinance(table: AuthorityTable) {
     table.beginSeatFinance = (hand, players) => {
-      if (Number(table.roomType) === 31 && table.playMode === 1) return;
-      if (
-        !wallet.lotteryFor(table) ||
-        ![19, 24, 25, 26, 27, 28, 30, 31, 32].includes(Number(table.roomType))
-      )
-        return;
+      const funding = seatLotteryFunding(table);
+      if (!funding || funding === "wallet") return;
       financeController().identity(table, hand);
       for (const player of players) {
         const member: BoundMember = player.member || player,
           binding = member[memberKey];
         if (!binding) continue;
         const book = seatBook(hand, member, binding.session);
-        if (netSeatTypes.has(Number(table.roomType)) && !book.registered) {
+        if (funding === "carry-net" && !book.registered) {
           book.registered = true;
           book.netActive = true;
           binding.netHand = hand;
@@ -471,14 +489,10 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
       }
     };
     table.finishSeatFinance = (hand, results, publicResult) => {
-      if (Number(table.roomType) === 31 && table.playMode === 1) return;
-      if (
-        !wallet.lotteryFor(table) ||
-        ![19, 24, 25, 26, 27, 28, 30, 31, 32].includes(Number(table.roomType))
-      )
-        return;
+      const funding = seatLotteryFunding(table);
+      if (!funding || funding === "wallet") return;
       const financial: FinanceSettlementInput[] = [];
-      if (netSeatTypes.has(Number(table.roomType))) {
+      if (funding === "carry-net") {
         const netFinancial: FinanceNetInput[] = [];
         const t = requireTransaction();
         t.financeSettlement = true;
@@ -831,13 +845,13 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
       return state.bankerNetEnabled === true;
     },
     lotteryFor(table: AuthorityTable): FinanceController | null | undefined {
-      return state.finance && state.financeTypes!.has(Number(table?.roomType))
-        ? state.finance
-        : null;
+      const provider = activeLottery(table);
+      if (provider) authorizedSeatFunding(table);
+      return provider;
     },
     configureLottery(
       finance: FinanceController | null,
-      roomTypes: readonly number[] = [50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 62],
+      roomTypes: readonly number[] = hundredLotteryTypes,
       runtime?: AuthorityRuntime,
     ): void {
       if (runtime?.config?.finance?.banker_net === true) state.bankerNetEnabled = true;
@@ -845,12 +859,7 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
         throw new Error("Cannot remove active Lottery integration");
       if (
         !Array.isArray(roomTypes as unknown) ||
-        roomTypes.some(
-          (type) =>
-            ![
-              19, 24, 25, 26, 27, 28, 30, 31, 32, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 62,
-            ].includes(type),
-        )
+        roomTypes.some((type) => !authorizedSeatFundingMode(type) && !hundredLotteryTypes.includes(type))
       )
         throw new Error("Lottery rollout contains an unsupported room type");
       if (
@@ -873,8 +882,7 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
               table.casinoBankers?.entries?.some((entry) => entry.dirty) ||
               table.casinoWalletDirty?.size ||
               table.casinoWalletTask ||
-              (table.roomType === 31 &&
-                table.playMode === 1 &&
+              (authorizedSeatFunding(table) === "wallet" &&
                 table.members!.some((m) => !m.bot && m.point! > 0))
             )
               throw new Error(
@@ -1079,6 +1087,7 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
     ): WalletResult {
       requireTransaction();
       validMoney(amount);
+      this.lotteryFor(table);
       const value = view(session);
       this.assertCashEntry(session, table);
       const old = member[memberKey];

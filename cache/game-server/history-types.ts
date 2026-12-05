@@ -1,4 +1,4 @@
-import type { UserCenterReport } from "../../game-server/src/core/user-center-report-types";
+import type { UserCenterReport } from "../../game-server/src/core/history/user-center-report-types";
 import type { PanelStatisticsPlayer, PanelAction } from "../../shared/player-panel-types";
 
 /** Resident histories predate the unified reporting hook. Their named fields

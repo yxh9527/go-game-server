@@ -9,13 +9,17 @@ import type {
   MahjongMember,
   MahjongConfiguration,
   MahjongRoomExtras,
-} from "./entry-types";
-import { SeatGame } from "../../core/SeatGame";
+} from "./types";
+import { SeatGame } from "../../core/seat/SeatGame";
+import { playerPanel } from "./player-panel";
 import config, { roomRules } from "./config";
 import { PROTOCOL } from "./messages";
 import * as engine from "./engine";
-import { queryNativeHistory } from "../../core/game-history";
+import { nativeHistory } from "./history";
 export class MahjongGame extends SeatGame<MahjongTable> {
+  readonly playerPanel = playerPanel;
+  readonly nativeHistory = nativeHistory;
+  readonly developmentHistory = { priority: 3, read: engine.historyDetail };
   declare config: typeof config;
   declare createTable: (
     roomId: number,
@@ -110,7 +114,7 @@ export class MahjongGame extends SeatGame<MahjongTable> {
     }
     if (id === msg.history) {
       if (ctx.runtime?.env === "prod")
-        return queryNativeHistory(ctx, body).then((data) => {
+        return this.nativeHistory.query(ctx, body).then((data) => {
           ctx.send(msg.historyPush, data);
           return true;
         });

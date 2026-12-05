@@ -6,7 +6,7 @@ import type {
   MatchRouteHandler,
   MatchRoutingRuntime,
   MatchHttpError,
-} from "./http-types";
+} from "./types";
 import express from "express";
 import { ensureTournamentScheduler } from "./scheduler-loop";
 

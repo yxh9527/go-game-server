@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createWallet, createRpcWallet } from "../../../game-server/src/wallet/index";
 import { CARRY_TTL_MS, cashTableKey } from "../../../game-server/src/wallet/carry";
-import { SeatGame } from "../../../game-server/src/core/SeatGame";
+import { SeatGame } from "../../../game-server/src/core/seat/SeatGame";
 import * as rpcWalletModule from "../../../game-server/src/wallet/rpcWallet";
 
 const table = (roomId) => ({ agentId: 5, gameId: "holdem", kind: "normal", roomType: 19, roomId });

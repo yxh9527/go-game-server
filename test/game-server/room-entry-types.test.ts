@@ -7,11 +7,12 @@ import type {
   RoomEntrySession,
   RoomEntryTable,
   RoomEntryGame,
-} from "../../game-server/src/room-entry-types";
-import type { MessageSocket } from "../../game-server/src/message-processing-types";
+  MessageSocket,
+} from "../../game-server/src/types";
 import type { GameRuntime } from "../../shared/types";
 import { SEND, PUSH } from "../../game-server/src/messages";
 import * as sessionControlModule from "../../game-server/src/session-control";
+import { BlackjackGame } from "../../game-server/src/games/blackjack/BlackjackGame";
 
 function deferred() {
   let resolve!: () => void;
@@ -235,8 +236,9 @@ test("cash-entry refusal, absent/expired tables and lost lease preserve original
   for (const mode of ["casino", "tournament"] as const) {
     const f = fixture();
     if (mode === "casino") {
-      f.table.gameId = "blackjack";
-      f.table.playMode = 1;
+      const casino = new BlackjackGame().createTable(f.table.roomId, 31, { play_mode: 1 });
+      f.tables.set(casino.roomId, casino);
+      f.table.roomType = casino.roomType;
     } else f.table.roomType = 101;
     await f.request(SEND.SEND_JOIN_ROOM, { roomId: 710000, roomType: f.table.roomType });
     assert.equal(

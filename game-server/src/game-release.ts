@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { GameDefinition, GameRuntime, Logger, RoomConfig, RoomState } from "../../shared/types";
 import type { CatalogEntry, GameCatalog } from "./games/catalog-types";
+import { assertCompatibleSeatFunding, seatFundingOf } from "./core/seat/funding-policy";
 
 const roomGame = Symbol("room game release");
 const roomCreationGames = new WeakMap<GameRuntime, GameReleases["gameOf"]>();
@@ -43,6 +44,7 @@ interface RoundTable {
   roomId: number;
   kind: CatalogEntry["kind"];
   mtt?: unknown;
+  playMode?: number;
   closing?: boolean;
   retired?: boolean;
   hand?: object | null;
@@ -88,17 +90,22 @@ function validateCatalog(base: GameCatalog, candidate: GameCatalog): void {
       typeof game.createTable !== "function" ||
       typeof game.tick !== "function" ||
       typeof game.onMessage !== "function" ||
+      (game.kind === "normal" && (original.kind !== "normal" ||
+        typeof game.seatFundingMode !== "function" || game.seatFundingMode !== original.seatFundingMode)) ||
       (game.kind === "hundred" &&
         (original.kind !== "hundred" ||
+          typeof game.matchesRoomMode !== "function" ||
           typeof game.engine?.applyCycle !== typeof original.engine?.applyCycle ||
           Object.keys(original.engine.PHASE ?? {}).some((key) =>
             game.engine.PHASE?.[key] !== original.engine.PHASE?.[key]) ||
           game.betState() !== original.betState()))
     ) throw new Error(`Incompatible release game for room type ${roomType}`);
+    if (game.kind === "normal" && roomType !== 101) assertCompatibleSeatFunding(roomType, game.config.seatFunding);
   }
 }
 
-function canSwitch(table: RoundTable, current: CatalogEntry, now: number): boolean {
+function canSwitch(rawTable: RoomState, current: CatalogEntry, next: CatalogEntry, now: number): boolean {
+  const table = rawTable as unknown as RoundTable;
   if (table.mtt || table.roomType === 101 || table.closing || table.retired || table.hand) return false;
   if (current.kind === "normal") {
     return (table.phase === "idle" || table.phase === "starting") &&
@@ -113,7 +120,7 @@ function canSwitch(table: RoundTable, current: CatalogEntry, now: number): boole
   }
   if (typeof current.engine.applyCycle === "function") {
     // The old cycle has cleared its confirmed result. Retain the between-round timer.
-    return table.state === 0 && !table.lastResult;
+    return table.state === 0 && !table.lastResult && current.canReleaseTable?.(rawTable, next.config) !== false;
   }
   // Bairen keeps the previous result for history. Only a live hand or queued
   // financial work prevents adoption after the idle/shuffle clock elapses.
@@ -175,12 +182,13 @@ export function createGameReleases(
   function gameOf(roomType: unknown, table?: object): CatalogEntry | null {
     const type = Number(roomType);
     const original = base.byRoomType.get(type) ?? null;
-    if (!original || type === 101 || original.kind === "slots") return original;
+    if (!original || type === 101 || original.kind === "slots" || (table && "mtt" in table && table.mtt)) return original;
     if (table) return boundRoomGame(table) ?? original;
     return active.byRoomType.get(type) ?? original;
   }
 
   function pending(table: RoomState): boolean {
+    if (table.mtt) return false;
     const current = gameOf(table.roomType, table);
     const next = gameOf(table.roomType);
     return !!current && !!next && current !== next && rejected.get(table) !== next;
@@ -191,9 +199,11 @@ export function createGameReleases(
     const table = rawTable as unknown as RoundTable;
     const current = gameOf(table.roomType, table);
     const next = gameOf(table.roomType);
-    if (!current || !next || current === next || rejected.get(table) === next || !canSwitch(table, current, now)) return current;
+    if (!current || !next || current === next || rejected.get(table) === next || !canSwitch(rawTable, current, next, now)) return current;
     const oldConfig = table.config;
     try {
+      if (next.kind === "normal" && next.seatFundingMode(table.playMode ?? 0) !== seatFundingOf(table))
+        throw new Error("Release changes the room's seat funding mode");
       const policy = next as CatalogEntry & RoundPolicy;
       table.config = next.config;
       const roomRules = table.roomRules && policy.roomPolicy?.(rawTable);

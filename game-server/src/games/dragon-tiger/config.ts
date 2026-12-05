@@ -1,10 +1,14 @@
 import type { DragonTigerSettings } from "./types";
+
+const publicTable = { tableOwner: false, playerBanker: true, robots: true };
+
 export default {
   id: "dragon-tiger",
   name: "百人龙虎斗",
   gameName: "龙虎斗",
   kind: "hundred" as const,
   roomTypes: [59],
+  defaultPlayMode: 0,
   confRoomType: "brlhd",
   paramsKey: "brlhdParams",
   decks: 1,
@@ -12,8 +16,12 @@ export default {
   reshuffleAt: 2,
   defaultConfigId: 172,
   defaultMaxBet: 100000000,
-  modeNames: { 0: "经典龙虎斗", 1: "共咪龙虎斗", 3: "明牌龙虎斗", 4: "包桌龙虎斗" },
-  betSeconds: { 0: 15, 1: 15, 3: 15, 4: 20 },
+  modes: {
+    0: { ...publicTable, name: "经典龙虎斗", betSeconds: 15 },
+    1: { ...publicTable, name: "共咪龙虎斗", betSeconds: 15 },
+    3: { ...publicTable, name: "明牌龙虎斗", betSeconds: 15, openingDeal: { state: 1, cycle: 1, seconds: 2 } },
+    4: { tableOwner: true, playerBanker: false, robots: false, name: "包桌龙虎斗", betSeconds: 20 },
+  },
   peekSeconds: 10,
   brightPeekSeconds: 10,
   settleSeconds: 10,
@@ -37,6 +45,11 @@ export default {
     [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
   ],
   ownerDefaults: { betTime: 20, peekTime: 10, dealer: 301, bg: 51 },
+  ownerMinBalance: 50000,
+  ownerActiveBetAreas: [1, 2],
+  ownerBetTimes: [10, 15, 20, 30],
+  ownerPeekTimes: [-1, 5, 10, 15],
+  ownerPeekFinishMs: 1500,
   ownerOnlyBet: false,
   ownerCanFlyWithBets: true,
   recordSides: ["dragon", "tiger"],

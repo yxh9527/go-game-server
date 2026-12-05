@@ -2,8 +2,9 @@ import type {
   HallBootConfig,
   HallBootRuntime,
   HallBootError,
-} from "./boot-types";
-import type { HallMatchPlayerRow, HallMatchTableRow } from "./store-types";
+  HallMatchPlayerRow,
+  HallMatchTableRow,
+} from "./types";
 import http from "node:http";
 import { initializeImportEx } from "../../shared/install-import-ex";
 import { closeRpc, env, initRpc, loadServiceConfig } from "../../shared/rpc/index";

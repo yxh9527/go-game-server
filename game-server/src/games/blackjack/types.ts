@@ -1,11 +1,11 @@
 import type { RoomConfig } from "../../../../shared/types";
 import type { GameContext, TableContext } from "../../core/game-types";
-import type { SeatDisplayMember, publicSeat, publicObserver } from "../../core/member";
+import type { SeatDisplayMember, publicSeat, publicObserver } from "../../core/room/member";
 import type { BlackjackRank } from "./hand";
 import type { roomRules } from "./config";
-import type { SeatCreationState } from "../../core/room-types";
+import type { SeatCreationState } from "../../core/room/types";
 import type { BlackjackGame } from "./BlackjackGame";
-import type { FairTable } from "../../core/fair-types";
+import type { FairTable } from "../../core/fair/types";
 
 export type BlackjackRules = ReturnType<typeof roomRules>;
 export type BlackjackState = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
@@ -418,3 +418,24 @@ export interface CasinoStateExtension {
   selfAvailableActions: readonly string[];
   currentActionDisplaySeat: number;
 }
+
+/** The reviewed interface used by casino callers. The shared wallet
+ * implementation remains a separate, progressively typed migration boundary. */
+export interface CasinoFinanceResult {
+  session: BlackjackSession;
+  payout: number;
+  record: unknown;
+  netScore?: number;
+  carry?: { token: string; tableKey: string; revision: number };
+}
+export interface CasinoBankerAccount {
+  session: BlackjackSession;
+  member?: CasinoCollateral;
+  cap: number;
+  score: number;
+}
+/** Use the checked implementation exports, including asynchronous outcomes. */
+export type CasinoWalletFacade = Pick<
+  typeof import("../../wallet/index"),
+  "walletOf" | "debit" | "credit" | "walletSucceeded" | "walletBalance"
+>;

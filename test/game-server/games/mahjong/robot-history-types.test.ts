@@ -7,7 +7,7 @@ import type {
   MahjongRobotInput,
   MahjongRobotPlayerView,
   MahjongRobotTableView,
-} from "../../../../game-server/src/games/mahjong/engine-types";
+} from "../../../../game-server/src/games/mahjong/types";
 import * as robotModule from "../../../../game-server/src/games/mahjong/robot";
 import * as mahjongHistoryModule from "../../../../cache/game-server/mahjong-history";
 

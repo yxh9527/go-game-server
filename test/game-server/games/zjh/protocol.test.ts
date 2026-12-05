@@ -6,7 +6,7 @@ import { ZjhGame } from "../../../../game-server/src/games/zjh/ZjhGame";
 import { ZJH_OP as OP, ZJH_PUSH as MSG } from "../../../../game-server/src/games/zjh/messages";
 import * as engine from "../../../../game-server/src/games/zjh/engine";
 import { compareWithSuit, evaluate3 } from "../../../../game-server/src/games/zjh/hand";
-import { fairCodeDetail } from "../../../../game-server/src/core/fair-code";
+import { fairCodeDetail } from "../../../../game-server/src/core/fair/fair-code";
 
 function fixture(count = 3, cfg: Record<string, any> = {}) {
   const game = new ZjhGame();

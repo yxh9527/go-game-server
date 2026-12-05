@@ -1,6 +1,7 @@
+import { loadGames } from "../../../game-server/src/games/catalog";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createRoomQuery } from "../../../game-server/src/core/room-pool";
+import { createRoomQuery } from "../../../game-server/src/core/room/pool";
 import type {
   RoomQueryContext,
   RoomQueryRuntime,
@@ -8,15 +9,15 @@ import type {
   RoomQueryResponse,
   RoomQuerySession,
   RoomQueryTable,
-} from "../../../game-server/src/core/room-query-types";
-import type { PoolRoomSummary } from "../../../game-server/src/core/room-pool-types";
-import type { StoredFairProof } from "../../../game-server/src/core/fair-types";
+  PoolRoomSummary,
+} from "../../../game-server/src/core/room/types";
+import type { StoredFairProof } from "../../../game-server/src/core/fair/types";
 import type { CarryRecord } from "../../../game-server/src/wallet/types";
 import type { GameRuntime } from "../../../shared/types";
 import * as routing from "../../../shared/game-server-routing";
-import * as fair from "../../../game-server/src/core/fair-code";
+import * as fair from "../../../game-server/src/core/fair/fair-code";
 import { resolveRoomGameRoute } from "../../../shared/rpc/game-routes";
-import * as roomPoolModule from "../../../game-server/src/core/room-pool";
+import * as roomPoolModule from "../../../game-server/src/core/room/pool";
 
 const room: PoolRoomSummary = {
   roomId: 700000,
@@ -29,7 +30,9 @@ const room: PoolRoomSummary = {
   gameId: "holdem",
   leftTime: 100,
 };
-function fixture() {
+function fixture(gameOf: RoomQueryContext["gameOf"] = () => ({
+  id: "holdem", kind: "normal", seatFundingMode: () => "carry-wager",
+})) {
   const responses: (RoomQueryResponse & { type: string; instanceId?: string })[] = [],
     errors: unknown[][] = [],
     calls: { name: string; values: unknown[] }[] = [];
@@ -70,7 +73,7 @@ function fixture() {
   const node = routing.gameServerSlot({});
   const context: RoomQueryContext = {
     runtime: runtime as unknown as GameRuntime,
-    gameOf: () => ({ id: "holdem", kind: "normal" }),
+    gameOf,
     financeRoutes: null,
     gameServerSlot: routing.gameServerSlot,
     assertHundredAgentOwner: routing.assertHundredAgentOwner,
@@ -148,6 +151,19 @@ function fixture() {
     },
   };
 }
+
+test("an existing carry blocks allocation of regular blackjack but not the wallet-funded casino", async () => {
+  const games = await loadGames();
+  const f = fixture((type) => games.byRoomType.get(Number(type)));
+  f.runtime.configs = [
+    { room_type: 31, play_mode: 0, game_room_config_id: 3100 },
+    { room_type: 31, play_mode: 1, game_room_config_id: 3101 },
+  ];
+  f.setCarry({ tableKey: "7:holdem:700000", amount: 100, token: "held", expiresAt: Date.now() + 1000 });
+  assert.equal((await f.request({ action: "allocate", roomType: 31, gameRoomConfigId: 3100 })).code, 503);
+  assert.equal((await f.request({ action: "allocate", roomType: 31, gameRoomConfigId: 3101 })).code, 200);
+  assert.equal(f.calls.filter((call) => call.name === "carry").length, 1);
+});
 
 test("internal query contracts retain unknown input and reject unauthenticated or wrong-room player access before providers run", async () => {
   const f = fixture();
@@ -329,8 +345,6 @@ test("fair proof reads retain production authority and caller scope while dev-on
     currentInning: 1,
     createdAt: Date.now(),
     finishedAt: Date.now(),
-    holeEnd: 0,
-    isHoldem: true,
     holeCount: 0,
     playerIds: [42],
     viewers: [42],
@@ -402,7 +416,7 @@ test("in-flight allocation retains its provider while a separate query uses its 
         },
       },
     };
-    const old = (roomPoolModule) as typeof import("../../../game-server/src/core/room-pool"),
+    const old = (roomPoolModule) as typeof import("../../../game-server/src/core/room/pool"),
       before = old.createRoomQuery(oldContext);
     const pending = before.internalRoomPool(f.socket, {
       userId: 42,

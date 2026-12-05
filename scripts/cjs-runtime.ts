@@ -6,17 +6,24 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import Module, { createRequire } from "node:module";
 import { getCallSites } from "node:util";
 import { compileFunction, constants } from "node:vm";
+import { isReleaseManifest } from "./cjs-types";
 import type { CjsDefinition, CjsImporter, CjsManifest, CjsNamespace } from "./cjs-types";
 import type { ImportEx } from "../shared/import-ex";
 
 const requireModule = createRequire(import.meta.url);
-const manifest: CjsManifest = requireModule("./cjs-manifest.json");
+const bootManifest: unknown = requireModule("./cjs-manifest.json");
+if (!isReleaseManifest(bootManifest)) throw new Error("Invalid boot manifest: " + import.meta.dirname);
+const manifest: CjsManifest = bootManifest;
 const extension = manifest.bytecodeTarget ? ".jsc" : ".js";
 const baseRoot = path.resolve(import.meta.dirname, "..");
 const games = "game-server/src/games";
 const gamePrefix = games + "/";
 const modules = new Set(manifest.modules.map((file) => path.join(baseRoot, file)));
 const nativeImporters = new Map<string, CjsImporter>();
+// A desk can keep an older game alive across A -> B -> A. Reuse that exact
+// module, without retaining factories of retired versions forever.
+const gameEntries = new Map<string, WeakRef<Promise<CjsNamespace>>>();
+const liveGames = new WeakMap<object, Promise<CjsNamespace>>();
 
 function localPath(request: string, file: string): string | undefined {
   if (path.isAbsolute(request)) return path.normalize(request);
@@ -69,7 +76,7 @@ function readReleaseDefinition(file: string, residentFile: string): CjsDefinitio
   return compiled.exports as CjsDefinition;
 }
 
-function createLoader(files: ReadonlySet<string>, releaseRoot?: string) {
+function createLoader(files: ReadonlySet<string>, releaseRoot?: string, fingerprints?: Record<string, string>) {
   const evaluations = new Map<string, Promise<CjsNamespace>>();
   const waiting = new Map<string, Set<string>>();
 
@@ -164,8 +171,26 @@ function createLoader(files: ReadonlySet<string>, releaseRoot?: string) {
     const existing = evaluations.get(file);
     if (existing) return existing;
     if (!files.has(file)) return Promise.reject(new Error("Not a compiled CommonJS module: " + file));
+    let key: string | undefined;
+    if (releaseRoot && fingerprints) {
+      const relative = path.relative(releaseRoot, file).replaceAll(path.sep, "/");
+      const digest = fingerprints[relative];
+      if (digest) {
+        if (manifest.gameRelease.fingerprints[relative] === digest) return resident.load(path.join(baseRoot, relative));
+        key = relative + ":" + digest;
+        const cached = gameEntries.get(key)?.deref();
+        if (cached) return cached;
+      }
+    }
     const evaluation = Promise.resolve().then(() => evaluate(file));
     evaluations.set(file, evaluation);
+    if (key) {
+      gameEntries.set(key, new WeakRef(evaluation));
+      void evaluation.then((namespace) => {
+        const game = namespace.default;
+        if (game && typeof game === "object") liveGames.set(game, evaluation);
+      }, () => { gameEntries.delete(key); });
+    }
     return evaluation;
   }
 
@@ -182,25 +207,6 @@ globalThis.importEx = async function <T>(
   const caller = parentFile ?? getCallSites(2)[1].scriptName;
   return resident.importFrom(scriptPath(caller), String(specifier), options) as Promise<T>;
 };
-
-function isReleaseManifest(value: unknown): value is CjsManifest {
-  if (!value || typeof value !== "object") return false;
-  const { gameRelease, modules, bytecodeTarget } = value as Partial<CjsManifest>;
-  if (
-    gameRelease?.version !== 1 ||
-    typeof gameRelease.residentDigest !== "string" ||
-    !/^[0-9a-f]{64}$/.test(gameRelease.residentDigest) ||
-    (bytecodeTarget !== undefined && (!bytecodeTarget || typeof bytecodeTarget !== "object" ||
-      typeof bytecodeTarget.node !== "string" || typeof bytecodeTarget.v8 !== "string" ||
-      typeof bytecodeTarget.platform !== "string" || typeof bytecodeTarget.arch !== "string")) ||
-    !Array.isArray(modules)
-  ) return false;
-  const suffix = bytecodeTarget ? ".jsc" : ".js";
-  return modules.every((file) =>
-    typeof file === "string" && file.endsWith(suffix) && !/[\\:\0]/.test(file) &&
-    file.split("/").every((part) => part && part !== "." && part !== ".."),
-  ) && new Set(modules).size === modules.length;
-}
 
 async function requireReleaseFile(file: string): Promise<void> {
   if (await realpath(file) !== file || !(await stat(file)).isFile()) {
@@ -225,12 +231,18 @@ globalThis.loadGameRelease = async function <T>(absoluteReleaseDirectory: string
   if (release.gameRelease.residentDigest !== manifest.gameRelease.residentDigest) {
     throw new Error("Incompatible game release resident modules: " + manifestFile);
   }
+  const bootEntries = Object.keys(manifest.gameRelease.fingerprints);
+  if (Object.keys(release.gameRelease.fingerprints).length !== bootEntries.length ||
+    bootEntries.some((file) => !Object.hasOwn(release.gameRelease.fingerprints, file))) {
+    throw new Error("Incompatible game release entry set: " + manifestFile);
+  }
   const files = new Set<string>();
   for (const file of release.modules) if (file.startsWith(gamePrefix)) files.add(path.join(releaseRoot, file));
   const catalog = path.join(releaseRoot, games, "catalog" + extension);
   if (!files.has(catalog)) throw new Error("Game release manifest is missing the catalog: " + manifestFile);
   await Promise.all([...files].map(requireReleaseFile));
-  return createLoader(files, releaseRoot).load(catalog) as Promise<T>;
+  for (const [key, reference] of gameEntries) if (!reference.deref()) gameEntries.delete(key);
+  return createLoader(files, releaseRoot, release.gameRelease.fingerprints).load(catalog) as Promise<T>;
 };
 
 export function load(file: string): Promise<CjsNamespace> {

@@ -6,7 +6,7 @@ import type {
   HallSelectionRow,
   HallRoomSelectors,
   HallEnterRoomPayload,
-} from "../../hall/src/room-selection-types";
+} from "../../hall/src/types";
 
 const logic = createRoomLogic(decode);
 const room = (patch: HallSelectionRow = {}) => ({

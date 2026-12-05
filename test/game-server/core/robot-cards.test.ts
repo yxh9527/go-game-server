@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { humanCards, sampleDeals } from "../../../game-server/src/core/robot-cards";
+import { humanCards, sampleDeals } from "../../../game-server/src/core/robot/cards";
 
 test("human projection excludes bot cards and unknown deals exclude every known card", () => {
   const bot = { uid: 3, bot: true };

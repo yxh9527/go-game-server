@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  captureNativeHistory,
-  queryNativeHistory,
-} from "../../../game-server/src/core/game-history";
+import { nativeHistory as zjhHistory } from "../../../game-server/src/games/zjh/history";
+import { nativeHistory as mahjongHistory } from "../../../game-server/src/games/mahjong/history";
+import { nativeHistory as blackjackHistory } from "../../../game-server/src/games/blackjack/history";
 import type {
   NativeCaptureHand,
   NativeHistoryPlayer,
@@ -34,7 +33,7 @@ test("native capture clones accepted event and player snapshots while removing o
   ];
   const originalHand = structuredClone(hand),
     originalPlayers = structuredClone(players);
-  const snapshot = captureNativeHistory(table, hand, [], players, 42)!;
+  const snapshot = zjhHistory.capture(table, hand, players, 42)!;
   assert.equal(snapshot.row.excellentGame, true);
   assert.equal(snapshot.row.firstGameList[0].openingPoint, 1000);
   assert.equal(snapshot.events![0].cards, undefined);
@@ -45,8 +44,8 @@ test("native capture clones accepted event and player snapshots while removing o
   assert.deepEqual(players, originalPlayers);
   players[0].handPais![0] = 50;
   assert.deepEqual(snapshot.row.firstGameList[0].handPais, [1, 2, 3]);
-  assert.equal(captureNativeHistory({ ...table, roomType: 26 }, hand, [], players, 42), null);
-  assert.equal(captureNativeHistory({ ...table, roomType: 31 }, hand, [], players, 42), null);
+  assert.equal(mahjongHistory.capture({ ...table, roomType: 26 }, hand, players, 42), null);
+  assert.equal(blackjackHistory.capture({ ...table, roomType: 31 }, hand, players, 42), null);
 });
 
 test("older native range lookup retains latest total and original room rules after rejecting foreign rows", async () => {
@@ -91,7 +90,7 @@ test("older native range lookup retains latest total and original room rules aft
       },
     },
   };
-  const result = await queryNativeHistory(ctx, { beginNum: 0, endNum: 1 });
+  const result = await zjhHistory.query(ctx, { beginNum: 0, endNum: 1 });
   assert.ok("playBackList" in result);
   assert.ok(result.playBackList);
   assert.equal(result.totalNum, 20);

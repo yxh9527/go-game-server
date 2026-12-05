@@ -4,12 +4,20 @@ export default {
   name: "麻将",
   kind: "normal" as const,
   roomTypes: [26, 28, 30],
+  hundredOverlayByRoomType: { 26: 62 },
+  seatFunding: "carry-net" as const,
   minPeople: 2,
   maxPeople: 4,
   defaultCarryMin: 2000,
   startDelayMs: 3000,
   nextHandDelayMs: 5000,
 };
+const families: Readonly<Partial<Record<number, MahjongFamily>>> = { 26: "jsmj", 28: "csmj", 30: "hzxl" };
+export function mahjongFamily(roomType: unknown): MahjongFamily {
+  const family = families[Number(roomType)];
+  if (!family) throw new Error("Unknown Mahjong room type");
+  return family;
+}
 export function roomRules(row: Record<string, unknown> = {}) {
   let payload: Record<string, unknown> = {};
   try {
@@ -17,10 +25,7 @@ export function roomRules(row: Record<string, unknown> = {}) {
     if (decoded !== null && typeof decoded === "object" && !Array.isArray(decoded))
       payload = decoded as Record<string, unknown>;
   } catch {}
-  const families: Partial<Record<number, MahjongFamily>> = { 26: "jsmj", 28: "csmj", 30: "hzxl" };
-  const type = Number(row.room_type ?? payload.roomType),
-    family = families[type];
-  if (!family) throw new Error("Unknown Mahjong room type");
+  const family = mahjongFamily(row.room_type ?? payload.roomType);
   const nested = payload[family + "Params"];
   const p: Record<string, unknown> = {
     ...payload,

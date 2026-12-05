@@ -6,8 +6,8 @@ import type {
   HundredHistoryResult,
   HundredHistoryRow,
   HundredHistoryTable,
-} from "../../../game-server/src/core/hundred-history-types";
-import * as hundredCardHistoryModule from "../../../game-server/src/core/hundred-card-history";
+} from "../../../game-server/src/core/hundred/types";
+import * as hundredCardHistoryModule from "../../../game-server/src/core/hundred/card-shoe/history";
 import * as historyModule from "../../../game-server/src/games/baccarat/history";
 import * as hundredHistoryModule from "../../../cache/game-server/hundred-history";
 
@@ -44,7 +44,7 @@ test("typed hundred history retains original time, own bets and banker detail wi
     bankerTotalWinLoseMap: { 1: -100, 2: 0 },
   };
   {
-    const old = (hundredCardHistoryModule) as typeof import("../../../game-server/src/core/hundred-card-history");
+    const old = (hundredCardHistoryModule) as typeof import("../../../game-server/src/core/hundred/card-shoe/history");
     old.record(
       table,
       result,
@@ -132,7 +132,7 @@ test("typed shared history does not create room-local records in production call
   const game = new BaccaratGame(),
     table = game.createTable(700000, 58, {});
   {
-    const history = (hundredCardHistoryModule) as typeof import("../../../game-server/src/core/hundred-card-history");
+    const history = (hundredCardHistoryModule) as typeof import("../../../game-server/src/core/hundred/card-shoe/history");
     history.record(table, { areas: [1], settlements: new Map() }, new Map(), { env: "prod" });
     assert.equal(Object.hasOwn(table, "hundredHistory"), false);
   }

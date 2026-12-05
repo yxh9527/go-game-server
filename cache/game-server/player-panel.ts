@@ -5,7 +5,7 @@ import type {
   DevelopmentPanelScope,
   DevelopmentHistoryPlayer,
 } from "./history-types";
-import type { PanelServiceRecord } from "../../game-server/src/core/player-panel-service-types";
+import type { PanelServiceRecord } from "../../game-server/src/core/history/player-panel-types";
 export function localPlayerPanelRecords(
   host: object,
   { agentId, targetId, currency, roomType = 19 }: DevelopmentPanelScope,

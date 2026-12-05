@@ -1,7 +1,7 @@
 // Enumerate rank/value counts, never future shoe order. First-card baccarat
 // exposes one card on each side; all unexposed cards remain unknown to pricing.
 import type { BaccaratExposed, BaccaratSettings } from "./types";
-import type { CardShoePrices } from "../../core/card-shoe-types";
+import type { CardShoePrices } from "../../core/hundred/card-shoe/types";
 const value = (rank: number): number => (rank >= 9 ? 0 : rank + 1);
 const tiers = [0, 1, 1, 1, 1, 1, 2, 2, 3, 1];
 
@@ -115,7 +115,7 @@ export function brightOdds(
   exposed: BaccaratExposed,
   config: Pick<BaccaratSettings, "decks" | "odds" | "sideOdds">,
 ): CardShoePrices {
-  const decks = config.decks || 8;
+  const decks = config.decks;
   let base = baseProbabilities.get(decks);
   if (!base) base = outcomeProbabilities(Array.from({ length: decks * 52 }, (_, i) => i % 52));
   else baseProbabilities.delete(decks);

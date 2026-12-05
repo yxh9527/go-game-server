@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import type { RoomState } from "../../../shared/types";
-import type { BairenEngineHost } from "../../../game-server/src/core/bairen-engine-types";
+import type { BairenEngineHost } from "../../../game-server/src/core/hundred/bairen/types";
 import type { GameContext } from "../../../game-server/src/core/game-types";
 import type { HundredNiuHand } from "../../../game-server/src/games/hundred-niuniu/types";
 import { fixtureGameContext } from "../../fixtures/game-context";
 import test from "node:test";
-import { HundredGame } from "../../../game-server/src/core/HundredGame";
+import { HundredGame } from "../../../game-server/src/core/hundred/HundredGame";
 import { HundredHoldemGame } from "../../../game-server/src/games/hundred-holdem/HundredHoldemGame";
 import { HundredZjhGame } from "../../../game-server/src/games/hundred-zjh/HundredZjhGame";
 import { HundredNiuniuGame } from "../../../game-server/src/games/hundred-niuniu/HundredNiuniuGame";
@@ -14,7 +14,7 @@ import { HundredMahjongGame } from "../../../game-server/src/games/hundred-mahjo
 import { betNet } from "../../../game-server/src/games/hundred-niuniu/hand";
 import { BaccaratGame } from "../../../game-server/src/games/baccarat/BaccaratGame";
 import type { BaccaratTable } from "../../../game-server/src/games/baccarat/types";
-import { chooseHundredBet } from "../../../game-server/src/core/robot";
+import { chooseHundredBet } from "../../../game-server/src/core/robot/robot";
 import { PUSH } from "../../../game-server/src/messages";
 import { seedRooms } from "../../../cache/rpc/seed";
 import * as mahjong from "../../../game-server/src/games/hundred-mahjong/engine";
@@ -166,7 +166,7 @@ test("hundred Mahjong inherits legal public robot bets, virtual settlement and p
 test("new HundredGame inherits real public bets without game-specific robot orchestration", (t) => {
   class NewHundred extends HundredGame {
     constructor() {
-      super({ id: "new-hundred", kind: "hundred", roomTypes: [987], minBet: 100 });
+      super({ id: "new-hundred", kind: "hundred", roomTypes: [987], defaultPlayMode: 0, minBet: 100 });
     }
     createAreas() {
       return [{ areaId: 1, total: 0 }];

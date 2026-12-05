@@ -7,11 +7,9 @@ import type {
   MessageSocket,
   MessageSession,
   BusinessMessagePayload,
-} from "../../game-server/src/message-processing-types";
-import type {
   ControlSocket,
   ControlSocketState,
-} from "../../game-server/src/session-control-types";
+} from "../../game-server/src/types";
 import type { GameRuntime } from "../../shared/types";
 import { SEND, PUSH } from "../../game-server/src/messages";
 import * as codec from "../../game-server/src/codec";

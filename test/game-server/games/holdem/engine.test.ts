@@ -403,11 +403,11 @@ test("texas conf exposes dzpk betTime for gameRoom.params", () => {
   const table = createTexasTable(700000, 19, { small_blind: 10, big_blind: 20, carry_min: 500 });
   const conf = texasConf(table);
   assert.equal(conf.hundredSwitch, false);
-  assert.equal(conf.dzpk.betTime, table.betTime);
+  assert.equal(conf.dzpk.betTime, table.config.betTime);
   assert.equal(conf.dzpk.carryMin, 500);
   assert.equal(conf.dzpk.carryMax, -1);
   assert.equal(conf.dzpk.initialBet, 20);
-  assert.equal(conf.dzpkParams.betTime, table.betTime);
+  assert.equal(conf.dzpkParams.betTime, table.config.betTime);
   assert.equal(conf.dzpk.delayLook, true);
   assert.equal(conf.dzpkParams.delayLook, true);
   assert.equal(conf.dzpk.openAuditCarry, false);

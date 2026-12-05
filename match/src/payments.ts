@@ -12,8 +12,9 @@ import type {
   MatchPaymentEntry,
   MatchPaymentReceipt,
   MatchPaymentFailure,
-} from "./registration-types";
-import type { MatchAwardContext, MatchConfiguredAward } from "./award-types";
+  MatchAwardContext,
+  MatchConfiguredAward,
+} from "./types";
 
 export function createMatchPayments(common: TournamentPaymentAuthority | null | undefined) {
   if (typeof common?.matchPayment !== "function")

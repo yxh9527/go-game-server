@@ -1,4 +1,4 @@
-import type { SeatTickGame } from "../../../../game-server/src/core/seat-tick-types";
+import type { SeatTickGame } from "../../../../game-server/src/core/seat/types";
 // The shared robot loop still uses a common table view at this fixture boundary.
 import { fixtureNiuniuHandResult } from "../../../fixtures/niuniu-state";
 import type { NiuniuInfo } from "../../../../game-server/src/games/niuniu/types";
@@ -9,8 +9,8 @@ import vm from "node:vm";
 import { NiuniuGame } from "../../../../game-server/src/games/niuniu/NiuniuGame";
 import * as engine from "../../../../game-server/src/games/niuniu/engine";
 import { PUSH, SEND } from "../../../../game-server/src/games/niuniu/messages";
-import { fairCodeDetail } from "../../../../game-server/src/core/fair-code";
-import { tickRoom } from "../../../../game-server/src/core/robot";
+import { fairCodeDetail } from "../../../../game-server/src/core/fair/fair-code";
+import { tickRoom } from "../../../../game-server/src/core/robot/robot";
 import { evaluate } from "../../../../game-server/src/games/niuniu/hand";
 
 const laiziFrames = new Set<any>(

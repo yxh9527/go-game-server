@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { temporaryRedis } from "../fixtures/temporary-redis";
 import { createRegistry } from "../../game-server/src/registry";
 import { HoldemGame } from "../../game-server/src/games/holdem/HoldemGame";
-import { createRoomPool } from "../../game-server/src/core/room-pool";
+import { createRoomPool } from "../../game-server/src/core/room/pool";
 
 test("global Redis room indexes survive concurrent scale-out, legacy reservations, restart and draining", async (t) => {
   const redis = await temporaryRedis(t);

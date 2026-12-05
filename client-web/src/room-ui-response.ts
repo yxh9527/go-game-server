@@ -7,7 +7,7 @@ import type {
   NativeExitRoom,
   NativeTransferContext,
   NativeTransferResponse,
-} from "./browser-response-types";
+} from "./types";
 
 export function preventSeatedRoomExit(
   room: NativeExitRoom | null | undefined,

@@ -9,8 +9,9 @@ import type {
   MatchAwardState,
   MatchAwardTransaction,
   MatchPrize,
-} from "../../match/src/award-types";
-import type { MatchAwardPlan, MatchPaymentReceipt } from "../../match/src/registration-types";
+  MatchAwardPlan,
+  MatchPaymentReceipt,
+} from "../../match/src/types";
 
 function fixture() {
   const row: MatchAwardRow = {

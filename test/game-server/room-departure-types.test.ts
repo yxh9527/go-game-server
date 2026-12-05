@@ -7,8 +7,8 @@ import type {
   DepartureRuntime,
   DepartureGame,
   RoomDepartureContext,
-} from "../../game-server/src/room-departure-types";
-import type { ControlSocket } from "../../game-server/src/session-control-types";
+  ControlSocket,
+} from "../../game-server/src/types";
 import { PUSH } from "../../game-server/src/messages";
 import * as sessionControlModule from "../../game-server/src/session-control";
 

@@ -11,22 +11,20 @@ import type {
   FinanceMethod,
   FinanceRequest,
   FinanceResponse,
-} from "../../../../game-server/src/wallet/round-types";
-import type {
   CashIdentity,
   CashObservation,
   CashRequest,
   CashResponse,
-} from "../../../../game-server/src/wallet/authority-types";
+} from "../../../../game-server/src/wallet/types";
 import type {
   ScratchDecisionRequest,
   ScratchDecisionResponse,
-} from "../../../../game-server/src/games/ggl-core/control-plan";
+} from "../../../../game-server/src/core/scratch/control-plan";
 import type {
   ScratchRpcInput,
   ScratchRpcOperation,
   ScratchRpcResponse,
-} from "../../../../game-server/src/games/ggl-core/rpc-ticket-types";
+} from "../../../../game-server/src/core/scratch/types";
 
 function unavailable(): never {
   throw Object.assign(new Error("Authoritative wallet mutations are not configured"), {

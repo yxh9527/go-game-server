@@ -8,7 +8,7 @@ import { createHandler } from "../../game-server/src/create-handler";
 import { createRegistry, findConfig } from "../../game-server/src/registry";
 import { encodeFrame, decodeFrame } from "../../game-server/src/codec";
 import { SEND, PUSH } from "../../game-server/src/messages";
-import { ROOM_LIFETIME_MS } from "../../game-server/src/core/room-lifecycle";
+import { ROOM_LIFETIME_MS } from "../../game-server/src/core/room/lifecycle";
 import { seedRooms } from "../../cache/rpc/seed";
 
 test("hall allocates live empty reserves through authenticated game-server queries", async (t) => {

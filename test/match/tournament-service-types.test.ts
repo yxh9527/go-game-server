@@ -9,7 +9,7 @@ import type {
   MatchPlayerGateway,
   MatchHistoryScope,
   MatchMainRuntime,
-} from "../../match/src/tournament-service-types";
+} from "../../match/src/types";
 
 async function fixture() {
   const now = Date.UTC(2026, 11, 3),

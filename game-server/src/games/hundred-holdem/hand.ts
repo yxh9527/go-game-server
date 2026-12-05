@@ -5,28 +5,12 @@ import type {
   HundredHoldemHand,
   HundredHoldemRules,
   HundredHoldemVisible,
-  HundredHoldemRoad,
 } from "./types";
-import { makeDeck, shuffle, evaluate7, compareRank } from "../holdem/cards";
+import { makeDeck, shuffle } from "../../core/cards/deck";
+import { fixedOddsNet } from "../../core/wager";
+import { evaluate7, compareRank } from "../holdem/cards";
 const areaIds = Object.freeze([1, 2, 3, 4, 5, 6, 7]);
-export function roadSnapshot(rawTable: RoomState) {
-  const table = rawTable as unknown as HundredHoldemTable;
-  // Migrate display metadata only; do not replace a resident hand or its bets.
-  if (Array.isArray(table.ways?.[1])) {
-    table.ways = {
-      1: {
-        max: 100,
-        ways: table.ways[1]
-          .slice()
-          .reverse()
-          .map((row) => (row.winner === "player" ? 1 : row.winner === "banker" ? -1 : 0)),
-      },
-      2: { max: 33, ways: [] },
-      3: { max: 5, ways: [0, 0, 0, 0, 0] },
-    };
-  }
-  return table.ways;
-}
+export const roadSnapshot = (table: RoomState) => (table as unknown as HundredHoldemTable).ways;
 
 function rankCode(rank: PokerRank) {
   return (
@@ -110,8 +94,8 @@ export function updateRoads(rawTable: RoomState, hand: HundredHoldemHand) {
   const table = rawTable as unknown as HundredHoldemTable;
   const ways = roadSnapshot(table);
   const type = (hand.winner === "banker" ? hand.bankerRank : hand.playerRank).cardTypeId;
-  (ways[1] as HundredHoldemRoad).ways = [
-    ...(ways[1] as HundredHoldemRoad).ways,
+  ways[1].ways = [
+    ...ways[1].ways,
     hand.winner === "player" ? 1 : hand.winner === "banker" ? -1 : 0,
   ].slice(-100);
   ways[2].ways = [...ways[2].ways, type].slice(-33);
@@ -136,6 +120,7 @@ export default {
   roadSnapshot,
   updateRoads,
   outcome,
+  betNet: fixedOddsNet,
   emptyCards: () => ({
     bankerCards: [-1, -1],
     playerCards: [-1, -1],

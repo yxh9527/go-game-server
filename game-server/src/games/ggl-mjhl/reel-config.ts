@@ -1,3 +1,8 @@
-import { scratchReelProfile } from "../ggl-core/reel-profile";
-// Authoritative reel configuration stays with this game-server game module.
-export default scratchReelProfile([0, 7, 13, 23, 31]);
+import { scratchReelProfile } from "../../core/scratch/reel-profile";
+export default scratchReelProfile({
+  rows: 4,
+  length: 72,
+  prefix: [1, 1, 1, 1],
+  cycle: [2, 3, 4, 5, 6, 7, 8, 9, 10],
+  offsets: [0, 7, 13, 23, 31],
+});

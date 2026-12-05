@@ -2,9 +2,9 @@ import { fixtureGameContext } from "../../fixtures/game-context";
 import type { PlayerSession } from "../../../shared/types";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SeatGame } from "../../../game-server/src/core/SeatGame";
+import { SeatGame } from "../../../game-server/src/core/seat/SeatGame";
 import { PUSH } from "../../../game-server/src/messages";
-import { ranking } from "../../../game-server/src/core/room-features";
+import { ranking } from "../../../game-server/src/core/room/features";
 import { HoldemGame } from "../../../game-server/src/games/holdem/HoldemGame";
 import { ZjhGame } from "../../../game-server/src/games/zjh/ZjhGame";
 import { createWallet } from "../../../game-server/src/wallet/index";
@@ -14,7 +14,7 @@ class DemoSeat extends SeatGame {
     super({
       id: "demo",
       kind: "normal",
-      roomTypes: [1],
+      roomTypes: [19],
       confRoomType: "demo",
       minPeople: 2,
       maxPeople: 3,
@@ -53,7 +53,7 @@ function mockCtx(game, table, session, body: Record<string, any> = {}) {
 
 test("SeatGame joins as observer and starts after explicit sit and carry-in", () => {
   const game = new DemoSeat();
-  const table = game.createTable(1, 1, {});
+  const table = game.createTable(1, 19, {});
   const a = { userId: 1, name: "a", wallet: 500 };
   const b = { userId: 2, name: "b", wallet: 500 };
   const ctxA = mockCtx(game, table, a);
@@ -89,7 +89,7 @@ test("SeatGame joins as observer and starts after explicit sit and carry-in", ()
 
 test("SeatGame observer join does not sit", () => {
   const game = new DemoSeat();
-  const table = game.createTable(1, 1, {});
+  const table = game.createTable(1, 19, {});
   const a = { userId: 1, name: "a", wallet: 500 };
   const ctx = mockCtx(game, table, a, { isOb: true });
   game.onJoin(fixtureGameContext(ctx));
@@ -106,7 +106,7 @@ test("SeatGame observer join does not sit", () => {
 
 test("SeatGame rejects a full table before charging and keeps the player spectating", () => {
   const game = new DemoSeat();
-  const table = game.createTable(1, 1, {});
+  const table = game.createTable(1, 19, {});
   table.members = Array.from({ length: 3 }, (_, pos) => ({ uid: pos + 1, pos, point: 100 }));
   const session: PlayerSession = { userId: 4, name: "waiting", wallet: 500 };
   game.onJoin(fixtureGameContext(mockCtx(game, table, session)));
@@ -119,7 +119,7 @@ test("SeatGame rejects a full table before charging and keeps the player spectat
 
 test("SeatGame sitdown then carry-in seats the observer", () => {
   const game = new DemoSeat();
-  const table = game.createTable(1, 1, {});
+  const table = game.createTable(1, 19, {});
   table.carryMin = 50;
   const a: { userId: number; name: string; wallet: number; [key: string]: any } = {
     userId: 1,
@@ -154,7 +154,7 @@ test("SeatGame sitdown then carry-in seats the observer", () => {
 
 test("SeatGame leave returns chips and clears empty table", () => {
   const game = new DemoSeat();
-  const table = game.createTable(1, 1, {});
+  const table = game.createTable(1, 19, {});
   const a: { userId: number; name: string; wallet: number; [key: string]: any } = {
     userId: 1,
     name: "a",
@@ -172,7 +172,7 @@ test("SeatGame leave returns chips and clears empty table", () => {
 
 test("SeatGame converts online carry-in display units to score before validating", () => {
   const game = new DemoSeat();
-  const table = game.createTable(1, 1, {});
+  const table = game.createTable(1, 19, {});
   table.carryMin = 500;
   const a: { userId: number; name: string; wallet: number; [key: string]: any } = {
     userId: 1,
@@ -201,7 +201,7 @@ test("seat is occupied immediately, expires at 12 seconds and becomes reusable",
   let now = 1_800_000_000_000;
   t.mock.method(Date, "now", () => now);
   const game = new DemoSeat();
-  const table = game.createTable(1, 1, {});
+  const table = game.createTable(1, 19, {});
   const session: PlayerSession = { userId: 1, name: "waiting", wallet: 500, inRoom: true };
   const ctx = mockCtx(game, table, session, { position: 2 });
   game.onJoin(fixtureGameContext(ctx));
@@ -251,7 +251,7 @@ test("failed amounts and insufficient balance keep the original deadline", (t) =
   let now = 1_800_000_000_000;
   t.mock.method(Date, "now", () => now);
   const game = new DemoSeat();
-  const table = game.createTable(1, 1, {});
+  const table = game.createTable(1, 19, {});
   const session: PlayerSession = { userId: 1, name: "waiting", wallet: 500 };
   const ctx = mockCtx(game, table, session);
   game.onSitDown(fixtureGameContext(ctx));
@@ -278,7 +278,7 @@ test("successful buy-in before the deadline cancels timeout, including subsequen
   let now = 1_800_000_000_000;
   t.mock.method(Date, "now", () => now);
   const game = new DemoSeat();
-  const table = game.createTable(1, 1, {});
+  const table = game.createTable(1, 19, {});
   const session: PlayerSession = { userId: 1, name: "player", wallet: 500 };
   const ctx = mockCtx(game, table, session);
   game.onSitDown(fixtureGameContext(ctx));
@@ -304,7 +304,7 @@ test("late buy-in is rejected even before tick and cannot implicitly reseat", (t
   let now = 1_800_000_000_000;
   t.mock.method(Date, "now", () => now);
   const game = new DemoSeat();
-  const table = game.createTable(1, 1, {});
+  const table = game.createTable(1, 19, {});
   const session: PlayerSession = { userId: 1, name: "player", wallet: 500 };
   const ctx = mockCtx(game, table, session);
   game.onSitDown(fixtureGameContext(ctx));
@@ -331,7 +331,7 @@ test("duplicate sit, reopened panel and reconnect never extend the deadline", as
   let now = 1_800_000_000_000;
   t.mock.method(Date, "now", () => now);
   const game = new DemoSeat();
-  const table = game.createTable(1, 1, {});
+  const table = game.createTable(1, 19, {});
   const session: PlayerSession = { userId: 1, name: "player", wallet: 500 };
   const ctx = mockCtx(game, table, session);
   game.onSitDown(fixtureGameContext(ctx));
@@ -386,7 +386,7 @@ test("pending carry timeout does not fold or alter a running robot hand in eithe
 
 test("client closing the carry panel releases the pending seat without folding or refunding", (t) => {
   const game = new DemoSeat();
-  const table = game.createTable(1, 1, {});
+  const table = game.createTable(1, 19, {});
   const session: PlayerSession = { userId: 1, name: "waiting", wallet: 500 };
   const ctx = mockCtx(game, table, session);
   game.onSitDown(fixtureGameContext(ctx));

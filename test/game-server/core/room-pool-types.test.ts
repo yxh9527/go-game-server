@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createRoomPool } from "../../../game-server/src/core/room-pool";
+import { createRoomPool } from "../../../game-server/src/core/room/pool";
 import { createRegistry } from "../../../game-server/src/registry";
 import type {
   PoolGame,
   PoolRegistry,
   PoolRoomSummary,
   PoolRedis,
-} from "../../../game-server/src/core/room-pool-types";
+} from "../../../game-server/src/core/room/types";
 import type { GameRuntime, RoomConfig } from "../../../shared/types";
-import * as roomPoolModule from "../../../game-server/src/core/room-pool";
+import * as roomPoolModule from "../../../game-server/src/core/room/pool";
 
 const config: RoomConfig = { game_room_config_id: 70, room_type: 19, play_mode: 0 };
 const game: PoolGame = {
@@ -61,7 +61,7 @@ test("room-pool contracts expose concrete summaries and resident map entries whi
   const table = f.registry.getTable(roomId, 7, "holdem");
   assert.ok(table);
   const createdAt = table.createdAt;
-  f.pool.track(table as import("../../../game-server/src/core/room-pool-types").PoolTable);
+  f.pool.track(table as import("../../../game-server/src/core/room/types").PoolTable);
   assert.equal(table.createdAt, createdAt);
   assert.equal(f.owner.roomPoolState!.nextIndexes.get('[7,"holdem",70]'), 4);
   const verify = () => {
@@ -90,14 +90,14 @@ test("room pool callers join one in-flight Redis allocation and retain monotonic
   };
   const f = fixture(redis);
   try {
-    const old: typeof import("../../../game-server/src/core/room-pool") = roomPoolModule,
+    const old: typeof import("../../../game-server/src/core/room/pool") = roomPoolModule,
       first = old.createRoomPool(f.runtime, () => game),
       pending = first.prepareIndices(7, config),
       owner = f.owner.roomPoolState!,
       task = owner.reservations!.get('[7,"holdem",70]');
     assert.ok(task);
     assert.equal(calls, 1);
-    const next: typeof import("../../../game-server/src/core/room-pool") = roomPoolModule,
+    const next: typeof import("../../../game-server/src/core/room/pool") = roomPoolModule,
       second = next.createRoomPool(f.runtime, () => game),
       joined = second.prepareIndices(7, config);
     assert.equal(f.owner.roomPoolState, owner);

@@ -89,7 +89,7 @@ function boundNames(node: AnyNode | null | undefined, result: string[] = []): st
 export function compileCjs(
   source: string,
   file: string,
-  { root, files, bytecode }: CjsCompileOptions,
+  { root, files, bytecode, dependencies }: CjsCompileOptions,
 ): string {
   if (/\.[cm]?ts$/.test(file)) source = stripTypeScriptTypes(source, { mode: "strip" });
   const ast = parse(source, { ecmaVersion: "latest", sourceType: "module" });
@@ -111,19 +111,35 @@ export function compileCjs(
     defaultName = prefix + "Default";
   const scope = prefix + "Scope";
   const releaseGlobals = prefix + "ReleaseGlobals";
-  const gameModule = path
-    .relative(root, file)
-    .split(path.sep)
-    .join("/")
-    .startsWith("game-server/src/games/");
+  const sourceName = path.relative(root, file).replaceAll(path.sep, "/");
+  const gameModule = sourceName.startsWith("game-server/src/games/");
   let usesImportEx = false;
+  const recordImport = (value?: string): string | undefined => {
+    if (value === undefined || path.isAbsolute(value) || (/^[\w+.-]+:/.test(value) && !value.startsWith("node:")) || value.startsWith("#")) {
+      dependencies?.add(null);
+      return;
+    }
+    if (!/^\.{1,2}\//.test(value)) {
+      // A game that loads files/code on its own has no bounded local module graph.
+      if (gameModule && /^(?:node:)?(?:fs(?:\/promises)?|module|vm)$/.test(value)) dependencies?.add(null);
+      return; // Packages and builtins are supplied by the compatibility-checked boot process.
+    }
+    const target = path.resolve(path.dirname(file), value);
+    const candidate = /\.(ts|js|jsc)$/.test(target) ? target.replace(/\.(ts|js|jsc)$/, ".ts") : target + ".ts";
+    const index = path.join(target, "index.ts");
+    const resolved = files.has(target) ? target : files.has(candidate) ? candidate : files.has(index) ? index : undefined;
+    if (dependencies) {
+      const relative = path.relative(root, resolved ?? target).replaceAll(path.sep, "/");
+      if (!resolved && relative.startsWith("game-server/src/games/")) throw new Error(`Unresolved production dependency: ${sourceName} -> ${value}`);
+      dependencies.add(relative);
+    }
+    return resolved;
+  };
   const rewrite = (value: string): string => {
-    if (!/^\.{1,2}\//.test(value)) return value;
-    const resolved = path.resolve(path.dirname(file), value);
-    if (files.has(resolved + ".ts")) return value + extension;
-    if (files.has(path.join(resolved, "index.ts")))
-      return value.replace(/\/$/, "") + "/index" + extension;
-    return value;
+    const resolved = recordImport(value);
+    if (!resolved) return value;
+    const relative = path.relative(path.dirname(file), resolved).replaceAll(path.sep, "/").replace(/\.ts$/, extension);
+    return relative.startsWith(".") ? relative : "./" + relative;
   };
   for (const statement of ast.body) {
     if (statement.type === "ImportDeclaration") {
@@ -198,6 +214,7 @@ export function compileCjs(
       }
     }
   }
+  let scopedImportNames: Set<AnyNode> | undefined;
   visit(ast, (node) => {
     if (removed.has(node)) return false;
     // V8 cached bytecode does not retain Function#toString source. Embed the stripped browser
@@ -236,9 +253,12 @@ export function compileCjs(
         const value = rewrite(specifier.value);
         if (value !== specifier.value)
           edits.push({ start: specifier.start, end: specifier.end, text: JSON.stringify(value) });
+      } else if (!(sourceName === "shared/install-import-ex.ts" && specifier.type === "Identifier" && specifier.name === "request")) {
+        // The sole source-mode import fallback is never installed in compiled bundles.
+        recordImport();
       }
     }
-    if (gameModule && node.type === "CallExpression" && node.callee.type === "MemberExpression") {
+    if (node.type === "CallExpression" && node.callee.type === "MemberExpression") {
       const { object, property, computed } = node.callee;
       if (
         object.type === "Identifier" &&
@@ -247,10 +267,29 @@ export function compileCjs(
           ? property.type === "Literal" && property.value === "importEx"
           : property.type === "Identifier" && property.name === "importEx")
       ) {
-        usesImportEx = true;
-        const { start, end, name } = object;
-        edits.push({ start, end, text: `(${releaseGlobals} ? ${releaseGlobals}(${name}) : ${name})` });
+        const [request] = node.arguments;
+        recordImport(node.arguments.length <= 2 && request?.type === "Literal" && typeof request.value === "string"
+          ? request.value : undefined);
+        (scopedImportNames ??= new Set()).add(property);
+        if (gameModule) {
+          usesImportEx = true;
+          const { start, end, name } = object;
+          edits.push({ start, end, text: `(${releaseGlobals} ? ${releaseGlobals}(${name}) : ${name})` });
+        }
       }
+    }
+    if (dependencies && node.type === "CallExpression" && node.callee.type === "Identifier" && node.callee.name === "require") {
+      const [request] = node.arguments;
+      // Native require is not release-scoped. Only literal resident require paths are trackable.
+      recordImport(!gameModule && request?.type === "Literal" && typeof request.value === "string" ? request.value : undefined);
+    }
+    if (gameModule && dependencies) {
+      if (!scopedImportNames?.has(node) && ((node.type === "Identifier" && ["require", "importEx"].includes(node.name)) ||
+        (node.type === "Literal" && node.value === "importEx"))) recordImport();
+      if ((node.type === "CallExpression" || node.type === "NewExpression") && node.callee.type === "Identifier" &&
+        (node.callee.name === "eval" || node.callee.name === "Function")) recordImport();
+      if (node.type === "MemberExpression" && node.computed && node.object.type === "Identifier" &&
+        (node.object.name === "globalThis" || node.object.name === "global") && node.property.type !== "Literal") recordImport();
     }
     if (
       node.type === "MemberExpression" &&

@@ -1,5 +1,5 @@
 import type { PlayerSession, GameRuntime, RoomState } from "../../../../shared/types";
-import type { BairenSession } from "../../../../game-server/src/core/bairen-entry-types";
+import type { BairenSession } from "../../../../game-server/src/core/hundred/bairen/types";
 import type { HundredMahjongHand } from "../../../../game-server/src/games/hundred-mahjong/types";
 import { fixtureGameContext } from "../../../fixtures/game-context";
 import test from "node:test";

@@ -1,11 +1,15 @@
+import { PUSH } from "./messages";
+
 export default {
   id: "sss",
   name: "十三水",
   kind: "normal" as const,
   roomTypes: [27],
+  seatFunding: "carry-net" as const,
   confRoomType: "sss",
   minPeople: 2,
   maxPeople: 4,
+  seatView: { positionMessages: [PUSH.DEAL, PUSH.SETTLE] },
   defaultCarryMin: 1000,
   startDelayMs: 3000,
   incrementalSeatUpdates: true,

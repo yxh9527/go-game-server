@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createTournamentControl } from "../../../game-server/src/core/tournament";
+import { createTournamentControl } from "../../../game-server/src/core/tournament/control";
 import type {
   TournamentGame,
   TournamentGameIoOf,
@@ -8,12 +8,12 @@ import type {
   TournamentGameMatch,
   TournamentDevPayment,
   TournamentDevSecret,
-} from "../../../game-server/src/core/tournament-types";
+} from "../../../game-server/src/core/tournament/types";
 import { tournamentRuntime } from "../../fixtures/tournament-runtime";
 import { signControl } from "../../../shared/tournament-control";
 import * as devWallet from "../../../cache/match/wallet";
 import * as devSecret from "../../../cache/match/control";
-import * as tournamentModule from "../../../game-server/src/core/tournament";
+import * as tournamentModule from "../../../game-server/src/core/tournament/control";
 
 type Controller = Awaited<ReturnType<typeof createTournamentControl>>;
 async function call(control: Controller, secret: string, payload: unknown) {
@@ -75,7 +75,7 @@ test("tournament contracts expose resident numeric progress and actual developme
 test("faulted matches reject snapshots and invalidation preserves the tombstone", async () => {
   const x = tournamentRuntime();
   try {
-    const old: typeof import("../../../game-server/src/core/tournament") = tournamentModule,
+    const old: typeof import("../../../game-server/src/core/tournament/control") = tournamentModule,
       first = await old.createTournamentControl(x.runtime, gameOf(x), ioOf(x));
     assert.equal((await call(first, x.secret, x.start())).code, 200);
     const owner = runtimeView(x).tournamentRooms!,
@@ -91,7 +91,7 @@ test("faulted matches reject snapshots and invalidation preserves the tombstone"
     assert.ok(tombstone);
     assert.equal(owner.matches.size, 0);
     assert.equal(x.runtime.registry!.tables.size, 0);
-    const module: typeof import("../../../game-server/src/core/tournament") = tournamentModule,
+    const module: typeof import("../../../game-server/src/core/tournament/control") = tournamentModule,
       next = await module.createTournamentControl(x.runtime, gameOf(x), ioOf(x));
     const late = await call(next, x.secret, {
       ...x.start(),
@@ -118,7 +118,7 @@ test("distributed checkpoint prepare and commit survive controller replacement a
       tables = [
         { room_id: 81000001, room_index: 1, gameServerId: "game-server-1", players: start.players },
       ];
-    const old: typeof import("../../../game-server/src/core/tournament") = tournamentModule,
+    const old: typeof import("../../../game-server/src/core/tournament/control") = tournamentModule,
       first = await old.createTournamentControl(x.runtime, gameOf(x), ioOf(x));
     assert.equal(
       (
@@ -161,7 +161,7 @@ test("distributed checkpoint prepare and commit survive controller replacement a
     );
     assert.equal(match.revision, 0);
     assert.equal(match.preparedDigest, checkpoint.digest);
-    const module: typeof import("../../../game-server/src/core/tournament") = tournamentModule,
+    const module: typeof import("../../../game-server/src/core/tournament/control") = tournamentModule,
       next = await module.createTournamentControl(x.runtime, gameOf(x), ioOf(x));
     assert.equal(
       (await call(next, x.secret, payload("distributed-commit", { checkpoint, controlVersion: 2 })))

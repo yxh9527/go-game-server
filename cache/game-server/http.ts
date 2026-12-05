@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { GameRuntime } from "../../shared/types";
-import type { DevelopmentHttpRuntime } from "../../game-server/src/core/handler-display-types";
+import type { DevelopmentHttpRuntime } from "../../game-server/src/core/history/handler-display-types";
 
 export function handleLocalRequest(
   rawRuntime: GameRuntime,

@@ -15,14 +15,14 @@ import {
 } from "../../../../game-server/src/games/blackjack/hand";
 import { choose } from "../../../../game-server/src/games/blackjack/robot";
 import { SEND, PUSH, STATE } from "../../../../game-server/src/games/blackjack/messages";
-import { fairCodeDetail } from "../../../../game-server/src/core/fair-code";
-import { ranking } from "../../../../game-server/src/core/room-features";
+import { fairCodeDetail } from "../../../../game-server/src/core/fair/fair-code";
+import { ranking } from "../../../../game-server/src/core/room/features";
 import { seedRooms } from "../../../../cache/rpc/seed";
 import { createRoomLogic } from "../../../../hall/src/rooms";
 import {
   projectSeatMessage,
   restoreSeatRequest,
-} from "../../../../game-server/src/core/seat-view";
+} from "../../../../game-server/src/core/seat/view";
 
 function fixture(deck = [9, 6, 7, 20, 2, 3, 9, 9], members = 1) {
   const game = new BlackjackGame(),

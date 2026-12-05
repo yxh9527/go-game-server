@@ -7,13 +7,17 @@ import type {
   SgayEntryRoomInfo,
   SgayCreatedTable,
 } from "./types";
-import { SeatGame } from "../../core/SeatGame";
+import { SeatGame } from "../../core/seat/SeatGame";
+import { playerPanel } from "./player-panel";
 import config, { roomRules } from "./config";
 import { SEND, PUSH } from "./messages";
 import * as engine from "./engine";
-import { queryNativeHistory } from "../../core/game-history";
+import { nativeHistory } from "./history";
 
 export class SgayGame extends SeatGame<SgayTable> {
+  readonly playerPanel = playerPanel;
+  readonly nativeHistory = nativeHistory;
+  readonly developmentHistory = { priority: 2, read: engine.historyDetail };
   declare config: typeof config;
   // Keep the inherited factory; only describe its initialized concrete result.
   declare createTable: (roomId: number, roomType: number, roomRow: RoomConfig) => SgayCreatedTable;
@@ -117,7 +121,7 @@ export class SgayGame extends SeatGame<SgayTable> {
     }
     if (id === SEND.HISTORY) {
       if (ctx.runtime?.env === "prod")
-        return queryNativeHistory(ctx, body).then((data: unknown) => {
+        return this.nativeHistory.query(ctx, body).then((data) => {
           ctx.send(PUSH.HISTORY, data);
           return true;
         });

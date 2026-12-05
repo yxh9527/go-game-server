@@ -6,7 +6,7 @@ import type {
   HallStatusRoom,
   HallStatusReact,
   HallStatusBadgeProps,
-} from "../../hall/src/room-status-types";
+} from "../../hall/src/types";
 
 interface Badge {
   type: "span";

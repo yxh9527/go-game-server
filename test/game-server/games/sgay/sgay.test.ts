@@ -14,12 +14,12 @@ import {
 import { payouts } from "../../../../game-server/src/games/sgay/scoring";
 import * as engine from "../../../../game-server/src/games/sgay/engine";
 import * as robot from "../../../../game-server/src/games/sgay/robot";
-import { fairCodeDetail } from "../../../../game-server/src/core/fair-code";
-import { ranking } from "../../../../game-server/src/core/room-features";
+import { fairCodeDetail } from "../../../../game-server/src/core/fair/fair-code";
+import { ranking } from "../../../../game-server/src/core/room/features";
 import {
   projectSeatMessage,
   restoreSeatRequest,
-} from "../../../../game-server/src/core/seat-view";
+} from "../../../../game-server/src/core/seat/view";
 import { createHandler } from "../../../../game-server/src/create-handler";
 import { createRegistry, findConfig } from "../../../../game-server/src/registry";
 import { encodeFrame, decodeFrame } from "../../../../game-server/src/codec";

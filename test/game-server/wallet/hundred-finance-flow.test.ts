@@ -1,5 +1,5 @@
 import type { RoomConfig, PlayerSession, GameRuntime } from "../../../shared/types";
-import type { FinanceResponse } from "../../../game-server/src/wallet/round-types";
+import type { FinanceResponse } from "../../../game-server/src/wallet/types";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { loadGames } from "../../../game-server/src/games/catalog";
@@ -15,7 +15,7 @@ import {
 } from "../../../game-server/src/wallet/round-finance";
 import { createGameRouteIndex } from "../../../shared/rpc/game-routes";
 import { SEND, PUSH } from "../../../game-server/src/messages";
-import { installUserCenter } from "../../../game-server/src/core/user-center";
+import { installUserCenter } from "../../../game-server/src/core/history/user-center";
 
 const games = await loadGames(),
   configs = seedRooms();

@@ -1,5 +1,5 @@
-import { SeatGame } from "../../game-server/src/core/SeatGame";
-import type { HoldemEntryTable } from "../../game-server/src/games/holdem/entry-types";
+import { SeatGame } from "../../game-server/src/core/seat/SeatGame";
+import type { HoldemEntryTable } from "../../game-server/src/games/holdem/types";
 import type { ZjhCreatedTable, ZjhTable } from "../../game-server/src/games/zjh/types";
 import type { GameRuntime, PlayerSession } from "../../shared/types";
 import { fixtureHoldemHand } from "../fixtures/holdem-state";
@@ -13,8 +13,8 @@ import { HoldemGame } from "../../game-server/src/games/holdem/HoldemGame";
 import { ZjhGame } from "../../game-server/src/games/zjh/ZjhGame";
 import { OP } from "../../game-server/src/games/holdem/op";
 import { ZJH_OP, ZJH_PUSH, ZJH_SEND } from "../../game-server/src/games/zjh/messages";
-import { ranking, recordCarryIn } from "../../game-server/src/core/room-features";
-import { ROOM_LIFETIME_MS } from "../../game-server/src/core/room-lifecycle";
+import { ranking, recordCarryIn } from "../../game-server/src/core/room/features";
+import { ROOM_LIFETIME_MS } from "../../game-server/src/core/room/lifecycle";
 
 async function fixture(roomType = 19) {
   const game = (roomType === 25 ? new ZjhGame() : new HoldemGame()) as unknown as SeatGame<

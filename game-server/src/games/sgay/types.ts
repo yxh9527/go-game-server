@@ -1,9 +1,9 @@
 import type { RoomConfig } from "../../../../shared/types";
 import type { SgayRank, SgayCardInfo } from "./hand";
 import type { roomRules } from "./config";
-import type { UserInfo, SeatDisplayMember, publicSeat, publicObserver } from "../../core/member";
+import type { UserInfo, SeatDisplayMember, publicSeat, publicObserver } from "../../core/room/member";
 import type { GameContext, TableContext } from "../../core/game-types";
-import type { SeatCreationState } from "../../core/room-types";
+import type { SeatCreationState } from "../../core/room/types";
 import type { SgayGame } from "./SgayGame";
 
 export type SgayRules = ReturnType<typeof roomRules>;

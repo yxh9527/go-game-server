@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { afterRound, flushPartialCarryOut } from "../../../game-server/src/core/seat-admission";
+import { afterRound, flushPartialCarryOut } from "../../../game-server/src/core/seat/admission";
 import type {
   SeatAdmissionContext,
   SeatAdmissionGame,
   SeatAdmissionTable,
   SeatCashSession,
-} from "../../../game-server/src/core/seat-admission-types";
-import { initializeRoomStats } from "../../../game-server/src/core/room-features";
-import * as seatAdmissionModule from "../../../game-server/src/core/seat-admission";
+} from "../../../game-server/src/core/seat/types";
+import { initializeRoomStats } from "../../../game-server/src/core/room/features";
+import * as seatAdmissionModule from "../../../game-server/src/core/seat/admission";
 
 function fixture() {
   const session: SeatCashSession = { userId: 42, agentId: 7, wallet: 100 };
@@ -125,9 +125,9 @@ test("parallel partial payouts share a pending task and preserve its confirmatio
     },
   };
   try {
-    const old = (seatAdmissionModule) as typeof import("../../../game-server/src/core/seat-admission");
+    const old = (seatAdmissionModule) as typeof import("../../../game-server/src/core/seat/admission");
     const first = old.flushPartialCarryOut(f.game, f.ctx)!;
-    const next = (seatAdmissionModule) as typeof import("../../../game-server/src/core/seat-admission");
+    const next = (seatAdmissionModule) as typeof import("../../../game-server/src/core/seat/admission");
     const joined = next.flushPartialCarryOut(f.game, f.ctx);
     assert.equal(joined, first);
     assert.equal(f.table.partialCarryOut, payout);

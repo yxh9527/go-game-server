@@ -2,8 +2,8 @@ import { fixtureGameContext } from "../../fixtures/game-context";
 import type { PlayerSession } from "../../../shared/types";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SeatGame } from "../../../game-server/src/core/SeatGame";
-import { beginHandStats, finishHandStats, observerList, ranking, pushRanking } from "../../../game-server/src/core/room-features";
+import { SeatGame } from "../../../game-server/src/core/seat/SeatGame";
+import { beginHandStats, finishHandStats, observerList, ranking, pushRanking } from "../../../game-server/src/core/room/features";
 import { HoldemGame } from "../../../game-server/src/games/holdem/HoldemGame";
 import {
   createTexasTable,
@@ -43,7 +43,7 @@ test("new game inherits robot, ranking and observer integration with room-local 
   const game = new NewGame({
     id: "new-shared-game",
     kind: "normal",
-    roomTypes: [987],
+    roomTypes: [19],
     maxPeople: 4,
     minPeople: 3,
     defaultCarryMin: 100,
@@ -57,7 +57,7 @@ test("new game inherits robot, ranking and observer integration with room-local 
       carryMaxMs: 1000,
     },
   });
-  const table = game.createTable(9870000, 987, {});
+  const table = game.createTable(9870000, 19, {});
   table.botTarget = 1;
   const messages = [];
   const session: PlayerSession = { userId: 42, name: "Alice", icon: 90024, wallet: 1000 };
@@ -169,7 +169,7 @@ test("new game inherits robot, ranking and observer integration with room-local 
   );
   assert.deepEqual(messages[0].payload, before);
   assert.equal(table.roomFeatures, ledger);
-  const other = updated.createTable(9870001, 987, {});
+  const other = updated.createTable(9870001, 19, {});
   updated.onJoin(fixtureGameContext({ ...ctx, table: other }));
   assert.notEqual(other.roomFeatures, ledger);
   assert.equal(ranking(other).userList.length, 0);

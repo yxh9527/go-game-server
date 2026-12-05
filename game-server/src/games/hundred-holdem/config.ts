@@ -6,7 +6,7 @@ import type {
   HundredHoldemPayload,
   HundredHoldemRuleDefaults,
 } from "./types";
-import type { BairenSettings } from "../../core/bairen-entry-types";
+import type { BairenSettings } from "../../core/hundred/bairen/types";
 const MODES: Readonly<Record<number, HundredHoldemMode>> = Object.freeze({
   1: { name: "暗五公牌", theme: ["牛仔", "美女"], boardCards: 0, privateCards: true },
   2: { name: "明三公牌", theme: ["冲浪男孩", "热辣美女"], boardCards: 3, privateCards: true },
@@ -15,11 +15,13 @@ const MODES: Readonly<Record<number, HundredHoldemMode>> = Object.freeze({
   5: { name: "全暗", theme: ["钢铁侠", "奥创"], boardCards: 0, privateCards: false },
 });
 
+const defaultPlayMode = 1;
 export default {
   id: "hundred-holdem",
   name: "百人德州",
   kind: "hundred" as const,
   roomTypes: [50],
+  defaultPlayMode,
   confRoomType: 50,
   defaultConfigId: 100,
   minBet: 100,
@@ -28,6 +30,11 @@ export default {
   revealSeconds: 3,
   nextRoundSeconds: 5,
   modes: MODES,
+  initialWays: () => ({
+    1: { max: 100, ways: [] },
+    2: { max: 33, ways: [] },
+    3: { max: 5, ways: [0, 0, 0, 0, 0] },
+  }),
   // Development-room display defaults only. Live room configuration or a
   // per-hand odds payload always takes precedence.
   fallbackOdds: Object.freeze({ 1: 1.91, 2: 0.5, 3: 16.44, 4: 1.61, 5: 2.03, 6: 13.22, 7: 4.9 }),
@@ -44,7 +51,7 @@ export function roomRules(
     ) as HundredHoldemPayload;
   } catch {}
   const params = { ...payload, ...(payload.hundredParams || {}), ...(config || {}) };
-  const playMode = Number(row.play_mode ?? params.playMode ?? 1);
+  const playMode = Number(row.play_mode ?? params.playMode ?? defaultPlayMode);
   if (!MODES[playMode]) throw new Error(`Unsupported hundred Texas playMode=${playMode}`);
   const parsedOdds = params.betAreaOdds ?? params.bet_area_odds ?? row.bet_area_odds;
   let odds: Record<number, unknown> = {};

@@ -6,13 +6,13 @@ import type {
   CardPayoutIO,
   CardPayoutAdapter,
   CardPayoutResult,
-} from "../../../game-server/src/core/hundred-card-payout-types";
+} from "../../../game-server/src/core/hundred/card-shoe/types";
 import type { ResolvedWallet } from "../../../game-server/src/wallet/types";
 import { walletOf } from "../../../game-server/src/wallet/index";
 import { createRoundFinance } from "../../../game-server/src/wallet/round-finance";
 import { createGameRouteIndex } from "../../../shared/rpc/game-routes";
-import * as hundredCardPayoutModule from "../../../game-server/src/core/hundred-card-payout";
-import * as hundredFinanceModule from "../../../game-server/src/core/hundred-finance";
+import * as hundredCardPayoutModule from "../../../game-server/src/core/hundred/card-shoe/payout";
+import * as hundredFinanceModule from "../../../game-server/src/core/hundred/finance";
 
 
 test("typed shared payout retains earlier progress across a later rejection, pays disconnected players and isolates robots after replacement", async () => {
@@ -76,7 +76,7 @@ test("typed shared payout retains earlier progress across a later rejection, pay
     bankerAreas: [[1], [2]],
   };
   {
-    const old = (hundredCardPayoutModule) as typeof import("../../../game-server/src/core/hundred-card-payout");
+    const old = (hundredCardPayoutModule) as typeof import("../../../game-server/src/core/hundred/card-shoe/payout");
     await assert.rejects(old.settleCardBets(io, table, adapter)!, /payout rejected/);
     const settled = result.settlements,
       first = settled!.get(17),
@@ -147,7 +147,7 @@ test("typed financial metadata preserves original round identity, wager keys and
   ];
   const wallet: ResolvedWallet = walletOf({ wallet: { lottery: controller } });
   {
-    const old = (hundredFinanceModule) as typeof import("../../../game-server/src/core/hundred-finance");
+    const old = (hundredFinanceModule) as typeof import("../../../game-server/src/core/hundred/finance");
     const round = old.financeRound(table),
       metadata = old.wagerFinance(wallet, table, wagers, 2, "attempt-7");
     assert.equal(metadata?.finance?.round, round);

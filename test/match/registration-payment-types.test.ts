@@ -14,7 +14,7 @@ import type {
   MatchRegistrationState,
   MatchRegistrationPaymentContext,
   MatchRegistrationTransaction,
-} from "../../match/src/registration-types";
+} from "../../match/src/types";
 
 function fixture(payments: MatchPaymentAuthority) {
   const plan: MatchRegistrationPlan = {

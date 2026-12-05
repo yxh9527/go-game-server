@@ -4,7 +4,7 @@ import { createTournamentTables } from "../../match/src/tables";
 import { WebSocketServer } from "ws";
 import { verifyControl } from "../../shared/tournament-control";
 import type { GameRuntime } from "../../shared/types";
-import type { TournamentTableRow } from "../../match/src/table-service-types";
+import type { TournamentTableRow } from "../../match/src/types";
 
 async function fixture(t: { after(callback: () => unknown): unknown }) {
   const calls: { address: string; secret: string; payload: Record<string, unknown> }[] = [],

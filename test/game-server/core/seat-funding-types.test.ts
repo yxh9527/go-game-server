@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import * as funding from "../../../game-server/src/core/seat-admission";
+import * as funding from "../../../game-server/src/core/seat/admission";
 import type {
   SeatFundingContext,
   SeatFundingGame,
   SeatFundingSession,
   SeatFundingTable,
-} from "../../../game-server/src/core/seat-funding-types";
+} from "../../../game-server/src/core/seat/types";
 import { createWallet } from "../../../game-server/src/wallet/index";
 import { PUSH } from "../../../game-server/src/messages";
 

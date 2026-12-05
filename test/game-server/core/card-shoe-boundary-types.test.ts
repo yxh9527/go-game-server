@@ -4,8 +4,8 @@ import type {
   CardShoeEngine,
   CardShoeContext,
   CardShoeClockContext,
-} from "../../../game-server/src/core/card-shoe-types";
-import type { CardShoeGame } from "../../../game-server/src/core/CardShoeGame";
+} from "../../../game-server/src/core/hundred/card-shoe/types";
+import type { CardShoeGame } from "../../../game-server/src/core/hundred/card-shoe/CardShoeGame";
 import type { TableIO } from "../../../game-server/src/core/game-types";
 import type {
   BaccaratTable,

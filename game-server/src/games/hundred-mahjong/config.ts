@@ -4,12 +4,14 @@ import type {
   HundredMahjongRawRoom,
   HundredMahjongPayload,
 } from "./types";
-import type { BairenSettings } from "../../core/bairen-entry-types";
+import type { BairenSettings } from "../../core/hundred/bairen/types";
+const defaultPlayMode = 1;
 export default {
   id: "hundred-mahjong",
   name: "百人麻将",
   kind: "hundred" as const,
   roomTypes: [62],
+  defaultPlayMode,
   confRoomType: 62,
   defaultConfigId: 6201,
   minBet: 100,
@@ -31,12 +33,12 @@ export function roomRules(
     ) as HundredMahjongPayload;
   } catch {}
   const params = { ...payload, ...payload.hundredParams };
-  const mode = Number(row.play_mode ?? params.playMode ?? 1);
+  const mode = Number(row.play_mode ?? params.playMode ?? defaultPlayMode);
   if (![0, 1].includes(mode)) throw new Error("Unsupported hundred Mahjong playMode=" + mode);
   const positive = (n: unknown, fallback: number): number =>
     Number.isSafeInteger(Number(n)) && Number(n) > 0 ? Number(n) : fallback;
   return {
-    playMode: 1,
+    playMode: defaultPlayMode,
     roomType: 62,
     gameName: String(params.gameName || "百人麻将"),
     gameRoomConfigId: Number(row.game_room_config_id ?? params.gameRoomConfigId ?? 6201),

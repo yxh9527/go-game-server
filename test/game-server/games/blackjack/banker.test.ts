@@ -6,7 +6,7 @@ import * as banker from "../../../../game-server/src/games/blackjack/banker";
 import * as engine from "../../../../game-server/src/games/blackjack/engine";
 import { STATE, SEND } from "../../../../game-server/src/games/blackjack/messages";
 import { makeShoe } from "../../../../game-server/src/games/blackjack/hand";
-import { prepareClosure } from "../../../../game-server/src/core/room-lifecycle";
+import { prepareClosure } from "../../../../game-server/src/core/room/lifecycle";
 
 function fixture() {
   const game = new BlackjackGame(),

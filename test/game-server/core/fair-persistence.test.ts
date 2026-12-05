@@ -1,7 +1,7 @@
 import type { RoomState } from "../../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { beginFairHand, finishFairHand, flushFairProof, deliverAfterFairProof, restoreFairProof, fairCodeDetail } from "../../../game-server/src/core/fair-code";
+import { beginFairHand, finishFairHand, flushFairProof, deliverAfterFairProof, restoreFairProof, fairCodeDetail } from "../../../game-server/src/core/fair/fair-code";
 
 test("formal proof is saved before releasing packets, retries the same commitment, and masks private cards after restoring", async () => {
   const table: RoomState = {
@@ -31,7 +31,7 @@ test("formal proof is saved before releasing packets, retries the same commitmen
       if (outage) throw Error("storage down");
     },
   };
-  beginFairHand(io, table, table.members, 2);
+  beginFairHand(io, table, table.members, 2, [null, "flop", "flop", "flop", null, "turn"]);
   deliverAfterFairProof(
     table,
     {
@@ -62,8 +62,11 @@ test("formal proof is saved before releasing packets, retries the same commitmen
     record = restoreFairProof(stored),
     restored = { currentInning: 1, fairCodes: new Map<any, any>([[1, record]]) };
   const view = fairCodeDetail(restored, 1, 1);
-  assert.ok(view.pokerList[0].secretKey);
-  assert.equal(view.pokerList[2].secretKey, "");
+  assert.deepEqual(
+    view.pokerList.flatMap((card, index) => card.secretKey ? [index] : []),
+    [0, 1, 5, 6, 7],
+    "only the owner's holes and the dealt flop may be decrypted after restore",
+  );
   assert.equal(fairCodeDetail(restored, 3, 1), null);
   assert.equal(table.fairPersistence.pending.size, 0);
 });

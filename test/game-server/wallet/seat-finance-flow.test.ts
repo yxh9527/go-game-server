@@ -21,14 +21,14 @@ import { OP } from "../../../game-server/src/games/holdem/op";
 import { ZJH_OP } from "../../../game-server/src/games/zjh/messages";
 import { SEND as BJ_SEND } from "../../../game-server/src/games/blackjack/messages";
 import { evaluate as evaluateSgay } from "../../../game-server/src/games/sgay/hand";
-import { installUserCenter } from "../../../game-server/src/core/user-center";
+import { installUserCenter } from "../../../game-server/src/core/history/user-center";
 import type { HoldemTable } from "../../../game-server/src/games/holdem/types";
 import type { ZjhTable } from "../../../game-server/src/games/zjh/types";
 import type { SgayTable } from "../../../game-server/src/games/sgay/types";
 import type { BlackjackTable } from "../../../game-server/src/games/blackjack/types";
 import type { NiuniuTable } from "../../../game-server/src/games/niuniu/types";
 import type { SssTable } from "../../../game-server/src/games/sss/types";
-import type { MahjongTable } from "../../../game-server/src/games/mahjong/entry-types";
+import type { MahjongTable } from "../../../game-server/src/games/mahjong/types";
 
 type SeatTables = {
   19: HoldemTable;

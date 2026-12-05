@@ -7,12 +7,12 @@ import type {
   HallHttpHandler,
   HallHttpWork,
   HallHttpError,
-} from "./http-types";
-import type { HallMatchRow } from "./store-types";
-import type { HallPoolRoom } from "./room-pool-types";
+  HallMatchRow,
+  HallPoolRoom,
+  HallWebRuntime,
+} from "./types";
 import type { RoomRouteRequest } from "../../shared/game-server-routing-types";
 import type { GameRuntime } from "../../shared/types";
-import type { HallWebRuntime } from "./web-types";
 import express from "express";
 
 export async function createApp(rawRuntime: GameRuntime) {

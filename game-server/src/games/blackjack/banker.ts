@@ -13,14 +13,14 @@ import type {
   CasinoPlayerContext,
   CasinoBankerRequest,
   CasinoBankerList,
+  CasinoWalletFacade,
 } from "./types";
 import type { GameSend } from "../../core/game-types";
-import type { CasinoWalletFacade } from "./wallet-contract";
 import type { WalletOutcome } from "../../wallet/types";
 import * as walletModule from "../../wallet/index";
-import * as features from "../../core/room-features";
-import * as lifecycle from "../../core/room-lifecycle";
-import { userInfoOf } from "../../core/member";
+import * as features from "../../core/room/features";
+import * as lifecycle from "../../core/room/lifecycle";
+import { userInfoOf } from "../../core/room/member";
 
 const { debit, credit, walletOf, walletSucceeded, walletBalance }: CasinoWalletFacade = walletModule;
 

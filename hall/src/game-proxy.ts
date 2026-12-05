@@ -1,7 +1,7 @@
 import { WebSocket, WebSocketServer } from "ws";
 import type { RawData } from "ws";
 import type { Server } from "node:http";
-import type { HallProxyLogger } from "./boot-types";
+import type { HallProxyLogger } from "./types";
 import { MAX_FRAME_BYTES } from "../../game-server/src/codec";
 
 /**

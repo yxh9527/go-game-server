@@ -4,11 +4,9 @@ import { createRequestDispatcher } from "../../game-server/src/session-control";
 import type {
   RequestDispatchContext,
   RequestDispatchRuntime,
-} from "../../game-server/src/request-dispatch-types";
-import type {
   ControlSocket,
   ControlSocketState,
-} from "../../game-server/src/session-control-types";
+} from "../../game-server/src/types";
 import { MAX_FRAME_BYTES, encodeFrame } from "../../game-server/src/codec";
 import { SEND } from "../../game-server/src/messages";
 import * as sessionControlModule from "../../game-server/src/session-control";

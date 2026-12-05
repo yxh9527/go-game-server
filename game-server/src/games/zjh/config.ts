@@ -1,11 +1,19 @@
+import { ZJH_PUSH } from "./messages";
+
 export default {
   id: "zjh",
   name: "炸金花",
   kind: "normal" as const,
   roomTypes: [25],
+  hundredOverlayByRoomType: { 25: 51 },
+  seatFunding: "carry-wager" as const,
   confRoomType: "ctjh",
   minPeople: 2,
   maxPeople: 7,
+  seatView: {
+    positionMessages: [ZJH_PUSH.ZHUANG, ZJH_PUSH.INNING_RESULT, ZJH_PUSH.SHOWCARD],
+    extraPositionFields: ["bankerPos"],
+  },
   betTime: 11,
   defaultAnte: 10,
   defaultCarryMin: 100,

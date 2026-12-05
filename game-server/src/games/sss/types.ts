@@ -1,10 +1,10 @@
 import type { RoomConfig } from "../../../../shared/types";
 import type { GameContext, TableContext } from "../../core/game-types";
-import type { SeatDisplayMember } from "../../core/member";
+import type { SeatDisplayMember } from "../../core/room/member";
 import type { Arrangement, HandResult, SpecialHand } from "./hand";
 import type { roomRules } from "./config";
-import type { SeatCreationState } from "../../core/room-types";
-import type { SeatRoomInfo } from "../../core/seat-protocol-types";
+import type { SeatCreationState } from "../../core/room/types";
+import type { SeatRoomInfo } from "../../core/seat/types";
 import type { SssGame } from "./SssGame";
 
 export type SssRules = ReturnType<typeof roomRules>;

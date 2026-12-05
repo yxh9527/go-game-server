@@ -1,4 +1,4 @@
-import type { MahjongRobotTableView } from "../../../../game-server/src/games/mahjong/engine-types";
+import type { MahjongRobotTableView } from "../../../../game-server/src/games/mahjong/types";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {

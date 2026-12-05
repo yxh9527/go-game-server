@@ -1,4 +1,4 @@
-import { cardName, rankValue } from "../holdem/cards";
+import { cardName, rankValue } from "../../core/cards/deck";
 
 export type ZjhHandName = "BAOZI" | "STRAIGHT_FLUSH" | "FLUSH" | "STRAIGHT" | "PAIR" | "HIGH";
 export interface ZjhRank {

@@ -1,11 +1,15 @@
+import { PUSH } from "./messages";
+
 export default {
   id: "sgay",
   name: "三公暗一",
   kind: "normal" as const,
   roomTypes: [32],
+  seatFunding: "carry-wager" as const,
   confRoomType: "sgya",
   minPeople: 2,
   maxPeople: 7,
+  seatView: { positionMessages: [PUSH.DEAL, PUSH.SETTLE, PUSH.SHOW] },
   defaultCarryMin: 5000,
   startDelayMs: 3000,
   nextHandDelayMs: 5000,

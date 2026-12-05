@@ -2,12 +2,12 @@ import { fixtureGameContext } from "../../fixtures/game-context";
 import type { PlayerSession } from "../../../shared/types";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { HundredGame } from "../../../game-server/src/core/HundredGame";
+import { HundredGame } from "../../../game-server/src/core/hundred/HundredGame";
 import { SEND, PUSH } from "../../../game-server/src/messages";
 
 class DemoHundred extends HundredGame {
   constructor() {
-    super({ id: "demo-h", kind: "hundred", roomTypes: [58], tickCycle: 8, confRoomType: "x" });
+    super({ id: "demo-h", kind: "hundred", roomTypes: [58], defaultPlayMode: 0, tickCycle: 8, confRoomType: "x" });
   }
 
   createAreas() {

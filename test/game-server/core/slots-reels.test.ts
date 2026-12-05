@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { compileReels } from "../../../game-server/src/core/slots-reels";
-import { scratchCandidates, selectScratchPlan } from "../../../game-server/src/games/ggl-core/control-plan";
-import mj from "../../../game-server/src/games/ggl-mjhl/reel-config";
-import queen from "../../../game-server/src/games/ggl-queen/reel-config";
-import { WIN_MULTIPLIERS, prizeFromMask } from "../../../game-server/src/games/ggl-core/rules";
+import { compileReels } from "../../../game-server/src/core/slots/reels";
+import { selectScratchPlan } from "../../../game-server/src/core/scratch/control-plan";
+import mj from "../../../game-server/src/games/ggl-mjhl/config";
+import queen from "../../../game-server/src/games/ggl-queen/config";
+import mjRules from "../../../game-server/src/games/ggl-mjhl/rules";
+import queenRules from "../../../game-server/src/games/ggl-queen/rules";
 
 test("ordinary circular reel stops preserve the exact stop-count distribution", () => {
   const sampler = compileReels({
@@ -29,14 +30,14 @@ test("ordinary circular reel stops preserve the exact stop-count distribution", 
   assert.throws(() => sampler.sample(() => 99n), /random source/);
 });
 
-for (const [name, profile] of [
-  ["mj", mj],
-  ["queen", queen],
+for (const [name, config, ticketRules, expectedVersion] of [
+  ["mj", mj, mjRules, "579dc1a32e33f6de23582a8bcff2086689dd9686db5caa6a29b0b05475c59484"],
+  ["queen", queen, queenRules, "d7fcb7c115b9bf469038f12121684d05f7047353b7fc6e23b98e3c18b8791aeb"],
 ] as const)
   test(
     name + ": game-server reel strips can produce every original scratch prize, including 10000x",
     () => {
-      const sampler = compileReels(profile),
+      const sampler = compileReels(config.reelProfile, config.winSymbol),
         counts = sampler.distribution();
       assert.equal(counts.size, 21);
       assert.equal(
@@ -45,17 +46,18 @@ for (const [name, profile] of [
       );
       for (let count = 0; count <= 20; count++) {
         const sample = sampler.sampleWhere((value) => value === count),
-          prize = prizeFromMask(sample.symbols);
+          prize = ticketRules.evaluate(sample.symbols, config);
         assert.equal(sample.symbols.length, 20);
         assert.equal(prize.huCount, count);
-        assert.equal(prize.multiplier, count ? WIN_MULTIPLIERS[count - 1] : 0);
+        assert.equal(prize.multiplier, count ? config.winMultipliers[count - 1] : 0);
       }
-      const candidates = scratchCandidates(profile, 1000);
+      const candidates = ticketRules.prepareCandidates(config, 1000)();
+      assert.ok(candidates.every((c) => c.reelVersion === expectedVersion));
       assert.equal(candidates.length, 3);
       assert.ok(candidates.find((c) => c.id === "win").winAmount > 1000);
       assert.ok(candidates.find((c) => c.id === "lose").winAmount < 1000);
       assert.ok(
-        candidates.every((c) => c.winAmount === c.faceValue * prizeFromMask(c.huMask).multiplier),
+        candidates.every((c) => c.winAmount === c.faceValue * ticketRules.evaluate(c.huMask, config).multiplier),
       );
     },
   );
@@ -81,7 +83,8 @@ test("pool selection receives mapped game economics and adopts the exact generat
     userId: 42,
     currency: "CNY",
     level: 1,
-    profile: mj,
+    config: mj,
+    ticketRules: mjRules,
     faceValue: 1000,
   });
   assert.equal(calls.length, 1);
@@ -99,10 +102,10 @@ test("pool selection receives mapped game economics and adopts the exact generat
 test("invalid strips, impossible advertised prizes and unconfirmed decisions cannot produce an issuance plan", async () => {
   assert.throws(
     () =>
-      scratchCandidates({ rows: 4, strips: Array.from({ length: 5 }, () => [2, 3, 4, 5]) }, 100),
+      mjRules.prepareCandidates({ ...mj, reelProfile: { rows: 4, strips: Array.from({ length: 5 }, () => [2, 3, 4, 5]) } }, 100),
     /top prize/,
   );
-  assert.throws(() => scratchCandidates(mj, 123), /denomination/);
+  assert.throws(() => mjRules.prepareCandidates(mj, 123), /denomination/);
   assert.throws(() => compileReels({ rows: 4, strips: [[1, 2]] }), /strip/);
   await assert.rejects(
     () =>
@@ -122,7 +125,8 @@ test("invalid strips, impossible advertised prizes and unconfirmed decisions can
           userId: 42,
           currency: "CNY",
           level: 1,
-          profile: mj,
+          config: mj,
+          ticketRules: mjRules,
           faceValue: 100,
         },
       ),

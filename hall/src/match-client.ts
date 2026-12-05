@@ -3,7 +3,7 @@ import type {
   HallMatchParams,
   HallMatchAction,
   HallMatchForwardEnvelope,
-} from "./forward-types";
+} from "./types";
 export async function matchRequest(
   runtime: HallMatchForwardRuntime,
   params: HallMatchParams,

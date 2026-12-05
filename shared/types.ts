@@ -158,10 +158,10 @@ export interface GameSession {
   sessionGeneration?: number;
   roomJoinTask?: PromiseLike<unknown>;
   leaveTask?: Promise<unknown>;
-  roomLeave?: import("../game-server/src/room-departure-types").DepartureLedger;
+  roomLeave?: import("../game-server/src/types").DepartureLedger;
   hundredSubscriptions?: Map<
     number,
-    import("../game-server/src/core/hundred-subscription-types").HundredSubscriptionEntry
+    import("../game-server/src/core/hundred/types").HundredSubscriptionEntry
   >;
   seatView?: { key: string; offset: number };
   playerPanelNotes?: Map<number, import("./player-panel-types").PlayerNote>;
@@ -203,15 +203,15 @@ export interface GameTable {
   admissionTask?: Promise<void>;
   partialCarryOutTask?: Promise<void>;
   hundredCycleTask?: Promise<void> | null;
-  fairCodes?: Map<number, import("../game-server/src/core/fair-types").FairProof>;
-  fairPersistence?: import("../game-server/src/core/fair-types").FairPersistence;
-  closure?: import("../game-server/src/core/room-types").RoomClosure;
-  partialCarryOut?: import("../game-server/src/core/seat-admission-types").PartialSeatPayout;
+  fairCodes?: Map<number, import("../game-server/src/core/fair/types").FairProof>;
+  fairPersistence?: import("../game-server/src/core/fair/types").FairPersistence;
+  closure?: import("../game-server/src/core/room/types").RoomClosure;
+  partialCarryOut?: import("../game-server/src/core/seat/types").PartialSeatPayout;
   roundAdmission?: {
     inning: number;
-    payouts: import("../game-server/src/core/seat-admission-types").RoundSeatPayout[];
+    payouts: import("../game-server/src/core/seat/types").RoundSeatPayout[];
   };
-  roomFeatures?: import("../game-server/src/core/room-types").RoomStats;
+  roomFeatures?: import("../game-server/src/core/room/types").RoomStats;
   roomIndex?: number;
   gameRoomId?: number;
   gameServerId?: string;
@@ -248,7 +248,7 @@ export interface FinanceOperation {
   code?: string | number;
   authoritativeState?: string;
 }
-export type RoundFinanceState = import("../game-server/src/wallet/round-types").RoundState;
+export type RoundFinanceState = import("../game-server/src/wallet/types").RoundState;
 export interface GameSocket {
   readyState: number;
   send(data: string | Buffer | ArrayBuffer): void;
@@ -257,7 +257,7 @@ export interface GameSocket {
 export interface GameRegistry {
   tables: Map<string, RoomState>;
   sessions: Map<object, PlayerSession>;
-  roomPoolState?: import("../game-server/src/core/room-pool-types").PoolState;
+  roomPoolState?: import("../game-server/src/core/room/types").PoolState;
   roomManager: Map<number, Map<string, Map<number, RoomState>>>;
   getTable(roomId: number, agentId?: number, gameId?: string): RoomState | null;
   setTable<T extends RoomState>(roomId: number, table: T, agentId?: number, gameId?: string): T;

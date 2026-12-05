@@ -11,8 +11,8 @@ import type {
   FinanceRequest,
   FinanceRpc,
   FinanceTable,
-} from "../../../game-server/src/wallet/round-types";
-import type { WalletSession } from "../../../game-server/src/wallet/types";
+  WalletSession,
+} from "../../../game-server/src/wallet/types";
 
 test("a queued financial wager keeps the amount and area captured before its original queue wait", async () => {
   const requests: FinanceRequest[] = [],

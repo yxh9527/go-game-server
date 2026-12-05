@@ -7,8 +7,8 @@ import type {
   NativeRoomSocket,
   NativeUnregisterView,
   NativeUnregisterProtocol,
-} from "../../client-web/src/browser-response-types";
-import type { ClientScriptAdapter } from "../../client-web/src/service-types";
+  ClientScriptAdapter,
+} from "../../client-web/src/types";
 import * as hundred from "../../client-web/src/hundred-cleanup-response";
 import * as holdem from "../../client-web/src/holdem-replay-response";
 

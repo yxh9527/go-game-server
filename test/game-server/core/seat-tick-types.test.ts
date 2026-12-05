@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import * as admission from "../../../game-server/src/core/seat-admission";
+import * as admission from "../../../game-server/src/core/seat/admission";
 import type {
   SeatTickContext,
   SeatTickGame,
   SeatTickTable,
-} from "../../../game-server/src/core/seat-tick-types";
+} from "../../../game-server/src/core/seat/types";
 
 function fixture() {
   let starts = 0,

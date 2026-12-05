@@ -17,9 +17,9 @@ import type {
 import {
   projectSeatMessage,
   restoreSeatRequest,
-} from "../../../../game-server/src/core/seat-view";
+} from "../../../../game-server/src/core/seat/view";
 import { createRegistry } from "../../../../game-server/src/registry";
-import { createRoomPool } from "../../../../game-server/src/core/room-pool";
+import { createRoomPool } from "../../../../game-server/src/core/room/pool";
 import { SEND, STATE } from "../../../../game-server/src/games/blackjack/messages";
 
 function fixture() {

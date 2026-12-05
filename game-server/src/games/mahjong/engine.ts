@@ -6,11 +6,6 @@ import type {
   MahjongMessage,
   MahjongHuRecord,
   MahjongResult,
-} from "./entry-types";
-import type { HuContext, HuResult } from "./hand";
-import type { MahjongClaim } from "./scoring";
-import type { GameSend } from "../../core/game-types";
-import type {
   MahjongIO,
   MahjongSession,
   MahjongPrivateSend,
@@ -20,7 +15,10 @@ import type {
   MahjongTingMap,
   MahjongHistoryExports,
   MahjongGroup,
-} from "./engine-types";
+} from "./types";
+import type { HuContext, HuResult } from "./hand";
+import type { MahjongClaim } from "./scoring";
+import type { GameSend } from "../../core/game-types";
 import { randomInt } from "node:crypto";
 import { env } from "../../../../shared/rpc/env";
 import * as tiles from "./tiles";
@@ -28,8 +26,8 @@ import { evaluate, smallHu } from "./hand";
 import { OP, PROTOCOL } from "./messages";
 import { transfer } from "./scoring";
 import * as robot from "./robot";
-import * as features from "../../core/room-features";
-import * as fair from "../../core/fair-code";
+import * as features from "../../core/room/features";
+import * as fair from "../../core/fair/fair-code";
 const history = env.isDev
   ? ((await import("../../../../cache/game-server/mahjong-history")) as unknown as MahjongHistoryExports)
   : null;
@@ -1690,7 +1688,7 @@ export function tick(io: MahjongIO, table: MahjongTable, now = Date.now()) {
 }
 export function historyPayload(
   table: MahjongTable,
-  body: import("./engine-types").MahjongHistoryRequest,
+  body: import("./types").MahjongHistoryRequest,
   uid: number | undefined,
 ) {
   return (

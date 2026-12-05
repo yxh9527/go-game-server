@@ -1,20 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import * as departure from "../../../game-server/src/core/seat-admission";
+import * as departure from "../../../game-server/src/core/seat/admission";
 import type {
   SeatDepartureContext,
   SeatDepartureGame,
   SeatDepartureTable,
-} from "../../../game-server/src/core/seat-departure-types";
-import type {
   SeatAdmissionGame,
   SeatCashSession,
-} from "../../../game-server/src/core/seat-admission-types";
-import type {
   SeatFundingMember,
   SeatFundingSession,
-} from "../../../game-server/src/core/seat-funding-types";
-import { initializeRoomStats } from "../../../game-server/src/core/room-features";
+} from "../../../game-server/src/core/seat/types";
+import { initializeRoomStats } from "../../../game-server/src/core/room/features";
 import { createWallet } from "../../../game-server/src/wallet/index";
 import { PUSH } from "../../../game-server/src/messages";
 

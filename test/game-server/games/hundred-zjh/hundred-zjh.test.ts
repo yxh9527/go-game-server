@@ -1,5 +1,5 @@
 import type { PlayerSession, GameRuntime } from "../../../../shared/types";
-import type { BairenSession } from "../../../../game-server/src/core/bairen-entry-types";
+import type { BairenSession } from "../../../../game-server/src/core/hundred/bairen/types";
 import type { HundredZjhVisible } from "../../../../game-server/src/games/hundred-zjh/types";
 import { fixtureGameContext } from "../../../fixtures/game-context";
 import test from "node:test";

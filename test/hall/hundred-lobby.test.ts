@@ -10,7 +10,7 @@ import { loadGames, gameOf } from "../../game-server/src/games/catalog";
 import {
   hundredLobbySnapshot,
   listHundredLobbyRooms,
-} from "../../game-server/src/core/hundred-lobby";
+} from "../../game-server/src/core/hundred/lobby";
 import { seedRooms } from "../../cache/rpc/seed";
 import { canonicalHundredRows } from "../../shared/game-server-routing";
 

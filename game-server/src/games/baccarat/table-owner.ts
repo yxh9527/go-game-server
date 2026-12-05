@@ -9,4 +9,4 @@ export {
   beforeRound,
   leave,
   handle,
-} from "../../core/hundred-table-owner";
+} from "../../core/hundred/card-shoe/table-owner";

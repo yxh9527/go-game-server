@@ -5,7 +5,7 @@ import type {
   HundredNiuRawRoom,
   HundredNiuPayload,
 } from "./types";
-import type { BairenSettings } from "../../core/bairen-entry-types";
+import type { BairenSettings } from "../../core/hundred/bairen/types";
 export const MODES: Readonly<Record<number, HundredNiuMode>> = Object.freeze({
   1: { name: "牛牛看三张", visibleCount: 3 },
   2: { name: "牛牛看四张", visibleCount: 4 },
@@ -13,11 +13,13 @@ export const MODES: Readonly<Record<number, HundredNiuMode>> = Object.freeze({
   4: { name: "牛牛看一张", visibleCount: 1 },
   5: { name: "牛牛全暗", visibleCount: 0 },
 });
+const defaultPlayMode = 1;
 export default {
   id: "hundred-niuniu",
   name: "百人牛牛",
   kind: "hundred" as const,
   roomTypes: [52],
+  defaultPlayMode,
   confRoomType: 52,
   defaultConfigId: 102,
   minBet: 100,
@@ -44,7 +46,7 @@ export function roomRules(
     ) as HundredNiuPayload;
   } catch {}
   const params = { ...payload, ...payload.hundredParams };
-  const playMode = Number(row.play_mode ?? params.playMode ?? 1);
+  const playMode = Number(row.play_mode ?? params.playMode ?? defaultPlayMode);
   if (!MODES[playMode]) throw new Error("Unsupported hundred Niuniu playMode=" + playMode);
   const positive = (n: unknown, fallback: number): number =>
     Number.isSafeInteger(Number(n)) && Number(n) > 0 ? Number(n) : fallback;

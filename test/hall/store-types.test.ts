@@ -7,7 +7,7 @@ import type {
   HallMatchTableRow,
   HallMetadataRow,
   HallMatchStore,
-} from "../../hall/src/store-types";
+} from "../../hall/src/types";
 import type { RoomConfig } from "../../shared/types";
 
 test("cache contracts retain raw identifiers and unknown fields while reading the original row and room references", () => {

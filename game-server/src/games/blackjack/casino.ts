@@ -10,12 +10,10 @@ import type {
   CasinoSeatInput,
   CasinoStateInput,
   CasinoStateExtension,
-} from "./types";
-import type {
   CasinoWalletFacade,
   CasinoFinanceResult,
   CasinoBankerAccount,
-} from "./wallet-contract";
+} from "./types";
 import * as walletModule from "../../wallet/index";
 
 const { debit, walletOf, walletSucceeded, walletBalance }: CasinoWalletFacade = walletModule;

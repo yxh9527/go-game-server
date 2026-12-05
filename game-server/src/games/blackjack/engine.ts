@@ -21,7 +21,7 @@ import type {
   BlackjackHistoryPayload,
 } from "./types";
 import type { GameSend } from "../../core/game-types";
-import { shuffle } from "../holdem/cards";
+import { shuffle } from "../../core/cards/deck";
 import { env } from "../../../../shared/rpc/env";
 import { beforeWagerDeadline } from "../../core/wager";
 import { SEND, PUSH, STATE, ACTION } from "./messages";
@@ -29,8 +29,8 @@ import * as cards from "./hand";
 import * as robot from "./robot";
 import * as casino from "./casino";
 import * as banker from "./banker";
-import * as features from "../../core/room-features";
-import * as fair from "../../core/fair-code";
+import * as features from "../../core/room/features";
+import * as fair from "../../core/fair/fair-code";
 const history = env.isDev
   ? ((await import("../../../../cache/game-server/blackjack-history")) as unknown as BlackjackHistoryAdapter)
   : null;

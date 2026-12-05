@@ -1,10 +1,10 @@
 type CashTestBairenEngine =
-  import("../../../game-server/src/core/bairen-entry-types").BairenEntryEngine;
+  import("../../../game-server/src/core/hundred/bairen/types").BairenEntryEngine;
 type CashTestBairenHooks = import("../../../game-server/src/games/catalog-types").CatalogGame & {
   engine: Omit<CashTestBairenEngine, "tick"> & {
     tick(...args: Parameters<CashTestBairenEngine["tick"]>): Promise<unknown>;
   };
-  tickRobots: import("../../../game-server/src/core/HundredGame").HundredGame["tickRobots"];
+  tickRobots: import("../../../game-server/src/core/hundred/HundredGame").HundredGame["tickRobots"];
 };
 import type { PlayerSession, RoomState, GameRuntime } from "../../../shared/types";
 import test from "node:test";
@@ -14,6 +14,7 @@ import { createRegistry } from "../../../game-server/src/registry";
 import { createSessionControl } from "../../../game-server/src/session-control";
 import { createHandler } from "../../../game-server/src/create-handler";
 import { createRoundFinance } from "../../../game-server/src/wallet/round-finance";
+import { bindSeatFunding } from "../../../game-server/src/core/seat/funding-policy";
 
 const unusedRoundFinance = createRoundFinance({
   finance: () => assert.fail("unexpected Lottery RPC"),
@@ -65,7 +66,7 @@ async function fixture() {
   const ws = { readyState: 1 };
   registry.bind(ws, session);
   await wallet.load(session);
-  const table: RoomState = {
+  const table: RoomState & { roomType: number } = {
     agentId: 7,
     gameId: "holdem",
     roomId: 1,
@@ -75,6 +76,7 @@ async function fixture() {
     observers: [],
     phase: "idle",
   };
+  bindSeatFunding(table, "carry-wager");
   registry.setTable(1, table, 7, "holdem");
   const member = { uid: 42, point: 0 };
   table.members.push(member);
@@ -666,6 +668,24 @@ test("online carry and gameplay use one authoritative batch; release never credi
     ["release"],
   );
   assert.ok(f.requests.every((r) => r.steps.every((s) => !("wagerId" in s))));
+});
+
+test("unbound or misrouted seat policies cannot reserve chips under Lottery", async () => {
+  const f = await fixture();
+  f.wallet.configureLottery(unusedRoundFinance, [19]);
+  for (const mode of [undefined, "carry-net", "wallet"] as const) {
+    const table = { ...f.table, roomType: mode === "wallet" ? 31 : 24, seatFunding: "wallet", playMode: 1 };
+    if (mode) bindSeatFunding(table, mode);
+    table.roomType = 19; // A public route change cannot re-authorize the already bound mode.
+    assert.throws(() => f.wallet.lotteryFor(table), /policy does not match/);
+    await assert.rejects(
+      () => f.wallet.run(() => f.wallet.reserveCarry(f.session, f.member, table, 100), f.runtime),
+      /policy does not match/,
+    );
+  }
+  assert.equal(f.requests.length, 0);
+  assert.equal(f.session.carryAmount, 0);
+  assert.equal(f.session.wallet, 1000);
 });
 
 test("a hundred-only Lottery rollout preserves ordinary seat reservations and their original cash writer", async () => {
@@ -1421,7 +1441,7 @@ test("session lease revocation while cash commit awaits cannot be reversed by de
     await f.wallet.run(() => f.wallet.reserveCarry(f.session, f.member, f.table, 500), f.runtime);
     const ws = [
       ...f.runtime.registry.sessions.keys(),
-    ][0] as import("../../../game-server/src/session-control-types").ControlSocket;
+    ][0] as import("../../../game-server/src/types").ControlSocket;
     let kicks = 0,
       closed = 0,
       release;

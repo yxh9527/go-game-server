@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import * as robots from "../../../game-server/src/core/robot";
-import { SeatGame } from "../../../game-server/src/core/SeatGame";
+import * as robots from "../../../game-server/src/core/robot/robot";
+import { SeatGame } from "../../../game-server/src/core/seat/SeatGame";
 import type {
   SeatTickContext,
   SeatTickGame,
   SeatTickTable,
-} from "../../../game-server/src/core/seat-tick-types";
+} from "../../../game-server/src/core/seat/types";
 import type {
   HundredRobotContext,
   HundredRobotGame,
   HundredRobotProfile,
   HundredRobotTable,
-} from "../../../game-server/src/core/robot-types";
+} from "../../../game-server/src/core/robot/types";
 
 test("replacement robot code finishes the original pending carry with the same profile and simulated balance", async (t) => {
   let now = 1800000000000;

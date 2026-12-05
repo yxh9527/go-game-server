@@ -1,18 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createRoomTransport } from "../../../game-server/src/core/hundred-subscriptions";
+import { createRoomTransport } from "../../../game-server/src/core/room/transport";
+import holdemConfig from "../../../game-server/src/games/holdem/config";
 import type {
   RoomTransportContext,
   RoomTransportRuntime,
   RoomTransportTable,
   RoomTransportSession,
   RoomTransportSocket,
-} from "../../../game-server/src/core/room-transport-types";
-import type { FairProof } from "../../../game-server/src/core/fair-types";
+} from "../../../game-server/src/core/room/types";
+import type { FairProof } from "../../../game-server/src/core/fair/types";
 import { PUSH } from "../../../game-server/src/messages";
 import { encodeFrame, decodeFrame } from "../../../game-server/src/codec";
 import { projectPlayerNotes } from "../../../shared/player-panel";
-import * as hundredSubscriptionsModule from "../../../game-server/src/core/hundred-subscriptions";
+import * as roomTransportModule from "../../../game-server/src/core/room/transport";
 
 function fixture(kind: RoomTransportTable["kind"] = "normal") {
   const table: RoomTransportTable = {
@@ -21,6 +22,7 @@ function fixture(kind: RoomTransportTable["kind"] = "normal") {
     agentId: 7,
     gameId: "holdem",
     kind,
+    config: kind === "normal" ? holdemConfig : undefined,
     members: [{ uid: 42 }],
   };
   let registered: RoomTransportTable | null = table;
@@ -41,7 +43,7 @@ function fixture(kind: RoomTransportTable["kind"] = "normal") {
       needsSeatViewRefresh: () => false,
     },
     fair: { deliverAfterFairProof: (_table, _ws, _frame, send) => send() },
-    subscriptionsModule: { hundredContexts: () => [1] },
+    hundredContexts: () => [1],
     projectPlayerNotes,
   };
   function peer(patch: Partial<RoomTransportSession> = {}) {
@@ -105,6 +107,9 @@ test("transport contracts keep unknown payloads and hydration acknowledgements, 
     openHundredGame: true,
   });
   assert.deepEqual(configuration, { roomType: 19, conf: { kept: true } });
+  f.table.roomType = 101;
+  transport.send(peer.socket, PUSH.ROOM_TYPE_RESULT, { roomType: 101, conf: { roomType: 19 } });
+  assert.deepEqual(f.delivered.at(-1)!.payload, { roomType: 101, conf: { roomType: 19 } });
   const verify = () => {
     // @ts-expect-error Message IDs are original numeric protocol identifiers.
     transport.send(peer.socket, "2206", {});
@@ -134,7 +139,12 @@ test("room broadcast and private action options only reach active same-agent mem
     [own.socket, observer.socket],
   );
   f.delivered.length = 0;
+  io.broadcast(PUSH.DZPK_OPERATION_PUSH, { private: true });
   io.sendUser(43, PUSH.DZPK_OPERATION_PUSH, { private: true });
+  transport.send(observer.socket, PUSH.DZPK_OPERATION_PUSH, { private: true });
+  f.replace({ ...f.table, members: [{ uid: 43 }] });
+  io.sendUser(43, PUSH.DZPK_OPERATION_PUSH, { private: true });
+  f.replace(f.table);
   assert.equal(f.delivered.length, 0);
   io.sendUser(42, PUSH.DZPK_OPERATION_PUSH, { private: true });
   assert.equal(f.delivered.length, 1);
@@ -170,10 +180,10 @@ test("hundred selected pushes and independent panel contexts retain their origin
       hundredGameId: "baccarat",
       hundredRoomIds: new Set([700000]),
     });
+  const contexts = [1];
+  f.context.hundredContexts = () => contexts.slice();
   const transport = createRoomTransport(f.context),
-    io = transport.tableIo(f.table),
-    contexts = [1];
-  f.context.subscriptionsModule.hundredContexts = () => contexts.slice();
+    io = transport.tableIo(f.table);
   io.broadcast(PUSH.GAME_STATE, { state: 2 });
   assert.deepEqual(
     f.delivered.map((row) => row.socket),
@@ -215,13 +225,9 @@ test("real transport replacement retains old encoded delivery and drops held fra
     held.push(send);
   };
   {
-    const old: typeof import("../../../game-server/src/core/hundred-subscriptions") =
-        hundredSubscriptionsModule,
-      first = old.createRoomTransport(f.context);
+    const first = roomTransportModule.createRoomTransport(f.context);
     first.send(peer.socket, 9999, { version: "old" });
-    const module: typeof import("../../../game-server/src/core/hundred-subscriptions") =
-        hundredSubscriptionsModule,
-      next = module.createRoomTransport(f.context);
+    const next = roomTransportModule.createRoomTransport(f.context);
     next.send(peer.socket, 9999, { version: "new" });
     assert.equal(f.delivered.length, 0);
     held.shift()!();

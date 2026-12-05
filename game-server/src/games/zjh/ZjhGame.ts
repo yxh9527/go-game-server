@@ -11,11 +11,16 @@ import type {
 import { SEND, PUSH } from "../../messages";
 import { ZJH_SEND } from "./messages";
 import config, { roomRules } from "./config";
-import { SeatGame } from "../../core/SeatGame";
+import { SeatGame } from "../../core/seat/SeatGame";
+import { playerPanel } from "./player-panel";
 import * as engine from "./engine";
-import { queryNativeHistory } from "../../core/game-history";
+import { nativeHistory, captureReport } from "./history";
 
 export class ZjhGame extends SeatGame<ZjhTable> {
+  readonly playerPanel = playerPanel;
+  readonly nativeHistory = nativeHistory;
+  readonly captureReport = captureReport;
+  readonly developmentHistory = { priority: 1, read: engine.historyDetail };
   declare config: typeof config;
   // Preserve the shared method references; only narrow the initialized views.
   declare createTable: (roomId: number, roomType: number, roomRow: RoomConfig) => ZjhCreatedTable;
@@ -124,7 +129,7 @@ export class ZjhGame extends SeatGame<ZjhTable> {
     }
     if (msgid === ZJH_SEND.GAME_BACK) {
       if (ctx.runtime?.env === "prod")
-        return queryNativeHistory(ctx, payload || {}).then((data: unknown) => {
+        return this.nativeHistory.query(ctx, payload || {}).then((data) => {
           ctx.send(3746, data);
           return true;
         });

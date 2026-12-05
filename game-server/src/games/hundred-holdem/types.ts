@@ -1,12 +1,12 @@
 import type { RoomConfig } from "../../../../shared/types";
 import type { PokerRank } from "../holdem/cards";
-import type { BairenRules } from "../../core/bairen-entry-types";
 import type {
+  BairenRules,
   BairenEngineHand,
   BairenEngineTable,
   BairenEngineSettings,
-} from "../../core/bairen-engine-types";
-import type { HundredHistoryRow } from "../../core/hundred-history-types";
+} from "../../core/hundred/bairen/types";
+import type { HundredHistoryRow } from "../../core/hundred/types";
 export interface HundredHoldemMode {
   name: string;
   theme: string[];
@@ -45,7 +45,7 @@ export interface HundredHoldemRoad {
   ways: number[];
 }
 export interface HundredHoldemWays extends Record<number, unknown> {
-  1: HundredHoldemRoad | { winner: string }[];
+  1: HundredHoldemRoad;
   2: HundredHoldemRoad;
   3: HundredHoldemRoad;
 }

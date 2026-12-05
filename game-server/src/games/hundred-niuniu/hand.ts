@@ -1,6 +1,6 @@
 import type { RoomState } from "../../../../shared/types";
 import type { NiuHand } from "../niuniu/hand";
-import type { HundredBet } from "../../core/hundred-types";
+import type { HundredBet } from "../../core/hundred/types";
 import type {
   HundredNiuPosition,
   HundredNiuHand,
@@ -8,7 +8,7 @@ import type {
   HundredNiuTable,
   HundredNiuVisible,
 } from "./types";
-import { makeDeck, shuffle } from "../holdem/cards";
+import { makeDeck, shuffle } from "../../core/cards/deck";
 import { evaluate, compareHands } from "../niuniu/hand";
 export const areaIds = Object.freeze([1, 2, 3, 4, 5, 6]);
 export const positions = Object.freeze(["a", "b", "c", "banker"] as const);
@@ -85,29 +85,9 @@ export const outcome = (hand: Pick<HundredNiuHand, "winningAreas">) => ({
   tieAreas: [] as number[],
   lostAreas: areaIds.filter((id) => !hand.winningAreas.includes(id)),
 });
-function ensureRoads(rawTable: RoomState) {
-  const table = rawTable as unknown as HundredNiuTable;
-  // A resident room may have been created by the early array-shaped adapter.
-  // Convert public history only; do not replace its hand, bets or wallet state.
-  if (Array.isArray(table.ways)) {
-    const records = table.ways.slice(-100) as number[][];
-    table.ways = {
-      1: {
-        max: 100,
-        ways: Object.fromEntries([1, 2, 3].map((id) => [id, records.map((row) => row[id - 1])])),
-      },
-      2: { max: 100, ways: records },
-    };
-    Object.assign(table.ways[2], statistics(table));
-  }
-}
-export const roadSnapshot = (table: RoomState) => {
-  ensureRoads(table);
-  return (table as unknown as HundredNiuTable).ways;
-};
+export const roadSnapshot = (table: RoomState) => (table as unknown as HundredNiuTable).ways;
 export function updateRoads(rawTable: RoomState, hand: Pick<HundredNiuHand, "winningAreas">) {
   const table = rawTable as unknown as HundredNiuTable;
-  ensureRoads(table);
   const records = [
     ...table.ways[2].ways,
     positions.slice(0, 3).map((_, i) => (hand.winningAreas.includes(i + 1) ? 1 : -1)),
@@ -120,7 +100,6 @@ export function updateRoads(rawTable: RoomState, hand: Pick<HundredNiuHand, "win
 }
 export function statistics(rawTable: RoomState) {
   const table = rawTable as unknown as HundredNiuTable;
-  ensureRoads(table);
   return Object.fromEntries(
     positions
       .slice(0, 3)

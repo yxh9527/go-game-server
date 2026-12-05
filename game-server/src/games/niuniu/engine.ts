@@ -10,16 +10,16 @@ import type {
   NiuniuHistoryPayload,
 } from "./types";
 import type { GameSend } from "../../core/game-types";
-import { shuffle } from "../holdem/cards";
+import { shuffle } from "../../core/cards/deck";
 import { env } from "../../../../shared/rpc/env";
 import { beforeWagerDeadline } from "../../core/wager";
 import { PUSH as MSG } from "./messages";
 import { PUSH } from "../../messages";
 import { evaluate, compareHands, logicalCards, rank } from "./hand";
 import * as robot from "./robot";
-import * as features from "../../core/room-features";
-import * as fair from "../../core/fair-code";
-import { userInfoOf, publicSeat } from "../../core/member";
+import * as features from "../../core/room/features";
+import * as fair from "../../core/fair/fair-code";
+import { userInfoOf, publicSeat } from "../../core/room/member";
 const history = env.isDev
   ? ((await import("../../../../cache/game-server/niuniu-history")) as unknown as NiuniuHistoryAdapter)
   : null;

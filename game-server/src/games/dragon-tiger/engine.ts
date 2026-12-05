@@ -1,6 +1,6 @@
 import type { PlayerSession } from "../../../../shared/types";
 import type { TableIO } from "../../core/game-types";
-import type { HundredBet } from "../../core/hundred-types";
+import type { HundredBet } from "../../core/hundred/types";
 import type {
   DragonTigerTable,
   DragonTigerSettings,
@@ -10,18 +10,18 @@ import type {
   DragonTigerPayoutAdapter,
 } from "./types";
 import { PUSH } from "../../messages";
-import { makeDeck, shuffle } from "../holdem/cards";
+import { makeDeck, shuffle } from "../../core/cards/deck";
 import config from "./config";
 import { areaIds, point, winningAreas, netScore } from "./rules";
 import * as pricing from "./odds";
-import * as owner from "../../core/hundred-table-owner";
-import * as bankers from "../../core/hundred-banker";
-import * as history from "../../core/hundred-card-history";
-import { settleCardBets, reserveCardBets } from "../../core/hundred-card-payout";
+import * as owner from "../../core/hundred/card-shoe/table-owner";
+import * as bankers from "../../core/hundred/banker";
+import * as history from "../../core/hundred/card-shoe/history";
+import { settleCardBets, reserveCardBets } from "../../core/hundred/card-shoe/payout";
 
 const gameConfig: DragonTigerSettings = config;
 
-export function makeShoe(decks = 1) {
+export function makeShoe(decks: number) {
   if (decks !== 1) throw new Error("Dragon-tiger uses exactly one 52-card deck");
   return shuffle(makeDeck());
 }
@@ -40,7 +40,7 @@ export function currentOdds(rawTable: DragonTigerTable): DragonTigerPrices {
   const prices =
     table.preparedHand?.areaOdds ||
     table.lastResult?.areaOdds ||
-    pricing.configuredOdds(table.config || gameConfig, table.playMode);
+    pricing.configuredOdds(table.config, table.playMode);
   // Native LHD reads decimal odds; the shared ledger keeps integer hundredths.
   // Project old resident hands too, without repricing or mutating frozen quotes.
   return Object.fromEntries(
@@ -66,7 +66,7 @@ export function prepareHand(_io: TableIO, rawTable: DragonTigerTable) {
   const areaOdds =
     table.playMode === 3
       ? pricing.brightOdds(table.deck.slice(table.deckPos), dragon)
-      : pricing.configuredOdds(table.config || gameConfig, table.playMode);
+      : pricing.configuredOdds(table.config, table.playMode);
   table.preparedHand = { dragon, tiger, next: table.deckPos + 2, areaOdds };
   table.totalBetsByArea = emptyAreas(table.config.odds, table.playMode).map((row) => ({
     ...row,
@@ -103,7 +103,7 @@ function resultPayload(table: DragonTigerTable, result: DragonTigerResult) {
 }
 export function roomConf(rawTable: DragonTigerTable) {
   const table = rawTable;
-  const cfg = table.config || gameConfig;
+  const cfg = table.config;
   return {
     roomType: cfg.confRoomType,
     gameRoomConfigId: Number(table.cfg.game_room_config_id),
@@ -111,7 +111,7 @@ export function roomConf(rawTable: DragonTigerTable) {
     roomIndex: table.roomIndex,
     hundredSwitch: false,
     brlhdParams: {
-      gameName: cfg.modeNames[table.playMode],
+      gameName: cfg.modes[table.playMode].name,
       gameRoomConfigId: Number(table.cfg.game_room_config_id),
       maxBet: Number(table.cfg.hundred_max_bet ?? cfg.defaultMaxBet),
       roomIndex: table.roomIndex,
@@ -173,23 +173,24 @@ export function multiRoomSnapshot(table: DragonTigerTable, session: PlayerSessio
 const needsShuffle = (table: DragonTigerTable) =>
   table.shuffleRequested ||
   table.deckPos >= table.cutIndex ||
-  table.deck.length - table.deckPos < 2;
+  table.deck.length - table.deckPos < table.config.reshuffleAt;
 export function phasesFor(rawTable: DragonTigerTable) {
   const table = rawTable;
-  const config = table.config || gameConfig,
-    mode = table.playMode;
+  const config = table.config,
+    mode = table.playMode,
+    rules = config.modes[mode];
   const peek =
-    mode === 4 && owner.snapshot(table).hostActive
+    rules.tableOwner && owner.snapshot(table).hostActive
       ? Math.max(0, owner.privilege(table).activePeekTime) * 2
       : [1, 3].includes(mode)
         ? config.peekSeconds
         : 0;
   return [
-    ...(mode === 3 ? [{ state: 1, cycle: 1, seconds: 2 }] : []),
+    ...(rules.openingDeal ? [rules.openingDeal] : []),
     {
       state: 2,
       cycle: 0,
-      seconds: mode === 4 ? owner.privilege(table).activeBetTime : config.betSeconds[mode],
+      seconds: rules.tableOwner ? owner.privilege(table).activeBetTime : rules.betSeconds,
     },
     { state: 3, cycle: 3, seconds: 1 },
     { state: 4, cycle: 4, seconds: table.baccaratFlying ? 3 : peek + 5 },
@@ -259,9 +260,9 @@ export function applyCycle(io: TableIO, rawTable: DragonTigerTable, cycle: numbe
     table.collectCardCount = table.dealCardCount;
   } else if (cycle === 80) {
     table.state = 8;
-    table.deck = makeShoe();
+    table.deck = makeShoe(table.config.decks);
     table.deckPos = 0;
-    table.remainCardsNum = 52;
+    table.remainCardsNum = table.deck.length;
     table.collectCardCount = table.dealCardCount = table.dealRealCount = 0;
     table.cardColor ^= 1;
     table.ways = { 1: [], 9: [] };

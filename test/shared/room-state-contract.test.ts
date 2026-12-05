@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { RoomState } from "../../shared/types";
-import { prepareClosure } from "../../game-server/src/core/room-lifecycle";
-import { initializeRoomStats, syncMembers } from "../../game-server/src/core/room-features";
+import { prepareClosure } from "../../game-server/src/core/room/lifecycle";
+import { initializeRoomStats, syncMembers } from "../../game-server/src/core/room/features";
 
 function room() {
   const session = { userId: 42, agentId: 7, wallet: 1000 },

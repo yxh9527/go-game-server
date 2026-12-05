@@ -7,13 +7,16 @@ import type {
   SssCreatedTable,
   SssRoomInfo,
 } from "./types";
-import { SeatGame } from "../../core/SeatGame";
+import { SeatGame } from "../../core/seat/SeatGame";
+import { playerPanel } from "./player-panel";
 import config, { roomRules } from "./config";
 import { SEND, PUSH } from "./messages";
 import * as engine from "./engine";
-import { queryNativeHistory } from "../../core/game-history";
+import { nativeHistory } from "./history";
 
 export class SssGame extends SeatGame<SssTable> {
+  readonly playerPanel = playerPanel;
+  readonly nativeHistory = nativeHistory;
   declare config: typeof config;
   // The shared factory and room projection apply this game's extra fields.
   declare createTable: (roomId: number, roomType: number, roomRow: RoomConfig) => SssCreatedTable;
@@ -85,7 +88,7 @@ export class SssGame extends SeatGame<SssTable> {
     }
     if (id === SEND.HISTORY) {
       if (ctx.runtime?.env === "prod")
-        return queryNativeHistory(ctx, body).then((data: unknown) => {
+        return this.nativeHistory.query(ctx, body).then((data) => {
           ctx.send(PUSH.HISTORY, data);
           return true;
         });

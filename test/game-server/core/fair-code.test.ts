@@ -14,7 +14,7 @@ import {
   fairCodeDetail,
   fairCodeList,
   finishFairHand,
-} from "../../../game-server/src/core/fair-code";
+} from "../../../game-server/src/core/fair/fair-code";
 
 export function proofFixture(count = 2) {
   const table = createTexasTable(700010, 19, { small_blind: 10, big_blind: 20 });

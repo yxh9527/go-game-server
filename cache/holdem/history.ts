@@ -4,7 +4,7 @@ import type {
   ReplayCaptureResult,
   ReplayCaptureSeat,
 } from "../../shared/holdem-replay-store-types";
-const { userInfoOf } = await import("../../game-server/src/core/member");
+const { userInfoOf } = await import("../../game-server/src/core/room/member");
 export {
   formatHoldemReplayList as texasHistoryPayload,
   formatHoldemReplayDetail as texasHistoryDetail,

@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { seatChoiceActions, seatChoiceRecordActions } from "../../shared/native-player-actions";
 import { playerPanelPersistedRecords, playerPanelStatistics } from "../../shared/player-panel";
 import { createRegistry } from "../../game-server/src/registry";
-import { installUserCenter } from "../../game-server/src/core/user-center";
-import { createPlayerPanel } from "../../game-server/src/core/player-panel";
+import { installUserCenter } from "../../game-server/src/core/history/user-center";
+import { createTestPlayerPanel } from "../fixtures/player-panel";
 import niuniuGame from "../../game-server/src/games/niuniu/index";
 import sgayGame from "../../game-server/src/games/sgay/index";
 import * as niuniu from "../../game-server/src/games/niuniu/engine";
@@ -174,7 +174,7 @@ test("production seat profiles validate denominator and game-specific grab count
       manualGrabHands: type === 24 ? 2 : 0,
       positiveGrabHands: type === 24 ? 1 : 0,
     };
-    const panel = await createPlayerPanel({
+    const panel = await createTestPlayerPanel({
       env: "prod",
       registry,
       gateway: {

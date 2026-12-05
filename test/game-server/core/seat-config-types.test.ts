@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import * as setup from "../../../game-server/src/core/seat-admission";
+import * as setup from "../../../game-server/src/core/seat/admission";
 import type {
   SeatBaseTable,
   SeatConfigGame,
   SeatGameSettings,
   SeatRoomRow,
-} from "../../../game-server/src/core/seat-config-types";
-import type { SeatFundingMember } from "../../../game-server/src/core/seat-funding-types";
-import { SeatGame } from "../../../game-server/src/core/SeatGame";
+  SeatFundingMember,
+} from "../../../game-server/src/core/seat/types";
+import { SeatGame } from "../../../game-server/src/core/seat/SeatGame";
 
 function fixture() {
   const config: SeatGameSettings = {

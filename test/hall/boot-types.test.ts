@@ -12,7 +12,7 @@ import { WebSocket, WebSocketServer } from "ws";
 import { createMatchStore, createRoomStore } from "../../hall/src/store";
 import { proxyToClientWeb, isGameStaticHost, isHallApiPath } from "../../hall/src/static-proxy";
 import { attachGameProxy } from "../../hall/src/game-proxy";
-import type { HallBootRuntime, HallProxyLogger } from "../../hall/src/boot-types";
+import type { HallBootRuntime, HallProxyLogger } from "../../hall/src/types";
 
 async function bootstrap(t: TestContext) {
   const log: unknown[][] = [],

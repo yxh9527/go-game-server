@@ -1,16 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
-import * as lifecycle from "../../../game-server/src/core/room-lifecycle";
+import * as lifecycle from "../../../game-server/src/core/room/lifecycle";
 import type {
   RoomTickContext,
   TickRuntime,
   TickTable,
   TickGame,
   TickSession,
-} from "../../../game-server/src/core/room-tick-types";
+} from "../../../game-server/src/core/room/types";
 import type { GameRuntime } from "../../../shared/types";
-import type { ControlSocket } from "../../../game-server/src/session-control-types";
+import type { ControlSocket } from "../../../game-server/src/types";
 
 function deferred() {
   let resolve!: () => void;

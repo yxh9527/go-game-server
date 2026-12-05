@@ -8,7 +8,8 @@ import type {
   RankedHundredZjhHand,
   AvailableHundredZjhHand,
 } from "./types";
-import { makeDeck, shuffle } from "../holdem/cards";
+import { makeDeck, shuffle } from "../../core/cards/deck";
+import { fixedOddsNet } from "../../core/wager";
 import { evaluate3, compareWithSuit } from "../zjh/hand";
 export const areaIds = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8]);
 
@@ -219,6 +220,7 @@ export default {
   roadSnapshot,
   updateRoads,
   outcome,
+  betNet: fixedOddsNet,
   prepareRound,
   emptyCards: () => ({ bankerCards: [-1, -1, -1], playerCards: [-1, -1, -1] }),
   visibleShowdown: (visible: HundredZjhVisible) => ({

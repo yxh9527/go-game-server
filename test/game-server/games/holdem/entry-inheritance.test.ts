@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { HoldemGameContext } from "../../../../game-server/src/games/holdem/entry-types";
+import type { HoldemGameContext } from "../../../../game-server/src/games/holdem/types";
 import { createWallet } from "../../../../game-server/src/wallet/index";
 import { SEND } from "../../../../game-server/src/messages";
 import * as HoldemGameModule from "../../../../game-server/src/games/holdem/HoldemGame";

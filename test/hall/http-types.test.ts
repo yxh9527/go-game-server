@@ -13,7 +13,7 @@ import type {
   HallHttpBody,
   HallHttpProfile,
   HallDevelopmentRecords,
-} from "../../hall/src/http-types";
+} from "../../hall/src/types";
 import * as devRecords from "../../cache/hall/record-detail";
 
 function fixture() {

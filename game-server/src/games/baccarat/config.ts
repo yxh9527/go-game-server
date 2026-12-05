@@ -1,9 +1,13 @@
 import type { BaccaratSettings } from "./types";
+
+const publicTable = { tableOwner: false, playerBanker: true, robots: true };
+
 export default {
   id: "baccarat",
   name: "百人百家乐",
   kind: "hundred" as const,
   roomTypes: [58],
+  defaultPlayMode: 0,
   confRoomType: "brbjl",
   gameName: "百人百家乐",
   decks: 8,
@@ -33,8 +37,14 @@ export default {
   },
   // Protocol prices are net odds multiplied by 100, not returned stakes.
   sideOdds: { 6: [12, 20], 7: [6, 15], 8: [30, 40, 100] },
-  modeNames: ["经典百家乐", "共咪百家乐", "极速百家乐", "明牌百家乐", "包桌百家乐"],
-  betSeconds: [25, 20, 15, 25, 20],
+  modes: {
+    0: { ...publicTable, name: "经典百家乐", betSeconds: 25 },
+    1: { ...publicTable, name: "共咪百家乐", betSeconds: 20 },
+    2: { ...publicTable, name: "极速百家乐", betSeconds: 15 },
+    // Six deal tweens spaced 0.75s apart must finish before betting opens.
+    3: { ...publicTable, name: "明牌百家乐", betSeconds: 25, openingDeal: { state: 1, cycle: 1, seconds: 5 } },
+    4: { tableOwner: true, playerBanker: false, robots: false, name: "包桌百家乐", betSeconds: 20 },
+  },
   peekSeconds: 16,
   brightPeekSeconds: 10,
   supplyPeekSeconds: 8,
@@ -45,4 +55,22 @@ export default {
     [1, 2, 3, 9],
     [4, 5, 6, 7, 8],
   ],
+  ownerDefaults: { betTime: 20, peekTime: 10, dealer: 223, bg: 1 },
+  ownerMinBalance: 50000,
+  ownerActiveBetAreas: [1, 2],
+  ownerBetTimes: [10, 15, 20, 30],
+  ownerPeekTimes: [-1, 5, 10, 15],
+  ownerPeekFinishMs: 1500,
+  ownerOnlyBet: true,
+  ownerCanFlyWithBets: false,
+  ownerShuffleAfterHands: 30,
+  ownerAppearanceCooldownSeconds: 600,
+  ownerAppearance: {
+    dealerRanges: [
+      [1, 30],
+      [101, 130],
+      [201, 232],
+    ],
+    bgRange: [1, 18],
+  },
 } satisfies BaccaratSettings;

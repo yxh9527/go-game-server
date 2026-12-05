@@ -7,7 +7,7 @@ import type {
   HallPoolRuntime,
   HallPoolEnvelope,
   HallPoolRoom,
-} from "./room-pool-types";
+} from "./types";
 import WebSocket from "ws";
 import {
   gameServerForRoom,

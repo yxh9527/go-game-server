@@ -1,7 +1,7 @@
-import type { CardOpponent } from "../../core/robot-cards";
+import type { CardOpponent } from "../../core/robot/cards";
 import { evaluate } from "./hand";
 import { payouts } from "./scoring";
-import { humanCards, sampleDeals } from "../../core/robot-cards";
+import { humanCards, sampleDeals } from "../../core/robot/cards";
 interface DecisionPlayer {
   uid: number;
   pos: number;

@@ -7,7 +7,7 @@ import { PUSH, SEND } from "../../../../game-server/src/games/sss/messages";
 import { deckFor, evaluate } from "../../../../game-server/src/games/sss/hand";
 import { seedRooms } from "../../../../cache/rpc/seed";
 import { createRoomLogic } from "../../../../hall/src/rooms";
-import { fairCodeDetail } from "../../../../game-server/src/core/fair-code";
+import { fairCodeDetail } from "../../../../game-server/src/core/fair/fair-code";
 
 function fixture(mode = 0, deck = deckFor(mode)) {
   const game = new SssGame(),

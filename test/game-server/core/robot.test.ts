@@ -1,4 +1,4 @@
-import type { HoldemEntryTable } from "../../../game-server/src/games/holdem/entry-types";
+import type { HoldemEntryTable } from "../../../game-server/src/games/holdem/types";
 import type { ZjhCreatedTable, ZjhTable } from "../../../game-server/src/games/zjh/types";
 import { fixtureGameContext } from "../../fixtures/game-context";
 import type { PlayerSession } from "../../../shared/types";
@@ -6,14 +6,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { HoldemGame } from "../../../game-server/src/games/holdem/HoldemGame";
 import { ZjhGame } from "../../../game-server/src/games/zjh/ZjhGame";
-import * as robot from "../../../game-server/src/core/robot";
-import { SeatGame } from "../../../game-server/src/core/SeatGame";
+import * as robot from "../../../game-server/src/core/robot/robot";
+import { SeatGame } from "../../../game-server/src/core/seat/SeatGame";
 import { PUSH } from "../../../game-server/src/messages";
 import { OP } from "../../../game-server/src/games/holdem/op";
 import { ZJH_OP, ZJH_SEND } from "../../../game-server/src/games/zjh/messages";
 import { SEND } from "../../../game-server/src/messages";
-import { ROOM_LIFETIME_MS } from "../../../game-server/src/core/room-lifecycle";
-import type { SeatTickContext, SeatTickGame } from "../../../game-server/src/core/seat-tick-types";
+import { ROOM_LIFETIME_MS } from "../../../game-server/src/core/room/lifecycle";
+import type { SeatTickContext, SeatTickGame } from "../../../game-server/src/core/seat/types";
 
 for (const minimum of [2, 4]) {
   test(
@@ -34,7 +34,7 @@ for (const minimum of [2, 4]) {
       const game = new NewGame({
         id: "new-game",
         kind: "normal",
-        roomTypes: [987],
+        roomTypes: [19],
         maxPeople: minimum + 1,
         minPeople: minimum,
         startDelayMs: 1000,
@@ -51,7 +51,7 @@ for (const minimum of [2, 4]) {
           cooldownMaxMs: 3000,
         },
       });
-      const table = game.createTable(9870000, 987, {});
+      const table = game.createTable(9870000, 19, {});
       const human = { userId: 42, name: "observer", wallet: 10000 };
       const ctx = {
         table,

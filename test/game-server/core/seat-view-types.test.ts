@@ -4,19 +4,25 @@ import {
   projectSeatMessage,
   restoreSeatRequest,
   needsSeatViewRefresh,
-} from "../../../game-server/src/core/seat-view";
+} from "../../../game-server/src/core/seat/view";
 import type {
   SeatViewTable,
   SeatViewSession,
   SeatViewRow,
-} from "../../../game-server/src/core/seat-view-types";
+} from "../../../game-server/src/core/seat/types";
 import type { RoomState, PlayerSession } from "../../../shared/types";
-import * as seatViewModule from "../../../game-server/src/core/seat-view";
+import zjh from "../../../game-server/src/games/zjh/config";
+import niuniu from "../../../game-server/src/games/niuniu/config";
+import sss from "../../../game-server/src/games/sss/config";
+import sgay from "../../../game-server/src/games/sgay/config";
+import blackjack from "../../../game-server/src/games/blackjack/config";
+import { BlackjackGame } from "../../../game-server/src/games/blackjack/BlackjackGame";
 
-function fixture(gameId = "zjh") {
+function fixture(config: NonNullable<SeatViewTable["config"]> & { id: string } = zjh) {
   const table: SeatViewTable = {
     kind: "normal",
-    gameId,
+    gameId: config.id,
+    config,
     agentId: 7,
     roomId: 700001,
     roomRules: { maxPeople: 7 },
@@ -30,8 +36,9 @@ function fixture(gameId = "zjh") {
 }
 
 test("seat projection contracts keep unknown wire data and rotate only original integer coordinate fields", () => {
-  for (const game of ["zjh", "niuniu", "sss", "blackjack", "sgay"]) {
-    const f = fixture(game),
+  for (const config of [zjh, niuniu, sss, blackjack, sgay]) {
+    const game = config.id,
+      f = fixture(config),
       cards = [-1, -1, -1],
       rows = [
         { uid: 42, pos: 2, displaySeat: 2, cardList: cards },
@@ -55,7 +62,13 @@ test("seat projection contracts keep unknown wire data and rotate only original 
       expected,
     );
     assert.equal((projected.memberDeskInfos as { cardList: unknown }[])[0].cardList, cards);
-    assert.equal(projected.bankerPos, game === "blackjack" ? 3 : 4);
+    assert.equal(projected.bankerPos, game === "zjh" ? 4 : 6);
+    for (const field of ["players", "actionList", "settleList"]) {
+      if (game === "blackjack") assert.deepEqual(projected[field], [
+        { ...rows[0], pos: 6, displaySeat: 6 }, { ...rows[1], pos: 3 },
+      ]);
+      else assert.equal(projected[field], rows);
+    }
     assert.deepEqual(input, before);
     assert.equal(f.table.members[0].pos, 2);
     const boundary = [
@@ -69,7 +82,7 @@ test("seat projection contracts keep unknown wire data and rotate only original 
       { pos: NaN },
       { displaySeat: 2 },
     ];
-    const mapped = projectSeatMessage(f.room, f.player, 3606, boundary) as (
+    const mapped = projectSeatMessage(f.room, f.player, 2202, boundary) as (
       SeatViewRow | null | number | string
     )[];
     assert.deepEqual(mapped.slice(0, 8), boundary.slice(0, 8));
@@ -130,13 +143,13 @@ test("seat offsets remain owned by each original connection and reset only at th
 });
 
 test("casino point payloads keep carried and wallet semantics and bypass ordinary seat projection", () => {
-  const f = fixture("blackjack");
+  const f = fixture(blackjack);
   f.table.playMode = 1;
   f.session.userId = 42;
   f.session.wallet = 300;
-  f.table.members[0].casinoWalletSession = {};
+  const member = Object.assign(f.table.members[0], { casinoWalletSession: f.session as SeatViewSession | null });
   assert.equal(projectSeatMessage(f.room, f.player, 9212, { point: 12 }), 1300);
-  f.table.members[0].casinoWalletSession = null;
+  member.casinoWalletSession = null;
   assert.equal(projectSeatMessage(f.room, f.player, 9212, { point: 12 }), 1000);
   f.session.userId = 99;
   assert.equal(projectSeatMessage(f.room, f.player, 9212, { point: 12 }), 12);
@@ -150,25 +163,28 @@ test("casino point payloads keep carried and wallet semantics and bypass ordinar
   assert.equal(f.session.seatView, undefined);
 });
 
-test("actual replaced seat helpers reuse the same session offset without moving stored seats or changing masked cards", async () => {
-  {
-    const old = (seatViewModule) as typeof import("../../../game-server/src/core/seat-view");
-    const f = fixture("blackjack"),
-      cards = [-1, -1],
-      payload = { players: [{ uid: 42, pos: 2, displaySeat: 2, cardList: cards }] };
-    old.projectSeatMessage(f.room, f.player, 2206, {});
-    const view = f.session.seatView;
-    const next = seatViewModule;
-    const first = old.projectSeatMessage(f.room, f.player, 4553, payload) as typeof payload;
-    const second = next.projectSeatMessage(f.room, f.player, 4553, payload) as typeof payload;
-    assert.deepEqual(first, second);
-    assert.equal(second.players[0].pos, 6);
-    assert.equal(second.players[0].displaySeat, 6);
-    assert.equal(second.players[0].cardList, cards);
-    assert.equal(f.session.seatView, view);
-    assert.equal(f.table.members[0].pos, 2);
-    assert.equal(payload.players[0].pos, 2);
-    assert.deepEqual(next.restoreSeatRequest(f.room, f.player, 5003, { pos: 6 }), { pos: 2 });
-    assert.equal(next.needsSeatViewRefresh(f.room, f.player), false);
-  }
+test("two versions of the same game project each desk's wire copy with its own config", () => {
+  const old = new BlackjackGame(), next = new BlackjackGame();
+  next.config = {
+    ...old.config,
+    seatView: () => ({ positionMessages: [4553], extraSeatLists: ["players"] }),
+  };
+  const payload = { players: [{ uid: 42, pos: 1, displaySeat: 1, cardList: [-1, -1] }] };
+  const desk = (game: BlackjackGame, id: number) => {
+    const room = game.createTable(id, 31, {}) as unknown as RoomState;
+    Object.assign(room, { members: [{ uid: 42, pos: 1, point: 1000 }] });
+    const player: PlayerSession = { userId: 99 };
+    projectSeatMessage(room, player, 2206, {});
+    return {
+      snapshot: () => projectSeatMessage(room, player, 4553, payload) as typeof payload,
+      sit: (pos: number) => restoreSeatRequest(room, player, 5003, { pos }),
+    };
+  };
+  const previous = desk(old, 700001), updated = desk(next, 700002);
+  assert.deepEqual(updated.snapshot().players[0], { ...payload.players[0], pos: 0 });
+  assert.deepEqual(previous.snapshot().players[0], { ...payload.players[0], pos: 2, displaySeat: 2 });
+  assert.deepEqual(updated.sit(0), { pos: 1 });
+  assert.deepEqual(previous.sit(2), { pos: 1 });
+  assert.equal(updated.snapshot().players[0].cardList, payload.players[0].cardList);
+  assert.equal(payload.players[0].pos, 1);
 });

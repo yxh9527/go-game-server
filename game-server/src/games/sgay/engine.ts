@@ -10,16 +10,16 @@ import type {
   SgayHistoryDetail,
 } from "./types";
 import type { GameSend } from "../../core/game-types";
-import { shuffle } from "../holdem/cards";
+import { shuffle } from "../../core/cards/deck";
 import { env } from "../../../../shared/rpc/env";
 import { validWager, beforeWagerDeadline } from "../../core/wager";
 import { PUSH as MSG } from "./messages";
 import { evaluate, cardTypeInfo } from "./hand";
 import { payouts } from "./scoring";
 import * as robot from "./robot";
-import * as features from "../../core/room-features";
-import * as fair from "../../core/fair-code";
-import { publicSeat, userInfoOf } from "../../core/member";
+import * as features from "../../core/room/features";
+import * as fair from "../../core/fair/fair-code";
+import { publicSeat, userInfoOf } from "../../core/room/member";
 const history = env.isDev
   ? ((await import("../../../../cache/game-server/sgay-history")) as unknown as SgayHistoryAdapter)
   : null;

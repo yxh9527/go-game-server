@@ -12,6 +12,7 @@ import { createHash } from "node:crypto";
 import type { compileCode } from "bytenode";
 import { compileCjs, compileSyncCjs } from "../../scripts/compile-cjs";
 import type { CjsManifest, CjsRuntime } from "../../scripts/cjs-types";
+import { gameReleaseManifest } from "../../scripts/game-release-graph";
 
 const require = createRequire(import.meta.url);
 
@@ -46,7 +47,13 @@ async function bundle(sources: Record<string, string>, bytecode = false) {
     }
     const manifest: CjsManifest = {
       modules,
-      gameRelease: { version: 1, residentDigest: resident.digest("hex") },
+      gameRelease: {
+        version: 2, residentDigest: resident.digest("hex"),
+        // These standalone loader fixtures allow arbitrary dynamic requests. Only a full
+        // production build promises more precise fingerprints than the entire input set.
+        fingerprints: Object.fromEntries(modules.filter((file) => /^game-server\/src\/games\/[^/]+\/index\.(js|jsc)$/.test(file))
+          .map((file) => [file, createHash("sha256").update(JSON.stringify(sources)).digest("hex")])),
+      },
       ...(bytecode && {
         bytecodeTarget: {
           node: process.versions.node,
@@ -63,6 +70,9 @@ async function bundle(sources: Record<string, string>, bytecode = false) {
       runtimeFile,
       encode(compileSyncCjs(await fs.readFile(runtimeSource, "utf8"), runtimeSource.pathname)),
     );
+    const typesSource = new URL("../../scripts/cjs-types.ts", import.meta.url);
+    await fs.writeFile(path.join(shared, "cjs-types" + extension),
+      encode(compileSyncCjs(await fs.readFile(typesSource, "utf8"), typesSource.pathname)));
     return { directory, cleanup, manifest, runtimeFile };
   } catch (error) {
     await cleanup();
@@ -168,6 +178,47 @@ test("compiled async import cycles reject rather than hanging", { timeout: 2000 
   for (const result of results) {
     if (result.status !== "rejected") assert.fail("cyclic import unexpectedly resolved");
     assert.match(String(result.reason), /Cyclic async CommonJS import/);
+  }
+});
+
+test("release graph follows re-exports, scoped and lazy imports; resident reverse imports cannot be hot-published", () => {
+  const dir = "game-server/src/games/";
+  const a = dir + "a/index.ts", b = dir + "b/index.ts", c = dir + "c/index.ts";
+  const helper = dir + "a/helper.ts", rules = dir + "a/rules.ts", types = dir + "a/types.ts";
+  const resident = "shared/reader.ts", catalog = dir + "catalog.ts";
+  function analyze(overrides: Record<string, string> = {}) {
+    const input = {
+      [a]: `export * from './helper';`, [b]: `export const read = () => import('../a/helper.js');`,
+      [c]: `import type { Rule } from '../a/types'; export const version = 3;`,
+      [helper]: `export const read = () => globalThis.importEx('./rules');`,
+      [rules]: `export const rate = 1;`, [types]: `export type Rule = number;`,
+      [resident]: `import '../game-server/src/games/catalog';`,
+      [catalog]: `export const load = () => Promise.all([import('./a'), import('./b'), import('./c')]);`,
+      ...overrides,
+    };
+    const root = process.cwd(), files = new Set(Object.keys(input).map((file) => path.join(root, file)));
+    const hashes = new Map<string, string>(), edges = new Map<string, Set<string | null>>();
+    for (const [file, source] of Object.entries(input)) {
+      const dependencies = new Set<string | null>();
+      hashes.set(file, createHash("sha256").update(compileCjs(source, path.join(root, file), { root, files, dependencies })).digest("hex"));
+      edges.set(file, dependencies);
+    }
+    return gameReleaseManifest(hashes, edges, [resident, catalog], ".js");
+  }
+  const base = analyze(), changed = analyze({ [rules]: `export const rate = 2;` });
+  assert.equal(base.residentDigest, changed.residentDigest);
+  assert.deepEqual(Object.keys(changed.fingerprints).filter((key) => base.fingerprints[key] !== changed.fingerprints[key]).sort(),
+    [a, b].map((key) => key.replace(/\.ts$/, ".js")));
+  assert.deepEqual(analyze({ [types]: `export type Rule = string;` }), base);
+  const reverse = { [resident]: `import '../game-server/src/games/a/helper';` };
+  assert.notEqual(analyze(reverse).residentDigest, analyze({ ...reverse, [rules]: `export const rate = 3;` }).residentDigest);
+  const hall = "hall/src/room-population-config.ts";
+  const crossService = { [helper]: `export { cap } from '../../../../hall/src/room-population-config';`, [hall]: `export const cap = 1;` };
+  assert.notEqual(analyze(crossService).residentDigest, analyze({ ...crossService, [hall]: `export const cap = 2;` }).residentDigest);
+  assert.equal(base.residentDigest, analyze({ [hall]: `export const cap = 2;` }).residentDigest);
+  assert.notEqual(base.residentDigest, analyze({ [catalog]: `export const load = () => [];` }).residentDigest);
+  for (const source of [`export const read = (p) => import(p);`, `export const read = () => globalThis.importEx('./missing');`]) {
+    assert.throws(() => analyze({ [helper]: source }), /Cannot determine runtime import|Unresolved production dependency/);
   }
 });
 
@@ -287,6 +338,12 @@ for (const bytecode of [false, true]) {
       }));
       await assert.rejects(loadRelease(malformed.directory), /Incompatible game release runtime target/);
     }
+    await fs.writeFile(manifest, JSON.stringify({ ...malformed.manifest, gameRelease: { ...malformed.manifest.gameRelease, fingerprints: {} } }));
+    await assert.rejects(loadRelease(malformed.directory), /Invalid game release manifest/);
+    const extra = prefix + "added/index." + suffix;
+    await fs.writeFile(manifest, JSON.stringify({ ...malformed.manifest, modules: [...malformed.manifest.modules, extra],
+      gameRelease: { ...malformed.manifest.gameRelease, fingerprints: { ...malformed.manifest.gameRelease.fingerprints, [extra]: "1".repeat(64) } } }));
+    await assert.rejects(loadRelease(malformed.directory), /Incompatible game release entry set/);
     await fs.writeFile(manifest, JSON.stringify({ ...malformed.manifest, modules: ["../catalog." + suffix] }));
     await assert.rejects(loadRelease(malformed.directory), /Invalid game release manifest/);
   });

@@ -1,5 +1,4 @@
-const SUITS = ["DIAMOND", "CLUB", "HEART", "SPADE"];
-const RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
+import { cardName, rankValue } from "../../core/cards/deck";
 
 export type PokerHandName =
   | "ROYAL_FLUSH"
@@ -24,36 +23,6 @@ interface RankedCard {
   suit: number;
   value: number;
 }
-export interface BaccaratDraw {
-  player: number[];
-  banker: number[];
-  next: number;
-}
-
-export function cardName(id: number): string {
-  const suit = Math.floor(id / 13);
-  const rank = id % 13;
-  return `${SUITS[suit]}_${RANKS[rank]}`;
-}
-
-export function rankValue(id: number): number {
-  const rank = id % 13;
-  return rank === 0 ? 14 : rank + 1;
-}
-
-export function makeDeck(): number[] {
-  return Array.from({ length: 52 }, (_, i) => i);
-}
-
-export function shuffle(deck: readonly number[], rng: () => number = Math.random): number[] {
-  const cards = deck.slice();
-  for (let i = cards.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(rng() * (i + 1));
-    [cards[i], cards[j]] = [cards[j], cards[i]];
-  }
-  return cards;
-}
-
 function isStraight(values: readonly number[]): number[] | null {
   const uniq = [...new Set(values)].sort((a, b) => b - a);
   if (uniq.length < 5) {
@@ -172,59 +141,4 @@ export function compareRank(
     }
   }
   return 0;
-}
-
-export function baccaratValue(id: number): number {
-  const rank = id % 13;
-  if (rank === 0) {
-    return 1;
-  }
-  if (rank >= 9) {
-    return 0;
-  }
-  return rank + 1;
-}
-
-export function baccaratTotal(ids: readonly number[]): number {
-  return ids.reduce((sum, id) => sum + baccaratValue(id), 0) % 10;
-}
-
-export function drawBaccarat(deck: readonly number[], pos: number): BaccaratDraw {
-  const player = [deck[pos], deck[pos + 1]];
-  const banker = [deck[pos + 2], deck[pos + 3]];
-  let next = pos + 4;
-  const p = baccaratTotal(player);
-  const b = baccaratTotal(banker);
-  let playerThird: number | null = null;
-  if (p <= 5 && b < 8) {
-    playerThird = deck[next];
-    player.push(playerThird);
-    next += 1;
-  }
-  const natural = p >= 8 || b >= 8;
-  if (!natural) {
-    const pt = baccaratTotal(player);
-    let take = false;
-    if (!playerThird) {
-      take = b <= 5;
-    } else {
-      const v = baccaratValue(playerThird);
-      if (b <= 2) {
-        take = true;
-      } else if (b === 3) {
-        take = v !== 8;
-      } else if (b === 4) {
-        take = v >= 2 && v <= 7;
-      } else if (b === 5) {
-        take = v >= 4 && v <= 7;
-      } else if (b === 6) {
-        take = v === 6 || v === 7;
-      }
-    }
-    if (take) {
-      banker.push(deck[next]);
-      next += 1;
-    }
-  }
-  return { player, banker, next };
 }

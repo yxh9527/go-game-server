@@ -1,11 +1,16 @@
+import { PUSH } from "./messages";
+
 export default {
   id: "niuniu",
   name: "棋牌牛牛",
   kind: "normal" as const,
   roomTypes: [24],
+  hundredOverlayByRoomType: { 24: 52 },
+  seatFunding: "carry-net" as const,
   confRoomType: "qznn",
   minPeople: 2,
   maxPeople: 7,
+  seatView: { positionMessages: [PUSH.DEAL, PUSH.SETTLE] },
   defaultCarryMin: 1000,
   startDelayMs: 3000,
   nextHandDelayMs: 10000,

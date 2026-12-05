@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import Module, { createRequire } from "node:module";
 import type { compileCode } from "bytenode";
 import { compileCjs, compileSyncCjs } from "./compile-cjs";
+import { gameReleaseManifest } from "./game-release-graph";
 import type {
   CjsManifest,
   ProductionBuildOptions,
@@ -39,6 +40,7 @@ export function isProductionPath(relative: string): boolean {
 function isResidentGameInput(file: string): boolean {
   return (
     file.startsWith("shared/") ||
+    file === "game-server/src/games/catalog.ts" ||
     (file.startsWith("game-server/src/") && !file.startsWith("game-server/src/games/"))
   );
 }
@@ -103,18 +105,21 @@ export async function buildProduction({
     await fs.writeFile(path.join(destination, file), content);
     manifest.files.push(file);
   };
-  const residentInputs = new Map<string, string>();
+  const inputHashes = new Map<string, string>();
+  const dependencies = new Map<string, Set<string | null>>();
+  const residentInputs = new Set<string>();
   const recordInput = (file: string, content: string | Buffer): void => {
     // Hash pre-bytecode JS; V8 cached-data bytes are not a stable compatibility input.
-    residentInputs.set(
+    inputHashes.set(
       file,
       createHash("sha256")
         .update(typeof content === "string" ? content.replaceAll("\r\n", "\n") : content)
         .digest("hex"),
     );
+    if (isResidentGameInput(file) || !file.endsWith(".ts") || file.startsWith("scripts/")) residentInputs.add(file);
   };
   const writeModule = (file: string, javascript: string): Promise<void> => {
-    if (isResidentGameInput(file)) recordInput(file, javascript);
+    recordInput(file, javascript);
     return write(compiledName(file), compileBytecode ? compileBytecode(Module.wrap(javascript)) : javascript);
   };
   async function copy(relativePath: string): Promise<void> {
@@ -127,19 +132,23 @@ export async function buildProduction({
       for (const item of await fs.readdir(source)) await copy(relativePath + "/" + item);
     } else if (stat.isFile()) {
       if (compilationFiles.has(source) && relativePath.endsWith(".ts")) {
+        const imports = new Set<string | null>();
+        dependencies.set(relativePath, imports);
         await writeModule(
           relativePath,
           compileCjs(await fs.readFile(source, "utf8"), source, {
             root,
             files: compilationFiles,
             bytecode,
+            dependencies: imports,
           }),
         );
         return;
       }
       if (bytecode && !relativePath.startsWith("static/") && /\.[cm]?[jt]s$/.test(relativePath))
         throw new Error("Uncompiled server source in JSC package: " + relativePath);
-      if (isResidentGameInput(relativePath) || relativePath === "package-lock.json") {
+      // Non-module gameplay assets have no import closure; treat them as resident inputs.
+      if (isResidentGameInput(relativePath) || relativePath.startsWith("game-server/src/games/") || relativePath === "package-lock.json") {
         const content = relativePath === "package-lock.json"
           ? await fs.readFile(source, "utf8")
           : await fs.readFile(source);
@@ -165,22 +174,20 @@ export async function buildProduction({
     await write(packageFile, packageJson);
   }
   await copy("shared");
-  const runtimeFile = "scripts/cjs-runtime.ts";
-  await writeModule(
-    "shared/cjs-runtime.ts",
-    compileSyncCjs(await fs.readFile(path.join(root, runtimeFile), "utf8"), runtimeFile),
-  );
+  for (const name of ["cjs-types", "cjs-runtime"]) {
+    const source = `scripts/${name}.ts`;
+    await writeModule(`shared/${name}.ts`, compileSyncCjs(await fs.readFile(path.join(root, source), "utf8"), source));
+  }
   const ecosystemFile = "ecosystem.config.ts";
   const ecosystem = await fs.readFile(path.join(root, ecosystemFile), "utf8");
   if (!ecosystem.includes("const developmentEnabled = true;"))
     throw new Error("Missing ecosystem production build switch");
-  await write(
-    "ecosystem.config.cjs",
-    compileSyncCjs(
-      ecosystem.replace("const developmentEnabled = true;", "const developmentEnabled = false;"),
-      ecosystemFile,
-    ),
+  const config = compileSyncCjs(
+    ecosystem.replace("const developmentEnabled = true;", "const developmentEnabled = false;"),
+    ecosystemFile,
   );
+  recordInput("ecosystem.config.cjs", config);
+  await write("ecosystem.config.cjs", config);
   if (includeStatic) await copy("static");
   const pkg = JSON.parse(
     await fs.readFile(path.join(root, "package.json"), "utf8"),
@@ -197,8 +204,9 @@ export async function buildProduction({
   await write("package.json", packageJson);
   await copy("package-lock.json");
   await copy(".npmrc");
-  const compilerFile = "scripts/compile-cjs.ts";
-  recordInput(compilerFile, await fs.readFile(path.join(root, compilerFile), "utf8"));
+  for (const source of ["scripts/compile-cjs.ts", "scripts/game-release-graph.ts"]) {
+    recordInput(source, await fs.readFile(path.join(root, source), "utf8"));
+  }
   const cjsManifest: CjsManifest = {
     ...(bytecode && {
       bytecodeTarget: {
@@ -208,12 +216,7 @@ export async function buildProduction({
         arch: process.arch,
       },
     }),
-    gameRelease: {
-      version: 1,
-      residentDigest: createHash("sha256")
-        .update(JSON.stringify([...residentInputs].sort()))
-        .digest("hex"),
-    },
+    gameRelease: gameReleaseManifest(inputHashes, dependencies, residentInputs, extension),
     modules: sourceFiles.map((file) => compiledName(relativeName(file))).sort(),
   };
   await write("shared/cjs-manifest.json", JSON.stringify(cjsManifest, null, 2) + "\n");

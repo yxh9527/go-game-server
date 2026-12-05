@@ -1,19 +1,18 @@
 import type {
   ScratchEngineContext,
   ScratchRequest,
-} from "../../game-server/src/games/ggl-core/engine-types";
+  ScratchTicketKind,
+} from "../../game-server/src/core/scratch/types";
+import type { ScratchPrize } from "../../game-server/src/core/scratch/ticket-rules";
 
-export type DevelopmentScratchKind = "ggl1" | "ggl2";
 export interface DevelopmentScratchRequest extends ScratchRequest {
   bookTail?: unknown;
   ticketTail?: unknown;
 }
-export interface DevelopmentScratchTicket extends ReturnType<
-  typeof import("../../game-server/src/games/ggl-core/rules").prizeFromMask
-> {
+export interface DevelopmentScratchTicket extends ScratchPrize {
   serialFull: string;
   faceValue: number;
-  kind: DevelopmentScratchKind;
+  kind: ScratchTicketKind;
   huMask: number[];
   winAmount: number;
   roomId: number;
@@ -34,7 +33,7 @@ export interface DevelopmentScratchHistoryRow {
   gameRoomId: number;
 }
 export interface DevelopmentScratchOffer {
-  kind: DevelopmentScratchKind;
+  kind: ScratchTicketKind;
   book: boolean;
   serials: string[];
   expires: number;
@@ -43,7 +42,7 @@ export interface DevelopmentScratchAccount {
   pending: Map<string, DevelopmentScratchTicket>;
   revealed: Map<string, DevelopmentScratchTicket>;
   history: DevelopmentScratchHistoryRow[];
-  accumulated: Record<Uppercase<DevelopmentScratchKind>, number>;
+  accumulated: Record<Uppercase<ScratchTicketKind>, number>;
   offers: Map<string, DevelopmentScratchOffer>;
   lastSeen?: number;
 }

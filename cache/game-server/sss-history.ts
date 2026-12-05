@@ -1,4 +1,4 @@
-import { userInfoOf } from "../../game-server/src/core/member";
+import { userInfoOf } from "../../game-server/src/core/room/member";
 import type {
   SssTable,
   SssHand,

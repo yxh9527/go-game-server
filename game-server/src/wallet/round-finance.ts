@@ -1,5 +1,5 @@
-import type { WalletSession } from "./types";
 import type {
+  WalletSession,
   FinanceTable,
   FinanceAccount,
   FinanceCarry,
@@ -18,10 +18,11 @@ import type {
   FinanceBetResult,
   FinanceCancelResult,
   FinanceSettlementResult,
-} from "./round-types";
+} from "./types";
 import { createHash, randomUUID } from "node:crypto";
 import { bindRoundGameRoute } from "../../../shared/rpc/game-routes";
 import { scoreToMoney, moneyToScore } from "./money-format";
+import { authorizedSeatFundingMode } from "../core/seat/funding-policy";
 export { scoreToMoney, moneyToScore };
 
 const stateKey = Symbol.for("gogame.lottery.round-finance.v1");
@@ -347,7 +348,7 @@ export function createRoundFinance(
       outcome: unknown,
     ): Promise<FinanceSettlementResult> {
       const s = state(table, round);
-      if (![24, 26, 27, 28, 30].includes(Number(s.route.roomType)))
+      if (authorizedSeatFundingMode(Number(s.route.roomType)) !== "carry-net")
         throw fail("Net settlement is not available for this game");
       const items = results
         .map((result) => {

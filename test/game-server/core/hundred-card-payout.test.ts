@@ -1,11 +1,11 @@
 import type {
   CardPayoutSession,
   CardPayoutTable,
-} from "../../../game-server/src/core/hundred-card-payout-types";
+} from "../../../game-server/src/core/hundred/card-shoe/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { settleCardBets } from "../../../game-server/src/core/hundred-card-payout";
-import * as hundredCardPayoutModule from "../../../game-server/src/core/hundred-card-payout";
+import { settleCardBets } from "../../../game-server/src/core/hundred/card-shoe/payout";
+import * as hundredCardPayoutModule from "../../../game-server/src/core/hundred/card-shoe/payout";
 
 function fixture() {
   const session: CardPayoutSession = { userId: 17, agentId: 3, wallet: 900 };

@@ -1,7 +1,9 @@
 import type { GameRuntime, RoomState, PlayerSession } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPlayerPanel } from "../../game-server/src/core/player-panel";
+import { createTestPlayerPanel, bindTestPanelRoom } from "../fixtures/player-panel";
+import { bindRoomGame } from "../../game-server/src/game-release";
+import { HoldemGame } from "../../game-server/src/games/holdem/HoldemGame";
 import { createRegistry, findConfig } from "../../game-server/src/registry";
 import { playerPanelStatistics, playerPanelWindows, playerPanelPersistedRecords, projectPlayerNotes } from "../../shared/player-panel";
 import http from "node:http";
@@ -10,8 +12,8 @@ import { createHandler } from "../../game-server/src/create-handler";
 import { createApp } from "../../hall/src/create-app";
 import { createWallet } from "../../game-server/src/wallet/index";
 import { seedRooms } from "../../cache/rpc/seed";
-import { finishHandStats } from "../../game-server/src/core/room-features";
-import { recordRoomPlayerHand } from "../../game-server/src/core/player-panel-records";
+import { finishHandStats } from "../../game-server/src/core/room/features";
+import { recordRoomPlayerHand } from "../../game-server/src/core/history/player-panel-records";
 
 async function fixture() {
   const runtime: GameRuntime = {
@@ -19,7 +21,7 @@ async function fixture() {
       registry: createRegistry(),
       userCenterState: { records: new Map() },
     },
-    panel = await createPlayerPanel(runtime);
+    panel = await createTestPlayerPanel(runtime);
   const table: RoomState = {
     roomId: 700000,
     roomType: 19,
@@ -140,6 +142,7 @@ test("robot hand count and pages use only its actual settled hands in this resid
     { uid: 42, score: -10, showCards: [], xiaZhuData: 10 },
     { uid, score: 10, isWin: true, showCards: [], xiaZhuData: 10, walletAmount: 999999 },
   ];
+  await bindTestPanelRoom(table);
   finishHandStats(table, results);
   finishHandStats(table, results);
   assert.equal(
@@ -195,7 +198,7 @@ test("robot hand count and pages use only its actual settled hands in this resid
   );
   assert.ok(!JSON.stringify(first).includes("walletAmount"));
   assert.deepEqual(players.find((p) => p.uid === uid)?.handPais, [-1, -1]);
-  const reloaded = await createPlayerPanel(runtime);
+  const reloaded = await createTestPlayerPanel(runtime);
   assert.deepEqual(await reloaded.records(session, table, uid, 2, 1), second);
   assert.deepEqual(await reloaded.records(session, table, uid, 3, 1).then((p) => p.infoList), []);
 });
@@ -213,8 +216,9 @@ test("room-scoped robot records work in production without reading persistent pl
     },
   };
   table.currentInning = 1;
+  await bindTestPanelRoom(table);
   recordRoomPlayerHand(table, [{ uid: 90000001, score: 30, showCards: [1, 2] }]);
-  const panel = await createPlayerPanel(runtime);
+  const panel = await createTestPlayerPanel(runtime);
   assert.equal((await panel.profile(session, table, 90000001)).oneWeekHands, 1);
   assert.equal((await panel.records(session, table, 90000001)).infoList.length, 1);
   assert.deepEqual(calls, ["noteGet"]);
@@ -251,6 +255,7 @@ test("non-Holdem room records retain their native public card shapes", async () 
         handResults: [{ cards: [0, 1, 2] }],
         walletAmount: 999,
       };
+    await bindTestPanelRoom(table);
     recordRoomPlayerHand(table, [result], { winUid: 90000001, resultList: [result] });
     const profile = await panel.profile(session, table, 90000001),
       page = await panel.records(session, table, 90000001);
@@ -324,7 +329,7 @@ test("human records keep their real seven-day window and production non-Holdem q
       };
     },
   };
-  const prod = await createPlayerPanel(runtime),
+  const prod = await createTestPlayerPanel(runtime),
     page = await prod.records(session, table, 43, 2, 1);
   assert.equal(page.totalInning, 22);
   assert.equal(page.ownScore, 80);
@@ -361,7 +366,7 @@ test("production non-Holdem recent records cache the actual China calendar windo
       ttls.push(ttl);
     },
   };
-  const panel = await createPlayerPanel(runtime),
+  const panel = await createTestPlayerPanel(runtime),
     first = now;
   await panel.records(session, table, 43);
   now += 1000;
@@ -394,7 +399,7 @@ test("non-Holdem robot avatar profiles use the same seated identity and stable n
   assert.ok(Number(profile.joinPercent) > 0);
   assert.ok(profile.todayScore !== 0 || profile.oneWeekScore !== 0);
   assert.deepEqual(
-    await (await createPlayerPanel(runtime)).profile(session, table, 90000001),
+    await (await createTestPlayerPanel(runtime)).profile(session, table, 90000001),
     profile,
   );
 });
@@ -473,6 +478,7 @@ test("non-Holdem native HTTP op81651 selects the room target and does not replac
   assert.equal(runtime.registry.session(active), session);
   assert.equal(runtime.registry.sessions.size, 1);
   table.currentInning = 1;
+  await bindTestPanelRoom(table);
   recordRoomPlayerHand(table, [
     { uid: 90000001, score: 50, showCards: [1, 2, 3], userInfo: { uid: 90000001, name: "Bot" } },
   ]);
@@ -499,7 +505,7 @@ test("notes and marks are isolated by author and agent and partial updates prese
   await panel.remark(session, table, { targetId: 43, mark: 0 });
   assert.equal((await panel.profile(session, table, 43)).remarkMessage, "check river");
   assert.equal((await panel.profile({ ...session, userId: 43 }, table, 43)).remarkName, "");
-  const reloaded = await createPlayerPanel(runtime);
+  const reloaded = await createTestPlayerPanel(runtime);
   assert.equal((await reloaded.profile(session, table, 43)).remarkName, "Tight");
   for (const payload of [
     { targetId: 43, mark: 9 },
@@ -527,7 +533,7 @@ test("twenty ordinary props per player per China day are shared across requests 
   );
   await assert.rejects(panel.gift(session, table, message), { status: 409 });
   assert.equal(await panel.quota(session, table), 0);
-  assert.equal(await (await createPlayerPanel(runtime)).quota(session, table), 0);
+  assert.equal(await (await createTestPlayerPanel(runtime)).quota(session, table), 0);
   assert.equal(session.wallet, 5000);
   await assert.rejects(panel.gift(session, table, { ...message, type: 6 }), { status: 501 });
   await assert.rejects(panel.gift(session, table, { ...message, sendUid: 43 }), { status: 403 });
@@ -653,7 +659,7 @@ test("production panel delegates real profiles, notes and paginated records to d
       throw Object.assign(new Error("database unavailable"), { status: 503 });
     },
   };
-  const panel = await createPlayerPanel(runtime),
+  const panel = await createTestPlayerPanel(runtime),
     profile = await panel.profile(session, table, 43);
   assert.equal(profile.totalHands, 25000);
   assert.equal(profile.todayScore, 123);
@@ -703,4 +709,24 @@ test("development native profiles use their real settled net results for winning
   assert.equal(profile.winPercent, 33.33);
   assert.equal(profile.joinPercent, "--");
   assert.equal(profile.flipManualBetPercent, "--");
+});
+
+test("records from an offline room use its catalog disclosure, not the viewer table's bound release", async () => {
+  const { runtime, panel, table, session } = await fixture();
+  const release = new HoldemGame();
+  Object.assign(release, { playerPanel: { 19: { ...release.playerPanel[19], boardCardCount: 3 } } });
+  bindRoomGame(table, release);
+  for (const roomId of [table.roomId, 123]) {
+    runtime.userCenterState.records.set(String(roomId), {
+      roomId, roomType: 19, userId: 43, agentId: 7, currency: "CNY", inning: 1, endedAt: Date.now(), net: 5,
+      detail: { commonCards: [1, 2, 3, 4, 5], firstGameList: [{ uid: 43, handPais: [10, 11], score: 5 }] },
+    });
+  }
+  const page = await panel.records(session, table, 43);
+  assert.equal(page.totalInning, 2);
+  for (const row of page.infoList) {
+    assert.ok("commonCards" in row);
+    assert.deepEqual(row.commonCards, row.gameRoomId === table.roomId ? [1, 2, 3] : [1, 2, 3, 4, 5]);
+    assert.deepEqual(row.ownCards, [-1, -1]);
+  }
 });

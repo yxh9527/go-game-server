@@ -4,12 +4,14 @@ import type {
   HundredBlackjackRawRoom,
   HundredBlackjackPayload,
 } from "./types";
-import type { BairenSettings } from "../../core/bairen-entry-types";
+import type { BairenSettings } from "../../core/hundred/bairen/types";
+const defaultPlayMode = 0;
 export default {
   id: "hundred-blackjack",
   name: "百人二十一点",
   kind: "hundred" as const,
   roomTypes: [60],
+  defaultPlayMode,
   confRoomType: 60,
   defaultConfigId: 6001,
   minBet: 100,
@@ -34,7 +36,7 @@ export function roomRules(
     ) as HundredBlackjackPayload;
   } catch {}
   const params = { ...payload, ...payload.hundredParams };
-  const playMode = Number(row.play_mode ?? params.playMode ?? 0);
+  const playMode = Number(row.play_mode ?? params.playMode ?? defaultPlayMode);
   if (playMode !== 0) throw new Error("Unsupported hundred Blackjack playMode=" + playMode);
   const positive = (n: unknown, fallback: number): number =>
     Number.isSafeInteger(Number(n)) && Number(n) > 0 ? Number(n) : fallback;

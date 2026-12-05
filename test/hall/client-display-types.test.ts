@@ -5,8 +5,8 @@ import type {
   HallClientRoom,
   HallMatchDisplayOptions,
   HallDisplayPrize,
-} from "../../hall/src/client-display-types";
-import type { HallMatchRow } from "../../hall/src/store-types";
+  HallMatchRow,
+} from "../../hall/src/types";
 
 test("client display contracts distinguish converted numbers from original names, payload flags and extension JSON", () => {
   const row: HallMatchRow = {

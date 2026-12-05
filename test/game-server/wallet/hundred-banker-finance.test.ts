@@ -8,8 +8,8 @@ import { createRegistry } from "../../../game-server/src/registry";
 import { createAuthoritativeWallet } from "../../../game-server/src/wallet/authoritative";
 import { createRoundFinance, moneyToScore } from "../../../game-server/src/wallet/round-finance";
 import { createGameRouteIndex } from "../../../shared/rpc/game-routes";
-import * as bankers from "../../../game-server/src/core/hundred-banker";
-import { installUserCenter } from "../../../game-server/src/core/user-center";
+import * as bankers from "../../../game-server/src/core/hundred/banker";
+import { installUserCenter } from "../../../game-server/src/core/history/user-center";
 
 const games = await loadGames(),
   configs = seedRooms();

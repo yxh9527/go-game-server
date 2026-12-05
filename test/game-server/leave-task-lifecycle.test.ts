@@ -46,7 +46,7 @@ async function fixture() {
   registry.bind(ws, session);
   session.roomLeave = {
     table:
-      table as unknown as import("../../game-server/src/room-departure-types").DepartureTable,
+      table as unknown as import("../../game-server/src/types").DepartureTable,
     detached: true,
     credited: true,
     persisted: true,

@@ -1,7 +1,7 @@
-import { SeatGame } from "../../game-server/src/core/SeatGame";
-import type { HoldemEntryTable } from "../../game-server/src/games/holdem/entry-types";
+import { SeatGame } from "../../game-server/src/core/seat/SeatGame";
+import type { HoldemEntryTable } from "../../game-server/src/games/holdem/types";
 import type { ZjhCreatedTable, ZjhTable } from "../../game-server/src/games/zjh/types";
-import type { SeatTickGame } from "../../game-server/src/core/seat-tick-types";
+import type { SeatTickGame } from "../../game-server/src/core/seat/types";
 // The shared robot loop uses a common table view. This multi-game fixture
 // keeps the selected concrete instance paired with its own table at that boundary.
 import { fixtureGameContext } from "../fixtures/game-context";
@@ -11,8 +11,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 import test from "node:test";
-import { ranking } from "../../game-server/src/core/room-features";
-import { fairCodeDetail } from "../../game-server/src/core/fair-code";
+import { ranking } from "../../game-server/src/core/room/features";
+import { fairCodeDetail } from "../../game-server/src/core/fair/fair-code";
 import {
   beginHand,
   createTexasTable,
@@ -25,7 +25,7 @@ import { encodeFrame, decodeFrame } from "../../game-server/src/codec";
 import { PUSH, SEND } from "../../game-server/src/messages";
 import { OP } from "../../game-server/src/games/holdem/op";
 import { ZjhGame } from "../../game-server/src/games/zjh/ZjhGame";
-import * as robot from "../../game-server/src/core/robot";
+import * as robot from "../../game-server/src/core/robot/robot";
 import { createHandler } from "../../game-server/src/create-handler";
 import { createRegistry } from "../../game-server/src/registry";
 import { createRoomLogic } from "../../hall/src/rooms";

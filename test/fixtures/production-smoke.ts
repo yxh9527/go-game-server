@@ -8,6 +8,8 @@ import { Script } from "node:vm";
 import { pathToFileURL } from "node:url";
 import type { CjsManifest } from "../../scripts/cjs-types";
 import type { GameCatalog } from "../../game-server/src/games/catalog-types";
+import type { bindRoomGame, createGameReleases, gameForNewRoom } from "../../game-server/src/game-release";
+import type { HundredNiuHand } from "../../game-server/src/games/hundred-niuniu/types";
 
 const root = path.resolve(process.argv[2]);
 const require = createRequire(import.meta.url);
@@ -63,26 +65,115 @@ const { createRegistry } = await fromBundle("game-server/src/registry.ts");
 const { createHandler } = await fromBundle("game-server/src/create-handler.ts");
 const registry = createRegistry();
 const releaseLogs: unknown[] = [];
-const handler = await createHandler({
-  env: "prod",
+const runtime = {
+  env: "prod" as const,
   registry,
   configs: [],
   config: {},
   log: { ...console, info: (...values: unknown[]) => releaseLogs.push(...values) },
   wallet: wallets.createWallet({}, { rpc }),
-});
+};
+const handler = await createHandler(runtime);
 assert.ok(handler.games);
 const releases = process.env.GOGAME_GAME_RELEASES!;
 assert.ok(releaseLogs.includes("[game-release] v2 available for the next round"));
-const release = await globalThis.loadGameRelease!<{ loadGames(): Promise<GameCatalog> }>(
-  path.join(releases, "v2"),
-);
-const stagedGames = await release.loadGames();
-const baseShoe = handler.games.byRoomType.get(58);
-const stagedShoe = stagedGames.byRoomType.get(58);
-const { CardShoeGame } = await fromBundle("game-server/src/core/CardShoeGame.ts");
-assert.notEqual(stagedShoe, baseShoe);
-assert.ok(stagedShoe instanceof CardShoeGame, "a staged entry inherits the resident shared core");
+const releaseApi: { bindRoomGame: typeof bindRoomGame; createGameReleases: typeof createGameReleases; gameForNewRoom: typeof gameForNewRoom } =
+  await fromBundle("game-server/src/game-release.ts");
+const base: GameCatalog = handler.games;
+const original = (type: number) => base.byRoomType.get(type)!;
+const cashV2 = releaseApi.gameForNewRoom(runtime, 19)!;
+assert.notEqual(cashV2, original(19));
+const newCash = cashV2.createTable(190001, 19, {});
+assert.equal(releaseApi.gameForNewRoom(runtime, 101), original(101));
+assert.equal(releaseApi.gameForNewRoom(runtime, 61), original(61));
+const { SeatGame } = await fromBundle("game-server/src/core/seat/SeatGame.ts");
+assert.ok(cashV2 instanceof SeatGame, "staged games inherit the resident shared core");
+
+const rounds = releaseApi.createGameReleases(base, { directory: releases, load: globalThis.loadGameRelease });
+const desk = (type: number) => releaseApi.bindRoomGame(original(type).createTable(1, type, {}), original(type));
+const cash = desk(19), niu = desk(24), unrelated = desk(58);
+for (const table of [cash, newCash]) {
+  table.members!.push({ uid: 1, pos: 0, point: 1000 }, { uid: 2, pos: 1, point: 1000 });
+}
+const baseSeconds = Number(original(19).config.betTime);
+function dealCashHand(table: typeof cash, seconds: number) {
+  const game = rounds.gameOf(19, table);
+  assert.ok(game && "startRound" in game && typeof game.startRound === "function");
+  let promptSeconds: number | undefined;
+  const io = {
+    forEachPlayer() {},
+    broadcast(id: number, message: { leftTime?: number }) {
+      if (id === 3433) promptSeconds = message.leftTime;
+    },
+  };
+  const before = Date.now();
+  game.startRound({ table, io });
+  const deadline = table.hand?.deadline;
+  assert.equal(promptSeconds, seconds, "client action prompt uses the bound release");
+  assert.ok(deadline >= before + seconds * 1000 && deadline <= Date.now() + seconds * 1000,
+    "server action deadline matches the prompt");
+  return () => {
+    assert.equal(table.hand?.deadline, deadline, "publication must not move an active hand's deadline");
+    assert.ok("playTick" in game && typeof game.playTick === "function");
+    game.playTick({ table, io }, deadline); // The heads-up small blind times out and folds.
+    assert.equal(table.hand, null);
+  };
+}
+const finishBaseHand = dealCashHand(cash, baseSeconds);
+Object.assign(niu, { phase: "idle", startAt: 0 });
+const config = unrelated.config;
+async function select(id: string) {
+  await fs.promises.writeFile(path.join(releases, "active.tmp"), id + "\n");
+  await fs.promises.rename(path.join(releases, "active.tmp"), path.join(releases, "active"));
+  await rounds.refresh();
+}
+await rounds.refresh();
+for (const game of base.list) for (const type of game.roomTypes) {
+  assert.equal(rounds.gameOf(type), type === 19 ? cashV2 : game, `v2 selection for ${type}`);
+}
+assert.equal(rounds.atBoundary(cash, Date.now()), original(19));
+finishBaseHand();
+const admission = { inning: 72, payouts: [] };
+cash.roundAdmission = admission;
+assert.equal(rounds.atBoundary(cash, cash.startAt!), original(19));
+assert.equal(cash.roundAdmission, admission, "a publication cannot interrupt a funded admission");
+delete cash.roundAdmission;
+assert.equal(rounds.atBoundary(cash, cash.startAt!), cashV2);
+dealCashHand(cash, 73)();
+const finishNewHand = dealCashHand(newCash, 73);
+await select("v3");
+for (const game of base.list) for (const type of game.roomTypes) {
+  if (type === 24 || type === 52) assert.notEqual(rounds.gameOf(type), game, `shared evaluator consumer ${type}`);
+  else assert.equal(rounds.gameOf(type), type === 19 ? cashV2 : game, `unchanged v3 entry ${type}`);
+}
+const hundred = rounds.gameOf(52)!;
+function getHand(game: typeof hundred): HundredNiuHand {
+  assert.ok(game.kind === "hundred" && "createHand" in game.engine && typeof game.engine.createHand === "function");
+  return game.engine.createHand(game.createTable(3, 52, {}), () => 0.25);
+}
+assert.equal(getHand(hundred).ranks.a.cardType, "release rank");
+assert.notEqual(getHand(original(52)).ranks.a.cardType, "release rank", "old hands still use their captured evaluator");
+assert.equal(rounds.pending(cash), false, "already adopted v2; v3 changed a different family");
+assert.equal(rounds.atBoundary(niu, 1), rounds.gameOf(24));
+const v3Niu = rounds.gameOf(24)!;
+const stillPlaying = releaseApi.bindRoomGame(v3Niu.createTable(2, 24, {}), v3Niu);
+assert.equal(rounds.pending(unrelated), false);
+assert.equal(rounds.atBoundary(unrelated, 1), original(58));
+assert.equal(unrelated.config, config);
+await select("v2");
+assert.equal(rounds.pending(cash), false);
+assert.equal(rounds.atBoundary(niu, 1), original(24));
+assert.equal(rounds.gameOf(52), original(52));
+await select("base");
+assert.equal(rounds.atBoundary(cash, cash.startAt!), original(19));
+assert.equal(rounds.atBoundary(newCash, Date.now()), cashV2);
+finishNewHand();
+assert.equal(rounds.atBoundary(newCash, newCash.startAt!), original(19));
+dealCashHand(newCash, baseSeconds)();
+assert.equal(rounds.pending(niu), false);
+await select("v3");
+assert.equal(rounds.gameOf(24), v3Niu, "reactivation reuses the release still bound to a live desk");
+assert.equal(rounds.pending(stillPlaying), false);
 assert.equal(handler.getDevHoldemRecordDetail(1, 1), null);
 const engine = await fromBundle("game-server/src/games/holdem/engine.ts");
 const table = engine.createTexasTable(1, 19, { small_blind: 10, big_blind: 20 });

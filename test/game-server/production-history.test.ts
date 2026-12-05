@@ -5,8 +5,9 @@ import assert from "node:assert/strict";
 import { loadGames } from "../../game-server/src/games/catalog";
 import { seedRooms } from "../../cache/rpc/seed";
 import { createRegistry } from "../../game-server/src/registry";
-import { installUserCenter } from "../../game-server/src/core/user-center";
-import { queryNativeHistory, queryHundredHistory } from "../../game-server/src/core/game-history";
+import { installUserCenter } from "../../game-server/src/core/history/user-center";
+import { queryHundredHistory } from "../../game-server/src/core/history/game-history";
+import { nativeHistory as niuniuHistory } from "../../game-server/src/games/niuniu/history";
 import { queryGameHistoryDetail } from "../../shared/game-history-detail";
 import { queryHoldemReplay } from "../../shared/holdem-replay-store";
 import { SEND as COMMON_SEND } from "../../game-server/src/messages";
@@ -180,11 +181,13 @@ for (const game of games.list.filter((g) => g.kind === "normal" && g.id !== "hol
           roomType === 31 ? 3 : 2,
         );
         assert.equal(http.exploitsInfoMsgs[0].memberResults.length, 2);
+        assert.ok(game.kind === "normal" && game.nativeHistory);
+        const history = game.nativeHistory;
         await assert.rejects(
-          () => queryNativeHistory({ ...f.ctx, session: { ...f.session, agentId: 8 } }),
+          () => history.query({ ...f.ctx, session: { ...f.session, agentId: 8 } }),
           /账户/,
         );
-        await assert.rejects(() => queryNativeHistory(f.ctx, { inningNum: 1.5 }), /范围/);
+        await assert.rejects(() => history.query(f.ctx, { inningNum: 1.5 }), /范围/);
       },
     );
 
@@ -272,7 +275,7 @@ test("a native request for an older inning fetches its own ES range and preserve
     return { records: [q.inning === 1 ? old : original] };
   };
   f.table.hand = null;
-  const result = await queryNativeHistory(f.ctx, { inningNum: 1 });
+  const result = await niuniuHistory.query(f.ctx, { inningNum: 1 });
   assert.ok("dataInfo" in result && result.dataInfo);
   assert.equal(result.dataInfo.currentInningNum, 1);
   assert.equal(result.totalNum, 3);

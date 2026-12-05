@@ -2,7 +2,8 @@ import type { PlayerSession, RoomState } from "../../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { walletOperation } from "../../../game-server/src/wallet/operations";
-import { createBairenEngine } from "../../../game-server/src/core/bairen-engine";
+import { createBairenEngine } from "../../../game-server/src/core/hundred/bairen/engine";
+import { fixedOddsNet } from "../../../game-server/src/core/wager";
 
 test("hundred payouts keep duplicate protection on the existing hand instead of permanent string-key receipts", async () => {
   const owner = {},
@@ -12,6 +13,7 @@ test("hundred payouts keep duplicate protection on the existing hand instead of 
     areaIds: [1],
     createHand: () => ({ winningAreas: [1], tieAreas: [] }),
     outcome: () => ({ winningAreas: [1], tieAreas: [], lostAreas: [] }),
+    betNet: fixedOddsNet,
     resultCards: () => ({}),
     showdownTypes: () => ({}),
     updateRoads() {},

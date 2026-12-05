@@ -1,6 +1,5 @@
 import reelProfile from "./reel-config";
-import type { ScratchSettings } from "../ggl-core/entry-types";
-import { DENOMINATIONS, WIN_MULTIPLIERS } from "../ggl-core/rules";
+import type { ScratchSettings } from "../../core/scratch/types";
 export default {
   id: "ggl-mjhl",
   name: "麻将胡了",
@@ -12,8 +11,11 @@ export default {
   defaultConfigId: 6101,
   defaultRoomIndex: 26,
   defaultMaxBet: 100000000,
-  maskSize: 20,
+  ticketKind: "ggl1",
+  winSymbol: 1,
   reelProfile,
-  winMultipliers: WIN_MULTIPLIERS,
-  denominations: DENOMINATIONS,
+  winMultipliers: Object.freeze([
+    0.5, 1, 2, 3, 5, 8, 10, 15, 20, 30, 50, 100, 150, 200, 300, 500, 1000, 2000, 5000, 10000,
+  ]),
+  denominations: Object.freeze([100, 200, 500, 1000, 2000, 3000, 5000, 10000]),
 } satisfies ScratchSettings;

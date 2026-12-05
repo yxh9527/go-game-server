@@ -1,17 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
-import { BairenGame } from "../../../game-server/src/core/BairenGame";
-import { HundredGame } from "../../../game-server/src/core/HundredGame";
+import { BairenGame } from "../../../game-server/src/core/hundred/bairen/BairenGame";
+import { HundredGame } from "../../../game-server/src/core/hundred/HundredGame";
 import type {
   BairenEntryEngine,
   BairenSettings,
-} from "../../../game-server/src/core/bairen-entry-types";
+} from "../../../game-server/src/core/hundred/bairen/types";
 import type { TableContext } from "../../../game-server/src/core/game-types";
 import type {
   HundredClockContext,
   HundredCreatedTable,
-} from "../../../game-server/src/core/hundred-types";
+} from "../../../game-server/src/core/hundred/types";
 import { fixtureGameContext } from "../../fixtures/game-context";
 
 function fixture(kind: "bairen" | "legacy") {
@@ -20,6 +20,8 @@ function fixture(kind: "bairen" | "legacy") {
       id: "async-hundred",
       kind: "hundred",
       roomTypes: [50],
+      defaultPlayMode: 0,
+      initialWays: () => ({}),
       tickCycle: 8,
     } satisfies BairenSettings,
     engine = { PHASE: { IDLE: 0 }, tick() {} };

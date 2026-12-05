@@ -1,16 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { TableIO } from "../../../game-server/src/core/game-types";
-import type { BairenEngineIO } from "../../../game-server/src/core/bairen-engine-types";
-import type { BairenSession } from "../../../game-server/src/core/bairen-entry-types";
-import type { TurntableGame } from "../../../game-server/src/core/TurntableGame";
-import { betNet } from "../../../game-server/src/core/turntable-rules";
+import type { BairenEngineIO, BairenSession } from "../../../game-server/src/core/hundred/bairen/types";
+import type { TurntableGame } from "../../../game-server/src/core/hundred/turntable/TurntableGame";
+import { betNet } from "../../../game-server/src/core/hundred/turntable/rules";
 import * as arcadeBcbmModule from "../../../game-server/src/games/arcade-bcbm/index";
 import * as arcadeSlwhModule from "../../../game-server/src/games/arcade-slwh/index";
 import * as arcadeFqzsModule from "../../../game-server/src/games/arcade-fqzs/index";
 import * as arcadeMjzlModule from "../../../game-server/src/games/arcade-mjzl/index";
 import * as arcadeQwbyModule from "../../../game-server/src/games/arcade-qwby/index";
-import * as BairenGameModule from "../../../game-server/src/core/BairenGame";
+import * as BairenGameModule from "../../../game-server/src/core/hundred/bairen/BairenGame";
 
 for (const [type, name] of [
   [53, "arcade-bcbm"],
@@ -67,7 +66,7 @@ for (const [type, name] of [
       };
       try {
         const { default: game } = (({ "arcade-bcbm": arcadeBcbmModule, "arcade-slwh": arcadeSlwhModule, "arcade-fqzs": arcadeFqzsModule, "arcade-mjzl": arcadeMjzlModule, "arcade-qwby": arcadeQwbyModule })[name]) as { default: TurntableGame };
-        const { BairenGame } = (BairenGameModule) as typeof import("../../../game-server/src/core/BairenGame");
+        const { BairenGame } = (BairenGameModule) as typeof import("../../../game-server/src/core/hundred/bairen/BairenGame");
         assert.equal(game.createTable, BairenGame.prototype.createTable);
         const row = { room_type: type, game_room_config_id: type + 50, room_index: 0 };
         const table = game.createTable(700000, type, row),

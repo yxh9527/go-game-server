@@ -7,8 +7,8 @@ import {
 } from "../../shared/native-player-actions";
 import { playerPanelPersistedRecords, playerPanelStatistics } from "../../shared/player-panel";
 import { createRegistry } from "../../game-server/src/registry";
-import { installUserCenter } from "../../game-server/src/core/user-center";
-import { createPlayerPanel } from "../../game-server/src/core/player-panel";
+import { installUserCenter } from "../../game-server/src/core/history/user-center";
+import { createTestPlayerPanel } from "../fixtures/player-panel";
 import * as blackjackModule from "../../game-server/src/games/blackjack/index";
 import * as engineModule from "../../game-server/src/games/blackjack/engine";
 
@@ -165,7 +165,7 @@ test("production blackjack profile validates aggregate counters without inferrin
       getUserCenter: async () => ({ paged: true, total: 4, totalScore: 20, records: [] }),
     },
   };
-  const panel = await createPlayerPanel(runtime),
+  const panel = await createTestPlayerPanel(runtime),
     profile = await panel.profile(session, table, 42);
   assert.equal(profile.joinPercent, 50);
   assert.equal(profile.flipManualBetPercent, "--");

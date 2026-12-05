@@ -1,6 +1,6 @@
 import http from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { HallProxyLogger } from "./boot-types";
+import type { HallProxyLogger } from "./types";
 
 export function isGameStaticHost(hostHeader: unknown): boolean {
   const name = String(hostHeader || "").split(":")[0];

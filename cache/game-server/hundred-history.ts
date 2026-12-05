@@ -5,7 +5,7 @@ import type {
   HundredHistoryPayment,
   HundredHistoryExtra,
   HundredHistoryBetDetail,
-} from "../../game-server/src/core/hundred-history-types";
+} from "../../game-server/src/core/hundred/types";
 const MAX_RECORDS = 100;
 const TTL_MS = 8 * 3600000;
 

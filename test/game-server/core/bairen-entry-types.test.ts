@@ -4,11 +4,13 @@ import { fixtureGameContext } from "../../fixtures/game-context";
 import { createRegistry } from "../../../game-server/src/registry";
 import { seedRooms } from "../../../cache/rpc/seed";
 import type { TableIO } from "../../../game-server/src/core/game-types";
+import { createHundredSubscriptions } from "../../../game-server/src/core/hundred/subscriptions";
+import type { HundredSubscriptionGame } from "../../../game-server/src/core/hundred/types";
 import type {
   BairenSettings,
   BairenEntryEngine,
   BairenRulesForRoom,
-} from "../../../game-server/src/core/bairen-entry-types";
+} from "../../../game-server/src/core/hundred/bairen/types";
 import holdemConfig, {
   roomRules as holdemRules,
 } from "../../../game-server/src/games/hundred-holdem/config";
@@ -17,8 +19,8 @@ import blackjackConfig, {
 } from "../../../game-server/src/games/hundred-blackjack/config";
 import * as holdemEngine from "../../../game-server/src/games/hundred-holdem/engine";
 import * as blackjackEngine from "../../../game-server/src/games/hundred-blackjack/engine";
-import * as BairenGameModule from "../../../game-server/src/core/BairenGame";
-import * as HundredGameModule from "../../../game-server/src/core/HundredGame";
+import * as BairenGameModule from "../../../game-server/src/core/hundred/bairen/BairenGame";
+import * as HundredGameModule from "../../../game-server/src/core/hundred/HundredGame";
 
 const families: {
   config: BairenSettings;
@@ -86,8 +88,8 @@ for (const family of families)
         },
       };
       try {
-        const old = (BairenGameModule) as typeof import("../../../game-server/src/core/BairenGame");
-        const base = (HundredGameModule) as typeof import("../../../game-server/src/core/HundredGame");
+        const old = (BairenGameModule) as typeof import("../../../game-server/src/core/hundred/bairen/BairenGame");
+        const base = (HundredGameModule) as typeof import("../../../game-server/src/core/hundred/HundredGame");
         const game = new old.BairenGame(family.config, family.engine, family.rules);
         assert.equal(game.createTable, base.HundredGame.prototype.createTable);
         const row = seedRooms().find(
@@ -146,7 +148,7 @@ for (const family of families)
         assert.equal(sessions.get(42), session);
         assert.equal(debits, 1);
         assert.equal(credits, 1);
-        replacement.removeViewer(table, session);
+        replacement.onLeave(ctx);
         assert.equal(sessions.get(42), session);
         assert.equal(bets.get(42)![0].total, 100);
         release();
@@ -168,7 +170,7 @@ for (const family of families)
 
 test("typed bairen registration retains the selected room and keeps pending bettors through panel closure", async () => {
   {
-    const { BairenGame } = (BairenGameModule) as typeof import("../../../game-server/src/core/BairenGame");
+    const { BairenGame } = (BairenGameModule) as typeof import("../../../game-server/src/core/hundred/bairen/BairenGame");
     const game = new BairenGame({ ...holdemConfig, kind: "hundred" }, holdemEngine, holdemRules);
     const rows = seedRooms(),
       row = rows.find((row) => row.room_type === 50 && row.play_mode === 1)!;
@@ -195,14 +197,17 @@ test("typed bairen registration retains the selected room and keeps pending bett
       runtime: { env: "dev", registry, configs: rows },
       send() {},
     });
-    game.registerRooms(ctx, { customData: 2, mulRoomTypeList: [{ roomType: 50 }] });
-    const rooms = game.configuredRooms(ctx),
-      other = rooms.find((room) => room !== table)!;
+    const subscriptions = createHundredSubscriptions(
+      ctx.runtime!, () => game as unknown as HundredSubscriptionGame, () => io, () => {},
+    );
+    subscriptions.select(session, table);
+    const rooms = subscriptions.register(session, { customData: 2, mulRoomTypeList: [{ roomType: 50 }] });
+    const other = registry.getTable(rooms.find((room) => room !== table)!.roomId, 7, game.id)!;
     other.playerBets.set(42, [{ areaId: 1, total: 100 }]);
     other.hand = { settled: false };
     assert.equal(rooms.length, 5);
     assert.equal(other.visitors.has(42), true);
-    game.onMessage(ctx, 6124, {});
+    subscriptions.unregister(session, {});
     assert.deepEqual([...(ctx.session.hundredRoomIds || [])], [table.roomId]);
     assert.equal(table.visitors.has(42), true);
     assert.equal(other.visitors.has(42), false);

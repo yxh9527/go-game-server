@@ -4,13 +4,13 @@ import { fixtureGameContext } from "../../fixtures/game-context";
 import type {
   CardShoeEngine,
   CardShoeSettings,
-} from "../../../game-server/src/core/card-shoe-types";
+} from "../../../game-server/src/core/hundred/card-shoe/types";
 import * as baccaratEngine from "../../../game-server/src/games/baccarat/engine";
 import * as dragonTigerEngine from "../../../game-server/src/games/dragon-tiger/engine";
 import baccaratConfig from "../../../game-server/src/games/baccarat/config";
 import dragonTigerConfig from "../../../game-server/src/games/dragon-tiger/config";
-import * as history from "../../../game-server/src/core/hundred-card-history";
-import * as CardShoeGameModule from "../../../game-server/src/core/CardShoeGame";
+import * as history from "../../../game-server/src/core/hundred/card-shoe/history";
+import * as CardShoeGameModule from "../../../game-server/src/core/hundred/card-shoe/CardShoeGame";
 
 const families: {
   engine: typeof baccaratEngine | typeof dragonTigerEngine;
@@ -36,7 +36,7 @@ for (const family of families)
       });
       const broadcasts: number[] = [];
       try {
-        const old = (CardShoeGameModule) as typeof import("../../../game-server/src/core/CardShoeGame");
+        const old = (CardShoeGameModule) as typeof import("../../../game-server/src/core/hundred/card-shoe/CardShoeGame");
         // This shared-factory fixture selects one known engine and supplies its original shoe fields.
         const selected = family.engine as unknown as CardShoeEngine;
         const engine: CardShoeEngine = {
@@ -69,7 +69,7 @@ for (const family of families)
         table.state = 0;
         table.hundredPhaseIndex = engine.phasesFor(table).findIndex((phase) => phase.state === 0);
         table.phaseEndsAt = now - 1;
-        table.hundredBankers = { task: gate };
+        table.hundredBankers = { entries: [], refunds: [], history: [[], []], order: 0, task: gate };
         const task = game.tick(ctx);
         assert.ok(task);
         assert.equal(table.hundredCycleTask, task);

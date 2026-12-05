@@ -1,11 +1,11 @@
 import type { RoomConfig } from "../../../../shared/types";
-import type { BairenRules } from "../../core/bairen-entry-types";
 import type {
+  BairenRules,
   BairenEngineHand,
   BairenEngineTable,
   BairenEngineSettings,
-} from "../../core/bairen-engine-types";
-import type { HundredHistoryRow } from "../../core/hundred-history-types";
+} from "../../core/hundred/bairen/types";
+import type { HundredHistoryRow } from "../../core/hundred/types";
 export interface HundredMahjongRank {
   cardType: number;
   points: number;

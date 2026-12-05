@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createHandler } from "../../game-server/src/create-handler";
 import { createRegistry, findConfig } from "../../game-server/src/registry";
-import { createRoomPool } from "../../game-server/src/core/room-pool";
+import { createRoomPool } from "../../game-server/src/core/room/pool";
 import zjh from "../../game-server/src/games/zjh/ZjhGame";
 import { seedRooms } from "../../cache/rpc/seed";
 import { encodeFrame, decodeFrame } from "../../game-server/src/codec";

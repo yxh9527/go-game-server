@@ -1,7 +1,7 @@
 import type {
   PanelScope,
   MemoryPlayerNotes,
-} from "../../game-server/src/core/player-panel-service-types";
+} from "../../game-server/src/core/history/player-panel-types";
 import type { PlayerNote } from "../../shared/player-panel-types";
 export function createMemoryPlayerNotes(): MemoryPlayerNotes {
   const notes = new Map<string, PlayerNote>(),

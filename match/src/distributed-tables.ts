@@ -36,7 +36,7 @@ import type {
   DistributedTournamentTablesService,
   TournamentBlindLevel,
   TournamentTableRow,
-} from "./table-service-types";
+} from "./types";
 
 const failure = (message: string, status = 503, reason?: unknown) =>
   Object.assign(new Error(message), { status, reason });

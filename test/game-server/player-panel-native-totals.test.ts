@@ -1,7 +1,7 @@
 import type { GameRuntime, RoomState, PlayerSession } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPlayerPanel } from "../../game-server/src/core/player-panel";
+import { createTestPlayerPanel } from "../fixtures/player-panel";
 import { playerPanelPersistedRecords } from "../../shared/player-panel";
 
 const types = [24, 25, 26, 27, 28, 30, 31, 32];
@@ -102,7 +102,7 @@ test("all native seat games persist only real statistical facts and omit cards, 
 test("native real profiles read lifetime counts for the exact room type while keeping recent scores on ES history", async () => {
   for (const roomType of types) {
     const { runtime, table, session, calls } = fixture(roomType),
-      panel = await createPlayerPanel(runtime);
+      panel = await createTestPlayerPanel(runtime);
     const profile = await panel.profile(session, table, 43);
     assert.equal(profile.totalHands, 25001);
     assert.equal(profile.oneWeekHands, 12);
@@ -133,7 +133,7 @@ test("native lifetime count failures and malformed counts cannot become syntheti
       action === "noteGet"
         ? {}
         : { statistics: { totalHands: total, effectiveBetHands: 0, effectiveBetHandPercent: 0 } };
-    const panel = await createPlayerPanel(runtime);
+    const panel = await createTestPlayerPanel(runtime);
     await assert.rejects(panel.profile(session, table, 43), { status: 503 });
   }
   const { runtime, table, session } = fixture(25);
@@ -141,7 +141,7 @@ test("native lifetime count failures and malformed counts cannot become syntheti
     if (action === "noteGet") return {};
     throw Object.assign(new Error("storage unavailable"), { status: 503 });
   };
-  const panel = await createPlayerPanel(runtime);
+  const panel = await createTestPlayerPanel(runtime);
   await assert.rejects(panel.profile(session, table, 43), { status: 503 });
 });
 
@@ -151,7 +151,7 @@ test("native profile total zero is a valid empty saved history", async () => {
     action === "noteGet"
       ? {}
       : { statistics: { totalHands: 0, effectiveBetHands: 0, effectiveBetHandPercent: 0 } };
-  const panel = await createPlayerPanel(runtime);
+  const panel = await createTestPlayerPanel(runtime);
   assert.equal((await panel.profile(session, table, 43)).totalHands, 0);
 });
 
@@ -171,7 +171,7 @@ test("native effective bet counts remain separate from voluntary betting and val
     const { runtime, table, session } = fixture(24);
     runtime.gateway.playerPanel = async (action) =>
       action === "noteGet" ? {} : { statistics: { totalHands: 25001, ...patch } };
-    const panel = await createPlayerPanel(runtime);
+    const panel = await createTestPlayerPanel(runtime);
     await assert.rejects(panel.profile(session, table, 43), { status: 503 });
   }
 });
@@ -180,7 +180,7 @@ test("an older backend that returns only total hands continues to serve the real
   const { runtime, table, session } = fixture(24);
   runtime.gateway.playerPanel = async (action) =>
     action === "noteGet" ? {} : { statistics: { totalHands: 10 } };
-  const panel = await createPlayerPanel(runtime),
+  const panel = await createTestPlayerPanel(runtime),
     profile = await panel.profile(session, table, 43);
   assert.equal(profile.totalHands, 10);
   assert.equal(profile.effectiveBetHands, undefined);
@@ -207,7 +207,7 @@ test("native winning hand statistics reject invalid counts and inconsistent perc
     const { runtime, table, session } = fixture(25);
     runtime.gateway.playerPanel = async (action) =>
       action === "noteGet" ? {} : { statistics: { totalHands: 25001, ...patch } };
-    const panel = await createPlayerPanel(runtime);
+    const panel = await createTestPlayerPanel(runtime);
     await assert.rejects(panel.profile(session, table, 43), { status: 503 });
   }
 });
@@ -222,7 +222,7 @@ test("net zero hands stay in the win rate denominator and zero saved results sta
     const { runtime, table, session } = fixture(25);
     runtime.gateway.playerPanel = async (action) =>
       action === "noteGet" ? {} : { statistics: { totalHands, netWinHands, winPercent } };
-    const panel = await createPlayerPanel(runtime),
+    const panel = await createTestPlayerPanel(runtime),
       profile = await panel.profile(session, table, 43);
     assert.equal(profile.netWinHands, netWinHands);
     assert.equal(profile.winPercent, winPercent);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MahjongGame } from "../../../../game-server/src/games/mahjong/MahjongGame";
-import type { MahjongIO } from "../../../../game-server/src/games/mahjong/engine-types";
+import type { MahjongIO } from "../../../../game-server/src/games/mahjong/types";
 import { OP } from "../../../../game-server/src/games/mahjong/messages";
 import * as engineModule from "../../../../game-server/src/games/mahjong/engine";
 

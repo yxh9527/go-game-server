@@ -7,7 +7,7 @@ import type {
   ControlRuntime,
   ControlHooks,
   ControlIdentity,
-} from "../../game-server/src/session-control-types";
+} from "../../game-server/src/types";
 import { createRegistry } from "../../game-server/src/registry";
 import { createGameSessionStore } from "../../shared/rpc/game-session-store";
 import type { GameRuntime } from "../../shared/types";

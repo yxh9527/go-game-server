@@ -5,7 +5,7 @@ import type {
   HundredZjhRawRoom,
   HundredZjhPayload,
 } from "./types";
-import type { BairenSettings } from "../../core/bairen-entry-types";
+import type { BairenSettings } from "../../core/hundred/bairen/types";
 export const MODES: Readonly<Record<number, HundredZjhMode>> = Object.freeze({
   1: { name: "明牌红1黑1", redCards: 1, blackCards: 1 },
   2: { name: "明牌红2黑1", redCards: 2, blackCards: 1 },
@@ -14,11 +14,13 @@ export const MODES: Readonly<Record<number, HundredZjhMode>> = Object.freeze({
   5: { name: "全暗", redCards: 0, blackCards: 0 },
 });
 
+const defaultPlayMode = 1;
 export default {
   id: "hundred-zjh",
   name: "百人金花",
   kind: "hundred" as const,
   roomTypes: [51],
+  defaultPlayMode,
   confRoomType: 51,
   defaultConfigId: 101,
   minBet: 100,
@@ -42,7 +44,7 @@ export function roomRules(
     ) as HundredZjhPayload;
   } catch {}
   const params = { ...payload, ...(payload.hundredParams || {}) };
-  const playMode = Number(row.play_mode ?? params.playMode ?? 1);
+  const playMode = Number(row.play_mode ?? params.playMode ?? defaultPlayMode);
   if (!MODES[playMode]) throw new Error("Unsupported hundred Jinhua playMode=" + playMode);
   const positive = (value: unknown, fallback: number): number =>
     Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : fallback;

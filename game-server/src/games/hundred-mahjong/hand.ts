@@ -1,16 +1,15 @@
 import type { RoomState } from "../../../../shared/types";
-import type { HundredBet } from "../../core/hundred-types";
+import { FIRST_DOT, LAST_DOT, WHITE_DRAGON as WHITE, tileRange } from "../../core/mahjong/tiles";
+import type { HundredBet } from "../../core/hundred/types";
 import type {
   HundredMahjongRank,
   HundredMahjongHand,
   HundredMahjongVisible,
   HundredMahjongTable,
 } from "./types";
-import { shuffle } from "../holdem/cards";
+import { shuffle } from "../../core/cards/deck";
 export const areaIds = Object.freeze(Array.from({ length: 11 }, (_, i) => i + 1));
-// Original atlas: 0..8 = one through nine dots, 29 = white dragon.
-export const WHITE = 29;
-export const tileIds = Object.freeze([...Array.from({ length: 9 }, (_, i) => i), WHITE]);
+export const tileIds = Object.freeze([...tileRange(FIRST_DOT, LAST_DOT), WHITE]);
 export const makeDeck = () => Array.from({ length: 40 }, (_, i) => tileIds[i % 10]);
 export function evaluate(cards: readonly number[]): HundredMahjongRank {
   if (cards.length !== 2 || cards.some((c) => !tileIds.includes(c)))

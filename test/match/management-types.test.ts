@@ -3,14 +3,15 @@ import assert from "node:assert/strict";
 import * as helpers from "../../match/src/admin-match";
 import { voidTournament } from "../../match/src/tables";
 import { terminationRequest } from "../../match/src/termination-request";
-import type { MatchLifecycleRow, MatchLifecycleResponse } from "../../match/src/lifecycle-types";
-import type { MatchPaymentEntry } from "../../match/src/registration-types";
 import type {
+  MatchLifecycleRow,
+  MatchLifecycleResponse,
+  MatchPaymentEntry,
   MatchManagementContext,
   MatchManagementState,
   MatchManagementTransaction,
   MatchManualPause,
-} from "../../match/src/management-types";
+} from "../../match/src/types";
 
 function fixture() {
   const entry = (uid: number): MatchPaymentEntry => ({

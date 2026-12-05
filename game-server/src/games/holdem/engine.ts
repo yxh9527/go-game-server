@@ -15,19 +15,21 @@ import type {
 } from "./types";
 import { debit, walletSucceeded } from "../../wallet/index";
 import { OP } from "./op";
-import { cardName, compareRank, evaluate7, makeDeck, shuffle } from "./cards";
+import { cardName, makeDeck, shuffle } from "../../core/cards/deck";
+import { compareRank, evaluate7 } from "./cards";
 import gameConfig from "./config";
 import { env } from "../../../../shared/rpc/env";
 import { REPLAY_GAME_STATE } from "./replay-state";
 import { emptyHistoryPayload } from "./history-response";
 
 import { scoreAmount, validWager, beforeWagerDeadline } from "../../core/wager";
-import { memberListSeats, publicObserver, publicSeat } from "../../core/member";
+import { memberListSeats, publicObserver, publicSeat } from "../../core/room/member";
 import { PUSH } from "../../messages";
 import * as robot from "./robot";
-import * as features from "../../core/room-features";
-import * as fair from "../../core/fair-code";
-import * as lifecycle from "../../core/room-lifecycle";
+import * as features from "../../core/room/features";
+import * as fair from "../../core/fair/fair-code";
+import * as lifecycle from "../../core/room/lifecycle";
+import { bindSeatFunding } from "../../core/seat/funding-policy";
 import { holdemRoomSettings, assertHoldemPlayable } from "../../../../shared/holdem-room";
 import { buildPots, awardPots } from "./pots";
 import { initializeCritical, nextHandRules } from "./critical";
@@ -79,12 +81,12 @@ export function createTexasTable(roomId: number, roomType: number, cfg: RoomConf
     forceShowCard: holdemRoomSettings(cfg).forceShowCard,
     playMode: holdemPlayMode(cfg, roomType),
     roomClassification: holdemRoomSettings(cfg).roomClassification,
-    betTime: gameConfig.betTime,
     dealerPos: 0,
     phase: "idle",
     startAt: 0,
     hand: null,
   });
+  bindSeatFunding(table, gameConfig.seatFunding);
   features.initializeRoomStats(table);
   initializeCritical(table);
   return table;
@@ -114,7 +116,7 @@ export function dzpkParams(table: HoldemTable) {
     gameName: table.cfg?.name || gameConfig.name,
     carryMin: table.carryMin,
     carryMax: -1,
-    betTime: table.betTime,
+    betTime: table.config.betTime,
     observed: true,
     taxType: 0,
     taxPercent: 0,
@@ -351,6 +353,9 @@ export function onShowCardReq(
   });
 }
 
+// Physical deal after the hole cards; each null is a burn card and never public.
+const boardDeal = [null, "flop", "flop", "flop", null, "turn", null, "river"] as const;
+
 export function beginHand(io: HoldemIO, table: HoldemTable) {
   if (lifecycle.isExpired(table)) return;
   // The same seats receive all round fields below before any wager.
@@ -417,7 +422,7 @@ export function beginHand(io: HoldemIO, table: HoldemTable) {
     actorUid: utg.uid,
     lastRaiseUid: bb.uid,
     acted: new Set(),
-    deadline: Date.now() + table.betTime * 1000,
+    deadline: startTime + table.config.betTime * 1000,
     smallBlindId: sb.uid,
     bigBlindId: bb.uid,
     bankerId: dealer.uid,
@@ -428,7 +433,7 @@ export function beginHand(io: HoldemIO, table: HoldemTable) {
   };
   const active = table as PlayingHoldemTable;
   features.beginHandStats(table, players);
-  fair.beginFairHand(io, table, players, 2);
+  fair.beginFairHand(io, table, players, 2, boardDeal);
   io.broadcast(PUSH.NIUNIU_CURRENT_INNING_BEGIN_INFO, {
     currentInning: table.currentInning,
     uidList: players.map((p) => p.uid),
@@ -921,11 +926,12 @@ function promptActor(io: HoldemIO, table: PlayingHoldemTable) {
     nextStreet(io, table);
     return;
   }
-  table.hand.deadline = Date.now() + table.betTime * 1000;
+  const { betTime } = table.config;
+  table.hand.deadline = Date.now() + betTime * 1000;
   robot.scheduleTurn(table, actor);
   io.broadcast(PUSH.DZPK_OPERATION_PLAYER_PUSH, {
     uid: actor.uid,
-    leftTime: table.betTime,
+    leftTime: betTime,
     buyDelayCount: 0,
     delayLeftCount: 0,
     isByDelay: false,

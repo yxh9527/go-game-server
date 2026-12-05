@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import * as protocol from "../../../game-server/src/core/seat-admission";
+import * as protocol from "../../../game-server/src/core/seat/admission";
 import type {
   SeatProtocolContext,
   SeatProtocolGame,
   SeatProtocolSession,
   SeatProtocolTable,
-} from "../../../game-server/src/core/seat-protocol-types";
+} from "../../../game-server/src/core/seat/types";
 import { PUSH, SEND } from "../../../game-server/src/messages";
 
 function fixture() {

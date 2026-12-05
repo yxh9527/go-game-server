@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHandler } from "../../game-server/src/create-handler";
-import type { HandlerRuntime } from "../../game-server/src/handler-runtime-types";
+import type { HandlerRuntime } from "../../game-server/src/types";
 import type { GameRuntime } from "../../shared/types";
 import { createRegistry, findConfig } from "../../game-server/src/registry";
 import { createWallet } from "../../game-server/src/wallet/index";

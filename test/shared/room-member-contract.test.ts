@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { RoomMember, GameRuntime } from "../../shared/types";
-import { publicSeat, publicObserver } from "../../game-server/src/core/member";
+import { publicSeat, publicObserver } from "../../game-server/src/core/room/member";
 import { createRegistry, findConfig } from "../../game-server/src/registry";
 import { createWallet, walletOf } from "../../game-server/src/wallet/index";
 import { createHandler } from "../../game-server/src/create-handler";

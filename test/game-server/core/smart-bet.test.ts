@@ -2,15 +2,16 @@ import type { BaccaratTable } from "../../../game-server/src/games/baccarat/type
 import type { GameRuntime, PlayerSession, RoomState } from "../../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createSmartBet } from "../../../game-server/src/core/smart-bet";
+import { createSmartBet } from "../../../game-server/src/core/hundred/smart-bet";
 import { createRegistry } from "../../../game-server/src/registry";
 import { BaccaratGame } from "../../../game-server/src/games/baccarat/BaccaratGame";
+import { DragonTigerGame } from "../../../game-server/src/games/dragon-tiger/DragonTigerGame";
 import { createAuthoritativeWallet } from "../../../game-server/src/wallet/authoritative";
 import { seatFinanceAuthority } from "../../fixtures/seat-finance-authority";
 import { createRoundFinance } from "../../../game-server/src/wallet/round-finance";
 import { createGameRouteIndex } from "../../../shared/rpc/game-routes";
-import { installUserCenter } from "../../../game-server/src/core/user-center";
-import * as smartBetModule from "../../../game-server/src/core/smart-bet";
+import { installUserCenter } from "../../../game-server/src/core/history/user-center";
+import * as smartBetModule from "../../../game-server/src/core/hundred/smart-bet";
 
 function storage() {
   const tasks = new Map();
@@ -281,6 +282,29 @@ test("another game instance queries and stops the owner task without marking it 
   );
   assert.equal(owner.table.smartTasks.size, 0);
   assert.equal(other.authority.calls.length, 0);
+});
+
+test("a release without smart betting can close an owner's durable task without permitting new bets", async () => {
+  const shared = storage(), owner = await fixture(shared), restarted = await fixture(shared);
+  const { taskId } = await owner.smart.command(owner.user, owner.request);
+  await owner.wallet.run(() => owner.smart.tick(owner.table), owner.runtime);
+  await owner.smart.flush();
+  const smart = createSmartBet(restarted.runtime, () => ({ id: restarted.game.id }), () => restarted.io);
+  const key = { roomType: 58, taskId };
+  await assert.rejects(smart.command(owner.user, { ...owner.request, requestId: "disabled" }), { status: 400 });
+  const foreign = { ...owner.user, agentId: owner.user.agentId + 1 };
+  assert.deepEqual((await smart.command(foreign, { ...key, action: "list" })).myTasks, []);
+  await assert.rejects(smart.command(foreign, { ...key, action: "stop" }), { status: 404 });
+  assert.equal((await smart.command(owner.user, { ...key, action: "detail" })).taskDetail.taskId, taskId);
+  await smart.command(owner.user, { ...key, action: "stop" });
+  await assert.rejects(smart.command(owner.user, { ...key, action: "resolve" }), /尚未确认/);
+  shared.tasks.get(taskId).confirmedNet = 100;
+  const result = await smart.command(owner.user, { ...key, action: "resolve" });
+  assert.equal(result.taskDetail.completedCount, 1);
+  assert.equal((await smart.command(owner.user, { ...key, action: "list" })).myTasks[0].status, "stopped");
+  await smart.command(owner.user, { ...key, action: "delete" });
+  assert.deepEqual((await smart.command(owner.user, { ...key, action: "list" })).myTasks, []);
+  assert.equal(restarted.authority.calls.length, 0);
 });
 
 test("pending remote stop preserves owner identity and does not repeat an accepted wager", async () => {
@@ -726,4 +750,12 @@ test("cleanup reconfirms older stopped records before expiry and prunes at most 
   await f.smart.flush();
   assert.equal(f.runtime.smartBetState.tasks.size, 0);
   assert.equal(f.table.smartTasks.size, 0);
+});
+
+test("fixed strategy admits the dragon-tiger no-tie area without exposing it on baccarat", () => {
+  const dragonTiger = new DragonTigerGame(), baccarat = new BaccaratGame();
+  const dragonTable = dragonTiger.createTable(59010000, 59, { play_mode: 0 });
+  const baccaratTable = baccarat.createTable(58010000, 58, { play_mode: 0 });
+  assert.equal(dragonTiger.smartBet.allows(dragonTable, 15, 100), true);
+  assert.equal(baccarat.smartBet.allows(baccaratTable, 15, 100), false);
 });

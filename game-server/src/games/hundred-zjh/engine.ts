@@ -1,4 +1,4 @@
-import { createBairenEngine } from "../../core/bairen-engine";
+import { createBairenEngine } from "../../core/hundred/bairen/engine";
 import adapter from "./hand";
 export const {
   PHASE,

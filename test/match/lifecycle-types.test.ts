@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as helpers from "../../match/src/tables";
-import type { MatchPaymentEntry } from "../../match/src/registration-types";
 import type {
+  MatchPaymentEntry,
   MatchLifecycleRow,
   MatchLifecycleState,
   MatchLifecycleRuntime,
@@ -13,7 +13,7 @@ import type {
   MatchTableRequestContext,
   MatchStartTables,
   MatchTableOperation,
-} from "../../match/src/lifecycle-types";
+} from "../../match/src/types";
 
 function fixture() {
   const entry = (uid: number): MatchPaymentEntry => ({

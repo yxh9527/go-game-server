@@ -6,8 +6,8 @@ import type {
   CashObservation,
   AuthorityRuntime,
   AuthorityTable,
-} from "../../../game-server/src/wallet/authority-types";
-import type { WalletSession } from "../../../game-server/src/wallet/types";
+  WalletSession,
+} from "../../../game-server/src/wallet/types";
 
 test("a callback retaining a completed transaction context cannot stage a later monetary operation", async () => {
   const stored: CashObservation = { balance: 1000, revision: 0, carry: null, ttlMs: 0 };

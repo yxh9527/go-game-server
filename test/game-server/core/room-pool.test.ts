@@ -4,9 +4,9 @@ import test from "node:test";
 import { createRegistry } from "../../../game-server/src/registry";
 import { HoldemGame } from "../../../game-server/src/games/holdem/HoldemGame";
 import { ZjhGame } from "../../../game-server/src/games/zjh/ZjhGame";
-import * as roomPoolModule from "../../../game-server/src/core/room-pool";
-import { createRoomPool } from "../../../game-server/src/core/room-pool";
-import { ROOM_LIFETIME_MS, capacitySnapshot, expansionCount, initializeLifetime, isExpired } from "../../../game-server/src/core/room-lifecycle";
+import * as roomPoolModule from "../../../game-server/src/core/room/pool";
+import { createRoomPool } from "../../../game-server/src/core/room/pool";
+import { ROOM_LIFETIME_MS, capacitySnapshot, expansionCount, initializeLifetime, isExpired } from "../../../game-server/src/core/room/lifecycle";
 
 function fixture() {
   const registry = createRegistry();

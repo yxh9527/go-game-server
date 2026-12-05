@@ -10,8 +10,8 @@ import type {
   HundredSubscriptionSession,
   HundredSubscriptionGame,
   HundredSubscriptionGameLookup,
-} from "../../../game-server/src/core/hundred-subscription-types";
-import * as hundredSubscriptionsModule from "../../../game-server/src/core/hundred-subscriptions";
+} from "../../../game-server/src/core/hundred/types";
+import * as hundredSubscriptionsModule from "../../../game-server/src/core/hundred/subscriptions";
 
 
 test("typed subscriptions preserve independent panel contexts, the selected room and unsettled bets across replacement", async () => {
@@ -48,7 +48,7 @@ test("typed subscriptions preserve independent panel contexts, the selected room
     type === 58 ? (game as unknown as HundredSubscriptionGame) : null;
   const ioFor = (_table: RoomState) => io;
   {
-    const old = (hundredSubscriptionsModule) as typeof import("../../../game-server/src/core/hundred-subscriptions");
+    const old = (hundredSubscriptionsModule) as typeof import("../../../game-server/src/core/hundred/subscriptions");
     const control = old.createHundredSubscriptions(runtime, gameOf, ioFor, () => {});
     const rooms = control.rooms(session, { roomType: 58 });
     assert.equal(rooms.length, 5);
@@ -116,7 +116,7 @@ test("typed room discovery maps legacy duplicates onto the original active game 
     deck = table.deck,
     bets = table.playerBets;
   {
-    const old = (hundredSubscriptionsModule) as typeof import("../../../game-server/src/core/hundred-subscriptions");
+    const old = (hundredSubscriptionsModule) as typeof import("../../../game-server/src/core/hundred/subscriptions");
     const first = old.configuredHundredRooms(runtime, game, { agentId: 7 });
     assert.equal(first.filter((room) => room.playMode === 0).length, 1);
     assert.equal(

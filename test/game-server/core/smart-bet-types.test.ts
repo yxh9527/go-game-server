@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createSmartBet } from "../../../game-server/src/core/smart-bet";
+import { createSmartBet } from "../../../game-server/src/core/hundred/smart-bet";
 import type {
   SmartRuntime,
   SmartTable,
@@ -10,10 +10,10 @@ import type {
   SmartProjection,
   SmartRpcResults,
   SmartGateway,
-} from "../../../game-server/src/core/smart-bet-types";
+} from "../../../game-server/src/core/hundred/smart-bet-types";
 import type { GameRuntime, RoomState } from "../../../shared/types";
 import { createRegistry } from "../../../game-server/src/registry";
-import * as smartBetModule from "../../../game-server/src/core/smart-bet";
+import * as smartBetModule from "../../../game-server/src/core/hundred/smart-bet";
 
 const deferred = () => {
   let resolve!: () => void;
@@ -73,12 +73,15 @@ function fixture(prod = false) {
   };
   const game: SmartGame = {
     id: "baccarat",
-    betState: () => 2,
-    betOptions: () => ({ minBet: 1, maxBet: 1000, areas: [{ areaId: 1 }] }),
-    placeBet(ctx) {
-      bets++;
-      ctx.send(0, { code: 0 });
-      return true;
+    smartBet: {
+      strategy: "FIXED",
+      allows: (_table, area, amount) => area === 1 && amount >= 1 && amount <= 1000,
+      isOpen: (table) => table.state === 2,
+      place(ctx) {
+        bets++;
+        ctx.send(0, { code: 0 });
+        return true;
+      },
     },
   };
   const user = { agentId: 7, userId: 42, currency: "CNY" },
@@ -94,7 +97,7 @@ function fixture(prod = false) {
     };
   const smart = createSmartBet(
     runtime,
-    () => game,
+    (roomType) => roomType === table.roomType ? game : null,
     () => ({}),
   );
   return {
@@ -191,7 +194,7 @@ test("smart-bet controllers share an in-flight save and reject a stale acknowled
     } as SmartRpcResults[A];
   };
   try {
-    const old: typeof import("../../../game-server/src/core/smart-bet") = smartBetModule,
+    const old: typeof import("../../../game-server/src/core/hundred/smart-bet") = smartBetModule,
       first = old.createSmartBet(
         f.runtime,
         () => f.game,
@@ -214,7 +217,7 @@ test("smart-bet controllers share an in-flight save and reject a stale acknowled
     };
     const newer = structuredClone(task);
     owner.pending.set(task.taskId, newer);
-    const next: typeof import("../../../game-server/src/core/smart-bet") = smartBetModule,
+    const next: typeof import("../../../game-server/src/core/hundred/smart-bet") = smartBetModule,
       second = next.createSmartBet(
         f.runtime,
         () => f.game,
@@ -247,7 +250,7 @@ test("task stop after one accepted wager waits for its settlement and replacemen
   assert.equal(f.bets, 1);
   assert.equal(task.pendingInning, 1);
   {
-    const module: typeof import("../../../game-server/src/core/smart-bet") = smartBetModule,
+    const module: typeof import("../../../game-server/src/core/hundred/smart-bet") = smartBetModule,
       next = module.createSmartBet(
         f.runtime,
         () => f.game,
@@ -275,4 +278,35 @@ test("task stop after one accepted wager waits for its settlement and replacemen
     assert.equal(f.bets, 1);
     assert.equal(f.state().tasks.get(task.taskId), task);
   }
+});
+
+test("the bound release decides task eligibility and wagers, not the active catalog entry", async () => {
+  const f = fixture();
+  const roomType = 90;
+  f.table.roomType = roomType;
+  for (const session of f.registry.sessions.values()) {
+    session.inRoom = false;
+    session.hundredInRoom = true;
+  }
+  const request = { ...f.request, roomType };
+  const disabled: SmartGame = { id: f.game.id };
+  let active = disabled, bound = f.game;
+  const smart = createSmartBet(
+    f.runtime,
+    (type, table) => type !== roomType ? null : table === f.table ? bound : active,
+    () => ({}),
+  );
+  const { taskId } = await smart.command(f.user, request);
+  assert.equal((await smart.command(f.user, { action: "list", roomType })).myTasks?.[0]?.taskId, taskId);
+  await smart.tick(f.table as RoomState);
+  assert.equal(f.bets, 1);
+  f.table.recordUserCenter!([{ uid: f.user.userId, score: -100 }], { inning: 1 });
+  await smart.flush();
+  f.table.inning++;
+  active = f.game;
+  bound = disabled;
+  await smart.tick(f.table as RoomState);
+  assert.equal(f.bets, 1);
+  assert.equal(f.state().tasks.get(taskId!)?.stopReason, "WAGER_REJECTED");
+  await assert.rejects(smart.command(f.user, { ...request, requestId: "next" }), { status: 400 });
 });

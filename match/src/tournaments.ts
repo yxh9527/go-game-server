@@ -8,38 +8,33 @@ import type {
   MatchSaveScheduleContext,
   MatchTickContext,
   MatchScheduleInput,
-} from "./orchestration-types";
-import type { MatchAwardContext } from "./award-types";
-import type { MatchCheckpointContext } from "./checkpoint-types";
-import type { MatchManagementContext, MatchManagementActor } from "./management-types";
-import type {
+  MatchAwardContext,
+  MatchCheckpointContext,
+  MatchManagementContext,
+  MatchManagementActor,
   MatchLifecycleRow,
   MatchLifecycleState,
   MatchLifecycleRuntime,
   MatchLifecycleResponse,
   MatchTableOperation,
-} from "./lifecycle-types";
-import type { TournamentTermination } from "../../shared/tournament-projection-types";
-import type {
   MatchRegistrationUser,
   MatchPaymentEntry,
   MatchRegistrationRow,
   MatchRegistrationState,
   MatchRegistrationTransaction,
   MatchPaymentAuthority,
-} from "./registration-types";
-import type {
   MatchMainRuntime,
   MatchIdentifyInput,
   MatchHistoryInput,
-} from "./tournament-service-types";
+  MatchLifecycleError,
+} from "./types";
+import type { TournamentTermination } from "../../shared/tournament-projection-types";
 import type {
   UserCenterSource,
   UserCenterMatchRow,
   TournamentDisplayState,
   UserCenterQuery,
 } from "../../shared/user-center-types";
-import type { MatchLifecycleError } from "./lifecycle-types";
 
 export async function createTournaments(
   rawRuntime: GameRuntime,

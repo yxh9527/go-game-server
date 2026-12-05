@@ -1,4 +1,4 @@
-import type { GameBootRuntime, GameBootHandler, GameBootError } from "./boot-types";
+import type { GameBootRuntime, GameBootHandler, GameBootError } from "./types";
 import type { RoomState } from "../../shared/types";
 import http from "node:http";
 import { initializeImportEx } from "../../shared/install-import-ex";

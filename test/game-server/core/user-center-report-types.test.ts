@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRegistry } from "../../../game-server/src/registry";
-import { installUserCenter } from "../../../game-server/src/core/user-center";
+import { installUserCenter } from "../../../game-server/src/core/history/user-center";
 import type { GameRuntime } from "../../../shared/types";
 import type {
   ReportRuntime,
   ReportTable,
   UserCenterReport,
-} from "../../../game-server/src/core/user-center-report-types";
+} from "../../../game-server/src/core/history/user-center-report-types";
 
 test("reports added during an unconfirmed write keep their own batch and never retry the failed original batch", async () => {
   let release!: (receipt: { durable: boolean; stored: number }) => void;

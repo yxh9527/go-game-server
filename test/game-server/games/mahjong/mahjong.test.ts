@@ -1,5 +1,5 @@
 import { legacyMahjongTable } from "../../../fixtures/mahjong-entry";
-import type { SeatTickGame } from "../../../../game-server/src/core/seat-tick-types";
+import type { SeatTickGame } from "../../../../game-server/src/core/seat/types";
 // The shared robot loop still uses a common table view at this test boundary.
 import type { PlayerSession } from "../../../../shared/types";
 import test from "node:test";
@@ -14,9 +14,9 @@ import { OP, PROTOCOL } from "../../../../game-server/src/games/mahjong/messages
 import { seedRooms } from "../../../../cache/rpc/seed";
 import { createRoomLogic } from "../../../../hall/src/rooms";
 import * as decode from "../../../../hall/src/decode";
-import { ranking } from "../../../../game-server/src/core/room-features";
-import { fairCodeDetail } from "../../../../game-server/src/core/fair-code";
-import { tickRoom } from "../../../../game-server/src/core/robot";
+import { ranking } from "../../../../game-server/src/core/room/features";
+import { fairCodeDetail } from "../../../../game-server/src/core/fair/fair-code";
+import { tickRoom } from "../../../../game-server/src/core/robot/robot";
 import { createRegistry } from "../../../../game-server/src/registry";
 import { createHandler } from "../../../../game-server/src/create-handler";
 

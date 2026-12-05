@@ -9,7 +9,7 @@ import { SEND, PUSH } from "../../game-server/src/messages";
 import { HoldemGame } from "../../game-server/src/games/holdem/HoldemGame";
 import { beginHand } from "../../game-server/src/games/holdem/engine";
 import { OP } from "../../game-server/src/games/holdem/op";
-import { ROOM_LIFETIME_MS } from "../../game-server/src/core/room-lifecycle";
+import { ROOM_LIFETIME_MS } from "../../game-server/src/core/room/lifecycle";
 import { ZjhGame } from "../../game-server/src/games/zjh/ZjhGame";
 import { beginHand as beginZjhHand } from "../../game-server/src/games/zjh/engine";
 import { ZJH_OP, ZJH_PUSH, ZJH_SEND } from "../../game-server/src/games/zjh/messages";

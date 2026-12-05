@@ -7,13 +7,13 @@ import type {
   TournamentHistoryResponse,
   HallCenterHistoryResponse,
   HallCenterProfileResponse,
-} from "./user-center-types";
+  HallPoolRuntime,
+} from "./types";
 import type { HistoryKind } from "../../shared/history-types";
 import type { UserCenterSource } from "../../shared/user-center-types";
-import type { HallPoolRuntime } from "./room-pool-types";
 import { requestRoomPool } from "./room-pool";
 import { projectUserCenter } from "../../shared/user-center";
-import { userInfoOf } from "../../game-server/src/core/member";
+import { userInfoOf } from "../../game-server/src/core/room/member";
 import { queryHistory } from "../../shared/history-query";
 
 const failure = (code: number, message: string) => Object.assign(new Error(message), { code });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { emptySeat, memberListSeats, publicObserver, publicSeat, userInfoOf } from "../../../game-server/src/core/member";
+import { emptySeat, memberListSeats, publicObserver, publicSeat, userInfoOf } from "../../../game-server/src/core/room/member";
 
 test("publicSeat nests uid under userInfo", () => {
   const seat = publicSeat({ uid: 10001, name: "dev", pos: 0, point: 2000, state: 1 });

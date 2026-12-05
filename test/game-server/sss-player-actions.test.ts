@@ -7,8 +7,8 @@ import {
 } from "../../shared/native-player-actions";
 import { playerPanelPersistedRecords, playerPanelStatistics } from "../../shared/player-panel";
 import { createRegistry } from "../../game-server/src/registry";
-import { installUserCenter } from "../../game-server/src/core/user-center";
-import { createPlayerPanel } from "../../game-server/src/core/player-panel";
+import { installUserCenter } from "../../game-server/src/core/history/user-center";
+import { createTestPlayerPanel } from "../fixtures/player-panel";
 import * as sssModule from "../../game-server/src/games/sss/index";
 import * as engineModule from "../../game-server/src/games/sss/engine";
 
@@ -149,7 +149,7 @@ test("production SSS profiles validate counts and preserve unknown legacy propor
     extendedArrangementHands: 1,
   };
   let stats = valid;
-  const panel = await createPlayerPanel({
+  const panel = await createTestPlayerPanel({
     env: "prod",
     registry,
     gateway: {

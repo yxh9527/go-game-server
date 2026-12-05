@@ -14,7 +14,7 @@ import type {
   ZjhHistoryDetail,
 } from "./types";
 import type { GameSend } from "../../core/game-types";
-import { makeDeck, shuffle } from "../holdem/cards";
+import { makeDeck, shuffle } from "../../core/cards/deck";
 import { env } from "../../../../shared/rpc/env";
 
 import { scoreAmount, validWager, beforeWagerDeadline } from "../../core/wager";
@@ -22,11 +22,11 @@ import gameConfig, { roomRules } from "./config";
 import { compareWithSuit as compare3, evaluate3 } from "./hand";
 import { ZJH_OP as OP, ZJH_PUSH as MSG } from "./messages";
 import { PUSH } from "../../messages";
-import { userInfoOf, memberListSeats } from "../../core/member";
+import { userInfoOf, memberListSeats } from "../../core/room/member";
 import * as robot from "./robot";
-import * as features from "../../core/room-features";
-import * as fair from "../../core/fair-code";
-import * as lifecycle from "../../core/room-lifecycle";
+import * as features from "../../core/room/features";
+import * as fair from "../../core/fair/fair-code";
+import * as lifecycle from "../../core/room/lifecycle";
 import { awardPots } from "../holdem/pots";
 const history = env.isDev
   ? ((await import("../../../../cache/zjh/history")) as unknown as ZjhHistoryAdapter)

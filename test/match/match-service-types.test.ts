@@ -7,7 +7,7 @@ import type {
   MatchServiceRow,
   MatchTemplateRuntime,
   MatchTemplateStore,
-} from "../../match/src/services/match-types";
+} from "../../match/src/types";
 
 function fixture() {
   const rows = new Map<number, MatchServiceRow>(),

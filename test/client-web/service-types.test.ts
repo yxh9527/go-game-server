@@ -9,7 +9,7 @@ import type {
   ClientServiceConfig,
   ClientLanguageModule,
   ClientScriptAdapter,
-} from "../../client-web/src/service-types";
+} from "../../client-web/src/types";
 import * as actualScratchAdapter from "../../client-web/src/scratch-multi-response";
 
 test("client service contracts constrain worker settings, HTTP entry modules and string resource adapters", () => {

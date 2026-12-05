@@ -10,15 +10,18 @@ import type {
 } from "./types";
 import type { GameTask } from "../../core/game-types";
 import type { RoomConfig, PlayerSession } from "../../../../shared/types";
-import { SeatGame } from "../../core/SeatGame";
+import { SeatGame } from "../../core/seat/SeatGame";
+import { playerPanel } from "./player-panel";
 import config, { roomRules } from "./config";
 import { SEND, PUSH } from "./messages";
 import * as engine from "./engine";
-import { queryNativeHistory } from "../../core/game-history";
+import { nativeHistory } from "./history";
 import * as casino from "./casino";
 import * as banker from "./banker";
-import * as features from "../../core/room-features";
+import * as features from "../../core/room/features";
 export class BlackjackGame extends SeatGame<BlackjackTable> {
+  readonly playerPanel = playerPanel;
+  readonly nativeHistory = nativeHistory;
   declare config: typeof config;
   // Keep the shared factory and describe its initialized concrete result.
   declare createTable: (
@@ -241,7 +244,7 @@ export class BlackjackGame extends SeatGame<BlackjackTable> {
     }
     if (id === SEND.HISTORY) {
       if (ctx.runtime?.env === "prod")
-        return queryNativeHistory(ctx, body).then((data: unknown) => {
+        return this.nativeHistory.query(ctx, body).then((data) => {
           ctx.send(PUSH.HISTORY, data);
           return true;
         });

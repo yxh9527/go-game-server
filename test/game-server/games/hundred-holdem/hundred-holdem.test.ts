@@ -1,5 +1,5 @@
 import type { PlayerSession, GameRuntime } from "../../../../shared/types";
-import type { BairenSession } from "../../../../game-server/src/core/bairen-entry-types";
+import type { BairenSession } from "../../../../game-server/src/core/hundred/bairen/types";
 import type { HundredHoldemVisible } from "../../../../game-server/src/games/hundred-holdem/types";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -599,7 +599,8 @@ test("exiting after a bet preserves its owner until the hand is settled", async 
     engine.acceptBet(f.ctx, { roomType: 50, params: [{ areaId: 1, total: 100 }] }),
     true,
   );
-  assert.equal(f.game.removeViewer(f.table, f.session), true);
+  f.game.onLeave(f.ctx);
+  assert.equal(f.table.visitors.has(f.session.userId), false);
   assert.equal(f.table.playerSessions.get(11), f.session);
   await engine.settleRound(f.ctx);
   assert.equal(f.session.wallet, 10191, "return the stake and actual profit after exit");

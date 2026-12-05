@@ -11,12 +11,13 @@ import { createHandler } from "../../game-server/src/create-handler";
 import { createApp } from "../../hall/src/create-app";
 import { createRegistry, findConfig } from "../../game-server/src/registry";
 import { createWallet } from "../../game-server/src/wallet/index";
-import { installUserCenter } from "../../game-server/src/core/user-center";
+import { installUserCenter } from "../../game-server/src/core/history/user-center";
 import { seedRooms } from "../../cache/rpc/seed";
 import { encodeFrame, decodeFrame } from "../../game-server/src/codec";
 import scratch from "../../game-server/src/games/ggl-mjhl/index";
 import { createScratchTickets } from "../../cache/game-server/scratch-tickets";
-import { legacyUserCenterRecords } from "../../cache/game-server/user-center";
+import { bindRoomGame } from "../../game-server/src/game-release";
+import zjh from "../../game-server/src/games/zjh/index";
 
 function nativeAPI(file, id, api): any {
   const root = { webpackChunk_N_E: [] };
@@ -297,75 +298,6 @@ test("real settled holdem hand appears through native battle and fund requests",
   assert.equal(spoof.msgCode, 403);
 });
 
-test("older display records hydrate from replay without changing balance or time", () => {
-  const registry = createRegistry(),
-    runtime: GameRuntime = { env: "dev", registry, wallet: {}, log: { error() {} } };
-  const center = installUserCenter(runtime, legacyUserCenterRecords);
-  const table: RoomState = { gameId: "holdem", roomType: 19, roomId: 19, agentId: 7, history: [] };
-  registry.setTable(19, table, 7, "holdem");
-  const base = {
-    id: "existing",
-    userId: 42,
-    agentId: 7,
-    currency: "CNY",
-    gameId: "holdem",
-    roomType: 19,
-    roomId: 19,
-    inning: 1,
-    endedAt: 1800000000000,
-    net: -10,
-    balance: 990,
-    detail: { firstGameList: [] },
-  };
-  runtime.userCenterState.records.set(base.id, base);
-  table.history.push({
-    currentInningNum: 1,
-    firstGameList: [
-      {
-        uid: 42,
-        score: -10,
-        cards: [0, 12, 5, 6, 7],
-        handPais: [0, 12],
-        showCards: [-1, -1],
-        commonPoker: [5, 6, 7],
-        operateList: [{ gameState: 4, operate: 6, cards: [0, 12, 5, 6, 7] }],
-      },
-      {
-        uid: 43,
-        score: 10,
-        cards: [30, 31, 5, 6, 7],
-        handPais: [30, 31],
-        showCards: [-1, 31],
-        commonPoker: [5, 6, 7],
-        operateList: [{ gameState: 4, operate: 7, cards: [30, 31, 5, 6, 7] }],
-      },
-    ],
-  });
-  const result = center.query({ userId: 42, agentId: 7, currency: "CNY" }).records[0];
-  assert.equal(result.endedAt, base.endedAt);
-  assert.equal(result.balance, 990);
-  assert.equal(runtime.userCenterState.records.get(base.id), base);
-  assert.deepEqual(result.detail.ownCards, [0, 12]);
-  assert.deepEqual(result.detail.commonCards, [5, 6, 7]);
-  assert.deepEqual(result.detail.winCards, [-1, 31]);
-  const players = result.detail.firstGameList as (UserCenterPlayer & {
-    operateList: { cards?: unknown }[];
-  })[];
-  const opponent = players.find((p) => p.uid === 43);
-  assert.ok(opponent);
-  assert.deepEqual(opponent.handPais, [-1, 31]);
-  assert.equal(opponent.operateList[0].cards, undefined);
-  table.history.push({
-    currentInningNum: 2,
-    firstGameList: [{ uid: 42, score: 10, cards: [1, 2], commonPoker: [] }],
-  });
-  assert.equal(
-    center.query({ userId: 42, agentId: 7, currency: "CNY" }).records.length,
-    1,
-    "undated old history must not receive a fabricated settlement time",
-  );
-});
-
 test("display projections follow commit and never expose opponent account balances", () => {
   const registry = createRegistry(),
     deliveries = [],
@@ -426,7 +358,7 @@ test("new golden-flower settlements retain all three summary cards and mask an u
       ],
     },
   };
-  runtime.registry.setTable(table.roomId, table, 7, table.gameId);
+  runtime.registry.setTable(table.roomId, bindRoomGame(table, zjh), 7, table.gameId);
   table.recordUserCenter([
     { uid: 42, score: -10, xiaZhuData: 10, showCards: [-1, -1, -1] },
     { uid: 43, score: 10, xiaZhuData: 10, isWin: true, showCards: [-1, -1, 23] },

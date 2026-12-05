@@ -3,8 +3,8 @@ import test from "node:test";
 import { BaccaratGame } from "../../../game-server/src/games/baccarat/BaccaratGame";
 import type { TableIO } from "../../../game-server/src/core/game-types";
 import type { WalletSession } from "../../../game-server/src/wallet/types";
-import type { HundredBankerResult } from "../../../game-server/src/core/hundred-banker-types";
-import * as hundredBankerModule from "../../../game-server/src/core/hundred-banker";
+import type { HundredBankerResult } from "../../../game-server/src/core/hundred/card-shoe/types";
+import * as hundredBankerModule from "../../../game-server/src/core/hundred/banker";
 
 const groups = [
   [1, 2, 3, 9],
@@ -50,7 +50,7 @@ test("typed banker retains its funding wait and dual-region responsibility acros
   };
   const ctx = { table, session, io, send() {} };
   try {
-    const old = (hundredBankerModule) as typeof import("../../../game-server/src/core/hundred-banker");
+    const old = (hundredBankerModule) as typeof import("../../../game-server/src/core/hundred/banker");
     old.request(ctx, 6133, { bankerType: 1, amount: 10000, maxWinLoseAmount: 10000 }, groups);
     old.request(ctx, 6133, { bankerType: 2, amount: 20000, maxWinLoseAmount: 20000 }, groups);
     const state = table.hundredBankers!,
@@ -147,7 +147,7 @@ test("typed banker preserves an already credited refund while reconnecting and r
   };
   const ctx = { table, session, io, send() {} };
   try {
-    const old = (hundredBankerModule) as typeof import("../../../game-server/src/core/hundred-banker");
+    const old = (hundredBankerModule) as typeof import("../../../game-server/src/core/hundred/banker");
     old.request(ctx, 6133, { bankerType: 1, amount: 20000, maxWinLoseAmount: 20000 }, groups);
     old.request(
       { ...ctx, session: other },

@@ -122,7 +122,7 @@ if (process.argv.includes("--json")) {
     "- 游戏服 user-center-report-types/user-center 已纳入 strict，报告输入、会话/成员、带入归属、原记录与待写 Map、批次回执、写入 Promise、查询和注册钩子使用具体类型，入口热导入连接实际实现。仍复用原 host/注册表/钱包交付队列，失败报告只记日志且不重投，比赛逐手报告保持关闭；RPC 注入及跨玩法附加详情仍属迁移边界。",
     "- shared/native-history-types 与游戏服 core/game-history 已纳入 strict，9 处热导入连接实际采集/查询导出，删除 NativeReportCapture 手写边界。玩家、事件、原生快照、查询上下文、局号补查及百人详情使用具体类型；额外玩法字段保持 unknown。外部记录字段沿原提供方合同解释，未把身份过滤视为完整 JSON 校验。",
     "- shared/native-history-snapshot、game-history-detail-types 和 game-history-detail 已纳入 strict，2 处热导入连接快照/详情实际导出并删除 NativeSnapshotExports。JSON 解析返回 unknown，旧字段在原存储合同边界解释，递归遮罩只复制并替换原私牌别名；已保存快照保留原对象，缺少比较/庄家原文的旧记录不补造完整过程。远端记录内容、其他开发历史适配及各玩法引擎仍待迁移。",
-    "- cache/game-server/history-types、user-center 和 player-panel 已纳入 strict；旧房间记录、已保存报告、动作和百人个人投注使用真实字段，LegacyReportExports/DevelopmentPanelExports 由实现类型测试对照。原缺省币种和无日期手数在返回类型中保留，无日期记录不计近期统计；原私牌显示由所有者/公开牌规则处理。生产仍只按 dev 分支加载并完整剔除 cache，host 和旧结算附加字段保留受信边界。",
+    "- cache/game-server/history-types 和 player-panel 已纳入 strict；无日期手数不计近期统计，私牌显示由所有者和公开牌规则处理。用户中心只查询结算时产生的报告，不从旧房间历史补造战绩。",
     "- 德州 types、engine、robot、critical、config、history-response 及 shared/holdem-room 已纳入 strict，6 处原动态引擎热导入连接实际模块。HoldemTable/Hand/Seat/Player、回放动作、结算、下注请求和机器人估算缓存进入实现；普通、临界底注和必推流程仍使用原座位/手牌对象。已初始化手牌边界及足够牌数时的评估仍有局部非空断言，旧夹具专用构造不进入生产；SeatGame 和比赛状态边界仍待继续迁移。",
     "- holdem/entry-types 与 HoldemGame 已纳入 strict，入口/索引热导入连接实际导出。配置、具体桌型、消息字段、游戏上下文、比赛展示/复活计数/休息时钟视图均进入实现。版本化基类继承的类型收紧见下；盲注展示使用显式调用接口并对照实际导出，不代表比赛编排内部已完成迁移。开发回放和生产查询继续沿原入口，不重启常驻服务。",
     "- SeatGame 的结算后及部分带出队列已实际移入 seat-admission-types/seat-admission 并纳入 strict。SeatCashMember/Session、退款账本、credited/persisted/removed 标记和原 Promise 使用具体类型；基类通过实际模块导出调用，账本/任务仍归原房间。辅助模块加入可回收版本化房间模块，未引入新资金身份；旧上下文/虚方法委派仍是兼容边界，不能算作整个基类完成迁移。",

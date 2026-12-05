@@ -1,1 +1,1 @@
-export { record, list, detail } from "../../core/hundred-card-history";
+export { record, list, detail } from "../../core/hundred/card-shoe/history";

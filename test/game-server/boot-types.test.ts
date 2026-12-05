@@ -18,7 +18,7 @@ import type {
   GameBootRuntime,
   GameBootHandler,
   GameHandlerExports,
-} from "../../game-server/src/boot-types";
+} from "../../game-server/src/types";
 import type { FaultOptions } from "../../shared/game-server-routing-types";
 import type { acquireGameServerLease } from "../../shared/game-server-routing";
 

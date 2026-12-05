@@ -3,15 +3,15 @@ import assert from "node:assert/strict";
 import { processTournamentCheckpoint } from "../../match/src/tables";
 import { tournamentEliminationOrder } from "../../shared/tournament-ranking";
 import { isTournamentParticipant } from "../../shared/tournament-snapshot";
-import type { MatchPaymentEntry } from "../../match/src/registration-types";
 import type {
+  MatchPaymentEntry,
   MatchCheckpoint,
   MatchCheckpointContext,
   MatchCheckpointResponse,
   MatchCheckpointRow,
   MatchCheckpointState,
   MatchCheckpointTransaction,
-} from "../../match/src/checkpoint-types";
+} from "../../match/src/types";
 
 function entry(userId: number, points: number): MatchPaymentEntry {
   return {

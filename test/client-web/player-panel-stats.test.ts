@@ -19,7 +19,7 @@ import type {
   NativeAvatarTarget,
   NativePanelRateKey,
   NativePanelCountKey,
-} from "../../client-web/src/player-panel-types";
+} from "../../client-web/src/types";
 
 const data = {
   playerId: 42,

@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { legacyUserCenterRecords } from "../../../cache/game-server/user-center";
 import { localPlayerPanelRecords } from "../../../cache/game-server/player-panel";
 import { playerPanelStatistics, publicPlayerHand } from "../../../shared/player-panel";
 import type {
   DevelopmentHistoryRuntime,
   DevelopmentHistoryTable,
 } from "../../../cache/game-server/history-types";
-import type { UserCenterReport } from "../../../game-server/src/core/user-center-report-types";
+import type { UserCenterReport } from "../../../game-server/src/core/history/user-center-report-types";
 import type { PanelHandRecord } from "../../../shared/player-panel-types";
 
 function fixture() {
@@ -79,28 +78,6 @@ function fixture() {
   return { runtime, table, saved, records };
 }
 
-test("legacy user-center uses only original settlement dates and masks opponent holes without synthesizing balances", () => {
-  const { runtime, table, saved, records } = fixture(),
-    original = structuredClone(table);
-  const output = legacyUserCenterRecords(runtime, { userId: 42, agentId: 7 });
-  assert.equal(output.length, 1);
-  assert.equal(output[0].endedAt, 2000);
-  assert.equal(output[0].currency, undefined);
-  assert.equal(output[0].balance, undefined);
-  assert.deepEqual(output[0].detail!.ownCards, [0, 12]);
-  assert.deepEqual(output[0].detail!.winCards, [-1, 31]);
-  const players = output[0].detail!.firstGameList as {
-    uid: number;
-    handPais: number[];
-    operateList: { cards?: number[]; gameState?: number }[];
-  }[];
-  assert.deepEqual(players.find((p) => p.uid === 43)!.handPais, [-1, 31]);
-  assert.equal(players[1].operateList[0].cards, undefined);
-  assert.deepEqual(table, original);
-  assert.equal(records.get("saved"), saved);
-  assert.equal(saved.balance, 990);
-});
-
 test("local panel keeps undated old hands without adding them to recent totals or leaking opponent private holes", () => {
   const { runtime, table, saved } = fixture(),
     original = structuredClone(table);
@@ -117,7 +94,7 @@ test("local panel keeps undated old hands without adding them to recent totals o
   assert.equal(stats.oneWeekScore, -10);
   // The reader retains the server's scoped old row. The shared display layer
   // enforces which viewer can see its own private holes.
-  const view = publicPlayerHand(first as PanelHandRecord, 42);
+  const view = publicPlayerHand({ ...(first as PanelHandRecord), roomType: 19 }, 42, 2, 5);
   assert.deepEqual(view.firstGameList.find((p) => p.uid === 42)!.handPais, [0, 12]);
   assert.deepEqual(view.firstGameList.find((p) => p.uid === 43)!.handPais, [-1, 31]);
   assert.deepEqual(table, original);

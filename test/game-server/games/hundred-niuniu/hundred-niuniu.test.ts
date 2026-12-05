@@ -1,5 +1,5 @@
 import type { PlayerSession, GameRuntime } from "../../../../shared/types";
-import type { BairenSession } from "../../../../game-server/src/core/bairen-entry-types";
+import type { BairenSession } from "../../../../game-server/src/core/hundred/bairen/types";
 import type {
   HundredNiuHand,
   HundredNiuWays,
@@ -240,15 +240,12 @@ test("roads retain the most recent hundred hands and recalculate matching win st
   for (const row of Object.values<any>(f.table.ways[1].ways)) assert.equal(row.length, 100);
   assert.deepEqual(cards.statistics(f.table), { aWinCount: 50, bWinCount: 50, cWinCount: 50 });
 });
-test("older public roads normalize without resetting the active hand or funds", () => {
+test("a live room snapshot exposes the settled roads without touching the hand or funds", () => {
   const f = fixture(5);
   engine.beginRound(f.io, f.table);
   const hand = f.table.hand;
-  // Deliberately exercise the old public-road migration boundary.
-  f.table.ways = [
-    [1, -1, 1],
-    [-1, 1, -1],
-  ] as unknown as HundredNiuWays;
+  cards.updateRoads(f.table, { winningAreas: [1, 3] });
+  cards.updateRoads(f.table, { winningAreas: [2] });
   const snapshot = engine.roomSnapshot(f.table, f.session);
   assert.deepEqual((snapshot.ways as HundredNiuWays)[1].ways, {
     1: [1, -1],

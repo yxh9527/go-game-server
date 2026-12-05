@@ -1,6 +1,6 @@
 import type { PlayerSession } from "../../../../shared/types";
 import type { TableIO, GameSend } from "../../core/game-types";
-import type { HundredBet } from "../../core/hundred-types";
+import type { HundredBet } from "../../core/hundred/types";
 import type {
   BaccaratTable,
   BaccaratSettings,
@@ -9,27 +9,23 @@ import type {
   BaccaratPayoutAdapter,
 } from "./types";
 import { PUSH } from "../../messages";
-import { settleCardBets, reserveCardBets } from "../../core/hundred-card-payout";
-import { makeDeck, shuffle } from "../holdem/cards";
+import { settleCardBets, reserveCardBets } from "../../core/hundred/card-shoe/payout";
+import { makeDeck, shuffle } from "../../core/cards/deck";
 import { baccaratValue, drawBaccarat, winningAreas, winningOdds, pointStages, supplyState } from "./rules";
 import config from "./config";
 import * as pricing from "./odds";
 import * as history from "./history";
 import * as owner from "./table-owner";
-import * as bankers from "../../core/hundred-banker";
+import * as bankers from "../../core/hundred/banker";
 
 const gameConfig: BaccaratSettings = config;
-
-function oddsMap(table: BaccaratTable) {
-  return table.config?.odds || gameConfig.odds;
-}
 
 export function currentOdds(rawTable: BaccaratTable) {
   const table = rawTable;
   return (
     table.preparedHand?.areaOdds ||
     table.lastResult?.areaOdds ||
-    pricing.configuredOdds(table.config || gameConfig)
+    pricing.configuredOdds(table.config)
   );
 }
 
@@ -45,7 +41,7 @@ export function roadSnapshot(rawTable: BaccaratTable) {
 export function prepareHand(io: TableIO, rawTable: BaccaratTable) {
   const table = rawTable;
   if (table.preparedHand) return table.preparedHand;
-  const config = table.config || gameConfig;
+  const config = table.config;
   const cards = table.deck.slice(table.deckPos);
   if (cards.length < 6) throw new Error("Baccarat shoe must be shuffled before dealing");
   const dealt = drawBaccarat(table.deck, table.deckPos);
@@ -65,17 +61,16 @@ export function prepareHand(io: TableIO, rawTable: BaccaratTable) {
 
 export function phasesFor(rawTable: BaccaratTable) {
   const table = rawTable;
-  const config = table.config || gameConfig,
-    mode = table.playMode ?? Number(table.cfg?.play_mode || 0);
+  const config = table.config,
+    mode = table.playMode,
+    rules = config.modes[mode];
   const peek = mode === 3 ? config.brightPeekSeconds : config.peekSeconds;
   const phases = [
-    // Six native deal tweens are spaced 0.75s apart. Betting must begin
-    // after those cards and their new dynamic prices have reached the table.
-    ...(mode === 3 ? [{ state: 1, cycle: 1, seconds: 5 }] : []),
+    ...(rules.openingDeal ? [rules.openingDeal] : []),
     {
       state: 2,
       cycle: 0,
-      seconds: mode === 4 ? owner.privilege(table).activeBetTime : config.betSeconds[mode],
+      seconds: rules.tableOwner ? owner.privilege(table).activeBetTime : rules.betSeconds,
     },
     { state: 3, cycle: 3, seconds: 1 },
     {
@@ -84,7 +79,7 @@ export function phasesFor(rawTable: BaccaratTable) {
       seconds:
         mode === 2 || table.baccaratFlying
           ? 3
-          : mode === 4 &&
+          : rules.tableOwner &&
               owner.snapshot(table).hostActive &&
               owner.privilege(table).activePeekTime > 0
             ? owner.privilege(table).activePeekTime * owner.betAreas(table).length + 3
@@ -92,7 +87,7 @@ export function phasesFor(rawTable: BaccaratTable) {
               ? peek + 3
               : 7,
     },
-    ...(mode === 1 || mode === 3 || mode === 4
+    ...(mode === 1 || mode === 3 || rules.tableOwner
       ? [
           {
             state: 9,
@@ -100,12 +95,12 @@ export function phasesFor(rawTable: BaccaratTable) {
             seconds:
               (mode === 3
                 ? config.brightPeekSeconds
-                : mode === 4
+                : rules.tableOwner
                   ? Math.max(0, owner.privilege(table).activePeekTime)
                   : config.supplyPeekSeconds) + 3,
             skip:
               table.supplyState === 1 ||
-              (mode === 4 &&
+              (rules.tableOwner &&
                 (!owner.snapshot(table).hostActive || owner.privilege(table).activePeekTime < 0)),
           },
           {
@@ -114,12 +109,12 @@ export function phasesFor(rawTable: BaccaratTable) {
             seconds:
               (mode === 3
                 ? config.brightPeekSeconds
-                : mode === 4
+                : rules.tableOwner
                   ? Math.max(0, owner.privilege(table).activePeekTime)
                   : config.supplyPeekSeconds) + 3,
             skip:
               table.supplyState !== 3 ||
-              (mode === 4 &&
+              (rules.tableOwner &&
                 (!owner.snapshot(table).hostActive || owner.privilege(table).activePeekTime < 0)),
           },
         ]
@@ -136,12 +131,12 @@ function needsShuffle(table: BaccaratTable) {
   return Boolean(
     table.shuffleRequested ||
     table.deckPos >= table.cutIndex ||
-    table.deck.length - table.deckPos < (table.config?.reshuffleAt ?? 30),
+    table.deck.length - table.deckPos < table.config.reshuffleAt,
   );
 }
 
 function shuffleShoe(io: TableIO, table: BaccaratTable) {
-  table.deck = makeShoe(table.config?.decks || 8);
+  table.deck = makeShoe(table.config.decks);
   table.deckPos = 0;
   const card = table.deck[0],
     point = baccaratValue(card) || 10;
@@ -180,7 +175,7 @@ function oddsList(areaId: number, odds: Readonly<Record<number, number>> | undef
   return [n];
 }
 
-export function makeShoe(decks = 8) {
+export function makeShoe(decks: number) {
   const cards: number[] = [];
   for (let i = 0; i < decks; i += 1) {
     cards.push(...makeDeck());
@@ -190,11 +185,11 @@ export function makeShoe(decks = 8) {
 
 export function baccaratConf(rawTable: BaccaratTable) {
   const table = rawTable;
-  const cfg = table.config || gameConfig;
+  const cfg = table.config;
   return {
     roomType: cfg.confRoomType,
     brbjlParams: {
-      gameName: cfg.modeNames?.[Number(table.cfg?.play_mode || 0)] || cfg.gameName,
+      gameName: cfg.modes[table.playMode].name,
       gameRoomConfigId: Number(table.cfg?.game_room_config_id || cfg.defaultConfigId),
       maxBet: Number(table.cfg?.hundred_max_bet || cfg.defaultMaxBet),
       roomIndex: table.roomIndex,
@@ -202,7 +197,7 @@ export function baccaratConf(rawTable: BaccaratTable) {
     },
     hundredSwitch: false,
     gameRoomConfigId: Number(table.cfg?.game_room_config_id || cfg.defaultConfigId),
-    playMode: Number(table.cfg?.play_mode || 0),
+    playMode: table.playMode,
     roomIndex: table.roomIndex,
   };
 }
@@ -239,7 +234,7 @@ export function enterSnapshot(rawTable: BaccaratTable, session: PlayerSession) {
     roomId: table.roomId,
     inning: table.inning,
     playerId: Number(session.userId),
-    playMode: Number(table.cfg?.play_mode || 0),
+    playMode: table.playMode,
     roomIndex: table.roomIndex,
     countDown: Math.max(0, (table.phaseEndsAt || Date.now() + 25000) - Date.now()),
     hundredParams: { ...conf.brbjlParams, betAreaOdds },
@@ -250,7 +245,7 @@ export function enterSnapshot(rawTable: BaccaratTable, session: PlayerSession) {
     realScore: result?.settlements?.get(Number(session.userId))?.realScore || 0,
     otherSupply: Boolean(table.otherSupply),
     ...owner.snapshot(table),
-    ...(Number(table.cfg?.play_mode) === 3 && table.preparedHand
+    ...(table.playMode === 3 && table.preparedHand
       ? {
           otherShowPoker: [table.preparedHand.player[0]],
           bankerShowPoker: [table.preparedHand.banker[0]],
@@ -320,16 +315,16 @@ export function applyCycle(io: TableIO, rawTable: BaccaratTable, cycle: number) 
     bankers.lock(
       table,
       table.preparedHand || prepareHand(io, table),
-      table.config.bankerAreas || gameConfig.bankerAreas,
+      table.config.bankerAreas,
       currentOdds(table),
     );
     bankers.registerFinance(io, table);
-    bankers.push(io, table, table.config.bankerAreas || gameConfig.bankerAreas);
+    bankers.push(io, table, table.config.bankerAreas);
   } else if (cycle === 4) {
     if (table.lastResult) return;
     table.state = 4;
-    if (!table.preparedHand && table.remainCardsNum < (table.config?.reshuffleAt || 30)) {
-      table.deck = makeShoe(table.config?.decks || 8);
+    if (!table.preparedHand && table.remainCardsNum < table.config.reshuffleAt) {
+      table.deck = makeShoe(table.config.decks);
       table.deckPos = 0;
       table.remainCardsNum = table.deck.length;
     }
@@ -391,7 +386,7 @@ export function applyCycle(io: TableIO, rawTable: BaccaratTable, cycle: number) 
       throw new Error("Cannot discard unsettled baccarat bets");
     table.state = 0;
     table.inning += 1;
-    table.totalBetsByArea = emptyAreas(oddsMap(table));
+    table.totalBetsByArea = emptyAreas(table.config.odds);
     table.playerBets.clear();
     table.lastResult = null;
     table.preparedHand = null;
@@ -405,7 +400,7 @@ export function applyCycle(io: TableIO, rawTable: BaccaratTable, cycle: number) 
 export function tickBaccarat(io: TableIO, rawTable: BaccaratTable) {
   const table = rawTable;
   table.tick += 1;
-  applyCycle(io, table, table.tick % (table.config?.tickCycle || 8));
+  applyCycle(io, table, table.tick % table.config.tickCycle);
   io.broadcast(PUSH.GAME_STATE, {
     state: table.state,
     inning: table.inning,
@@ -436,7 +431,7 @@ function payoutAdapter(table: BaccaratTable): BaccaratPayoutAdapter {
                 : 0;
         const price =
           result.areaOdds?.[bet.areaId]?.oddsList[tier] ??
-          Math.round(winningOdds(bet.areaId, result, table.config || gameConfig) * 100);
+          Math.round(winningOdds(bet.areaId, result, table.config) * 100);
         if (!Number.isSafeInteger(price) || price < 0)
           throw new Error("Invalid baccarat payout price");
         const net =
@@ -468,7 +463,7 @@ function payoutAdapter(table: BaccaratTable): BaccaratPayoutAdapter {
     },
     snapshot: enterSnapshot,
     record: history.record,
-    bankerAreas: table.config.bankerAreas || gameConfig.bankerAreas,
+    bankerAreas: table.config.bankerAreas,
   };
 }
 async function settleBets(io: TableIO, table: BaccaratTable) {

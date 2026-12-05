@@ -4,7 +4,7 @@ import type {
   FairTable,
   FairIO,
   StoredFairProof,
-} from "../../../game-server/src/core/fair-types";
+} from "../../../game-server/src/core/fair/types";
 import {
   beginFairHand,
   watchFairHand,
@@ -12,7 +12,7 @@ import {
   deliverAfterFairProof,
   restoreFairProof,
   fairCodeDetail,
-} from "../../../game-server/src/core/fair-code";
+} from "../../../game-server/src/core/fair/fair-code";
 
 test("a viewer arriving during proof storage keeps the same record pending until the newer version is saved", async () => {
   const players = [

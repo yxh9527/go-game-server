@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { BaccaratGame } from "../../../game-server/src/games/baccarat/BaccaratGame";
 import { DragonTigerGame } from "../../../game-server/src/games/dragon-tiger/DragonTigerGame";
-import type { CardShoeEngine } from "../../../game-server/src/core/card-shoe-types";
+import type { CardShoeEngine } from "../../../game-server/src/core/hundred/card-shoe/types";
 import type { TableIO } from "../../../game-server/src/core/game-types";
-import * as hundredTableOwnerModule from "../../../game-server/src/core/hundred-table-owner";
+import * as hundredTableOwnerModule from "../../../game-server/src/core/hundred/card-shoe/table-owner";
 import * as tableOwnerModule from "../../../game-server/src/games/baccarat/table-owner";
 
 function fixture(family: "baccarat" | "dragon-tiger") {
@@ -190,3 +190,59 @@ for (const family of ["baccarat", "dragon-tiger"] as const) {
     },
   );
 }
+
+test("VIP lobby and claim use the room's own policy without changing a neighbouring table", () => {
+  const { game, table, ctx, session } = fixture("baccarat");
+  const neighbour = game.createTable(710000, 58, { play_mode: 4 });
+  table.config = {
+    ...table.config,
+    ownerDefaults: { betTime: 12, peekTime: 5, dealer: 8, bg: 3 },
+    ownerMinBalance: session.wallet + 1,
+    ownerBetTimes: [12, 18],
+  };
+  assert.deepEqual(game.lobbyVipTableData(table), { dealer: 8, bg: 3 });
+  assert.equal(hundredTableOwnerModule.privilege(table).activeBetTime, 12);
+  assert.equal(table.baccaratOwnerSettings, undefined);
+  hundredTableOwnerModule.enter(ctx, { vipTableMode: 0 });
+  assert.equal(table.baccaratOwner, undefined);
+  // A room may override the game's minimum, without overriding the owner policy.
+  table.cfg.vip_min_balance = session.wallet;
+  hundredTableOwnerModule.enter(ctx, { vipTableMode: 0 });
+  assert.equal(game.lobbyVipTableData(table)?.hostUid, session.userId);
+  hundredTableOwnerModule.handle(ctx, 6130, { betTime: 30 });
+  assert.equal(table.baccaratOwnerPending, undefined);
+  hundredTableOwnerModule.handle(ctx, 6130, { betTime: 18 });
+  assert.equal(hundredTableOwnerModule.privilege(table).betTime, 18);
+  assert.equal(hundredTableOwnerModule.privilege(table).activeBetTime, 12);
+  assert.deepEqual(game.lobbyVipTableData(neighbour), { dealer: 223, bg: 1 });
+});
+
+test("a shoe game can use a pre-deal, public bankers and robots on the same mode another release reserves for owners", async () => {
+  const f = fixture("baccarat");
+  const game = new BaccaratGame();
+  game.config = {
+    ...game.config,
+    modes: {
+      ...game.config.modes,
+      4: { ...game.config.modes[0], openingDeal: { state: 1, cycle: 1, seconds: 8 } },
+    },
+  };
+  const table = game.createTable(710001, 58, {
+    play_mode: 4,
+    robot_behavior: { enabled: true, initialRobots: 1, targetRobots: 1, maxRobots: 1 },
+  });
+  const ctx = { ...f.ctx, table };
+  game.enter(table, f.session);
+  hundredTableOwnerModule.enter(ctx, { vipTableMode: 0 });
+  assert.equal(game.lobbyVipTableData(table), undefined);
+  assert.equal(table.baccaratOwner, undefined);
+  assert.equal(game.enterSnapshot(table, f.session).state, 1);
+  assert.equal(game.placeBet(ctx, { params: [{ areaId: 1, total: 100 }] }), false);
+  await game.onMessage(ctx, 6133, { bankerType: 1, amount: 10000, maxWinLoseAmount: 10000 });
+  assert.equal(table.hundredBankers?.entries[0]?.uid, f.session.userId);
+  game.tickRobots(ctx, Date.now(), () => 0);
+  assert.equal(table.people, 2);
+  assert.equal(f.debits(), 0);
+  assert.equal(f.session.wallet, 1000000);
+  assert.deepEqual(f.game.lobbyVipTableData(f.table), { dealer: 223, bg: 1 });
+});

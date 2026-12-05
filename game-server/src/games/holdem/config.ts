@@ -1,8 +1,13 @@
+import { PUSH } from "../../messages";
+
 export default {
   id: "holdem",
   name: "德州扑克",
   kind: "normal" as const,
   roomTypes: [19, 101],
+  hundredOverlayByRoomType: { 19: 50 },
+  privateSeatMessages: [PUSH.DZPK_OPERATION_PUSH],
+  seatFunding: "carry-wager" as const,
   confRoomType: "dzpk",
   minPeople: 2,
   maxPeople: 7,

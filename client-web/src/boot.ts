@@ -3,7 +3,7 @@ import cluster from "node:cluster";
 import { availableParallelism } from "node:os";
 import { initializeImportEx } from "../../shared/install-import-ex";
 import { loadEnv, loadServiceConfig } from "../../shared/rpc/env";
-import type { ClientServiceConfig, ClientShutdownMessage } from "./service-types";
+import type { ClientServiceConfig, ClientShutdownMessage } from "./types";
 
 function loadConfig(): ClientServiceConfig {
   return loadServiceConfig("client-web");

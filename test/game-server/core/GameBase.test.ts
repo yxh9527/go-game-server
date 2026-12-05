@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SeatGame } from "../../../game-server/src/core/SeatGame";
-import { HundredGame } from "../../../game-server/src/core/HundredGame";
-import { SlotsGame } from "../../../game-server/src/core/SlotsGame";
+import { SeatGame } from "../../../game-server/src/core/seat/SeatGame";
+import { HundredGame } from "../../../game-server/src/core/hundred/HundredGame";
+import { SlotsGame } from "../../../game-server/src/core/slots/SlotsGame";
 import holdem from "../../../game-server/src/games/holdem/index";
 import baccarat from "../../../game-server/src/games/baccarat/index";
 import mjhl from "../../../game-server/src/games/ggl-mjhl/index";

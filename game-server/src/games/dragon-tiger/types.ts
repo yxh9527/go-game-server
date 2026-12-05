@@ -5,23 +5,18 @@ import type {
   CardShoeFields,
   CardShoePrice,
   CardShoeSnapshot,
-} from "../../core/card-shoe-types";
-import type { HundredBet } from "../../core/hundred-types";
-import type { TableIO } from "../../core/game-types";
-import type {
   HundredBankerHand,
   HundredBankerResult,
-  HundredBankerState,
-} from "../../core/hundred-banker-types";
+} from "../../core/hundred/card-shoe/types";
+import type { HundredBet } from "../../core/hundred/types";
+import type { TableIO } from "../../core/game-types";
 
 export interface DragonTigerSettings extends CardShoeSettings {
   kind: "hundred";
   gameName: string;
-  decks: number;
   reshuffleAt: number;
   defaultConfigId: number;
   defaultMaxBet: number;
-  betSeconds: Readonly<Record<number, number>>;
   peekSeconds: number;
   brightPeekSeconds: number;
   settleSeconds: number;
@@ -76,12 +71,10 @@ export interface DragonTigerTable
     1: DragonTigerRoadEntry[] | { max?: number; ways?: DragonTigerRoadEntry[] } | undefined;
     9: unknown[] | { type: number; roundNum: number };
   };
-  shuffleRequested?: boolean;
   shoeHands?: number;
   baccaratFlying?: boolean;
   systemInningScore?: number;
   systemTodayTotalScore?: number;
-  hundredBankers?: HundredBankerState;
 }
 export interface DragonTigerPayoutAdapter {
   calculate(
@@ -91,6 +84,6 @@ export interface DragonTigerPayoutAdapter {
   ): DragonTigerPayment;
   resultPayload(table: DragonTigerTable, result: DragonTigerResult): object;
   snapshot(table: DragonTigerTable, session: PlayerSession): CardShoeSnapshot;
-  record: typeof import("../../core/hundred-card-history").record;
+  record: typeof import("../../core/hundred/card-shoe/history").record;
   bankerAreas: number[][];
 }

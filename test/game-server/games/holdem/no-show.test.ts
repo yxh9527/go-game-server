@@ -13,7 +13,7 @@ import {
   texasRoomInfo,
 } from "../../../../game-server/src/games/holdem/engine";
 import holdem from "../../../../game-server/src/games/holdem/HoldemGame";
-import { fairCodeDetail } from "../../../../game-server/src/core/fair-code";
+import { fairCodeDetail } from "../../../../game-server/src/core/fair/fair-code";
 import { OP } from "../../../../game-server/src/games/holdem/op";
 import { PUSH, SEND } from "../../../../game-server/src/messages";
 

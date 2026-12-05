@@ -326,9 +326,13 @@ export function playerPanelStatistics(
   };
 }
 
-export function publicPlayerHand(record: PanelHandRecord, viewerId: unknown): PokerPanelRow {
-  const roomType = Number(record.roomType) || 19,
-    holeCount = roomType === 25 ? 3 : 2;
+export function publicPlayerHand(
+  record: PanelHandRecord & { roomType: number },
+  viewerId: unknown,
+  holeCount: number,
+  boardCount: number,
+): PokerPanelRow {
+  const { roomType } = record;
   const players = playersIn(record.players).map((p) => ({
     uid: Number(p.uid),
     userName: p.userName || p.name || p.userInfo?.name || String(p.uid),
@@ -356,7 +360,7 @@ export function publicPlayerHand(record: PanelHandRecord, viewerId: unknown): Po
     ownCards: own?.handPais || [],
     winCards: winner?.handPais || [],
     winScore: winner?.score || 0,
-    commonCards: (record.commonCards || []).slice(0, 5),
+    commonCards: (record.commonCards || []).slice(0, boardCount),
     winName: winner?.userName || "",
     firstGameList: players,
     effectiveBet: record.effectiveBet || 0,

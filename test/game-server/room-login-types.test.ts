@@ -5,12 +5,10 @@ import type {
   RoomLoginRuntime,
   RoomLoginContext,
   RoomLoginSession,
-} from "../../game-server/src/room-login-types";
-import type {
   ControlRuntime,
   ControlSocket,
   ControlSession,
-} from "../../game-server/src/session-control-types";
+} from "../../game-server/src/types";
 import type { GameRuntime } from "../../shared/types";
 import { findConfig } from "../../game-server/src/registry";
 import { PUSH } from "../../game-server/src/messages";

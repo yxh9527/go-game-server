@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fixtureGameContext } from "../../fixtures/game-context";
-import type { CardShoeEngine } from "../../../game-server/src/core/card-shoe-types";
+import type { CardShoeEngine } from "../../../game-server/src/core/hundred/card-shoe/types";
 import type { TableIO } from "../../../game-server/src/core/game-types";
 import { BaccaratGame } from "../../../game-server/src/games/baccarat/BaccaratGame";
 import { DragonTigerGame } from "../../../game-server/src/games/dragon-tiger/DragonTigerGame";

@@ -8,9 +8,9 @@ import { encodeFrame, decodeFrame } from "../../game-server/src/codec";
 import { SEND, PUSH } from "../../game-server/src/messages";
 import { signControl, verifyControl } from "../../shared/tournament-control";
 import { devControlSecret } from "../../cache/match/control";
-import { blindAt } from "../../game-server/src/core/tournament-blinds";
+import { blindAt } from "../../shared/tournament-blinds";
 import { OP } from "../../game-server/src/games/holdem/op";
-import { createTournamentControl } from "../../game-server/src/core/tournament";
+import { createTournamentControl } from "../../game-server/src/core/tournament/control";
 
 async function fixture() {
   let moneyCalls = 0;
@@ -402,7 +402,7 @@ test("finished tables reclaim only after complete award notification; repeated c
   session.leaveTask = Promise.resolve();
   session.roomLeave = {
     table,
-  } as import("../../game-server/src/room-departure-types").DepartureLedger;
+  } as import("../../game-server/src/types").DepartureLedger;
   f.runtime.clock = () => deadline;
   await f.tick();
   assert.equal(f.runtime.registry.tables.size, 1, "in-flight departure postpones reclaim");

@@ -1,4 +1,5 @@
 import { randomInt } from "node:crypto";
+import { FIRST_DOT, LAST_DOT, WHITE_DRAGON, tileRange } from "../../core/mahjong/tiles";
 
 export type MahjongFamily = "jsmj" | "hzxl" | "csmj";
 export interface TileRules {
@@ -9,7 +10,7 @@ export interface TileRules {
 // Original clients: 0..8 tong, 9..17 tiao, 18..26 wan; hzxl 27 = joker.
 // Jsmj 27..29 = zhong/fa/bai, 30 = GO flower.
 export const suit = (card: number): number =>
-  card >= 18 && card <= 26 ? 1 : card >= 0 && card <= 8 ? 2 : card >= 9 && card <= 17 ? 3 : 4;
+  card >= 18 && card <= 26 ? 1 : card >= FIRST_DOT && card <= LAST_DOT ? 2 : card >= 9 && card <= 17 ? 3 : 4;
 export const rank = (card: number): number => (card < 27 ? (card % 9) + 1 : 10);
 export const counts = (cards: readonly number[]): number[] =>
   cards.reduce((a, c) => {
@@ -18,14 +19,9 @@ export const counts = (cards: readonly number[]): number[] =>
   }, Array<number>(31).fill(0));
 export const sortTiles = (cards: number[]): number[] => cards.sort((a, b) => a - b);
 export function deckFor(rules: TileRules): number[] {
-  const types =
-    rules.family === "jsmj"
-      ? Array.from(
-          { length: rules.maxPeople === 2 ? 12 : 30 },
-          (_, i) => i + (rules.maxPeople === 2 ? 18 : 0),
-        )
-      : Array.from({ length: rules.family === "hzxl" ? 28 : 27 }, (_, i) => i);
-  return types
+  const first = rules.family === "jsmj" && rules.maxPeople === 2 ? 18 : FIRST_DOT;
+  const last = rules.family === "jsmj" ? WHITE_DRAGON : rules.family === "hzxl" ? 27 : 26;
+  return tileRange(first, last)
     .flatMap((c) => Array<number>(rules.family === "hzxl" && c === 27 ? 8 : 4).fill(c))
     .concat(rules.family === "jsmj" ? [30, 30, 30, 30] : []);
 }

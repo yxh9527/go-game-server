@@ -5,7 +5,7 @@ import test from "node:test";
 import fs from "node:fs";
 import vm from "node:vm";
 import { ZjhGame } from "../../../../game-server/src/games/zjh/ZjhGame";
-import { ranking } from "../../../../game-server/src/core/room-features";
+import { ranking } from "../../../../game-server/src/core/room/features";
 import { seedRooms } from "../../../../cache/rpc/seed";
 
 const row = () => seedRooms().find((r) => r.game_room_config_id === 134);

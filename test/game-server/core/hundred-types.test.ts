@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fixtureGameContext } from "../../fixtures/game-context";
-import * as HundredGameModule from "../../../game-server/src/core/HundredGame";
+import * as HundredGameModule from "../../../game-server/src/core/hundred/HundredGame";
 
 
 test("typed hundred schedulers share the original phase task across replacement and publish only after it completes", async (t) => {
@@ -15,11 +15,12 @@ test("typed hundred schedulers share the original phase task across replacement 
   });
   const states: number[] = [];
   try {
-    const old = (HundredGameModule) as typeof import("../../../game-server/src/core/HundredGame");
+    const old = (HundredGameModule) as typeof import("../../../game-server/src/core/hundred/HundredGame");
     const game = new old.HundredGame({
       id: "demo",
       kind: "hundred",
       roomTypes: [58],
+      defaultPlayMode: 0,
       timedPhases: [
         { state: 2, cycle: 0, seconds: 1 },
         { state: 4, cycle: 4, seconds: 6 },
@@ -78,8 +79,8 @@ test("typed hundred preparation retains its task and does not advance a room rem
     release = resolve;
   });
   try {
-    const module = (HundredGameModule) as typeof import("../../../game-server/src/core/HundredGame");
-    const game = new module.HundredGame({ id: "demo", kind: "hundred", roomTypes: [58] });
+    const module = (HundredGameModule) as typeof import("../../../game-server/src/core/hundred/HundredGame");
+    const game = new module.HundredGame({ id: "demo", kind: "hundred", roomTypes: [58], defaultPlayMode: 0 });
     const table = game.createTable(700000, 58, {});
     let current: unknown = table;
     const ctx = fixtureGameContext({

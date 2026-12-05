@@ -4,7 +4,7 @@ import type {
   TournamentProjectionState,
   TournamentAdminEntry,
 } from "../../shared/tournament-projection-types";
-import type { MatchManagementContext, MatchManagementActor } from "./management-types";
+import type { MatchManagementContext, MatchManagementActor } from "./types";
 
 // A read-only projection; financial receipts stay in the existing runtime record.
 export function adminMatch<T extends TournamentProjectionRow>(

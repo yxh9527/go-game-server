@@ -3,16 +3,18 @@ import test from "node:test";
 import {
   hundredLobbySnapshot,
   listHundredLobbyRooms,
-} from "../../../game-server/src/core/hundred-lobby";
+} from "../../../game-server/src/core/hundred/lobby";
 import type {
   HundredLobbyGame,
   HundredLobbyTable,
   HundredLobbyCard,
   HundredLobbySelection,
-} from "../../../game-server/src/core/hundred-lobby-types";
+} from "../../../game-server/src/core/hundred/types";
 import { createRegistry } from "../../../game-server/src/registry";
 import type { GameRuntime, RoomState, RoomConfig } from "../../../shared/types";
-import * as hundredLobbyModule from "../../../game-server/src/core/hundred-lobby";
+import * as hundredLobbyModule from "../../../game-server/src/core/hundred/lobby";
+import bcbm from "../../../game-server/src/games/arcade-bcbm/index";
+import baccarat from "../../../game-server/src/games/baccarat/index";
 
 const table = (patch: Partial<HundredLobbyTable> = {}): HundredLobbyTable => ({
   roomId: 53010000,
@@ -31,14 +33,14 @@ const game = (snapshot: Record<string, unknown>): HundredLobbyGame => ({
 
 test("hundred lobby contracts expose converted numeric card fields but preserve unknown public data and VIP settings", () => {
   const settings = { bg: { unvalidated: true }, dealer: "223" },
-    source = table({
-      roomType: 58,
-      playMode: 4,
+    source = {
+      ...table({ roomType: 58, playMode: 4 }),
+      config: baccarat.config,
       baccaratOwnerSettings: settings,
       baccaratOwner: { uid: "42" },
-    });
+    };
   const card: HundredLobbyCard = hundredLobbySnapshot(
-      game({ state: "2" }),
+      { ...game({ state: "2" }), lobbyVipTableData: baccarat.lobbyVipTableData },
       source as RoomState,
       1000,
     ),
@@ -88,7 +90,11 @@ test("public snapshot only reads original public fields and wheel road conversio
     },
   });
   const before = structuredClone({ ways, bankerCards: snapshot.bankerCards }),
-    card = hundredLobbySnapshot(game(snapshot), table() as RoomState, 1000),
+    card = hundredLobbySnapshot(
+      { ...game(snapshot), lobbyWays: bcbm.lobbyWays },
+      table() as RoomState,
+      1000,
+    ),
     info = JSON.parse(card.extendInfo);
   assert.deepEqual(info.ways[2].ways, [2, 8]);
   assert.deepEqual(info.ways[2].extra, { retained: true });
@@ -150,6 +156,7 @@ test("configuration previews never start games and one agent live room overrides
   let snapshots = 0,
     rules = 0;
   const config = {
+      defaultPlayMode: 0,
       initialWays() {
         assert.equal(this, config);
         return { 1: { ways: [] }, 2: { ways: [] } };
@@ -160,15 +167,13 @@ test("configuration previews never start games and one agent live room overrides
       kind: "hundred",
       config,
       enterSnapshot() {
-        snapshots++;
-        return { state: 2 };
+        assert.fail("the release for new rooms must not inspect a running room");
       },
-      rulesForRoom(row, settings) {
+      lobbyPreview(row) {
         assert.equal(this, preview);
-        assert.equal(settings, config);
         assert.ok(configs.includes(row));
         rules++;
-        return { defaultOuter: outer, defaultInner: inner };
+        return { defaultOuter: outer, defaultInner: inner, privateDeck: [99] };
       },
     };
   const cold = listHundredLobbyRooms(runtime, () => preview, 17, { gameType: "1002" });
@@ -181,6 +186,7 @@ test("configuration previews never start games and one agent live room overrides
   assert.equal(registry.sessions.size, 0);
   assert.equal(rules, 2);
   assert.deepEqual(JSON.parse(cold[0].extendInfo).defaultOuter, outer);
+  assert.equal(JSON.parse(cold[0].extendInfo).privateDeck, undefined);
   assert.deepEqual(outer, [1, 2]);
   assert.deepEqual(inner, [3, 4]);
   const live = {
@@ -190,8 +196,16 @@ test("configuration previews never start games and one agent live room overrides
     gameId: "baccarat",
   };
   registry.setTable(live.roomId, live as RoomState, 17, "baccarat");
-  const own = listHundredLobbyRooms(runtime, () => preview, 17),
-    other = listHundredLobbyRooms(runtime, () => preview, 18);
+  const bound = {
+    ...preview,
+    enterSnapshot() {
+      snapshots++;
+      return { state: 2 };
+    },
+  };
+  const select = (_roomType: number, resident?: RoomState) => resident === live ? bound : preview;
+  const own = listHundredLobbyRooms(runtime, select, 17),
+    other = listHundredLobbyRooms(runtime, select, 18);
   assert.deepEqual(
     own.map((row) => row.gameRoomConfigId),
     [5802, 5803],
@@ -224,8 +238,8 @@ test("lobby discovery reads the live snapshot without adopting visitors or mutat
   const runtime: GameRuntime = { registry, configs: [cfg] },
     provider = { ...game(snapshot), id: "baccarat" };
   {
-    const old: typeof import("../../../game-server/src/core/hundred-lobby") = hundredLobbyModule;
-    const next: typeof import("../../../game-server/src/core/hundred-lobby") = hundredLobbyModule;
+    const old: typeof import("../../../game-server/src/core/hundred/lobby") = hundredLobbyModule;
+    const next: typeof import("../../../game-server/src/core/hundred/lobby") = hundredLobbyModule;
     for (const module of [old, next]) {
       const result = module.hundredLobbySnapshot(provider, source as RoomState, 1000),
         info = JSON.parse(result.extendInfo);

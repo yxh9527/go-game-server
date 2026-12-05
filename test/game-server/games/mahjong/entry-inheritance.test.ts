@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { MahjongGameContext } from "../../../../game-server/src/games/mahjong/entry-types";
+import type { MahjongGameContext } from "../../../../game-server/src/games/mahjong/types";
 import { createWallet } from "../../../../game-server/src/wallet/index";
 import { SEND } from "../../../../game-server/src/messages";
 import * as MahjongGameModule from "../../../../game-server/src/games/mahjong/MahjongGame";

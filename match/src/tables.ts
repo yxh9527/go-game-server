@@ -1,6 +1,6 @@
 import type { GameRuntime, ServiceConfig } from "../../shared/types";
-import type { MatchCheckpointContext } from "./checkpoint-types";
 import type {
+  MatchCheckpointContext,
   MatchLifecycleRow,
   MatchLifecycleState,
   MatchLifecycleError,
@@ -13,9 +13,6 @@ import type {
   MatchTableOperation,
   MatchLifecycleResponse,
   MatchTableCall,
-} from "./lifecycle-types";
-import type { TournamentTermination } from "../../shared/tournament-projection-types";
-import type {
   TournamentTableRuntime,
   TournamentTableRow,
   TournamentTablePlayer,
@@ -24,7 +21,8 @@ import type {
   TournamentTableResponse,
   TournamentTablePlacement,
   TournamentPlacementList,
-} from "./table-service-types";
+} from "./types";
+import type { TournamentTermination } from "../../shared/tournament-projection-types";
 
 export async function createTournamentTables(
   runtime: GameRuntime,

@@ -1,6 +1,6 @@
 import type { RoomState } from "../../../../shared/types";
-import type { HundredBet } from "../../core/hundred-types";
-import type { BairenEngineIO } from "../../core/bairen-engine-types";
+import type { HundredBet } from "../../core/hundred/types";
+import type { BairenEngineIO } from "../../core/hundred/bairen/types";
 import type {
   HundredBlackjackPosition,
   HundredBlackjackTable,
@@ -9,7 +9,7 @@ import type {
   HundredBlackjackStep,
   HundredBlackjackVisible,
 } from "./types";
-import { shuffle } from "../holdem/cards";
+import { shuffle } from "../../core/cards/deck";
 import { PUSH } from "../../messages";
 export const areaIds = Object.freeze([1, 2, 3, 4, 5, 6]);
 export const positions = Object.freeze(["a", "b", "c", "banker"] as const);

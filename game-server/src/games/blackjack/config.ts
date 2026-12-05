@@ -1,11 +1,16 @@
+import { seatView } from "./seat-view";
+
 export default {
   id: "blackjack",
   name: "常规二十一点",
   kind: "normal" as const,
   roomTypes: [31],
+  hundredOverlayByRoomType: { 31: 60 },
+  seatFunding: { default: "carry-wager", byPlayMode: { 1: "wallet" } } as const,
   confRoomType: "bj21",
   minPeople: 1,
   maxPeople: 3,
+  seatView,
   defaultCarryMin: 500,
   startDelayMs: 3000,
   incrementalSeatUpdates: true,

@@ -3,7 +3,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { nativeHistorySnapshot } from "../../shared/native-history-snapshot";
 import { nativeHistoryDetail } from "../../shared/game-history-detail";
-import { queryNativeHistory } from "../../game-server/src/core/game-history";
+import { nativeHistory as niuniu } from "../../game-server/src/games/niuniu/history";
+import { nativeHistory as zjh } from "../../game-server/src/games/zjh/history";
+import { nativeHistory as mahjong } from "../../game-server/src/games/mahjong/history";
+import { nativeHistory as sss } from "../../game-server/src/games/sss/history";
+import { nativeHistory as blackjack } from "../../game-server/src/games/blackjack/history";
+import { nativeHistory as sgay } from "../../game-server/src/games/sgay/history";
 
 function legacy(type = 24) {
   return {
@@ -128,7 +133,7 @@ test("older string player-list format is accepted; init and unparseable details 
 });
 
 test("all legacy native result formats can be queried after the hand and local history are removed", async () => {
-  for (const type of [24, 25, 26, 27, 28, 30, 31, 32]) {
+  for (const [type, history] of [[24, niuniu], [25, zjh], [26, mahjong], [27, sss], [28, mahjong], [30, mahjong], [31, blackjack], [32, sgay]] as const) {
     const record = legacy(type);
     if (type === 27)
       (record.detail as any).compareResult = {
@@ -152,7 +157,7 @@ test("all legacy native result formats can be queried after the hand and local h
       hand: null,
       history: [],
     };
-    const result = await queryNativeHistory(
+    const result = await history.query(
       {
         table,
         session: { userId: 42, agentId: 7, currency: "CNY" },
@@ -166,7 +171,7 @@ test("all legacy native result formats can be queried after the hand and local h
         return result.dataInfo;
       }
       if (type === 31) {
-        assert.ok(result.gameBackInfo);
+        assert.ok("gameBackInfo" in result);
         return { firstGameList: result.gameBackInfo.inningInfo[0] };
       }
       assert.ok("playBackList" in result);
@@ -180,7 +185,7 @@ test("all legacy native result formats can be queried after the hand and local h
       assert.equal(row.firstGameList[0].seeCardNo, 3);
     }
     if (type === 31) {
-      assert.ok(result.gameBackInfo);
+      assert.ok("gameBackInfo" in result);
       assert.equal(result.gameBackInfo.ante, 100, "old record used the current room stake");
       assert.equal(result.gameBackInfo.playMode, 0, "old record used current casino mode");
     } else {

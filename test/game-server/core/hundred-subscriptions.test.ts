@@ -7,9 +7,9 @@ import { createRegistry, findConfig } from "../../../game-server/src/registry";
 import { encodeFrame, decodeFrame } from "../../../game-server/src/codec";
 import { seedRooms } from "../../../cache/rpc/seed";
 import { applyCycle } from "../../../game-server/src/games/baccarat/engine";
-import { hundredContexts } from "../../../game-server/src/core/hundred-subscriptions";
+import { hundredContexts } from "../../../game-server/src/core/hundred/subscriptions";
 
-async function fixture(type = 60, agentId = 7) {
+async function connectedFixture(agentId = 7) {
   const registry = createRegistry(),
     messages = [],
     configs = seedRooms();
@@ -49,21 +49,58 @@ async function fixture(type = 60, agentId = 7) {
   };
   const handler = await createHandler(runtime);
   const send = (id, data?: any) => handler.onMessage(ws, encodeFrame(id, data));
-  await send(6105, { roomType: type, playMode: type === 60 ? 0 : 1 });
-  const main = registry.getTable(session.hundredRoomId, agentId, session.hundredGameId);
-  return {
-    runtime,
-    registry,
-    session,
-    ws,
-    main,
-    messages,
-    send,
-    get handler() {
-      return handler;
-    },
-  };
+  return { runtime, registry, session, ws, messages, send, handler };
 }
+
+async function fixture(type = 60, agentId = 7) {
+  const f = await connectedFixture(agentId);
+  await f.send(6105, { roomType: type, playMode: type === 60 ? 0 : 1 });
+  const main = f.registry.getTable(f.session.hundredRoomId, agentId, f.session.hundredGameId);
+  return { ...f, main };
+}
+
+test("6106 before 6105 detaches a direct hundred visitor but settles the accepted bet", async () => {
+  const f = await connectedFixture();
+  const room = { roomId: 1000001, roomType: 50 };
+  await f.send(6124, { roomType: 50 }); // A previous panel already has an empty subscription map.
+  await f.send(2102, room);
+  const table = f.registry.getTable(room.roomId, 7, "hundred-holdem");
+  await f.handler.tick(table);
+  table.phaseEndsAt = 0;
+  await f.handler.tick(table);
+  const areaId = table.hand.winningAreas.at(-1);
+  const bet = { ...room, params: [{ areaId, total: 100 }] };
+  const balance = f.session.wallet;
+  await f.send(6101, bet);
+  assert.equal(f.messages.findLast((m) => m.msgid === 6201).payload.code, 0);
+  const debited = f.session.wallet;
+  assert.ok(debited < balance);
+
+  await f.send(6106);
+  assert.equal(table.visitors.has(f.session.userId), false);
+  const exited = f.messages.length;
+  await f.send(6101, bet);
+  assert.deepEqual(table.playerBets.get(f.session.userId), bet.params);
+  assert.equal(f.session.wallet, debited);
+  // Advance the real table through showdown and payout, with no socket re-entry.
+  for (let i = 0; i < 4 && !table.hand.settled; i++) {
+    table.phaseEndsAt = 0;
+    await f.handler.tick(table);
+  }
+  assert.ok(f.session.wallet > balance, "the winning wager is paid after exit");
+  assert.deepEqual(f.messages.slice(exited), [], "no bet, phase, or payout pushes after exit");
+});
+
+test("6106 without a selected hundred table cannot detach the normal host", async () => {
+  const f = await connectedFixture();
+  const room = { roomId: 700000, roomType: 19 };
+  await f.send(2102, { ...room, isOb: true });
+  await f.send(6106, { roomType: 50, roomId: room.roomId });
+  const start = f.messages.length;
+  await f.send(2111, room);
+  assert.ok(f.messages.slice(start).some((m) => m.msgid === 2206));
+  assert.equal(f.session.inRoom, true);
+});
 
 test("Blackjack discovers and subscribes Baccarat shortcuts without replacing its host or selected table", async () => {
   const f = await fixture();

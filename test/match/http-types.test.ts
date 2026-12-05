@@ -9,7 +9,7 @@ import type {
   MatchAppExports,
   MatchHttpBody,
   MatchHttpRequest,
-} from "../../match/src/http-types";
+} from "../../match/src/types";
 import type { TournamentScheduler } from "../../match/src/scheduler-loop";
 import { createApp } from "../../match/src/create-app";
 

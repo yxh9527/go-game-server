@@ -6,7 +6,7 @@ import type {
   MatchMetaRuntime,
   MatchTicketIssue,
   MatchTicketFields,
-} from "../../match/src/services/meta-types";
+} from "../../match/src/types";
 
 function fixture() {
   const store = createMemoryStore(),

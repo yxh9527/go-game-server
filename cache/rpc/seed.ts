@@ -7,6 +7,8 @@ import type {
   DevelopmentRate,
   DevelopmentRow,
 } from "./store-types";
+import baccarat from "../../game-server/src/games/baccarat/config";
+import dragonTiger from "../../game-server/src/games/dragon-tiger/config";
 
 function payload(obj: DevelopmentRoomPayload) {
   return JSON.stringify(obj);
@@ -431,10 +433,11 @@ function room(row: DevelopmentRoomInput): DevelopmentRoom {
       [roomType === 59 ? "brlhdParams" : "brbjlParams"]: params,
       hundredParams: params,
       key: [roomType, 0, 0, false, row.play_mode, 0, 0, 0, 0, row.room_index].join("/"),
-      ...(row.play_mode === 4
-        ? { vipTableData: roomType === 59 ? { bg: 51, dealer: 301 } : { bg: 1, dealer: 223 } }
-        : {}),
     });
+    if (row.play_mode === 4) {
+      const { bg, dealer } = (roomType === 59 ? dragonTiger : baccarat).ownerDefaults;
+      payloadObj.vipTableData = { bg, dealer };
+    }
   }
   if ([53, 54, 55, 56, 57].includes(roomType)) {
     const key = (

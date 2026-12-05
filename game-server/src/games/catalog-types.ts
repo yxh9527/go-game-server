@@ -1,3 +1,4 @@
+import type { SeatFundingMode, SeatFundingRule } from "../core/seat/funding-policy";
 import type {
   GameDefinition,
   GameKind,
@@ -7,7 +8,12 @@ import type {
   PlayerSession,
 } from "../../../shared/types";
 import type { GameContext, TableContext, GameTask } from "../core/game-types";
-import type { SeatFundingOptions } from "../core/seat-funding-types";
+import type { SeatFundingOptions } from "../core/seat/types";
+import type { NativeHistoryAdapter } from "../core/history/native-history";
+import type { DevelopmentHistoryProvider } from "../core/history/handler-display-types";
+import type { ReportCaptureContext } from "../core/history/user-center-report-types";
+import type { PlayerPanelDirectory } from "../core/history/player-panel-types";
+import type { SmartBetPolicy } from "../core/hundred/smart-bet-types";
 
 /** The cross-game registry still owns legacy RoomState objects. This contract
  * names the shared dispatcher hooks; each concrete game keeps its own table. */
@@ -16,6 +22,7 @@ export interface CatalogGame {
   kind: GameKind;
   roomTypes: number[];
   config: GameDefinition;
+  readonly smartBet?: SmartBetPolicy;
   createTable(roomId: number, roomType: number, row: RoomConfig): RoomState;
   buildConf(table: RoomState): {
     roomType?: string | number;
@@ -56,6 +63,8 @@ export interface CatalogHundredOptions {
 }
 export interface CatalogHundredGame extends CatalogGame {
   kind: "hundred";
+  matchesRoomMode(configured: unknown, requested: unknown): boolean;
+  canReleaseTable?(table: RoomState, nextConfig: GameDefinition): boolean;
   enter(table: RoomState, session: PlayerSession): void;
   enterSnapshot(table: RoomState, session: PlayerSession): CatalogHundredSnapshot;
   phasesFor?(table: RoomState): { state: number; [field: string]: unknown }[];
@@ -86,6 +95,12 @@ export interface CatalogHundredSnapshot {
 }
 export interface CatalogSeatGame extends CatalogGame {
   kind: "normal";
+  config: GameDefinition & { seatFunding?: SeatFundingRule };
+  seatFundingMode(playMode: number): SeatFundingMode;
+  playerPanel?: PlayerPanelDirectory;
+  nativeHistory?: NativeHistoryAdapter;
+  captureReport?(context: ReportCaptureContext): object;
+  developmentHistory?: DevelopmentHistoryProvider;
 }
 export interface CatalogSlotsGame extends CatalogGame {
   kind: "slots";

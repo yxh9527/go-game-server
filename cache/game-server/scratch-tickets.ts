@@ -1,11 +1,11 @@
-import { randomInt, createHash } from "node:crypto";
-import { walletOf, walletSucceeded } from "../../game-server/src/wallet/index";
+import { createHash } from "node:crypto";
 import type {
+  ScratchTicketKind,
   ScratchEngineContext,
   ScratchTicketService,
-} from "../../game-server/src/games/ggl-core/engine-types";
+} from "../../game-server/src/core/scratch/types";
+import { walletOf, walletSucceeded } from "../../game-server/src/wallet/index";
 import type {
-  DevelopmentScratchKind,
   DevelopmentScratchRequest,
   DevelopmentScratchTicket,
   DevelopmentScratchOffer,
@@ -14,13 +14,12 @@ import type {
   DevelopmentScratchOptions,
   DevelopmentScratchSale,
 } from "./scratch-ticket-types";
-const { ERROR, kindOf, prizeFromMask, publicTicket } = await import("../../game-server/src/games/ggl-core/rules");
+import { ERROR, publicTicket } from "../../game-server/src/core/scratch/rules";
 
-// Development inventory only. Uniform symbols are a test generator, not the
-// production lottery's unpublished prize distribution or return rate.
+// Development inventory samples a natural spin from the selected game's reels.
 export function createScratchTickets({
   resident: rawResident = {},
-  draw = () => Array.from({ length: 20 }, () => randomInt(1, 11)),
+  draw = ({ table }) => table.ticketRules.drawNatural(table.config),
   now = Date.now,
 }: DevelopmentScratchOptions = {}) {
   const resident = rawResident as DevelopmentScratchResident;
@@ -34,7 +33,7 @@ export function createScratchTickets({
   const accountKey = (ctx: ScratchEngineContext) =>
     Number(ctx.session.agentId ?? ctx.table.agentId ?? 0) + ":" + Number(ctx.session.userId);
   const marketKey = (ctx: ScratchEngineContext) =>
-    Number(ctx.session.agentId ?? ctx.table.agentId ?? 0) + ":" + kindOf(ctx.table);
+    Number(ctx.session.agentId ?? ctx.table.agentId ?? 0) + ":" + ctx.table.config.ticketKind;
   function account(ctx: ScratchEngineContext) {
     const key = accountKey(ctx);
     if (!(resident.nextSweep! > now())) {
@@ -99,7 +98,7 @@ export function createScratchTickets({
     const id = width
       ? String(resident.bookSequence!++ % 10 ** width).padStart(width, "0") + suffix
       : suffix;
-    return kindOf(ctx.table) + "-" + stamp + "-" + id;
+    return ctx.table.config.ticketKind + "-" + stamp + "-" + id;
   }
   function serial(book: string, index: number) {
     const prefix = book + "-" + String(index).padStart(2, "0");
@@ -128,11 +127,11 @@ export function createScratchTickets({
     faceValue: number,
   ): DevelopmentScratchTicket {
     const huMask = draw(ctx).slice();
-    const prize = prizeFromMask(huMask, ctx.table.config.winMultipliers);
+    const prize = ctx.table.ticketRules.evaluate(huMask, ctx.table.config);
     return {
       serialFull: full,
       faceValue,
-      kind: kindOf(ctx.table),
+      kind: ctx.table.config.ticketKind,
       huMask,
       ...prize,
       winAmount: faceValue * prize.multiplier,
@@ -151,7 +150,7 @@ export function createScratchTickets({
     const a = account(ctx),
       inventory = market(ctx),
       faceValue = price(ctx, body),
-      kind = kindOf(ctx.table);
+      kind = ctx.table.config.ticketKind;
     pruneOffers(a);
     if (a.pending.size >= 100) fail(ERROR.INVALID, "Reveal pending tickets first");
     if (direct && [...a.pending.values()].some((t) => t.kind === kind))
@@ -223,7 +222,7 @@ export function createScratchTickets({
   }
   async function revealInside(ctx: ScratchEngineContext, body: DevelopmentScratchRequest) {
     const a = account(ctx),
-      kind = kindOf(ctx.table);
+      kind = ctx.table.config.ticketKind;
     if (!["SPECIFIED", "RANDOM_BUY_REVEAL"].includes(body.revealMode as string))
       fail(ERROR.INVALID, "Invalid reveal mode");
     let full = body.serialFull;
@@ -249,7 +248,7 @@ export function createScratchTickets({
     await persist(ctx);
     if (!t.complete) {
       t.complete = true;
-      a.accumulated[kind.toUpperCase() as Uppercase<DevelopmentScratchKind>] += t.winAmount;
+      a.accumulated[kind.toUpperCase() as Uppercase<ScratchTicketKind>] += t.winAmount;
       a.pending.delete(full);
       a.revealed.set(full, t);
       a.history.unshift({
@@ -291,7 +290,7 @@ export function createScratchTickets({
       return run(ctx, async () => {
         await refresh(ctx);
         const a = account(ctx),
-          kind = kindOf(ctx.table);
+          kind = ctx.table.config.ticketKind;
         return {
           code: 0,
           walletAmount: ctx.session.wallet,
@@ -331,7 +330,7 @@ export function createScratchTickets({
         const a = account(ctx),
           inventory = market(ctx),
           matchedSerials: string[] = [],
-          kind = kindOf(ctx.table);
+          kind = ctx.table.config.ticketKind;
         pruneOffers(a);
         for (let i = 0; i < 10; i++) {
           const book = bookId(ctx, body.bookTail),

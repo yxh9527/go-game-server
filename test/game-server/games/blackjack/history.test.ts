@@ -8,8 +8,8 @@ import * as engine from "../../../../game-server/src/games/blackjack/engine";
 import { makeShoe } from "../../../../game-server/src/games/blackjack/hand";
 import { SEND } from "../../../../game-server/src/games/blackjack/messages";
 import { createRegistry } from "../../../../game-server/src/registry";
-import { installUserCenter } from "../../../../game-server/src/core/user-center";
-import { queryNativeHistory } from "../../../../game-server/src/core/game-history";
+import { installUserCenter } from "../../../../game-server/src/core/history/user-center";
+import { nativeHistory } from "../../../../game-server/src/games/blackjack/history";
 
 function settled(mode = 1, observe?: any) {
   const game = new BlackjackGame(),
@@ -206,7 +206,7 @@ test("the original casino history renderer accepts the production snapshot captu
   assert.ok(records.every((r) => r.detail.nativeHistory.row.firstGameList[0].banker));
   table.hand = null;
   table.history = [];
-  const payload = await queryNativeHistory(
+  const payload = await nativeHistory.query(
       { runtime, table, session: { userId: 1, agentId: 7, currency: "CNY" } },
       {},
     ),

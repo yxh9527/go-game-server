@@ -1,5 +1,4 @@
-import type { HallPoolRuntime } from "./room-pool-types";
-import type { HallFairParams, HallForwardReply, HallForwardError } from "./forward-types";
+import type { HallPoolRuntime, HallFairParams, HallForwardReply, HallForwardError } from "./types";
 import { requestRoomPool } from "./room-pool";
 
 // Reuse the authenticated internal query transport on the existing listener.

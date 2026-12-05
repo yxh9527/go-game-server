@@ -4,7 +4,7 @@ import type {
   MatchMetaRow,
   MatchMetaRuntime,
   MatchTicketFields,
-} from "./meta-types";
+} from "../types";
 
 function nowSec() {
   return Math.floor(Date.now() / 1000);

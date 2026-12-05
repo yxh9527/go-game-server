@@ -2,7 +2,7 @@ import type {
   HallHttpRuntime,
   HallHttpParams,
   HallDevelopmentRecordData,
-} from "../../hall/src/http-types";
+} from "../../hall/src/types";
 export async function getDevHoldemRecordDetail(
   runtime: Pick<HallHttpRuntime, "config">,
   gameRoomId: number,

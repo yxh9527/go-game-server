@@ -10,9 +10,9 @@ import config from "../../../game-server/src/games/dragon-tiger/config";
 import * as rules from "../../../game-server/src/games/dragon-tiger/rules";
 import * as pricing from "../../../game-server/src/games/dragon-tiger/odds";
 import * as engine from "../../../game-server/src/games/dragon-tiger/engine";
-import * as owner from "../../../game-server/src/core/hundred-table-owner";
-import * as history from "../../../game-server/src/core/hundred-card-history";
-import { hundredLobbySnapshot } from "../../../game-server/src/core/hundred-lobby";
+import * as owner from "../../../game-server/src/core/hundred/card-shoe/table-owner";
+import * as history from "../../../game-server/src/core/hundred/card-shoe/history";
+import { hundredLobbySnapshot } from "../../../game-server/src/core/hundred/lobby";
 import { createRoomLogic } from "../../../hall/src/rooms";
 import { seedRooms } from "../../../cache/rpc/seed";
 import * as decode from "../../../hall/src/decode";
@@ -188,7 +188,7 @@ test("Dragon Tiger canonical catalog exposes one room for each of its four nativ
 });
 
 test("Dragon Tiger evaluates all 2652 distinct card pairs with Ace low and suit independent ties", () => {
-  const deck = engine.makeShoe();
+  const deck = engine.makeShoe(config.decks);
   assert.equal(deck.length, 52);
   assert.equal(new Set<any>(deck).size, 52);
   assert.throws(() => engine.makeShoe(8));

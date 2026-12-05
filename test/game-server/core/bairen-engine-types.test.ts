@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BairenGame } from "../../../game-server/src/core/BairenGame";
+import { BairenGame } from "../../../game-server/src/core/hundred/bairen/BairenGame";
 import type {
   BairenAdapter,
   BairenEngineIO,
   BairenEngineTable,
-} from "../../../game-server/src/core/bairen-engine-types";
-import type { BairenSession } from "../../../game-server/src/core/bairen-entry-types";
+  BairenSession,
+} from "../../../game-server/src/core/hundred/bairen/types";
 import type { WalletMetadata } from "../../../game-server/src/wallet/types";
 import config, { roomRules } from "../../../game-server/src/games/hundred-holdem/config";
 import adapter from "../../../game-server/src/games/hundred-holdem/hand";
-import * as bairenEngineModule from "../../../game-server/src/core/bairen-engine";
+import * as bairenEngineModule from "../../../game-server/src/core/hundred/bairen/engine";
 
 const reviewedAdapter: BairenAdapter = adapter;
 
@@ -57,7 +57,7 @@ test("typed shared engine retains the original cancellation responsibility acros
     },
   };
   try {
-    const old = (bairenEngineModule) as typeof import("../../../game-server/src/core/bairen-engine");
+    const old = (bairenEngineModule) as typeof import("../../../game-server/src/core/hundred/bairen/engine");
     const engine = old.createBairenEngine(reviewedAdapter),
       game = new BairenGame({ ...config, kind: "hundred" }, engine, roomRules);
     const table = game.createTable(700000, 50, { play_mode: 1 }) as BairenEngineTable;
@@ -133,7 +133,7 @@ test("typed shared settlement preserves completed players and roads across repla
     },
   };
   {
-    const old = (bairenEngineModule) as typeof import("../../../game-server/src/core/bairen-engine");
+    const old = (bairenEngineModule) as typeof import("../../../game-server/src/core/hundred/bairen/engine");
     let roadUpdates = 0;
     const tracked: BairenAdapter = {
       ...reviewedAdapter,

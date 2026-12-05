@@ -3,26 +3,24 @@ import assert from "node:assert/strict";
 import {
   createHundredRouting,
   createHundredSubscriptions,
-} from "../../../game-server/src/core/hundred-subscriptions";
+} from "../../../game-server/src/core/hundred/subscriptions";
 import type {
   HundredRoutingContext,
   HundredRoutingGame,
   HundredRoutingSession,
-} from "../../../game-server/src/core/hundred-routing-types";
-import type {
   HundredSubscriptionGame,
   HundredSubscriptionTable,
-} from "../../../game-server/src/core/hundred-subscription-types";
+} from "../../../game-server/src/core/hundred/types";
 import type { GameContext, TableIO } from "../../../game-server/src/core/game-types";
 import type {
   MessageSession,
   MessageSocket,
-} from "../../../game-server/src/message-processing-types";
+} from "../../../game-server/src/types";
 import type { GameRuntime, RoomConfig } from "../../../shared/types";
 import { createRegistry } from "../../../game-server/src/registry";
 import { SEND, PUSH } from "../../../game-server/src/messages";
 import { assertHundredAgentOwner } from "../../../shared/game-server-routing";
-import * as hundredSubscriptionsModule from "../../../game-server/src/core/hundred-subscriptions";
+import * as hundredSubscriptionsModule from "../../../game-server/src/core/hundred/subscriptions";
 
 function fixture() {
   const registry = createRegistry(),
@@ -256,7 +254,7 @@ test("selected hundred history and bets require active membership while enter/ex
   await f.request(SEND.BET, { roomType: 58 });
   assert.equal(f.events.filter((event) => event.name === "message").length, messages);
   f.session.hundredInRoom = true;
-  f.routing.leaveHundred(f.socket, f.session);
+  f.routing.leaveHundred(f.session);
   assert.equal(f.session.inRoom, true);
   assert.equal(f.session.gameId, "holdem");
   assert.equal(f.session.hundredInRoom, false);
@@ -267,7 +265,7 @@ test("selected hundred history and bets require active membership while enter/ex
   await f.request(SEND.ENTER, { roomType: 58, roomId: 580000 });
   assert.equal(f.session.roomHydrating, false);
   assert.equal(f.session.hundredRoomId, 580000);
-  f.routing.leaveHundred(f.socket, f.session);
+  f.routing.leaveHundred(f.session);
   assert.equal(f.session.inRoom, false);
 });
 
@@ -288,7 +286,7 @@ test("real routing replacement preserves subscription owners and old requests ke
     f.subscriptions.register(f.session, { roomType: 58, roomIds: [580000], customData: 2 });
     const map = f.session.hundredSubscriptions!,
       contexts = map.get(580000)!.contexts;
-    const old = (hundredSubscriptionsModule) as typeof import("../../../game-server/src/core/hundred-subscriptions"),
+    const old = (hundredSubscriptionsModule) as typeof import("../../../game-server/src/core/hundred/subscriptions"),
       first = old.createHundredRouting({
         ...f.context,
         processRoomMessage() {

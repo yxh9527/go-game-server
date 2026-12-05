@@ -1,11 +1,11 @@
 import type { MahjongFamily } from "./tiles";
-import type { MahjongOption } from "./entry-types";
 import type {
+  MahjongOption,
   MahjongRobotInput,
   MahjongRobotContext,
   MahjongRobotPlayerView,
   MahjongRobotTableView,
-} from "./engine-types";
+} from "./types";
 import { counts, suit, rank, deckFor } from "./tiles";
 import { evaluate } from "./hand";
 

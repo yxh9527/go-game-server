@@ -5,7 +5,8 @@ import type {
   HoldemEstimate,
 } from "./types";
 import gameConfig from "./config";
-import { compareRank, evaluate7, makeDeck, rankValue } from "./cards";
+import { makeDeck, rankValue } from "../../core/cards/deck";
+import { compareRank, evaluate7 } from "./cards";
 import { OP } from "./op";
 
 export const BOT_UID = 90000001;
@@ -423,10 +424,7 @@ export function scheduleTurn(
   }
   const facingBet = table.hand!.currentBet > finite(actor.streetBet);
   const delay = 650 + Math.floor(rng() * 1500) + (facingBet ? 450 : 0);
-  const deadline = finite(
-    table.hand!.deadline,
-    now + finite(table.betTime, gameConfig.betTime) * 1000,
-  );
+  const deadline = table.hand!.deadline;
   table.hand!.botActAt = now + Math.max(0, Math.min(delay, deadline - now - 100));
 }
 

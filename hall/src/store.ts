@@ -9,7 +9,7 @@ import type {
   HallMatchDelta,
   HallMatchStore,
   HallRoomStore,
-} from "./store-types";
+} from "./types";
 export function createMatchStore(): HallMatchStore {
   const matches = new Map<number, HallMatchRow>();
   const players = new Map<string, HallMatchPlayerRow>();

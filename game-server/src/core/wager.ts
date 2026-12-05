@@ -58,3 +58,15 @@ export function beforeWagerDeadline(deadline: unknown, now = Date.now()): boolea
     (typeof deadline === "number" && Number.isFinite(deadline) && now < deadline)
   );
 }
+
+// Fixed net odds: a push returns the stake, a loss consumes it, a win earns odds × stake.
+export function fixedOddsNet(
+  hand: { winningAreas: readonly number[]; tieAreas?: readonly number[] },
+  bet: { areaId: number; total: number },
+  odds: Readonly<Record<number, number>>,
+): number {
+  if (hand.tieAreas?.includes(bet.areaId)) return 0;
+  return hand.winningAreas.includes(bet.areaId)
+    ? Math.floor(bet.total * (Number(odds[bet.areaId]) || 0))
+    : -bet.total;
+}

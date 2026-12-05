@@ -6,20 +6,30 @@ import type {
   HoldemMessage,
   HoldemBlindExports,
   HoldemRoomInfo,
-} from "./entry-types";
-import type { HoldemSeat } from "./types";
+  HoldemSeat,
+} from "./types";
 import config from "./config";
 import { SEND, PUSH } from "../../messages";
-import { SeatGame } from "../../core/SeatGame";
+import { SeatGame } from "../../core/seat/SeatGame";
+import { playerPanel } from "./player-panel";
 import * as engine from "./engine";
 import { holdemRoomSettings, assertHoldemPlayable } from "../../../../shared/holdem-room";
 import { initializeCritical } from "./critical";
-import * as tournamentBlinds from "../../core/tournament-blinds";
+import * as tournamentBlinds from "../../../../shared/tournament-blinds";
 import { queryHoldemReplay } from "../../../../shared/holdem-replay-store";
+import { captureReport } from "./history";
 
 const { blindAt, tournamentRestSeconds } = tournamentBlinds as unknown as HoldemBlindExports;
 
 export class HoldemGame extends SeatGame<HoldemEntryTable> {
+  readonly playerPanel = playerPanel;
+  readonly captureReport = captureReport;
+  readonly developmentHistory = {
+    priority: 4,
+    unscoped: true,
+    accepts: (table: HoldemEntryTable) => Number(table.roomType) === 19,
+    read: engine.texasHistoryDetail,
+  };
   declare config: typeof config;
   // The shared factory applies extraTableFields and roomInfo applies
   // extraRoomInfo. Narrow those existing views without replacing either hook.
@@ -35,7 +45,6 @@ export class HoldemGame extends SeatGame<HoldemEntryTable> {
       ...holdemRoomSettings(roomRow),
       criticalFlag: Number(roomRow?.room_type) !== 101 && holdemRoomSettings(roomRow).criticalFlag,
       playMode: engine.holdemPlayMode(roomRow),
-      betTime: this.config.betTime,
     };
     initializeCritical(fields);
     return fields;

@@ -3,11 +3,11 @@ import type {
   FinanceMethod,
   FinanceRequest,
   FinanceResponse,
-} from "../../../game-server/src/wallet/round-types";
+} from "../../../game-server/src/wallet/types";
 import type {
   ScratchDecisionRequest,
   ScratchDecisionResponse,
-} from "../../../game-server/src/games/ggl-core/control-plan";
+} from "../../../game-server/src/core/scratch/control-plan";
 
 export type ProductionFinanceMethod = FinanceMethod | "getPoolControlDecision";
 export type ProductionFinanceRequest = FinanceRequest | ScratchDecisionRequest;

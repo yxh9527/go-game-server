@@ -5,7 +5,7 @@ import {
   userCenterResponse,
   userCenterProfileResponse,
 } from "../../hall/src/user-center";
-import type { HallCenterRuntime } from "../../hall/src/user-center-types";
+import type { HallCenterRuntime } from "../../hall/src/types";
 
 test("authentication and account identity checks precede invalid query dates and any source access", async () => {
   let authorized = false,

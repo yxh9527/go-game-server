@@ -5,7 +5,7 @@ import type {
   HallSelectionPayload,
   HallEntryConfig,
   HallEnterRoomPayload,
-} from "./room-selection-types";
+} from "./types";
 import { holdemRoomSettings, holdemRoomKey } from "../../shared/holdem-room";
 import {
   canonicalHundredRows,

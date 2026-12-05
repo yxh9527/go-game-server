@@ -5,25 +5,21 @@ import type {
   CardShoeFields,
   CardShoePrices,
   CardShoeSnapshot,
-} from "../../core/card-shoe-types";
-import type { HundredBet } from "../../core/hundred-types";
-import type { TableIO } from "../../core/game-types";
-import type {
   HundredBankerHand,
   HundredBankerResult,
-  HundredBankerState,
-} from "../../core/hundred-banker-types";
+} from "../../core/hundred/card-shoe/types";
+import type { HundredBet } from "../../core/hundred/types";
+import type { TableIO } from "../../core/game-types";
 
 export interface BaccaratSettings extends CardShoeSettings {
   [field: string]: unknown;
   kind: "hundred";
   gameName: string;
-  decks: number;
+  tickCycle: number;
   reshuffleAt: number;
   defaultConfigId: number;
   defaultMaxBet: number;
   sideOdds: Record<number, number[]>;
-  betSeconds: Readonly<Record<number, number>>;
   peekSeconds: number;
   brightPeekSeconds: number;
   supplyPeekSeconds: number;
@@ -80,10 +76,8 @@ export interface BaccaratTable
   };
   cardColor?: number;
   otherSupply?: boolean;
-  shuffleRequested?: boolean;
   shoeHands?: number;
   baccaratFlying?: boolean;
-  hundredBankers?: HundredBankerState;
 }
 export interface BaccaratExposed {
   other: number;
@@ -97,6 +91,6 @@ export interface BaccaratPayoutAdapter {
   ): BaccaratPayment;
   resultPayload(table: BaccaratTable, result: BaccaratResult): Record<string, unknown>;
   snapshot(table: BaccaratTable, session: PlayerSession): CardShoeSnapshot;
-  record: typeof import("../../core/hundred-card-history").record;
+  record: typeof import("../../core/hundred/card-shoe/history").record;
   bankerAreas: number[][];
 }

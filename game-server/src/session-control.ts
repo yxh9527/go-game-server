@@ -3,34 +3,23 @@ import type {
   TableMessageRuntime,
   TableMessageSession,
   TableMessageError,
-} from "./table-message-types";
-import type {
   RoomEntryContext,
   RoomEntryRuntime,
   RoomEntrySession,
   RoomEntryPayload,
   RoomEntryTable,
-} from "./room-entry-types";
-import type {
   MessageProcessingContext,
   MessageRuntime,
   MessageSocket,
-} from "./message-processing-types";
-import type {
   RoomLoginContext,
   RoomLoginRuntime,
   RoomLoginSession,
   RoomLoginRequest,
-} from "./room-login-types";
-import type {
   RoomDepartureContext,
   DepartureTable,
   DepartureSession,
   DepartureGame,
-} from "./room-departure-types";
-import type { RoomState } from "../../shared/types";
-import type { RequestDispatchContext } from "./request-dispatch-types";
-import type {
+  RequestDispatchContext,
   ControlSocket,
   ControlSession,
   ControlSocketState,
@@ -39,13 +28,15 @@ import type {
   ControlCredentials,
   ControlIdentity,
   ControlEntry,
-} from "./session-control-types";
+} from "./types";
+import type { RoomState } from "../../shared/types";
 import type {
   SessionClaimResult,
   SessionFlag,
 } from "../../shared/rpc/types/session-store-types";
 import type { GameRuntime } from "../../shared/types";
 import { createHash, randomUUID } from "node:crypto";
+import { seatFundingOf } from "./core/seat/funding-policy";
 
 export function createSessionControl(
   rawRuntime: GameRuntime,
@@ -532,7 +523,7 @@ export function createRoomDeparture({
     });
     const task = (async () => {
       if (!state.detached) {
-        if (table.kind !== "hundred") leaveHundred(ws, session);
+        if (table.kind !== "hundred") leaveHundred(session);
         await game.beforeLeave?.(ctxOf(ws, session, table));
         await game.afterRound?.(ctxOf(ws, session, table));
         session.inRoom = false;
@@ -596,7 +587,7 @@ export function createRoomDeparture({
         session.roomLeave.table,
         gameOf(session.roomLeave.table.roomType, session.roomLeave.table)!,
       );
-    leaveHundred(ws, session);
+    leaveHundred(session);
     const table = runtime.registry.getTable(session.roomId, session.agentId, session.gameId);
     const game = table ? gameOf(table.roomType, table) : null;
     if (table && game && session.inRoom !== false) {
@@ -795,7 +786,7 @@ export function createMessageProcessor({
         (body as { type?: unknown } | null | undefined)?.type === "room-pool" &&
         raw.length <= 8192
       )
-        await internalRoomPool(ws, body as import("./core/room-query-types").RoomQueryRequest);
+        await internalRoomPool(ws, body as import("./core/room/types").RoomQueryRequest);
       if ((body as { type?: unknown } | null | undefined)?.type === "tournament-control")
         await tournament.handle(ws, body);
       return;
@@ -878,7 +869,7 @@ export function createRoomEntry({
     ws: MessageSocket,
     msgid: number,
     rawPayload: unknown,
-    rawSession: import("./message-processing-types").MessageSession,
+    rawSession: import("./types").MessageSession,
     currentSession: () => boolean,
   ): Promise<unknown> {
     const payload = rawPayload as RoomEntryPayload,
@@ -928,7 +919,7 @@ export function createRoomEntry({
         if (
           table.kind === "normal" &&
           Number(table.roomType) !== 101 &&
-          !(table.gameId === "blackjack" && table.playMode === 1)
+          seatFundingOf(table) !== "wallet"
         ) {
           try {
             await cashWallet.checkCashEntry(session, table);
@@ -1035,10 +1026,10 @@ export function createTableMessages({
     ws: MessageSocket,
     msgid: number,
     rawPayload: unknown,
-    rawSession: import("./message-processing-types").MessageSession,
+    rawSession: import("./types").MessageSession,
     currentSession: () => boolean,
   ): Promise<void> {
-    const payload = rawPayload as import("./message-processing-types").BusinessMessagePayload,
+    const payload = rawPayload as import("./types").BusinessMessagePayload,
       session = rawSession as TableMessageSession;
     const table = runtime.registry.getTable(session.roomId, session.agentId, session.gameId);
     if (!table) {

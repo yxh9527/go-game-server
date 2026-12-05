@@ -1,18 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  cardName,
-  compareRank,
-  evaluate7,
-} from "../../../../game-server/src/games/holdem/cards";
-
-test("card names match protocol sample", () => {
-  assert.equal(cardName(41), "SPADE_3");
-  assert.equal(cardName(28), "HEART_3");
-  assert.equal(cardName(12), "DIAMOND_K");
-  assert.equal(cardName(26), "HEART_A");
-  assert.equal(cardName(39), "SPADE_A");
-});
+import { compareRank, evaluate7 } from "../../../../game-server/src/games/holdem/cards";
 
 test("two pair aces and threes is cardTypeId 3", () => {
   const rank = evaluate7([41, 28, 12, 26, 39]);

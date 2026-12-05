@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { TableIO } from "../../../../game-server/src/core/game-types";
-import type { BairenEngineIO } from "../../../../game-server/src/core/bairen-engine-types";
-import type { BairenSession } from "../../../../game-server/src/core/bairen-entry-types";
+import type { BairenEngineIO, BairenSession } from "../../../../game-server/src/core/hundred/bairen/types";
 import { visibleCards, betNet } from "../../../../game-server/src/games/hundred-niuniu/hand";
 import { HundredNiuniuGame } from "../../../../game-server/src/games/hundred-niuniu/HundredNiuniuGame";
-import * as BairenGameModule from "../../../../game-server/src/core/BairenGame";
+import * as BairenGameModule from "../../../../game-server/src/core/hundred/bairen/BairenGame";
 
 for (const [mode, count, factor] of [
   [1, 3, 10],
@@ -67,7 +66,7 @@ for (const [mode, count, factor] of [
       };
       try {
         const game = new HundredNiuniuGame();
-        const { BairenGame } = (BairenGameModule) as typeof import("../../../../game-server/src/core/BairenGame");
+        const { BairenGame } = (BairenGameModule) as typeof import("../../../../game-server/src/core/hundred/bairen/BairenGame");
         assert.equal(game.createTable, BairenGame.prototype.createTable);
         const table = game.createTable(700000, 52, {
           play_mode: mode,

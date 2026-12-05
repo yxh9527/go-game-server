@@ -7,13 +7,14 @@ import type {
   TableMessageTable,
   TableMessageSession,
   TableMessageGame,
-} from "../../game-server/src/table-message-types";
-import type { MessageSocket } from "../../game-server/src/message-processing-types";
+  MessageSocket,
+} from "../../game-server/src/types";
 import type { GameRuntime } from "../../shared/types";
-import type { FairProof } from "../../game-server/src/core/fair-types";
-import { restoreSeatRequest } from "../../game-server/src/core/seat-view";
+import type { FairProof } from "../../game-server/src/core/fair/types";
+import { restoreSeatRequest } from "../../game-server/src/core/seat/view";
 import { SEND, PUSH } from "../../game-server/src/messages";
 import * as sessionControlModule from "../../game-server/src/session-control";
+import zjhConfig from "../../game-server/src/games/zjh/config";
 
 function deferred() {
   let resolve!: () => void;
@@ -172,8 +173,6 @@ test("table contracts retain room ownership while missing, exited, faulty and pa
     currentInning: 1,
     createdAt: Date.now(),
     finishedAt: 0,
-    holeEnd: 0,
-    isHoldem: true,
     holeCount: 0,
     playerIds: [],
     viewers: new Set(),
@@ -247,7 +246,7 @@ test("panel messages retain private replies, gift broadcast shape and original p
 test("native command routing preserves coordinate copies, post-action order and the original point/persistence branches", async () => {
   const f = fixture();
   f.table.gameId = "zjh";
-  Object.assign(f.table, { roomRules: { maxPeople: 7 } });
+  Object.assign(f.table, { config: zjhConfig, roomRules: { maxPeople: 7 } });
   Object.assign(f.session, { seatView: { key: "7/zjh/700000", offset: 2 } });
   const shared = { uninterpreted: true },
     payload = { position: 0, shared };

@@ -11,7 +11,7 @@ import * as engine from "../../../game-server/src/games/blackjack/engine";
 import * as bank from "../../../game-server/src/games/blackjack/banker";
 import * as casino from "../../../game-server/src/games/blackjack/casino";
 import { SEND } from "../../../game-server/src/games/blackjack/messages";
-import { installUserCenter } from "../../../game-server/src/core/user-center";
+import { installUserCenter } from "../../../game-server/src/core/history/user-center";
 
 for (const withBanker of [false, true])
   test("casino unified wagers and settlement, banker=" + withBanker, async () => {

@@ -21,7 +21,7 @@ import type {
   HallWebRequest,
   HallWebRuntime,
   HallWebDevelopmentPatch,
-} from "../../hall/src/web-types";
+} from "../../hall/src/types";
 import * as developmentPatch from "../../cache/hall/dev-patch";
 import type { ServiceConfig } from "../../shared/types";
 

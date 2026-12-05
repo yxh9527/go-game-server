@@ -17,15 +17,15 @@ import type {
 import type { GameSend } from "../../core/game-types";
 import type { HandResult } from "./hand";
 import type { SssPair } from "./scoring";
-import { shuffle } from "../holdem/cards";
+import { shuffle } from "../../core/cards/deck";
 import { env } from "../../../../shared/rpc/env";
 import { PUSH } from "./messages";
 import * as handLogic from "./hand";
 import * as robot from "./robot";
 import { pair } from "./scoring";
-import * as features from "../../core/room-features";
-import * as fair from "../../core/fair-code";
-import { publicSeat } from "../../core/member";
+import * as features from "../../core/room/features";
+import * as fair from "../../core/fair/fair-code";
+import { publicSeat } from "../../core/room/member";
 const history = env.isDev
   ? ((await import("../../../../cache/game-server/sss-history")) as unknown as SssHistoryAdapter)
   : null;

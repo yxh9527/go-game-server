@@ -1,4 +1,4 @@
-import type { UserInfo } from "../game-server/src/core/member";
+import type { UserInfo } from "../game-server/src/core/room/member";
 
 /** Settled records may retain older protocol fields. Extra fields are opaque;
  * the formatter only interprets the named replay fields below. */

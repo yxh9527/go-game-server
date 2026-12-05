@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SeatGame } from "../../../game-server/src/core/SeatGame";
+import { SeatGame } from "../../../game-server/src/core/seat/SeatGame";
 import type { GameTable } from "../../../shared/types";
-import type { SeatTickTable } from "../../../game-server/src/core/seat-tick-types";
+import type { SeatTickTable } from "../../../game-server/src/core/seat/types";
 import { fixtureGameContext } from "../../fixtures/game-context";
 
 function fixture(mode) {

@@ -2,9 +2,9 @@ import type { GameRuntime } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRegistry } from "../../game-server/src/registry";
-import { installUserCenter } from "../../game-server/src/core/user-center";
-import { createTournamentControl } from "../../game-server/src/core/tournament";
-import type { TournamentGame } from "../../game-server/src/core/tournament-types";
+import { installUserCenter } from "../../game-server/src/core/history/user-center";
+import { createTournamentControl } from "../../game-server/src/core/tournament/control";
+import type { TournamentGame } from "../../game-server/src/core/tournament/types";
 import { signControl } from "../../shared/tournament-control";
 
 const secret = "tournament-record-test";
@@ -137,7 +137,7 @@ test("a finished hand does not require participant replay capture before the nex
   f.table.startAt = 0;
   f.table.roomFeatures = {
     settledInning: 1,
-  } as import("../../game-server/src/core/room-types").RoomStats;
+  } as import("../../game-server/src/core/room/types").RoomStats;
   assert.equal((await f.call("status")).data.reportingPending, false);
   assert.equal((await f.call("status")).data.ready, true);
   f.table.recordUserCenter([]);

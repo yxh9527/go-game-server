@@ -1,9 +1,10 @@
-import { GglGame } from "../ggl-core/GglGame";
+import { GglGame } from "../../core/scratch/GglGame";
 import config from "./config";
+import ticketRules from "./rules";
 
 export class GglMjhlGame extends GglGame {
   constructor() {
-    super(config);
+    super(config, ticketRules);
   }
 }
 

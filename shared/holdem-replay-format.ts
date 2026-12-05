@@ -13,7 +13,7 @@ import type {
 import { OP } from "../game-server/src/games/holdem/op";
 import { evaluate7 } from "../game-server/src/games/holdem/cards";
 import { REPLAY_GAME_STATE } from "../game-server/src/games/holdem/replay-state";
-const { userInfoOf } = await import("../game-server/src/core/member");
+const { userInfoOf } = await import("../game-server/src/core/room/member");
 
 // Cards already follow the stored replay schema; this checks visibility only.
 function hasVisibleHoleCards(cards: StoredReplayPlayer["showCards"]): cards is number[] {

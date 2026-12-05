@@ -1,4 +1,4 @@
-import type { HoldemEntryTable } from "../../game-server/src/games/holdem/entry-types";
+import type { HoldemEntryTable } from "../../game-server/src/games/holdem/types";
 import type { ZjhCreatedTable, ZjhTable } from "../../game-server/src/games/zjh/types";
 import { fixtureGameContext } from "../fixtures/game-context";
 import type { GameRuntime, PlayerSession, RoomState } from "../../shared/types";
@@ -8,13 +8,13 @@ import { createHandler } from "../../game-server/src/create-handler";
 import { createRegistry } from "../../game-server/src/registry";
 import { encodeFrame, decodeFrame } from "../../game-server/src/codec";
 import { SEND } from "../../game-server/src/messages";
-import { SeatGame } from "../../game-server/src/core/SeatGame";
+import { SeatGame } from "../../game-server/src/core/seat/SeatGame";
 import { HoldemGame } from "../../game-server/src/games/holdem/HoldemGame";
 import { ZjhGame } from "../../game-server/src/games/zjh/ZjhGame";
 import { OP } from "../../game-server/src/games/holdem/op";
 import { ZJH_OP, ZJH_SEND } from "../../game-server/src/games/zjh/messages";
-import { finishHandStats } from "../../game-server/src/core/room-features";
-import * as lifecycle from "../../game-server/src/core/room-lifecycle";
+import { finishHandStats } from "../../game-server/src/core/room/features";
+import * as lifecycle from "../../game-server/src/core/room/lifecycle";
 
 async function fixture(t, type = 19) {
   let now = 1_800_000_000_000;
@@ -341,8 +341,8 @@ test("an untouched sleeping room is reclaimed at its original eight-hour deadlin
 });
 
 test("a new SeatGame inherits the three-hand allowance and counts real seats and observers", () => {
-  const game = new SeatGame({ id: "new-game", kind: "normal", roomTypes: [987], minPeople: 2 });
-  const table = game.createTable(9870000, 987, {});
+  const game = new SeatGame({ id: "new-game", kind: "normal", roomTypes: [19], minPeople: 2 });
+  const table = game.createTable(9870000, 19, {});
   const createdAt = table.createdAt;
   assert.equal(lifecycle.syncActivity(table), false);
   table.members.push({ uid: 1, bot: false, point: 0 });
@@ -369,7 +369,7 @@ test("sleep shifts bot carry/cooldown and next-hand timing without changing huma
     members: [{ bot: true, carryDeadline: 12000 } as any],
     humanPresenceSeen: true,
     emptySinceHands: 0,
-    roomFeatures: { totalHands: 3 } as import("../../game-server/src/core/room-types").RoomStats,
+    roomFeatures: { totalHands: 3 } as import("../../game-server/src/core/room/types").RoomStats,
     observers: [],
     startAt: 4000,
     robotTraffic: {

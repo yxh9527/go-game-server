@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { TableIO } from "../../../../game-server/src/core/game-types";
-import type { BairenEngineIO } from "../../../../game-server/src/core/bairen-engine-types";
-import type { BairenSession } from "../../../../game-server/src/core/bairen-entry-types";
+import type { BairenEngineIO, BairenSession } from "../../../../game-server/src/core/hundred/bairen/types";
 import { visibleCards, betNet } from "../../../../game-server/src/games/hundred-blackjack/hand";
 import { HundredBlackjackGame } from "../../../../game-server/src/games/hundred-blackjack/HundredBlackjackGame";
-import * as BairenGameModule from "../../../../game-server/src/core/BairenGame";
+import * as BairenGameModule from "../../../../game-server/src/core/hundred/bairen/BairenGame";
 import * as handModule from "../../../../game-server/src/games/hundred-blackjack/hand";
 
 
@@ -53,7 +52,7 @@ test("typed hundred blackjack retains the original shoe, supply animation and pa
   };
   try {
     const game = new HundredBlackjackGame();
-    const { BairenGame } = (BairenGameModule) as typeof import("../../../../game-server/src/core/BairenGame");
+    const { BairenGame } = (BairenGameModule) as typeof import("../../../../game-server/src/core/hundred/bairen/BairenGame");
     assert.equal(game.createTable, BairenGame.prototype.createTable);
     const table = game.createTable(700000, 60, {
       play_mode: 0,

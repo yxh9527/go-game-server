@@ -8,7 +8,7 @@ import type {
   HallPoolRuntime,
   HallPoolRoom,
   HallPoolResults,
-} from "../../hall/src/room-pool-types";
+} from "../../hall/src/types";
 import type { GameServerNode } from "../../shared/types";
 
 const room: HallPoolRoom = {
