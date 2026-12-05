@@ -19,7 +19,7 @@ await closeLog();
 
 - `log.debug/info/warn/error/log` 使用与 `console` 相同的参数，同时输出到本地控制台和收集器。记录错误时传入 `Error`，不要记录令牌、密码或完整凭证。收集器自己的日志直写本地，不通过公共 logger 回连自身。
 - 多实例游戏服用 `createServiceLogger("game-server", config.game_server_instance_id)`，不要仅用 PID 区分容器。正常停服等待 `close()`；游戏服丢失租约或发生不可恢复异常时，先同步写 stderr 再退出，不为等待远程日志而继续处理游戏请求。
-- 收集地址默认 `ws://127.0.0.1:9703`，跨主机用 `LOG_SERVER_URL` 指定，只在可信内网开放。断线后自动重连。每个业务进程最多缓存 10 万条、32 MiB 的待发日志；先到任一上限就丢最旧记录。单条超过 8 MiB 则只丢该条。日志不保证送达，不能替代账本、审计或事务确认。
+- 收集地址默认 `ws://127.0.0.1:9703`，跨主机用 `LOG_SERVER_URL` 指定，只在可信内网开放。断线后自动重连。每个业务进程最多缓存 10 万条、100 MiB 的待发日志；先到任一上限就丢最旧记录。单条超过 8 MiB 则只丢该条。日志不保证送达，不能替代账本、审计或事务确认。
 - 开发用 `npm run dev`，生产包用 `npm start`，都先等 `logServer` 就绪。默认 `logs/` 与 `logServer/` 同级：`main.log` 是汇总日志，`error.log` 额外保存 error/fatal，`log.log` 是收集器自身日志。
 
 ## 生产构建与 Docker

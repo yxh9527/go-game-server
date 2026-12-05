@@ -9,7 +9,7 @@ type LogServerStreamOptions = {
   service?: string;
   /** Optional service instance identity (PIDs alone are not unique across containers). */
   instanceId?: string;
-  /** 每进程断线积压默认最多 100000 条、合计 32 MiB；任一超限就丢弃最旧记录。 */
+  /** 每进程断线积压默认最多 100000 条、合计 100 MiB；任一超限就丢弃最旧记录。 */
   maxPendingEntries?: number;
   /** Skip the stderr fallback if the caller already mirrored every message to its console. */
   mirrorUnsentToStderr?: boolean;
@@ -20,7 +20,7 @@ type LogServerStreamOptions = {
 };
 
 const defaultMaxPendingEntries = 100_000;
-const maxPendingBytes = 32 * 1024 * 1024;
+const maxPendingBytes = 100 * 1024 * 1024;
 /** One complete serialized record must fit both the producer queue and the collector frame. */
 export const maxLogRecordBytes = 8 * 1024 * 1024;
 const defaultReconnectIntervalMs = 1000;

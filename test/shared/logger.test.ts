@@ -90,7 +90,7 @@ test("service logger delivers queued records after a failed handshake and a lost
   await records.return();
 });
 
-test("offline fallback preserves the last 100,000 entries, subject to 32 MiB in total", async () => {
+test("offline fallback preserves the last 100,000 entries, subject to 100 MiB in total", async () => {
   const offline = () => new LogServerStream({ url: "offline:", flushTimeoutMs: 0 });
   async function fallbackDigest(stream: LogServerStream) {
     const received = createHash("sha256");
@@ -121,15 +121,18 @@ test("offline fallback preserves the last 100,000 entries, subject to 32 MiB in 
   expected.update("last\n");
   assert.equal(await fallbackDigest(byCount), expected.digest("hex"));
 
-  // Four full-size records fit exactly; only the earlier record should be evicted.
+  // 12 × 8 MiB + 4 MiB fit exactly; evict only the one older byte.
   const byBytes = offline();
   const fullFrame = Buffer.alloc(8 * 1024 * 1024, 120);
   const full = createHash("sha256");
-  byBytes.write("older record\n");
-  for (let i = 0; i < 4; i++) {
+  byBytes.write("!");
+  for (let i = 0; i < 12; i++) {
     byBytes.write(fullFrame);
     full.update(fullFrame);
   }
+  const tail = fullFrame.subarray(0, 4 * 1024 * 1024);
+  byBytes.write(tail);
+  full.update(tail);
   assert.equal(await fallbackDigest(byBytes), full.digest("hex"));
 });
 
