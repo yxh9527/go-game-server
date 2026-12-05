@@ -60,7 +60,7 @@ compose.yaml 的 x-node.volumes 已配置七项挂载，四个服务共同继承
 
 宿主机准备 Docker Engine / Docker Desktop Linux 容器模式与 Compose V2，不必安装 Node、PM2。镜像为 Ubuntu 24.04，构建和运行共用 Node 24.14.1，工作目录 /Server。
 
-构建版本在 compose.yaml 的 build.args 中直接设置：NODE_VERSION 默认 24.14.1，PM2_VERSION 默认 6；正式发布可固定已验证的精确 PM2 版本。Dockerfile 下载官方 Node 安装包并校验 SHA256，构建 CJS 生产包后安装 Linux 生产依赖。
+构建版本在 compose.yaml 的 build.args 中直接设置：NODE_VERSION 默认 24.14.1。Dockerfile 下载官方 Node 安装包并校验 SHA256，构建生产包后按锁文件安装 Linux 生产依赖，包括提供 `pm2-runtime` 的 PM2。
 
 游戏 WebSocket 使用 uWebSockets.js v20.72.0 的官方预编译包，依赖固定在 GitHub 提交 SHA，支持当前 Node.js 24。上游提供 Linux glibc amd64/arm64、macOS x64/arm64、Windows x64 的二进制；本镜像使用 Ubuntu glibc。构建时保留 `.npmrc`、`package.json` 与 `package-lock.json`；项目仅允许根依赖声明的固定 URL。升级必须重新构建镜像安装这份依赖，不能只替换挂载文件。
 

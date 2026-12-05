@@ -44,11 +44,8 @@ RUN node --import tsx scripts/build-docker-tools.ts "$GOGAME_SERVER_FORMAT"
 
 FROM node-base AS runtime
 WORKDIR /Server
-# PM2 is a deployment tool, separate from the application's locked dependencies.
-# For reproducible releases set an exact PM2_VERSION tested in your environment.
-ARG PM2_VERSION=6
-RUN useradd --uid 10001 --user-group --create-home --shell /bin/bash gogame \
-    && npm install --global pm2@${PM2_VERSION}
+RUN useradd --uid 10001 --user-group --create-home --shell /bin/bash gogame
+ENV PATH="/Server/node_modules/.bin:${PATH}"
 COPY --from=builder --chown=gogame:gogame /build/dist/production/ ./
 RUN npm ci --omit=dev && chown -R gogame:gogame /Server
 COPY --from=builder /build/dist/docker-tools/ /usr/local/lib/gogame/

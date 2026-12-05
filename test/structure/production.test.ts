@@ -51,12 +51,6 @@ test("production filter excludes development files but retains runtime caches an
   }
 });
 
-function npmEntryArgs(script: string) {
-  const [command, ...args] = script.split(" ");
-  assert.equal(command, "node");
-  return args;
-}
-
 // Run the actual builder against a private source tree. Never edit the checkout,
 // transplant bytecode, or hand-author a release fingerprint in an integration test.
 async function buildReleaseFixtures(releases: string, bytecode: boolean) {
@@ -234,20 +228,29 @@ async function checkProductionBundle(bytecode: boolean) {
         [outputDir, pkg.scripts[service]],
         [workspaceDir, workspace.scripts.start],
       ]) {
-        // Reach the service's own argument handling without contacting Redis or data-center.
-        const launch = spawnSync(process.execPath, [...npmEntryArgs(script), "--config"], {
-          cwd,
-          encoding: "utf8",
-          timeout: 5000,
-          windowsHide: true,
-        });
-        assert.equal(launch.status, 1, launch.stderr || launch.error?.message);
-        assert.match(launch.stderr, /--config requires a file path/);
-        assert.ok(launch.stderr.includes(path.join(workspaceDir, "src", `boot.${suffix}`)));
+        const [command, action, configFile, only, name] = script.split(" ");
+        assert.deepEqual([command, action, only], ["pm2", "start", "--only"]);
+        assert.equal(path.resolve(cwd, configFile), ecosystemFile);
+        const app = ecosystem.apps.find((entry) => entry.name === name);
+        assert.ok(app, `Unknown PM2 application: ${name}`);
+        assert.equal(app.script, path.join(workspaceDir, "src", `boot.${suffix}`));
       }
+      // Exercise the configured service entry without contacting production backends.
+      const app = ecosystem.apps.find((entry) => entry.script === path.join(workspaceDir, "src", `boot.${suffix}`));
+      const launch = spawnSync(process.execPath, [...(app.node_args ?? []), app.script, "--config"], {
+        cwd: app.cwd,
+        encoding: "utf8",
+        timeout: 5000,
+        windowsHide: true,
+      });
+      assert.equal(launch.status, 1, launch.stderr || launch.error?.message);
+      assert.match(launch.stderr, /--config requires a file path/);
+      assert.ok(launch.stderr.includes(app.script));
     }
     const lock = JSON.parse(await fs.readFile(path.join(outputDir, "package-lock.json"), "utf8"));
     assert.deepEqual(lock.packages[""].workspaces, pkg.workspaces);
+    assert.ok(pkg.dependencies.pm2);
+    assert.equal(lock.packages[""].dependencies.pm2, pkg.dependencies.pm2);
     for (const service of pkg.workspaces) assert.ok(lock.packages[service]);
     const page = "<!doctype html><head></head><body>production fixture</body>";
     for (const [file, content] of Object.entries({
@@ -307,7 +310,7 @@ Y['prototype']['init']=function(Z){};
     if (runtimeManifest.bytecodeTarget) {
       runtimeManifest.bytecodeTarget.node = "0.0.0";
       await fs.writeFile(runtimeManifestFile, JSON.stringify(runtimeManifest));
-      const mismatch = spawnSync(process.execPath, npmEntryArgs(pkg.scripts["client-web"]), {
+      const mismatch = spawnSync(process.execPath, ["--require", ecosystemFile, "-e", ""], {
         cwd: outputDir,
         encoding: "utf8",
         timeout: 5000,
