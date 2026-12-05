@@ -6,9 +6,9 @@ import type {
   ScratchEngineContext,
   ScratchEngineOptions,
 } from "./engine-types";
-const { SlotsGame } = await import("../../core/SlotsGame");
-const engine = await import("./engine");
-const { SEND, PUSH } = await import("../../messages");
+import { SlotsGame } from "../../core/SlotsGame";
+import * as engine from "./engine";
+import { SEND, PUSH } from "../../messages";
 export class GglGame extends SlotsGame<ScratchEngineTable> {
   declare config: ScratchSettings;
   createTable(roomId: number, roomType: number, row: RoomConfig) {

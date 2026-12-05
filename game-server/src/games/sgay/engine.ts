@@ -12,14 +12,14 @@ import type {
 import type { GameSend } from "../../core/game-types";
 import { shuffle } from "../holdem/cards";
 import { env } from "../../../../shared/rpc/env";
-const { validWager, beforeWagerDeadline } = await import("../../core/wager");
-const { PUSH: MSG } = await import("./messages");
-const { evaluate, cardTypeInfo } = await import("./hand");
-const { payouts } = await import("./scoring");
-const robot = await import("./robot");
-const features = await import("../../core/room-features");
-const fair = await import("../../core/fair-code");
-const { publicSeat, userInfoOf } = await import("../../core/member");
+import { validWager, beforeWagerDeadline } from "../../core/wager";
+import { PUSH as MSG } from "./messages";
+import { evaluate, cardTypeInfo } from "./hand";
+import { payouts } from "./scoring";
+import * as robot from "./robot";
+import * as features from "../../core/room-features";
+import * as fair from "../../core/fair-code";
+import { publicSeat, userInfoOf } from "../../core/member";
 const history = env.isDev
   ? ((await import("../../../../cache/game-server/sgay-history")) as unknown as SgayHistoryAdapter)
   : null;

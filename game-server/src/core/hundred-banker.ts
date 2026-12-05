@@ -18,9 +18,9 @@ import type {
   HundredBankerSettlement,
   HundredBankerResult,
 } from "./hundred-banker-types";
-const { debit, credit, walletOf, walletSucceeded, walletRejected } = await import("../wallet/index");
-const { userInfoOf } = await import("./member");
-const { financeRound } = await import("./hundred-finance");
+import { debit, credit, walletOf, walletSucceeded, walletRejected } from "../wallet/index";
+import { userInfoOf } from "./member";
+import { financeRound } from "./hundred-finance";
 
 export const REQUESTS = [6133, 6134, 6135];
 const state = (table: RoomState): HundredBankerState =>

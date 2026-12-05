@@ -7,7 +7,7 @@ import type {
   HundredHoldemVisible,
   HundredHoldemRoad,
 } from "./types";
-const { makeDeck, shuffle, evaluate7, compareRank } = await import("../holdem/cards");
+import { makeDeck, shuffle, evaluate7, compareRank } from "../holdem/cards";
 const areaIds = Object.freeze([1, 2, 3, 4, 5, 6, 7]);
 export function roadSnapshot(rawTable: RoomState) {
   const table = rawTable as unknown as HundredHoldemTable;

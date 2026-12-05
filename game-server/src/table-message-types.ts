@@ -34,7 +34,7 @@ export interface TableMessageContext {
   runtime: GameRuntime;
   SEND: typeof import("./messages").SEND;
   PUSH: typeof import("./messages").PUSH;
-  gameOf(roomType: number): TableMessageGame | null | undefined;
+  gameOf(roomType: number, table?: object): TableMessageGame | null | undefined;
   ctxOf(
     socket: MessageSocket,
     session: TableMessageSession,

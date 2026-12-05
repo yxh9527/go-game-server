@@ -43,6 +43,7 @@ export interface SeatTickTable extends SeatProtocolTable {
 export interface SeatTickContext extends Omit<SeatProtocolTableContext, "table"> {
   table: SeatTickTable;
   io: SeatProtocolTableContext["io"] & { prepareRoundSeats?(info: SeatRoomInfo): void };
+  deferReleaseStart?: boolean;
 }
 export interface SeatTickRobotContext extends SeatTickContext {
   session: SeatFundingSession;

@@ -1,5 +1,5 @@
-const { GglGame } = await import("../ggl-core/GglGame");
-const { default: config } = await import("./config");
+import { GglGame } from "../ggl-core/GglGame";
+import config from "./config";
 
 export class GglQueenGame extends GglGame {
   constructor() {

@@ -1,7 +1,7 @@
 import type { HundredHoldemSettings, HundredHoldemTable } from "./types";
-const { BairenGame } = await import("../../core/BairenGame");
-const { default: config, roomRules } = await import("./config");
-const engine = await import("./engine");
+import { BairenGame } from "../../core/BairenGame";
+import config, { roomRules } from "./config";
+import * as engine from "./engine";
 export class HundredHoldemGame extends BairenGame<HundredHoldemTable, HundredHoldemSettings> {
   declare engine: typeof engine;
   declare rulesForRoom: typeof roomRules;

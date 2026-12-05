@@ -203,11 +203,13 @@ curl -I http://127.0.0.1:4000/2.0.1279/
 
 ## 7. 版本发布和配置更新
 
-PM2 启动时从挂载文件读取业务配置和服务代码。两者都不会被运行中的进程自动重载。安排维护窗口更新受影响容器；game-server 重启前先处理现有牌局、比赛和资金责任。
+PM2 启动时从挂载文件读取业务配置和服务代码，不自动重读。除下述兼容玩法按局发布外，安排维护窗口更新受影响容器；game-server 重启前先处理现有牌局、比赛和资金责任。
 
 从旧的 HTTP/WS 共用端口升级时，先安排维护窗口排空牌局、结清资金责任。准备配套的新版镜像与挂载包，保留线上凭证和公开 URL，更新挂载的集中配置、Compose 映射和平台 nginx 上游（提前确认新端口未占用且平台可访问）。在窗口内使用 `docker compose up -d --no-build --force-recreate --wait --wait-timeout 180` 重新创建容器；已有第三实例时也传入 `-f compose.yaml -f compose.scale-out.yaml`。随后切换平台上游并验证原 HTTP 与所有实例的 `/`、`/hundred` 升级。仅运行 `docker compose restart` 不会应用新的端口映射。
 
 新版本发布时，先构建匹配的镜像和完整生产包、保留线上配置，再在维护窗口替换宿主机上的包并重新创建受影响容器。四个容器挂载同一份 `shared`；更新共享代码时须协调四个服务使用同一版本。挂载只读，只重建镜像不会替换宿主机挂载的代码。
+
+兼容的普通现金／百人玩法可按 [部署文档的按局发布流程](部署文档.md#兼容玩法按局发布) 切换。首次启用时，在每个 `game-server-*` 服务（含扩容实例）的 Compose 配置中额外只读绑定同一个宿主机版本目录，例如 `/opt/gogame/releases` → `/Server/releases`，并设置 `environment.GOGAME_GAME_RELEASES: /Server/releases`。UID 10001 必须能读取版本目录。完成首次更新容器后，宿主机原子替换版本目录下的 `active` 即可，不必重建容器，不覆盖 `/Server/game-server` 或 `/Server/shared` 中的启动包。
 
 ## 8. 常见问题
 

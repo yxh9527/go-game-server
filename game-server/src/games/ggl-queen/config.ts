@@ -1,6 +1,6 @@
 import reelProfile from "./reel-config";
 import type { ScratchSettings } from "../ggl-core/entry-types";
-const { DENOMINATIONS, WIN_MULTIPLIERS } = await import("../ggl-core/rules");
+import { DENOMINATIONS, WIN_MULTIPLIERS } from "../ggl-core/rules";
 export default {
   id: "ggl-queen",
   name: "赏金女王",

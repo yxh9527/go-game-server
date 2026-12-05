@@ -39,7 +39,7 @@ export interface HundredLobbyGame {
   enterSnapshot?(table: RoomState, session: PlayerSession): unknown;
   rulesForRoom?(row: RoomConfig, config: object): unknown;
 }
-export type HundredLobbyGameOf = (roomType: number) => HundredLobbyGame | null | undefined;
+export type HundredLobbyGameOf = (roomType: number, table?: RoomState) => HundredLobbyGame | null | undefined;
 export interface HundredLobbyRuntime {
   configs?: RoomConfig[];
   registry: {

@@ -1,5 +1,5 @@
 import type { DragonTigerSettings, DragonTigerPrices } from "./types";
-const { areaIds, point, winningAreas } = await import("./rules");
+import { areaIds, point, winningAreas } from "./rules";
 
 export function configuredOdds(
   config: Pick<DragonTigerSettings, "odds">,

@@ -9,15 +9,17 @@ import type {
   DragonTigerRoadEntry,
   DragonTigerPayoutAdapter,
 } from "./types";
-const { PUSH } = await import("../../messages");
-const { makeDeck, shuffle } = await import("../holdem/cards");
-const { default: gameConfig }: { default: DragonTigerSettings } = await import("./config");
-const { areaIds, point, winningAreas, netScore } = await import("./rules");
-const pricing = await import("./odds");
-const owner = await import("../../core/hundred-table-owner");
-const bankers = await import("../../core/hundred-banker");
-const history = await import("../../core/hundred-card-history");
-const { settleCardBets, reserveCardBets } = await import("../../core/hundred-card-payout");
+import { PUSH } from "../../messages";
+import { makeDeck, shuffle } from "../holdem/cards";
+import config from "./config";
+import { areaIds, point, winningAreas, netScore } from "./rules";
+import * as pricing from "./odds";
+import * as owner from "../../core/hundred-table-owner";
+import * as bankers from "../../core/hundred-banker";
+import * as history from "../../core/hundred-card-history";
+import { settleCardBets, reserveCardBets } from "../../core/hundred-card-payout";
+
+const gameConfig: DragonTigerSettings = config;
 
 export function makeShoe(decks = 1) {
   if (decks !== 1) throw new Error("Dragon-tiger uses exactly one 52-card deck");

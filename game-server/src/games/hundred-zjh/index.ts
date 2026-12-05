@@ -1,2 +1,1 @@
-const { default: game } = await import("./HundredZjhGame");
-export default game;
+export { default } from "./HundredZjhGame";

@@ -1,7 +1,7 @@
 import type { RoomState } from "../../../shared/types";
 import type { TurntableTable, TurntableHand } from "./turntable-types";
-const { createBairenEngine } = await import("./bairen-engine");
-const { AREA_IDS, winningAreas, betNet } = await import("./turntable-rules");
+import { createBairenEngine } from "./bairen-engine";
+import { AREA_IDS, winningAreas, betNet } from "./turntable-rules";
 
 export const phases = Object.freeze({
   IDLE: -1,

@@ -18,10 +18,11 @@ import type {
 } from "./player-panel-service-types";
 import type { PlayerNote, PanelResult } from "../../../shared/player-panel-types";
 import { randomInt } from "node:crypto";
-const { userInfoOf } = await import("./member");
-const { playerPanelStatistics, playerPanelWindows } = await import("../../../shared/player-panel");
-const { roomPlayerPanelRecords, playerPanelHandRow, panelRoomNames } = await import("./player-panel-records");
-const { queryHistory } = await import("../../../shared/history-query");
+import { userInfoOf } from "./member";
+import { playerPanelStatistics, playerPanelWindows } from "../../../shared/player-panel";
+import { roomPlayerPanelRecords, playerPanelHandRow, panelRoomNames } from "./player-panel-records";
+import { queryHistory } from "../../../shared/history-query";
+
 function readPanelHistory(
   runtime: PanelRuntime,
   input: PanelHistoryQuery,

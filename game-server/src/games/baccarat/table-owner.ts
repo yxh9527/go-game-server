@@ -1,4 +1,4 @@
-export const {
+export {
   REQUESTS,
   privilege,
   betAreas,
@@ -9,4 +9,4 @@ export const {
   beforeRound,
   leave,
   handle,
-} = await import("../../core/hundred-table-owner");
+} from "../../core/hundred-table-owner";

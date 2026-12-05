@@ -9,11 +9,11 @@ import type {
 } from "./hundred-card-payout-types";
 import type { AuthorityTable } from "../wallet/authority-types";
 import type { FinanceSettlementInput } from "../wallet/round-types";
-const { PUSH } = await import("../messages");
-const { credit, walletOf, walletRejected } = await import("../wallet/index");
-const { hundredWalletContext } = await import("./robot");
-const bankers = await import("./hundred-banker");
-const { creditFinance, financeRound, usesLottery } = await import("./hundred-finance");
+import { PUSH } from "../messages";
+import { credit, walletOf, walletRejected } from "../wallet/index";
+import { hundredWalletContext } from "./robot";
+import * as bankers from "./hundred-banker";
+import { creditFinance, financeRound, usesLottery } from "./hundred-finance";
 
 function financialOutcome(table: CardPayoutTable, result: CardPayoutResult) {
   return {

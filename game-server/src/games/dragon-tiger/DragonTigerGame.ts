@@ -1,9 +1,9 @@
 import type { RoomConfig, RoomState, PlayerSession } from "../../../../shared/types";
 import type { DragonTigerTable, DragonTigerSettings } from "./types";
-const { CardShoeGame } = await import("../../core/CardShoeGame");
-const { default: config } = await import("./config");
-const engine = await import("./engine");
-const history = await import("../../core/hundred-card-history");
+import { CardShoeGame } from "../../core/CardShoeGame";
+import config from "./config";
+import * as engine from "./engine";
+import * as history from "../../core/hundred-card-history";
 
 export class DragonTigerGame extends CardShoeGame<DragonTigerTable, DragonTigerSettings> {
   declare config: DragonTigerSettings;

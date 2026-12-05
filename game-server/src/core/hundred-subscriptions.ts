@@ -25,6 +25,7 @@ import type {
   HundredSubscriptionIO,
   HundredConfigCheck,
 } from "./hundred-subscription-types";
+import { bindRoomGame, gameForNewRoom } from "../game-release";
 // Both native multi-bet panels share one socket, but own separate customData contexts.
 import {
   canonicalHundredRows,
@@ -60,7 +61,10 @@ export function configuredHundredRooms(
               hundredMode(table) === hundredMode(row),
           ) || runtime.registry.getTable(id, session.agentId, game.id);
       if (!table) {
-        table = game.createTable(id, Number(row.room_type), row) as HundredSubscriptionTable;
+        const roomType = Number(row.room_type);
+        const current = gameForNewRoom(rawRuntime, roomType);
+        const creator = current?.kind === "hundred" ? current : game;
+        table = bindRoomGame(creator.createTable(id, roomType, row), creator) as HundredSubscriptionTable;
         runtime.registry.setTable(id, table, session.agentId, game.id);
       }
       return table;
@@ -121,7 +125,7 @@ export function createHundredSubscriptions(
       const table = tableFor(session, previous);
       if (!table) continue;
       if (table.kind === "hundred") {
-        gameOf(table.roomType)!.onLeave({ runtime: rawRuntime, table, session, io: ioFor(table) });
+        gameOf(table.roomType, table)!.onLeave({ runtime: rawRuntime, table, session, io: ioFor(table) });
         ioFor(table).broadcast(6207, {
           roomType: table.roomType,
           roomId: id,
@@ -133,7 +137,7 @@ export function createHundredSubscriptions(
       const table = tableFor(session, entry);
       if (table!.kind !== "hundred") continue;
       const added = !table!.visitors?.has(Number(session.userId));
-      gameOf(table!.roomType)!.enter(table!, session);
+      gameOf(table!.roomType, table!)!.enter(table!, session);
       if (added)
         ioFor(table!).broadcast(6207, {
           roomType: table!.roomType,
@@ -497,7 +501,7 @@ export function createHundredRouting({
     );
     subscriptions.leave(session);
     if (table)
-      gameOf(table.roomType)!.onMessage!(ctxOf(ws, session, table), SEND.EXIT, {
+      gameOf(table.roomType, table)!.onMessage!(ctxOf(ws, session, table), SEND.EXIT, {
         roomType: table.roomType,
       });
     if (table && session.gameId === table.gameId) session.inRoom = false;
@@ -530,7 +534,7 @@ export function createHundredRouting({
       send(
         ws,
         PUSH.GR_GET_ALL_ROOMS_RES,
-        tables.map((t) => gameOf(t.roomType)!.siblingRoomPayload!(t)),
+        tables.map((t) => gameOf(t.roomType, t)!.siblingRoomPayload!(t)),
       );
       return;
     }
@@ -544,7 +548,7 @@ export function createHundredRouting({
       });
       send(ws, PUSH.MB_REGED_ROOM_INFOS, {
         roomInfos: tables.map((t) => {
-          const game = gameOf(t.roomType);
+          const game = gameOf(t.roomType, t);
           return game!.multiRoomSnapshot?.(t, session) ?? game!.enterSnapshot!(t, session);
         }),
         customData,
@@ -582,7 +586,7 @@ export function createHundredRouting({
           ...body,
           customData: body.customData ?? subscriptions.context(session, table),
         };
-        await gameOf(table.roomType)!.placeBet!(
+        await gameOf(table.roomType, table)!.placeBet!(
           ctxOf(ws, session, table, request),
           request,
           PUSH.MB_ROOM_BET_RES,
@@ -594,7 +598,7 @@ export function createHundredRouting({
     if (msgid === SEND.MB_GGLE_BET_REQ) {
       const body = payload || {},
         table = subscriptions.target(session, body.roomId, body.roomType);
-      const game = table && gameOf(table.roomType);
+      const game = table && gameOf(table.roomType, table);
       const enabled =
         table &&
         runtime.configs.some(
@@ -700,7 +704,7 @@ export function createHundredRouting({
               ? runtime.registry.getTable(targetId, session.agentId, table.gameId)
               : null;
         if (target)
-          await gameOf(target.roomType)!.onMessage!(
+          await gameOf(target.roomType, target)!.onMessage!(
             ctxOf(ws, session, target, payload || {}),
             msgid,
             payload || {},

@@ -19,13 +19,13 @@ import type { HandResult } from "./hand";
 import type { SssPair } from "./scoring";
 import { shuffle } from "../holdem/cards";
 import { env } from "../../../../shared/rpc/env";
-const { PUSH } = await import("./messages");
-const handLogic = await import("./hand");
-const robot = await import("./robot");
-const { pair } = await import("./scoring");
-const features = await import("../../core/room-features");
-const fair = await import("../../core/fair-code");
-const { publicSeat } = await import("../../core/member");
+import { PUSH } from "./messages";
+import * as handLogic from "./hand";
+import * as robot from "./robot";
+import { pair } from "./scoring";
+import * as features from "../../core/room-features";
+import * as fair from "../../core/fair-code";
+import { publicSeat } from "../../core/member";
 const history = env.isDev
   ? ((await import("../../../../cache/game-server/sss-history")) as unknown as SssHistoryAdapter)
   : null;

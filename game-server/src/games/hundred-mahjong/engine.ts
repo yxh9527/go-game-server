@@ -1,5 +1,5 @@
-const { createBairenEngine } = await import("../../core/bairen-engine");
-const { default: adapter } = await import("./hand");
+import { createBairenEngine } from "../../core/bairen-engine";
+import adapter from "./hand";
 export const {
   PHASE,
   historyList,

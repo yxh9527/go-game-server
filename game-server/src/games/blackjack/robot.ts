@@ -1,5 +1,5 @@
 import type { BlackjackRank } from "./hand";
-const { cardValue, evaluate, compare } = await import("./hand");
+import { cardValue, evaluate, compare } from "./hand";
 export const thinkTime = () => 800 + Math.floor(Math.random() * 1800);
 export interface BlackjackDecisionContext {
   exposed: readonly number[];

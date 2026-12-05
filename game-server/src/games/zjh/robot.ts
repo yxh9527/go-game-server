@@ -1,7 +1,7 @@
 import type { ZjhRank } from "./hand";
-const { default: gameConfig } = await import("./config");
-const { evaluate3, compareWithSuit } = await import("./hand");
-const { ZJH_OP } = await import("./messages");
+import gameConfig from "./config";
+import { evaluate3, compareWithSuit } from "./hand";
+import { ZJH_OP } from "./messages";
 
 export interface ZjhRobotPlayer {
   uid: number;

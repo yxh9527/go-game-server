@@ -39,9 +39,9 @@ import type { SeatCreationState } from "./room-types";
 import type { GameTable, PlayerSession } from "../../../shared/types";
 import { GameBase } from "./GameBase";
 
-const { publicSeat } = await import("./member");
-const features = await import("./room-features");
-const admission = await import("./seat-admission");
+import { publicSeat } from "./member";
+import * as features from "./room-features";
+import * as admission from "./seat-admission";
 
 export class SeatGame<TTable extends object = GameTable> extends GameBase<TTable> {
   declare config: SeatGameSettings;

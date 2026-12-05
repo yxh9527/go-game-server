@@ -21,16 +21,16 @@ import { env } from "../../../../shared/rpc/env";
 import { REPLAY_GAME_STATE } from "./replay-state";
 import { emptyHistoryPayload } from "./history-response";
 
-const { scoreAmount, validWager, beforeWagerDeadline } = await import("../../core/wager");
-const { memberListSeats, publicObserver, publicSeat } = await import("../../core/member");
-const { PUSH } = await import("../../messages");
-const robot = await import("./robot");
-const features = await import("../../core/room-features");
-const fair = await import("../../core/fair-code");
-const lifecycle = await import("../../core/room-lifecycle");
-const { holdemRoomSettings, assertHoldemPlayable } = await import("../../../../shared/holdem-room");
-const { buildPots, awardPots } = await import("./pots");
-const { initializeCritical, nextHandRules } = await import("./critical");
+import { scoreAmount, validWager, beforeWagerDeadline } from "../../core/wager";
+import { memberListSeats, publicObserver, publicSeat } from "../../core/member";
+import { PUSH } from "../../messages";
+import * as robot from "./robot";
+import * as features from "../../core/room-features";
+import * as fair from "../../core/fair-code";
+import * as lifecycle from "../../core/room-lifecycle";
+import { holdemRoomSettings, assertHoldemPlayable } from "../../../../shared/holdem-room";
+import { buildPots, awardPots } from "./pots";
+import { initializeCritical, nextHandRules } from "./critical";
 const localHistory = env.isDev
   ? ((await import("../../../../cache/holdem/history")) as unknown as HoldemHistoryAdapter)
   : null;

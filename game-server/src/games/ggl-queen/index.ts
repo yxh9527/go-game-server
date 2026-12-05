@@ -1,3 +1,1 @@
-export default (
-  await import("./GglQueenGame")
-).default;
+export { default } from "./GglQueenGame";

@@ -11,7 +11,7 @@ import type {
 } from "./fair-types";
 import { createCipheriv, randomBytes, createHash } from "node:crypto";
 
-const { PUSH } = await import("../messages");
+import { PUSH } from "../messages";
 
 const TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_HANDS = 128;

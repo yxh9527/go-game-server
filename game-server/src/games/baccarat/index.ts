@@ -1,3 +1,1 @@
-export default (
-  await import("./BaccaratGame")
-).default;
+export { default } from "./BaccaratGame";

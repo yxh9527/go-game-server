@@ -8,16 +8,17 @@ import type {
   BaccaratResult,
   BaccaratPayoutAdapter,
 } from "./types";
-const { PUSH } = await import("../../messages");
-const { settleCardBets, reserveCardBets } = await import("../../core/hundred-card-payout");
-const { makeDeck, shuffle } = await import("../holdem/cards");
-const { baccaratValue, drawBaccarat, winningAreas, winningOdds, pointStages, supplyState } =
-  await import("./rules");
-const { default: gameConfig }: { default: BaccaratSettings } = await import("./config");
-const pricing = await import("./odds");
-const history = await import("./history");
-const owner = await import("./table-owner");
-const bankers = await import("../../core/hundred-banker");
+import { PUSH } from "../../messages";
+import { settleCardBets, reserveCardBets } from "../../core/hundred-card-payout";
+import { makeDeck, shuffle } from "../holdem/cards";
+import { baccaratValue, drawBaccarat, winningAreas, winningOdds, pointStages, supplyState } from "./rules";
+import config from "./config";
+import * as pricing from "./odds";
+import * as history from "./history";
+import * as owner from "./table-owner";
+import * as bankers from "../../core/hundred-banker";
+
+const gameConfig: BaccaratSettings = config;
 
 function oddsMap(table: BaccaratTable) {
   return table.config?.odds || gameConfig.odds;
@@ -386,6 +387,8 @@ export function applyCycle(io: TableIO, rawTable: BaccaratTable, cycle: number) 
     table.state = 8;
     shuffleShoe(io, table);
   } else if (cycle === 8) {
+    if (table.lastResult && !table.lastResult.settled)
+      throw new Error("Cannot discard unsettled baccarat bets");
     table.state = 0;
     table.inning += 1;
     table.totalBetsByArea = emptyAreas(oddsMap(table));

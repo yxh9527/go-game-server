@@ -8,8 +8,9 @@ import type {
   PanelEnd,
   PanelParticipant,
 } from "./player-panel-types";
-const { userInfoOf } = await import("./member");
-const { parseList, publicPlayerHand } = await import("../../../shared/player-panel");
+import { userInfoOf } from "./member";
+import { parseList, publicPlayerHand } from "../../../shared/player-panel";
+
 export const panelRoomNames: Readonly<Partial<Record<number, string>>> = {
   19: "dzpk",
   24: "qznn",

@@ -207,6 +207,12 @@ Y['prototype']['init']=function(Z){};
       await fs.mkdir(path.dirname(outputFile), { recursive: true });
       await fs.writeFile(outputFile, content);
     }
+    const releases = path.join(outputDir, "releases");
+    const staged = path.join(releases, "v2");
+    await fs.mkdir(path.join(staged, "shared"), { recursive: true });
+    await fs.copyFile(runtimeManifestFile, path.join(staged, "shared/cjs-manifest.json"));
+    await fs.cp(path.join(outputDir, "game-server/src/games"), path.join(staged, "game-server/src/games"), { recursive: true });
+    await fs.writeFile(path.join(releases, "active"), "v2\n");
     const result = spawnSync(
       process.execPath,
       [path.join(root, "test/fixtures/production-smoke.ts"), outputDir],
@@ -214,7 +220,13 @@ Y['prototype']['init']=function(Z){};
         cwd: outputDir,
         encoding: "utf8",
         timeout: 20000,
-        env: { ...process.env, NODE_ENV: "production", GOGAME_ENV: "prod", IS_DEV: "0" },
+        env: {
+          ...process.env,
+          NODE_ENV: "production",
+          GOGAME_ENV: "prod",
+          IS_DEV: "0",
+          GOGAME_GAME_RELEASES: releases,
+        },
         windowsHide: true,
       },
     );

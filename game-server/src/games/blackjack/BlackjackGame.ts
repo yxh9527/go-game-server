@@ -10,14 +10,14 @@ import type {
 } from "./types";
 import type { GameTask } from "../../core/game-types";
 import type { RoomConfig, PlayerSession } from "../../../../shared/types";
-const { SeatGame } = await import("../../core/SeatGame");
-const { default: config, roomRules } = await import("./config");
-const { SEND, PUSH } = await import("./messages");
-const engine = await import("./engine");
-const { queryNativeHistory } = await import("../../core/game-history");
-const casino = await import("./casino");
-const banker = await import("./banker");
-const features = await import("../../core/room-features");
+import { SeatGame } from "../../core/SeatGame";
+import config, { roomRules } from "./config";
+import { SEND, PUSH } from "./messages";
+import * as engine from "./engine";
+import { queryNativeHistory } from "../../core/game-history";
+import * as casino from "./casino";
+import * as banker from "./banker";
+import * as features from "../../core/room-features";
 export class BlackjackGame extends SeatGame<BlackjackTable> {
   declare config: typeof config;
   // Keep the shared factory and describe its initialized concrete result.

@@ -1,0 +1,222 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import type { GameDefinition, GameRuntime, Logger, RoomConfig, RoomState } from "../../shared/types";
+import type { CatalogEntry, GameCatalog } from "./games/catalog-types";
+
+const roomGame = Symbol("room game release");
+const roomCreationGames = new WeakMap<GameRuntime, GameReleases["gameOf"]>();
+type BoundRoom = { [roomGame]?: CatalogEntry };
+
+export function boundRoomGame(table: object): CatalogEntry | undefined {
+  return (table as BoundRoom)[roomGame];
+}
+
+export function bindRoomGame<T extends object>(table: T, game: { kind: string }): T {
+  if (game.kind !== "slots") {
+    // A table field, not a separate registry: wallet rollback restores its descriptor.
+    Object.defineProperty(table, roomGame, { value: game, configurable: true });
+  }
+  return table;
+}
+
+export function gameForNewRoom(runtime: GameRuntime, roomType: number): CatalogEntry | null {
+  return roomCreationGames.get(runtime)?.(roomType) ?? null;
+}
+
+type GameLoader = (directory: string) => Promise<{ loadGames(): Promise<GameCatalog> }>;
+interface ReleaseOptions {
+  directory?: string;
+  runtime?: GameRuntime;
+  load?: GameLoader;
+  log?: Pick<Logger, "info" | "warn">;
+}
+export interface GameReleaseRounds {
+  atBoundary(table: RoomState, now: number): CatalogEntry | null;
+  pending(table: RoomState): boolean;
+}
+export interface GameReleases extends GameReleaseRounds {
+  refresh(): Promise<void> | undefined;
+  gameOf(roomType: unknown, table?: object): CatalogEntry | null;
+}
+interface RoundTable {
+  roomType: number;
+  roomId: number;
+  kind: CatalogEntry["kind"];
+  mtt?: unknown;
+  closing?: boolean;
+  retired?: boolean;
+  hand?: object | null;
+  phase?: string;
+  startAt?: number;
+  standby?: boolean;
+  admissionTask?: unknown;
+  roundAdmission?: unknown;
+  partialCarryOut?: unknown;
+  partialCarryOutTask?: unknown;
+  members?: readonly { pendingDeparture?: unknown }[];
+  state?: number;
+  phaseEndsAt?: number;
+  hundredCycleTask?: unknown;
+  hundredPhaseIndex?: number;
+  hundredBankers?: { task?: unknown; refunds?: readonly unknown[] };
+  preparedHand?: object | null;
+  lastResult?: object | null;
+  playerBets?: ReadonlyMap<unknown, unknown>;
+  smartTasks?: ReadonlyMap<unknown, { pendingInning?: unknown; activeAttempt?: unknown }>;
+  cfg: RoomConfig;
+  config: GameDefinition;
+  roomRules?: unknown;
+  rules?: unknown;
+}
+interface RoundPolicy {
+  roomPolicy?(table: RoomState): unknown;
+  rulesForRoom?(row: RoomConfig, config: GameDefinition): unknown;
+  phasesFor?(table: RoomState): readonly { state: number; cycle?: number }[] | undefined;
+}
+
+function validateCatalog(base: GameCatalog, candidate: GameCatalog): void {
+  if (candidate.byRoomType.size !== base.byRoomType.size) throw new Error("Room types changed");
+  for (const [roomType, original] of base.byRoomType) {
+    const game = candidate.byRoomType.get(roomType);
+    if (
+      !game ||
+      game.id !== original.id ||
+      game.kind !== original.kind ||
+      game.roomTypes.length !== original.roomTypes.length ||
+      !game.roomTypes.every((id, index) => id === original.roomTypes[index]) ||
+      !game.config ||
+      typeof game.createTable !== "function" ||
+      typeof game.tick !== "function" ||
+      typeof game.onMessage !== "function" ||
+      (game.kind === "hundred" &&
+        (original.kind !== "hundred" ||
+          typeof game.engine?.applyCycle !== typeof original.engine?.applyCycle ||
+          Object.keys(original.engine.PHASE ?? {}).some((key) =>
+            game.engine.PHASE?.[key] !== original.engine.PHASE?.[key]) ||
+          game.betState() !== original.betState()))
+    ) throw new Error(`Incompatible release game for room type ${roomType}`);
+  }
+}
+
+function canSwitch(table: RoundTable, current: CatalogEntry, now: number): boolean {
+  if (table.mtt || table.roomType === 101 || table.closing || table.retired || table.hand) return false;
+  if (current.kind === "normal") {
+    return (table.phase === "idle" || table.phase === "starting") &&
+      !table.standby && now >= (table.startAt ?? 0) &&
+      !table.admissionTask && !table.roundAdmission && !table.partialCarryOut &&
+      !table.partialCarryOutTask && !table.members?.some((member) => member.pendingDeparture);
+  }
+  if (current.kind !== "hundred" || table.hundredCycleTask || table.preparedHand ||
+    table.playerBets?.size || table.hundredBankers?.task || table.hundredBankers?.refunds?.length) return false;
+  if (table.smartTasks) {
+    for (const task of table.smartTasks.values()) if (task.pendingInning || task.activeAttempt) return false;
+  }
+  if (typeof current.engine.applyCycle === "function") {
+    // The old cycle has cleared its confirmed result. Retain the between-round timer.
+    return table.state === 0 && !table.lastResult;
+  }
+  // Bairen keeps the previous result for history. Only a live hand or queued
+  // financial work prevents adoption after the idle/shuffle clock elapses.
+  const phases = current.engine.PHASE;
+  return table.state !== undefined &&
+    (table.state === phases?.IDLE || table.state === phases?.SHUFFLING) &&
+    now >= (table.phaseEndsAt ?? 0);
+}
+
+export function createGameReleases(
+  base: GameCatalog,
+  { directory, runtime, load, log = console }: ReleaseOptions = {},
+): GameReleases {
+  const marker = directory && load ? path.resolve(directory, "active") : undefined;
+  let active = base;
+  let activeId = "base";
+  let failedId: string | undefined;
+  let inFlight: Promise<void> | undefined;
+  let readFailed = false;
+  const rejected = new WeakMap<object, CatalogEntry>();
+
+  async function readActive(file: string): Promise<string | undefined> {
+    try {
+      const id = (await readFile(file, "utf8")).trim();
+      readFailed = false;
+      return id;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT" && !readFailed) {
+        readFailed = true;
+        log.warn?.("[game-release] cannot read active release", error);
+      }
+      return undefined;
+    }
+  }
+
+  async function stage(file: string, importRelease: GameLoader): Promise<void> {
+    const id = await readActive(file);
+    if (id === undefined || id === activeId || id === failedId) return;
+    try {
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(id)) throw new Error("Invalid release ID");
+      const candidate = id === "base" ? base : await (await importRelease(path.resolve(file, "..", id))).loadGames();
+      validateCatalog(base, candidate);
+      if (await readActive(file) !== id) return;
+      active = candidate;
+      activeId = id;
+      failedId = undefined;
+      log.info?.(`[game-release] ${id} available for the next round`);
+    } catch (error) {
+      failedId = id;
+      log.warn?.(`[game-release] rejected ${id}; keeping ${activeId}`, error);
+    }
+  }
+
+  function refresh(): Promise<void> | undefined {
+    if (!marker || !load) return;
+    return inFlight ??= stage(marker, load).finally(() => { inFlight = undefined; });
+  }
+
+  function gameOf(roomType: unknown, table?: object): CatalogEntry | null {
+    const type = Number(roomType);
+    const original = base.byRoomType.get(type) ?? null;
+    if (!original || type === 101 || original.kind === "slots") return original;
+    if (table) return boundRoomGame(table) ?? original;
+    return active.byRoomType.get(type) ?? original;
+  }
+
+  function pending(table: RoomState): boolean {
+    const current = gameOf(table.roomType, table);
+    const next = gameOf(table.roomType);
+    return !!current && !!next && current !== next && rejected.get(table) !== next;
+  }
+
+  function atBoundary(rawTable: RoomState, now: number): CatalogEntry | null {
+    if (!marker) return gameOf(rawTable.roomType, rawTable);
+    const table = rawTable as unknown as RoundTable;
+    const current = gameOf(table.roomType, table);
+    const next = gameOf(table.roomType);
+    if (!current || !next || current === next || rejected.get(table) === next || !canSwitch(table, current, now)) return current;
+    const oldConfig = table.config;
+    try {
+      const policy = next as CatalogEntry & RoundPolicy;
+      table.config = next.config;
+      const roomRules = table.roomRules && policy.roomPolicy?.(rawTable);
+      const rules = table.rules && policy.rulesForRoom?.(table.cfg, next.config);
+      let phaseIndex = table.hundredPhaseIndex;
+      if (current.kind === "hundred" && typeof current.engine.applyCycle === "function" && phaseIndex != null) {
+        phaseIndex = policy.phasesFor?.(rawTable)?.findIndex((phase) => phase.state === 0 && phase.cycle === 8);
+        if (phaseIndex == null || phaseIndex < 0) throw new Error("Release has no card-shoe round boundary");
+      }
+      bindRoomGame(table, next);
+      if (roomRules !== undefined) table.roomRules = roomRules;
+      if (rules !== undefined) table.rules = rules;
+      if (phaseIndex !== undefined) table.hundredPhaseIndex = phaseIndex;
+      return next;
+    } catch (error) {
+      table.config = oldConfig;
+      rejected.set(table, next);
+      log.warn?.(`[game-release] room ${table.roomId} cannot adopt ${activeId}`, error);
+      return current;
+    }
+  }
+
+  if (marker && runtime) roomCreationGames.set(runtime, gameOf);
+
+  return { refresh, gameOf, atBoundary, pending };
+}

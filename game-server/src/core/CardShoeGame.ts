@@ -14,11 +14,12 @@ import type {
   CardShoeRequest,
   CardShoeBetInput,
 } from "./card-shoe-types";
-const { HundredGame } = await import("./HundredGame");
-const { SEND, PUSH } = await import("../messages");
-const { configuredHundredRooms } = await import("./hundred-subscriptions");
-const owner = await import("./hundred-table-owner");
-const bankers = await import("./hundred-banker");
+import { HundredGame } from "./HundredGame";
+import { SEND, PUSH } from "../messages";
+import { configuredHundredRooms } from "./hundred-subscriptions";
+import * as owner from "./hundred-table-owner";
+import * as bankers from "./hundred-banker";
+import { boundRoomGame } from "../game-release";
 
 export class CardShoeGame<
   TTable extends HundredCreatedTable & CardShoeTable = CardShoeCreatedTable,
@@ -170,9 +171,10 @@ export class CardShoeGame<
     if (id === SEND.GR_GET_ALL_ROOMS_REQ) {
       ctx.send(
         PUSH.GR_GET_ALL_ROOMS_RES,
-        configuredHundredRooms(ctx.runtime!, this, ctx.session).map((t) =>
-          this.siblingRoomPayload(t),
-        ),
+        configuredHundredRooms(ctx.runtime!, this, ctx.session).map((table) => {
+          const game = boundRoomGame(table);
+          return game?.siblingRoomPayload ? game.siblingRoomPayload(table) : this.siblingRoomPayload(table);
+        }),
       );
       return true;
     }

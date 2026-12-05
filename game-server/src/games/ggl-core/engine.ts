@@ -11,13 +11,14 @@ import type {
   DevelopmentScratchTicketsExports,
 } from "./engine-types";
 import { env } from "../../../../shared/rpc/env";
-const { ERROR, kindOf, prizeFromMask } = await import("./rules");
+import { ERROR, kindOf, prizeFromMask } from "./rules";
+import * as history from "./history";
+import { walletOf } from "../../wallet/index";
+import { validWager } from "../../core/wager";
+
 const local = env.isDev
   ? ((await import("../../../../cache/game-server/scratch-tickets")) as unknown as DevelopmentScratchTicketsExports)
   : null;
-const history = await import("./history");
-const { walletOf } = await import("../../wallet/index");
-const { validWager } = await import("../../core/wager");
 export { prizeFromMask };
 
 export function createScratchTable(

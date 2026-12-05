@@ -110,6 +110,13 @@ export function compileCjs(
   const namespace = prefix + "Namespace",
     defaultName = prefix + "Default";
   const scope = prefix + "Scope";
+  const releaseGlobals = prefix + "ReleaseGlobals";
+  const gameModule = path
+    .relative(root, file)
+    .split(path.sep)
+    .join("/")
+    .startsWith("game-server/src/games/");
+  let usesImportEx = false;
   const rewrite = (value: string): string => {
     if (!/^\.{1,2}\//.test(value)) return value;
     const resolved = path.resolve(path.dirname(file), value);
@@ -231,6 +238,20 @@ export function compileCjs(
           edits.push({ start: specifier.start, end: specifier.end, text: JSON.stringify(value) });
       }
     }
+    if (gameModule && node.type === "CallExpression" && node.callee.type === "MemberExpression") {
+      const { object, property, computed } = node.callee;
+      if (
+        object.type === "Identifier" &&
+        (object.name === "globalThis" || object.name === "global") &&
+        (computed
+          ? property.type === "Literal" && property.value === "importEx"
+          : property.type === "Identifier" && property.name === "importEx")
+      ) {
+        usesImportEx = true;
+        const { start, end, name } = object;
+        edits.push({ start, end, text: `(${releaseGlobals} ? ${releaseGlobals}(${name}) : ${name})` });
+      }
+    }
     if (
       node.type === "MemberExpression" &&
       node.object?.type === "MetaProperty" &&
@@ -263,11 +284,11 @@ export function compileCjs(
   // PM2 and its cluster workers require the boot entry instead of making it the Node main module.
   const runtimeSpecifier = JSON.stringify(runtime);
   const entryCondition =
-    path.basename(file) === "boot.ts"
+    path.basename(file) === "boot.ts" && !gameModule
       ? `module.parent?.filename!==require.resolve(${runtimeSpecifier})`
       : "require.main===module||process.mainModule===module";
   // The getter scope preserves live imports while lexical scopes in the strict
   // body still handle parameter shadowing and shorthand properties naturally.
-  const factory = `module.exports={imports:${JSON.stringify(imports)},execute:function(${modules},${dynamic},${meta}){\nconst ${scope}=Object.create(null);Object.defineProperties(${scope},{${importGetters}});\nwith(${scope})return (async function(){"use strict";\n${body}\nconst ${namespace}=Object.create(null);Object.defineProperties(${namespace},{${descriptors}});\n${starExports}\nObject.defineProperty(${namespace},Symbol.toStringTag,{value:"Module"});return Object.freeze(${namespace});\n}).call(undefined);\n}};\n`;
+  const factory = `module.exports={imports:${JSON.stringify(imports)},${usesImportEx ? "usesImportEx:true," : ""}execute:function(${modules},${dynamic},${meta}${usesImportEx ? "," + releaseGlobals : ""}){\nconst ${scope}=Object.create(null);Object.defineProperties(${scope},{${importGetters}});\nwith(${scope})return (async function(){"use strict";\n${body}\nconst ${namespace}=Object.create(null);Object.defineProperties(${namespace},{${descriptors}});\n${starExports}\nObject.defineProperty(${namespace},Symbol.toStringTag,{value:"Module"});return Object.freeze(${namespace});\n}).call(undefined);\n}};\n`;
   return factory + `if(${entryCondition})require(${runtimeSpecifier}).start(__filename);\n`;
 }

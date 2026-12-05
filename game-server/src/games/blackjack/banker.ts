@@ -17,10 +17,12 @@ import type {
 import type { GameSend } from "../../core/game-types";
 import type { CasinoWalletFacade } from "./wallet-contract";
 import type { WalletOutcome } from "../../wallet/types";
-const { debit, credit, walletOf, walletSucceeded, walletBalance } = ((await import("../../wallet/index")) as unknown as CasinoWalletFacade);
-const features = await import("../../core/room-features");
-const lifecycle = await import("../../core/room-lifecycle");
-const { userInfoOf } = await import("../../core/member");
+import * as walletModule from "../../wallet/index";
+import * as features from "../../core/room-features";
+import * as lifecycle from "../../core/room-lifecycle";
+import { userInfoOf } from "../../core/member";
+
+const { debit, credit, walletOf, walletSucceeded, walletBalance }: CasinoWalletFacade = walletModule;
 
 // Authority: original LiveBlackJack layout/scripts/banker/readMe TextAsset.
 export const REQUEST = { APPLY: 4509, CANCEL: 4510, CHANGE: 4511 };

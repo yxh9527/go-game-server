@@ -6,8 +6,12 @@ import type {
   HallEntryConfig,
   HallEnterRoomPayload,
 } from "./room-selection-types";
-const { holdemRoomSettings, holdemRoomKey } = await import("../../shared/holdem-room");
-const { canonicalHundredRows, canonicalHundredRoom, isHundredRoomType } = await import("../../shared/game-server-routing");
+import { holdemRoomSettings, holdemRoomKey } from "../../shared/holdem-room";
+import {
+  canonicalHundredRows,
+  canonicalHundredRoom,
+  isHundredRoomType,
+} from "../../shared/game-server-routing";
 
 export function createRoomLogic(decode: Pick<typeof import("./decode"), "num" | "truthy">) {
   const { num, truthy } = decode;

@@ -8,8 +8,8 @@ import type {
   RankedHundredZjhHand,
   AvailableHundredZjhHand,
 } from "./types";
-const { makeDeck, shuffle } = await import("../holdem/cards");
-const { evaluate3, compareWithSuit } = await import("../zjh/hand");
+import { makeDeck, shuffle } from "../holdem/cards";
+import { evaluate3, compareWithSuit } from "../zjh/hand";
 export const areaIds = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8]);
 
 export function special235(rank: ZjhRank) {

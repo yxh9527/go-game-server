@@ -8,12 +8,12 @@ import type {
   ZjhRoomInfo,
 } from "./types";
 
-const { SEND, PUSH } = await import("../../messages");
-const { ZJH_SEND } = await import("./messages");
-const { default: config, roomRules } = await import("./config");
-const { SeatGame } = await import("../../core/SeatGame");
-const engine = await import("./engine");
-const { queryNativeHistory } = await import("../../core/game-history");
+import { SEND, PUSH } from "../../messages";
+import { ZJH_SEND } from "./messages";
+import config, { roomRules } from "./config";
+import { SeatGame } from "../../core/SeatGame";
+import * as engine from "./engine";
+import { queryNativeHistory } from "../../core/game-history";
 
 export class ZjhGame extends SeatGame<ZjhTable> {
   declare config: typeof config;

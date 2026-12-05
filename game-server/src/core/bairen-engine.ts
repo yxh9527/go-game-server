@@ -22,12 +22,13 @@ import type {
   HundredHistoryTable,
 } from "./hundred-history-types";
 import { env } from "../../../shared/rpc/env";
-const { credit, debit, walletOf, walletSucceeded, walletRejected } = await import("../wallet/index");
-const { scoreAmount, validWager, checkedTotal, beforeWagerDeadline } = await import("./wager");
-const { PUSH } = await import("../messages");
-const { hundredWalletContext } = await import("./robot");
-const { canAddHundredBettor } = await import("../../../shared/cash-limits");
-const { wagerFinance, creditFinance, financeRound, usesLottery } = await import("./hundred-finance");
+import { credit, debit, walletOf, walletSucceeded, walletRejected } from "../wallet/index";
+import { scoreAmount, validWager, checkedTotal, beforeWagerDeadline } from "./wager";
+import { PUSH } from "../messages";
+import { hundredWalletContext } from "./robot";
+import { canAddHundredBettor } from "../../../shared/cash-limits";
+import { wagerFinance, creditFinance, financeRound, usesLottery } from "./hundred-finance";
+
 const history = env.isDev
   ? ((await import("../../../cache/game-server/hundred-history")) as unknown as DevelopmentHundredHistoryExports)
   : null;

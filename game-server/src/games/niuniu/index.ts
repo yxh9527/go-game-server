@@ -1,2 +1,1 @@
-export default (await import("./NiuniuGame"))
-  .default;
+export { default } from "./NiuniuGame";

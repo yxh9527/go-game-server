@@ -24,7 +24,7 @@ export interface PoolGame {
   extraTableFields?(cfg: RoomConfig): { playMode?: unknown };
   createTable(roomId: number, roomType: number, cfg: RoomConfig): PoolTable;
 }
-export type PoolGameLookup = (roomType: number | undefined) => PoolGame | null | undefined;
+export type PoolGameLookup = (roomType: number | undefined, table?: object) => PoolGame | null | undefined;
 export interface PoolRange {
   start: number;
   end: number;

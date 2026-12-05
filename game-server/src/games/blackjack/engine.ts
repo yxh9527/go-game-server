@@ -23,14 +23,14 @@ import type {
 import type { GameSend } from "../../core/game-types";
 import { shuffle } from "../holdem/cards";
 import { env } from "../../../../shared/rpc/env";
-const { beforeWagerDeadline } = await import("../../core/wager");
-const { SEND, PUSH, STATE, ACTION } = await import("./messages");
-const cards = await import("./hand");
-const robot = await import("./robot");
-const casino = await import("./casino");
-const banker = await import("./banker");
-const features = await import("../../core/room-features");
-const fair = await import("../../core/fair-code");
+import { beforeWagerDeadline } from "../../core/wager";
+import { SEND, PUSH, STATE, ACTION } from "./messages";
+import * as cards from "./hand";
+import * as robot from "./robot";
+import * as casino from "./casino";
+import * as banker from "./banker";
+import * as features from "../../core/room-features";
+import * as fair from "../../core/fair-code";
 const history = env.isDev
   ? ((await import("../../../../cache/game-server/blackjack-history")) as unknown as BlackjackHistoryAdapter)
   : null;

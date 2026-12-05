@@ -7,10 +7,10 @@ import type {
   RoomFeatureRequestContext,
 } from "./room-types";
 
-const { PUSH, SEND } = await import("../messages");
-const { publicObserver, userInfoOf } = await import("./member");
-const lifecycle = await import("./room-lifecycle");
-const { recordRoomPlayerHand } = await import("./player-panel-records");
+import { PUSH, SEND } from "../messages";
+import { publicObserver, userInfoOf } from "./member";
+import * as lifecycle from "./room-lifecycle";
+import { recordRoomPlayerHand } from "./player-panel-records";
 
 const number = (value: unknown): number => (Number.isFinite(Number(value)) ? Number(value) : 0);
 

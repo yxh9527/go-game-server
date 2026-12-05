@@ -6,7 +6,7 @@ import type {
   HundredMahjongVisible,
   HundredMahjongTable,
 } from "./types";
-const { shuffle } = await import("../holdem/cards");
+import { shuffle } from "../holdem/cards";
 export const areaIds = Object.freeze(Array.from({ length: 11 }, (_, i) => i + 1));
 // Original atlas: 0..8 = one through nine dots, 29 = white dragon.
 export const WHITE = 29;

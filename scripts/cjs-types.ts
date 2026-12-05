@@ -5,6 +5,7 @@ export interface CjsCompileOptions {
 }
 export interface CjsManifest {
   modules: string[];
+  gameRelease: { version: 1; residentDigest: string };
   bytecodeTarget?: {
     node: string;
     v8: string;
@@ -16,7 +17,13 @@ export type CjsNamespace = Readonly<Record<string, unknown>>;
 export type CjsImporter = (specifier: string, options?: ImportCallOptions) => Promise<CjsNamespace>;
 export interface CjsDefinition {
   imports: readonly string[];
-  execute(modules: readonly CjsNamespace[], importer: CjsImporter, meta: string): Promise<CjsNamespace>;
+  usesImportEx?: true;
+  execute(
+    modules: readonly CjsNamespace[],
+    importer: CjsImporter,
+    meta: string,
+    releaseGlobals?: (receiver: unknown) => unknown,
+  ): Promise<CjsNamespace>;
 }
 export interface CjsRuntime {
   load(file: string): Promise<CjsNamespace>;

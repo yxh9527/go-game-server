@@ -1,3 +1,1 @@
-
-export default (await import("./ZjhGame"))
-  .default;
+export { default } from "./ZjhGame";

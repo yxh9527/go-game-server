@@ -8,8 +8,8 @@ import type {
   HundredNiuTable,
   HundredNiuVisible,
 } from "./types";
-const { makeDeck, shuffle } = await import("../holdem/cards");
-const { evaluate, compareHands } = await import("../niuniu/hand");
+import { makeDeck, shuffle } from "../holdem/cards";
+import { evaluate, compareHands } from "../niuniu/hand";
 export const areaIds = Object.freeze([1, 2, 3, 4, 5, 6]);
 export const positions = Object.freeze(["a", "b", "c", "banker"] as const);
 // Original Bairen help includes silver through straight-flush. Use ordinary

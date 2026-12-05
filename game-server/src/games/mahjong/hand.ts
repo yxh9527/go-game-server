@@ -1,5 +1,5 @@
 import type { MahjongFamily } from "./tiles";
-const { counts, rank, suit } = await import("./tiles");
+import { counts, rank, suit } from "./tiles";
 
 export interface MahjongMeld {
   type: number;

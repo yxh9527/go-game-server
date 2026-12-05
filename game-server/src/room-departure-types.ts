@@ -53,7 +53,7 @@ export interface RoomDepartureContext {
     updateRoom(session: DepartureSession, table: DepartureTable): unknown;
     release(session: DepartureSession): unknown;
   };
-  gameOf(roomType: number): DepartureGame | null | undefined;
+  gameOf(roomType: number, table?: object): DepartureGame | null | undefined;
   ctxOf(
     socket: ControlSocket,
     session: DepartureSession,

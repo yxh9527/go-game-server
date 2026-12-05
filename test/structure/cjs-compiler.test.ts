@@ -8,13 +8,15 @@ import { pathToFileURL } from "node:url";
 import { fork } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
+import { createHash } from "node:crypto";
+import type { compileCode } from "bytenode";
 import { compileCjs, compileSyncCjs } from "../../scripts/compile-cjs";
 import type { CjsManifest, CjsRuntime } from "../../scripts/cjs-types";
 
 const require = createRequire(import.meta.url);
 
-async function fixture(sources: Record<string, string>, bytecode = false) {
-  const compileBytecode: typeof import("bytenode").compileCode | undefined = bytecode
+async function bundle(sources: Record<string, string>, bytecode = false) {
+  const compileBytecode: typeof compileCode | undefined = bytecode
     ? require("bytenode").compileCode
     : undefined;
   const extension = bytecode ? ".jsc" : ".js";
@@ -28,18 +30,23 @@ async function fixture(sources: Record<string, string>, bytecode = false) {
     await fs.mkdir(shared);
     const files = new Set(Object.keys(sources).map((file) => path.join(directory, file)));
     const modules = [];
-    for (const [file, source] of Object.entries(sources)) {
+    const resident = createHash("sha256");
+    for (const file of Object.keys(sources).sort()) {
       const output = file.replace(/\.ts$/, extension);
       modules.push(output);
       const outputFile = path.join(directory, output);
       await fs.mkdir(path.dirname(outputFile), { recursive: true });
-      await fs.writeFile(
-        outputFile,
-        encode(compileCjs(source, path.join(directory, file), { root: directory, files, bytecode })),
-      );
+      const javascript = compileCjs(sources[file], path.join(directory, file), {
+        root: directory, files, bytecode,
+      });
+      if (!file.startsWith("game-server/src/games/")) {
+        resident.update(JSON.stringify([file, javascript]));
+      }
+      await fs.writeFile(outputFile, encode(javascript));
     }
     const manifest: CjsManifest = {
       modules,
+      gameRelease: { version: 1, residentDigest: resident.digest("hex") },
       ...(bytecode && {
         bytecodeTarget: {
           node: process.versions.node,
@@ -56,6 +63,16 @@ async function fixture(sources: Record<string, string>, bytecode = false) {
       runtimeFile,
       encode(compileSyncCjs(await fs.readFile(runtimeSource, "utf8"), runtimeSource.pathname)),
     );
+    return { directory, cleanup, manifest, runtimeFile };
+  } catch (error) {
+    await cleanup();
+    throw error;
+  }
+}
+
+async function fixture(sources: Record<string, string>, bytecode = false) {
+  const { directory, cleanup, runtimeFile } = await bundle(sources, bytecode);
+  try {
     const cjs = require(runtimeFile) as CjsRuntime;
     return { directory, cleanup, load: (file: string) => cjs.load(path.join(directory, file)) };
   } catch (error) {
@@ -156,6 +173,124 @@ test("compiled async import cycles reject rather than hanging", { timeout: 2000 
 
 for (const bytecode of [false, true]) {
   const suffix = bytecode ? "jsc" : "js";
+  const prefix = "game-server/src/games/";
+  const catalog = prefix + "catalog.ts";
+  const core = "game-server/src/core/singleton.ts";
+  const shared = "shared/singleton.ts";
+
+  function sources(version: string): Record<string, string> {
+    return {
+      [catalog]: `
+        import { version } from "./version";
+        import * as core from "../core/singleton";
+        import * as shared from "../../../shared/singleton";
+        export { version, core, shared };
+        export const location = import.meta.url;
+        export const lazy = () => import("./lazy");
+        export const legacy = () => globalThis.importEx("./lazy");
+        export const builtin = () => global.importEx("node:path");
+        export const shadowed = (globalThis: { tag: string; importEx(): string }) => globalThis.importEx();
+        export const native = () => import("fixture-native");
+        export const missing = (parent: string) => globalThis["importEx"]("./base-only", undefined, parent);
+      `,
+      [prefix + "version.ts"]: `export const version = await Promise.resolve(${JSON.stringify(version)});`,
+      [prefix + "lazy/index.ts"]: `export { version } from "../version";`,
+      [core]: `export const state = { value: 0 };`,
+      [shared]: `export const state = { value: 0 };`,
+    };
+  }
+
+  test(`production ${suffix} releases isolate games while reusing resident singletons`, async (t) => {
+    const base = await fixture({
+      ...sources("base"),
+      [prefix + "base-only.ts"]: `export const version = "base-only";`,
+    }, bytecode);
+    t.after(base.cleanup);
+    const v2 = await bundle(sources("second"), bytecode);
+    t.after(v2.cleanup);
+    const v3 = await bundle(sources("third"), bytecode);
+    t.after(v3.cleanup);
+    const native = path.join(base.directory, "node_modules/fixture-native");
+    await fs.mkdir(native, { recursive: true });
+    await fs.writeFile(path.join(native, "package.json"), '{"main":"index.cjs"}');
+    await fs.writeFile(path.join(native, "index.cjs"), 'module.exports = { from: "base" };');
+
+    type Catalog = {
+      version: string;
+      core: { state: { value: number } };
+      shared: { state: { value: number } };
+      location: string;
+      lazy(): Promise<{ version: string }>;
+      legacy(): Promise<{ version: string }>;
+      builtin(): Promise<{ basename: typeof path.basename }>;
+      native(): Promise<{ default: { from: string } }>;
+      missing(parent: string): Promise<{ version: string }>;
+      shadowed(value: { tag: string; importEx(): string }): string;
+    };
+    const original = (await base.load(prefix + "catalog." + suffix)) as Catalog;
+    const loadRelease = globalThis.loadGameRelease!;
+    const importEx = globalThis.importEx;
+    const second = await loadRelease<Catalog>(v2.directory);
+    original.core.state.value = 42;
+    second.shared.state.value = 13;
+    const third = await loadRelease<Catalog>(v3.directory);
+
+    assert.deepEqual([original.version, second.version, third.version], ["base", "second", "third"]);
+    assert.equal(second.location, pathToFileURL(path.join(v2.directory, prefix, "catalog." + suffix)).href);
+    assert.equal(third.core, original.core);
+    assert.equal(second.core.state.value, 42);
+    assert.equal(second.shared, original.shared);
+    assert.equal(third.shared.state.value, 13);
+    assert.equal((await third.lazy()).version, "third");
+    const olderLazy = await second.legacy();
+    assert.equal(olderLazy.version, "second");
+    assert.equal(olderLazy, await second.lazy());
+    assert.equal((await original.legacy()).version, "base");
+    assert.equal((await second.builtin()).basename("/fixture/game"), "game");
+    assert.equal(second.shadowed({ tag: "ordinary receiver", importEx() { return this.tag; } }), "ordinary receiver");
+    assert.equal((await third.native()).default.from, "base");
+    assert.equal((await original.missing(original.location)).version, "base-only");
+    await assert.rejects(third.missing(original.location), /missing a compiled module.*base-only/);
+    assert.equal(globalThis.importEx, importEx);
+  });
+
+  test(`production ${suffix} rejects invalid releases before gameplay evaluation`, async (t) => {
+    const base = await fixture(sources("base"), bytecode);
+    t.after(base.cleanup);
+    const loadRelease = globalThis.loadGameRelease!;
+    const invalid = { ...sources("invalid"), [catalog]: `throw new Error("release evaluated");` };
+    await assert.rejects(loadRelease(base.directory), /must differ from the base bundle/);
+    await assert.rejects(loadRelease("relative/bundle"), /must be absolute/);
+
+    for (const changed of [core, shared]) {
+      const release = await bundle({ ...invalid, [changed]: `export const state = { value: 1 };` }, bytecode);
+      t.after(release.cleanup);
+      await assert.rejects(loadRelease(release.directory), /Incompatible game release resident modules/);
+    }
+
+    const wrongFormat = await bundle(invalid, !bytecode);
+    t.after(wrongFormat.cleanup);
+    await assert.rejects(loadRelease(wrongFormat.directory), /Incompatible game release runtime target/);
+
+    const missing = await bundle(invalid, bytecode);
+    t.after(missing.cleanup);
+    await fs.unlink(path.join(missing.directory, prefix, "version." + suffix));
+    await assert.rejects(loadRelease(missing.directory), { code: "ENOENT" });
+
+    const malformed = await bundle(invalid, bytecode);
+    t.after(malformed.cleanup);
+    const manifest = path.join(malformed.directory, "shared/cjs-manifest.json");
+    if (malformed.manifest.bytecodeTarget) {
+      await fs.writeFile(manifest, JSON.stringify({
+        ...malformed.manifest,
+        bytecodeTarget: { ...malformed.manifest.bytecodeTarget, node: "0.0.0" },
+      }));
+      await assert.rejects(loadRelease(malformed.directory), /Incompatible game release runtime target/);
+    }
+    await fs.writeFile(manifest, JSON.stringify({ ...malformed.manifest, modules: ["../catalog." + suffix] }));
+    await assert.rejects(loadRelease(malformed.directory), /Invalid game release manifest/);
+  });
+
   test(`production ${suffix} watcher observes shared modules without reloading`, { timeout: 5000 }, async (t) => {
     const { directory, cleanup } = await fixture({
       "feature/boot.ts": `

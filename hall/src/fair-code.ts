@@ -1,6 +1,6 @@
 import type { HallPoolRuntime } from "./room-pool-types";
 import type { HallFairParams, HallForwardReply, HallForwardError } from "./forward-types";
-const { requestRoomPool } = await import("./room-pool");
+import { requestRoomPool } from "./room-pool";
 
 // Reuse the authenticated internal query transport on the existing listener.
 // This must never participate in player login ownership or room lifecycle.

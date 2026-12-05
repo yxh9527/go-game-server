@@ -338,8 +338,8 @@ export function createSmartBet(
         known.some((task) => task.roomId === roomId && task.status !== "stopped" && !task.deleted)
       )
         throw fail(409, "本房已有未完成任务");
-      const game = gameOf(roomType),
-        table = runtime.registry.getTable(roomId, user.agentId, game!.id);
+      const gameId = gameOf(roomType)!.id;
+      const table = runtime.registry.getTable(roomId, user.agentId, gameId);
       const session = [...runtime.registry.sessions.values()].find(
         (s) =>
           s.userId === user.userId &&
@@ -353,7 +353,7 @@ export function createSmartBet(
         throw fail(503, "固定任务需要已启用的统一资金房间");
       if ((table.playerBets.get(user.userId) || []).length)
         throw fail(409, "请等待现有投注结算后再创建任务");
-      const options = game!.betOptions(table as RoomState);
+      const options = gameOf(roomType, table)!.betOptions(table as RoomState);
       if (
         !options.areas.some((a) => a.areaId === areaId) ||
         betAmount < options.minBet ||
@@ -522,7 +522,7 @@ export function createSmartBet(
     void flush();
     if (!table.smartTasks?.size) return;
     if (!(await refreshControls(table))) return;
-    const game = gameOf(table.roomType);
+    const game = gameOf(table.roomType, table);
     if (table.state !== game!.betState() || table.closing || table.hundredCycleTask) return;
     for (const task of table.smartTasks!.values()) {
       if (

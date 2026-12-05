@@ -9,11 +9,11 @@ import type {
   NiuniuCreatedTable,
   NiuniuRoomInfo,
 } from "./types";
-const { SeatGame } = await import("../../core/SeatGame");
-const { default: config, roomRules } = await import("./config");
-const { SEND, PUSH } = await import("./messages");
-const engine = await import("./engine");
-const { queryNativeHistory } = await import("../../core/game-history");
+import { SeatGame } from "../../core/SeatGame";
+import config, { roomRules } from "./config";
+import { SEND, PUSH } from "./messages";
+import * as engine from "./engine";
+import { queryNativeHistory } from "../../core/game-history";
 
 function isAutoRequest(
   body: Record<string, unknown>,

@@ -49,7 +49,7 @@ export interface HundredRoutingContext {
   runtime: GameRuntime;
   SEND: typeof import("../messages").SEND;
   PUSH: typeof import("../messages").PUSH;
-  gameOf(roomType: unknown): HundredRoutingGame | null | undefined;
+  gameOf(roomType: unknown, table?: object): HundredRoutingGame | null | undefined;
   subscriptions: ReturnType<typeof import("./hundred-subscriptions").createHundredSubscriptions>;
   hundredOwner(agentId: number | undefined): unknown | PromiseLike<unknown>;
   assertHundredAgentOwner: typeof import("../../../shared/game-server-routing").assertHundredAgentOwner;

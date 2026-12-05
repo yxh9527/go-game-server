@@ -77,6 +77,7 @@ export interface HundredSubscriptionRequest extends HundredRoomRequest {
 }
 export type HundredSubscriptionGameLookup = (
   roomType: number,
+  table?: object,
 ) => HundredSubscriptionGame | null | undefined;
 export type HundredSubscriptionIO = (table: RoomState) => GameContext["io"];
 export type HundredConfigCheck = (row: RoomConfig) => unknown;

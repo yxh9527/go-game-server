@@ -4,6 +4,7 @@ import type { DepartureSession, DepartureGame, DepartureTable } from "../room-de
 import type { ControlSocket } from "../session-control-types";
 import type { CatalogGame } from "../games/catalog-types";
 import type { TableIO } from "./game-types";
+import type { GameReleaseRounds } from "../game-release";
 
 export interface TickTable extends RoomLifecycle, DepartureTable {
   roomId: number;
@@ -58,7 +59,8 @@ export interface RoomTickContext {
     table: DepartureTable,
     game: DepartureGame | null | undefined,
   ): Promise<unknown>;
-  gameOf(roomType: number): TickGame | null | undefined;
+  gameOf(roomType: number, table?: object): TickGame | null | undefined;
+  gameReleases?: GameReleaseRounds;
   tableIo(table: RoomState): TableIO;
   lifecycle: Pick<typeof import("./room-lifecycle"), "isExpired">;
   fair: Pick<typeof import("./fair-code"), "flushFairProof">;

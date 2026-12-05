@@ -1,7 +1,7 @@
 import type { SssPlan } from "./types";
 import type { HandResult } from "./hand";
-const { evaluate, validArrangement } = await import("./hand");
-const { pair } = await import("./scoring");
+import { evaluate, validArrangement } from "./hand";
+import { pair } from "./scoring";
 export interface SssDecisionPlayer {
   uid: number;
   openingPoint: number;

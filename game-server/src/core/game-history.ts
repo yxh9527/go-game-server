@@ -18,14 +18,15 @@ import type {
   NativeHistoryRequest,
   NativeHistoryContext,
 } from "../../../shared/native-history-types";
-const { queryHistory } = await import("../../../shared/history-query");
-const { nativeHistorySnapshot } = await import("../../../shared/native-history-snapshot");
-const {
+import { queryHistory } from "../../../shared/history-query";
+import { nativeHistorySnapshot } from "../../../shared/native-history-snapshot";
+import {
   blackjackPlayerActions,
   seatChoiceActions,
   arrangementChoiceActions,
   mahjongDiscardActions,
-} = await import("../../../shared/native-player-actions");
+} from "../../../shared/native-player-actions";
+
 const clone = <T>(value: T): T => (value == null ? value : structuredClone(value));
 const names: Readonly<Partial<Record<number, string>>> = {
   19: "dzpk",

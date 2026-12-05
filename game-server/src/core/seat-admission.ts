@@ -47,13 +47,13 @@ import {
   walletRejected,
   walletSucceeded,
 } from "../wallet/index";
-const { PUSH, SEND } = await import("../messages");
-const features = await import("./room-features");
-const { carryLeftTime, memberListSeats } = await import("./member");
-const INITIAL_CARRY_TIMEOUT_MS = 12_000;
-const lifecycle = await import("./room-lifecycle");
+import { PUSH, SEND } from "../messages";
+import * as features from "./room-features";
+import { carryLeftTime, memberListSeats } from "./member";
+import * as lifecycle from "./room-lifecycle";
+import * as robot from "./robot";
 
-const robot = await import("./robot");
+const INITIAL_CARRY_TIMEOUT_MS = 12_000;
 
 export function flushPartialCarryOut(
   game: SeatAdmissionGame,
@@ -745,6 +745,7 @@ export function tick(game: SeatTickGame, ctx: SeatTickContext): GameTask {
     table.phase = "idle";
   game.queueStart(table);
   if (table.phase === "starting" && now >= table.startAt) {
+    if (ctx.deferReleaseStart) return;
     // Rotate spectator wire coordinates only between hands, after the
     // settlement delay. Incremental bot joins must not reset a live scene.
     ctx.io.prepareRoundSeats?.(game.roomInfo(table));

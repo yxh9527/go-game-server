@@ -1,4 +1,6 @@
 import type { HandResult } from "./hand";
+import { compareKey } from "./hand";
+
 export interface SssComparisonPlayer {
   result: HandResult;
 }
@@ -11,7 +13,6 @@ export interface SssPair<A, B> {
   oneScoop: boolean;
   twoScoop: boolean;
 }
-const { compareKey } = await import("./hand");
 
 // Shared pile/scoop assessment for settlement and robot arrangement scoring.
 export function pair<A extends SssComparisonPlayer, B extends SssComparisonPlayer>(

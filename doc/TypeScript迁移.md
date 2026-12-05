@@ -154,6 +154,8 @@ npm run client-web
 
 源码通过 `tsx` 解析无后缀导入。生产构建保留标准 `import()` 的按需加载语义，内部按部署格式映射到 `.jsc` 或 `.js`；显式 `global.importEx()` 与动态导入共用同一个加载器和缓存。文件默认不监听。需要记录生产文件变化时，启动时传 `GOGAME_IMPORT_WATCH_ROOT=/实际部署路径/shared`（容器内为 `/Server/shared`）。只监听该包清单中 `shared/` 下与包格式一致的模块，跳过 `static/`；不清缓存、不重新执行模块、不重启进程。
 
+固定依赖用静态 `import`；生产玩法版本只从 game-server 的玩法目录入口按需装入，普通现金桌和百人桌在局间选择版本。用法与兼容边界见 [部署文档第 10 节](部署文档.md#10-发布维护与回滚)。
+
 ## 生产构建和 Docker
 
 `npm run build:prod` 先执行 tsc，再生成纯 V8 `.jsc` 服务端产物；不附带 `.js` 装载入口或适配模块。浏览器响应仍能收到所需的函数源码，`static/` 原样复制。`package.json` 声明 `"type": "commonjs"`，PM2 仍使用可编辑的 `ecosystem.config.cjs`：

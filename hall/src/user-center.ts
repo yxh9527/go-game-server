@@ -11,10 +11,10 @@ import type {
 import type { HistoryKind } from "../../shared/history-types";
 import type { UserCenterSource } from "../../shared/user-center-types";
 import type { HallPoolRuntime } from "./room-pool-types";
-const { requestRoomPool } = await import("./room-pool");
-const { projectUserCenter } = await import("../../shared/user-center");
-const { userInfoOf } = await import("../../game-server/src/core/member");
-const { queryHistory } = await import("../../shared/history-query");
+import { requestRoomPool } from "./room-pool";
+import { projectUserCenter } from "../../shared/user-center";
+import { userInfoOf } from "../../game-server/src/core/member";
+import { queryHistory } from "../../shared/history-query";
 
 const failure = (code: number, message: string) => Object.assign(new Error(message), { code });
 const DAY = 86400000,

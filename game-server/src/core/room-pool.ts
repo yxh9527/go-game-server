@@ -25,7 +25,8 @@ import type {
 import type { RoomLifecycle } from "./room-types";
 import type { GameRuntime, RoomConfig } from "../../../shared/types";
 
-const lifecycle = await import("./room-lifecycle");
+import * as lifecycle from "./room-lifecycle";
+import { bindRoomGame } from "../game-release";
 
 export function createRoomPool(rawRuntime: GameRuntime, gameOf: PoolGameLookup) {
   const runtime = rawRuntime as unknown as PoolRuntime;
@@ -116,7 +117,7 @@ return redis.call('INCRBY',KEYS[1],ARGV[1])`;
     }
   }
   const eligible = (table: PoolTable) => table.kind === "normal" && Number(table.roomType) !== 101;
-  const capacityOf = (table: PoolTable) => gameOf(table.roomType)?.maxPeople?.(table) || 0;
+  const capacityOf = (table: PoolTable) => gameOf(table.roomType, table)?.maxPeople?.(table) || 0;
 
   function track(table: PoolTable) {
     if (!eligible(table)) return;
@@ -165,7 +166,7 @@ return redis.call('INCRBY',KEYS[1],ARGV[1])`;
     if (!game || game.kind !== "normal" || Number(roomType) === 101)
       throw new Error("Unsupported room pool game");
     if (registry.getTable(roomId, agentId, game!.id)) throw new Error("Room already exists");
-    const table = game.createTable(roomId, roomType, cfg);
+    const table = bindRoomGame(game.createTable(roomId, roomType, cfg), game);
     table.createdAt = now;
     if (Number.isFinite(table.suspendedAt)) table.suspendedAt = now;
     lifecycle.initializeLifetime(table, now);
@@ -391,7 +392,7 @@ export function createRoomAccess({
     }
     if (pool.wasAllocated(roomId, roomType || cfg?.room_type, agentId, cfg as RoomConfig))
       return null;
-    table = game.createTable(roomId, (roomType || cfg?.room_type) as number, cfg as RoomConfig);
+    table = bindRoomGame(game.createTable(roomId, (roomType || cfg?.room_type) as number, cfg as RoomConfig), game);
     table.agentId = Number(agentId) || 0;
     runtime.registry.setTable(roomId, table, agentId, game.id);
     pool.track(table);

@@ -8,7 +8,7 @@ import type {
   ScratchHistoryWin,
 } from "./history-types";
 import { createHash } from "node:crypto";
-const { prizeFromMask } = await import("./rules");
+import { prizeFromMask } from "./rules";
 const TTL_SECONDS = 180,
   WINDOW_MS = 31 * 86400000;
 function parse(value: unknown): unknown {

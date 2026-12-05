@@ -1,4 +1,6 @@
 import type { SgayRank } from "./hand";
+import { compareHands } from "./hand";
+
 export interface SgayPayoutPlayer {
   uid: number;
   pos: number;
@@ -14,7 +16,6 @@ export interface SgayPayout {
   score: number;
   point: number;
 }
-const { compareHands } = await import("./hand");
 
 // The strongest hand takes up to twice its own contribution, then the next
 // hand takes from the remainder. This is not a Holdem side-pot or banker game.

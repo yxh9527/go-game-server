@@ -2,6 +2,7 @@ import type { GameRuntime, RoomConfig, RoomState, PlayerSession } from "../../sh
 import type { ControlSocket } from "./session-control-types";
 import type { DepartureTable, DepartureGame } from "./room-departure-types";
 import { randomUUID } from "node:crypto";
+import { createGameReleases } from "./game-release";
 
 export async function createHandler(rawRuntime: GameRuntime) {
   const runtime = rawRuntime as unknown as import("./handler-runtime-types").HandlerRuntime;
@@ -29,6 +30,15 @@ export async function createHandler(rawRuntime: GameRuntime) {
   const sgayEngine = await import("./games/sgay/engine");
   const mahjongEngine = await import("./games/mahjong/engine");
   const games = await catalog.loadGames();
+  const releaseDirectory = runtime.env === "prod" ? process.env.GOGAME_GAME_RELEASES : undefined;
+  const gameReleases = createGameReleases(games, {
+    directory: releaseDirectory,
+    runtime,
+    load: globalThis.loadGameRelease,
+    log: rawRuntime.log,
+  });
+  const { gameOf } = gameReleases;
+  await gameReleases.refresh();
   const fair = await import("./core/fair-code");
   const lifecycle = await import("./core/room-lifecycle");
   const poolModule = await import("./core/room-pool");
@@ -98,10 +108,6 @@ export async function createHandler(rawRuntime: GameRuntime) {
     tableIo as unknown as Parameters<typeof createSmartBet>[2],
   );
   const { projectPlayerNotes } = await import("../../shared/player-panel");
-
-  function gameOf(roomType: unknown) {
-    return catalog.gameOf(games, roomType);
-  }
 
   const roomTransport = subscriptionsModule.createRoomTransport({
     runtime: runtime as unknown as import("./core/room-transport-types").RoomTransportRuntime,
@@ -451,6 +457,7 @@ export async function createHandler(rawRuntime: GameRuntime) {
     finishPendingLeave,
     leaveTable,
     gameOf,
+    ...(releaseDirectory && { gameReleases }),
     tableIo,
     lifecycle,
     fair,
@@ -461,6 +468,7 @@ export async function createHandler(rawRuntime: GameRuntime) {
     logGameServerFault,
   });
   function tick(onlyTable?: RoomState) {
+    if (!onlyTable) void gameReleases.refresh();
     return roomTick.tick(
       onlyTable as unknown as import("./core/room-tick-types").TickTable | undefined,
     );

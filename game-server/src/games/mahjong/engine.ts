@@ -23,13 +23,13 @@ import type {
 } from "./engine-types";
 import { randomInt } from "node:crypto";
 import { env } from "../../../../shared/rpc/env";
-const tiles = await import("./tiles");
-const { evaluate, smallHu } = await import("./hand");
-const { OP, PROTOCOL } = await import("./messages");
-const { transfer } = await import("./scoring");
-const robot = await import("./robot");
-const features = await import("../../core/room-features");
-const fair = await import("../../core/fair-code");
+import * as tiles from "./tiles";
+import { evaluate, smallHu } from "./hand";
+import { OP, PROTOCOL } from "./messages";
+import { transfer } from "./scoring";
+import * as robot from "./robot";
+import * as features from "../../core/room-features";
+import * as fair from "../../core/fair-code";
 const history = env.isDev
   ? ((await import("../../../../cache/game-server/mahjong-history")) as unknown as MahjongHistoryExports)
   : null;

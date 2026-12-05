@@ -166,4 +166,4 @@ export interface SmartGame {
   betOptions(table: RoomState): { areas: { areaId: number }[]; minBet: number; maxBet: number };
   placeBet: typeof import("./HundredGame").HundredGame.prototype.placeBet;
 }
-export type SmartGameOf = (roomType: number) => SmartGame | null | undefined;
+export type SmartGameOf = (roomType: number, table?: object) => SmartGame | null | undefined;

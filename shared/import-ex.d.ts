@@ -4,6 +4,9 @@ export type ImportEx = <T = unknown>(
   parentFile?: string,
 ) => Promise<T>;
 
+export type LoadGameRelease = <T = unknown>(absoluteReleaseDirectory: string) => Promise<T>;
+
 declare global {
   var importEx: ImportEx;
+  var loadGameRelease: LoadGameRelease | undefined;
 }

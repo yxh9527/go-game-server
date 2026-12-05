@@ -23,6 +23,7 @@ import {
   selectGameServer,
 } from "../../shared/game-server-routing";
 import { env } from "../../shared/rpc/env";
+import * as roomListRefresh from "./room-list-refresh";
 
 export { clientVersion };
 export function publicGameServerDomain(
@@ -31,7 +32,6 @@ export function publicGameServerDomain(
 ): string {
   return instanceDomain(node, hundred);
 }
-const roomListRefresh = await import("./room-list-refresh");
 export const HALL_DEV_PATCH = env.isDev
   ? (await import("../../cache/hall/dev-patch")).HALL_DEV_PATCH
   : "";

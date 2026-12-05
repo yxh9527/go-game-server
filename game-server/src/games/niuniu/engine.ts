@@ -12,14 +12,14 @@ import type {
 import type { GameSend } from "../../core/game-types";
 import { shuffle } from "../holdem/cards";
 import { env } from "../../../../shared/rpc/env";
-const { beforeWagerDeadline } = await import("../../core/wager");
-const { PUSH: MSG } = await import("./messages");
-const { PUSH } = await import("../../messages");
-const { evaluate, compareHands, logicalCards, rank } = await import("./hand");
-const robot = await import("./robot");
-const features = await import("../../core/room-features");
-const fair = await import("../../core/fair-code");
-const { userInfoOf, publicSeat } = await import("../../core/member");
+import { beforeWagerDeadline } from "../../core/wager";
+import { PUSH as MSG } from "./messages";
+import { PUSH } from "../../messages";
+import { evaluate, compareHands, logicalCards, rank } from "./hand";
+import * as robot from "./robot";
+import * as features from "../../core/room-features";
+import * as fair from "../../core/fair-code";
+import { userInfoOf, publicSeat } from "../../core/member";
 const history = env.isDev
   ? ((await import("../../../../cache/game-server/niuniu-history")) as unknown as NiuniuHistoryAdapter)
   : null;

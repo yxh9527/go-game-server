@@ -4,17 +4,17 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import { env } from "../../shared/rpc/env";
 import { clientVersion, clientEndpointScript } from "../../shared/client-version";
+import { adaptScratchMultiResponse } from "./scratch-multi-response";
+import { adaptHoldemReplayResponse } from "./holdem-replay-response";
+import { adaptPlayerPanelResponse } from "./player-panel-response";
+import { adaptRoomUiResponse } from "./room-ui-response";
+import { adaptHundredCleanupResponse } from "./hundred-cleanup-response";
 import type { Application, Response } from "express";
 import type { ClientLanguageModule } from "./service-types";
 export { clientVersion };
 const CLIENT_DEV_PATCH = env.isDev
   ? (await import("../../cache/client-web/dev-patch")).CLIENT_DEV_PATCH
   : "";
-const { adaptScratchMultiResponse } = await import("./scratch-multi-response");
-const { adaptHoldemReplayResponse } = await import("./holdem-replay-response");
-const { adaptPlayerPanelResponse } = await import("./player-panel-response");
-const { adaptRoomUiResponse } = await import("./room-ui-response");
-const { adaptHundredCleanupResponse } = await import("./hundred-cleanup-response");
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const staticRoot = path.resolve(here, "../../static");

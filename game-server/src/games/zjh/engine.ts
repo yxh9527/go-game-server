@@ -17,17 +17,17 @@ import type { GameSend } from "../../core/game-types";
 import { makeDeck, shuffle } from "../holdem/cards";
 import { env } from "../../../../shared/rpc/env";
 
-const { scoreAmount, validWager, beforeWagerDeadline } = await import("../../core/wager");
-const { default: gameConfig, roomRules } = await import("./config");
-const { compareWithSuit: compare3, evaluate3 } = await import("./hand");
-const { ZJH_OP: OP, ZJH_PUSH: MSG } = await import("./messages");
-const { PUSH } = await import("../../messages");
-const { userInfoOf, memberListSeats } = await import("../../core/member");
-const robot = await import("./robot");
-const features = await import("../../core/room-features");
-const fair = await import("../../core/fair-code");
-const lifecycle = await import("../../core/room-lifecycle");
-const { awardPots } = await import("../holdem/pots");
+import { scoreAmount, validWager, beforeWagerDeadline } from "../../core/wager";
+import gameConfig, { roomRules } from "./config";
+import { compareWithSuit as compare3, evaluate3 } from "./hand";
+import { ZJH_OP as OP, ZJH_PUSH as MSG } from "./messages";
+import { PUSH } from "../../messages";
+import { userInfoOf, memberListSeats } from "../../core/member";
+import * as robot from "./robot";
+import * as features from "../../core/room-features";
+import * as fair from "../../core/fair-code";
+import * as lifecycle from "../../core/room-lifecycle";
+import { awardPots } from "../holdem/pots";
 const history = env.isDev
   ? ((await import("../../../../cache/zjh/history")) as unknown as ZjhHistoryAdapter)
   : null;

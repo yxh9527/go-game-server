@@ -16,8 +16,8 @@ import type {
 } from "./robot-types";
 import { applyCredit, applyDebit } from "../wallet/WalletAdapter";
 
-const { PUSH } = await import("../messages");
-const lifecycle = await import("./room-lifecycle");
+import { PUSH } from "../messages";
+import * as lifecycle from "./room-lifecycle";
 
 // Simulated bankrolls never use the human RPC wallet. The same SeatGame
 // sit/carry/stand handlers still validate seats, amounts and record statistics.

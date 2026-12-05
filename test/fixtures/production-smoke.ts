@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 import { Script } from "node:vm";
 import { pathToFileURL } from "node:url";
 import type { CjsManifest } from "../../scripts/cjs-types";
+import type { GameCatalog } from "../../game-server/src/games/catalog-types";
 
 const root = path.resolve(process.argv[2]);
 const require = createRequire(import.meta.url);
@@ -61,15 +62,27 @@ try {
 const { createRegistry } = await fromBundle("game-server/src/registry.ts");
 const { createHandler } = await fromBundle("game-server/src/create-handler.ts");
 const registry = createRegistry();
+const releaseLogs: unknown[] = [];
 const handler = await createHandler({
   env: "prod",
   registry,
   configs: [],
   config: {},
-  log: console,
+  log: { ...console, info: (...values: unknown[]) => releaseLogs.push(...values) },
   wallet: wallets.createWallet({}, { rpc }),
 });
 assert.ok(handler.games);
+const releases = process.env.GOGAME_GAME_RELEASES!;
+assert.ok(releaseLogs.includes("[game-release] v2 available for the next round"));
+const release = await globalThis.loadGameRelease!<{ loadGames(): Promise<GameCatalog> }>(
+  path.join(releases, "v2"),
+);
+const stagedGames = await release.loadGames();
+const baseShoe = handler.games.byRoomType.get(58);
+const stagedShoe = stagedGames.byRoomType.get(58);
+const { CardShoeGame } = await fromBundle("game-server/src/core/CardShoeGame.ts");
+assert.notEqual(stagedShoe, baseShoe);
+assert.ok(stagedShoe instanceof CardShoeGame, "a staged entry inherits the resident shared core");
 assert.equal(handler.getDevHoldemRecordDetail(1, 1), null);
 const engine = await fromBundle("game-server/src/games/holdem/engine.ts");
 const table = engine.createTexasTable(1, 19, { small_blind: 10, big_blind: 20 });

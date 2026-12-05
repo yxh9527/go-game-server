@@ -9,10 +9,11 @@ import type {
   DevelopmentHundredHistoryExports,
 } from "./hundred-history-types";
 import { env } from "../../../shared/rpc/env";
+import { queryHundredHistory } from "./game-history";
+
 const local = env.isDev
   ? ((await import("../../../cache/game-server/hundred-history")) as unknown as DevelopmentHundredHistoryExports)
   : null;
-const { queryHundredHistory } = await import("./game-history");
 
 export function record(
   rawTable: RoomState,

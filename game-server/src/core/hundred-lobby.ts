@@ -112,11 +112,12 @@ export function listHundredLobbyRooms(
         (selection.roomType == null || Number(row.room_type) === Number(selection.roomType)),
     )
     .flatMap((row) => {
-      const game = gameOf(Number(row.room_type));
+      const roomType = Number(row.room_type);
+      const game = gameOf(roomType);
       if (game?.kind !== "hundred") return [];
       const roomId = Number(row.game_room_config_id) * 10000 + Number(row.room_index || 0);
       const table = runtime.registry.getTable(roomId, agentId, game.id);
-      if (table) return [hundredLobbySnapshot(game, table, now)];
+      if (table) return [hundredLobbySnapshot(gameOf(roomType, table) ?? game, table, now)];
       // Configuration-only preview: reading the hall must not start a game,
       // allocate a live room, shuffle a shoe or register a visitor.
       const rules = game.rulesForRoom?.(row, game.config) as HundredLobbyRules | null | undefined;

@@ -1,8 +1,8 @@
 import type { NiuniuRoomRules } from "./types";
 import type { NiuHand } from "./hand";
 import type { CardOpponent, SampledDeal } from "../../core/robot-cards";
-const { evaluate, compareHands } = await import("./hand");
-const { humanCards, sampleDeals } = await import("../../core/robot-cards");
+import { evaluate, compareHands } from "./hand";
+import { humanCards, sampleDeals } from "../../core/robot-cards";
 interface DecisionHand {
   rules: NiuniuRoomRules;
   laiZi: number;

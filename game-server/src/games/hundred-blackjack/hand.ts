@@ -9,8 +9,8 @@ import type {
   HundredBlackjackStep,
   HundredBlackjackVisible,
 } from "./types";
-const { shuffle } = await import("../holdem/cards");
-const { PUSH } = await import("../../messages");
+import { shuffle } from "../holdem/cards";
+import { PUSH } from "../../messages";
 export const areaIds = Object.freeze([1, 2, 3, 4, 5, 6]);
 export const positions = Object.freeze(["a", "b", "c", "banker"] as const);
 export const phases = Object.freeze({

@@ -6,9 +6,8 @@ import type {
   MahjongRobotPlayerView,
   MahjongRobotTableView,
 } from "./engine-types";
-const { counts, suit, rank } = await import("./tiles");
-const { deckFor } = await import("./tiles");
-const { evaluate } = await import("./hand");
+import { counts, suit, rank, deckFor } from "./tiles";
+import { evaluate } from "./hand";
 
 export function decisionContext(
   table: MahjongRobotTableView,

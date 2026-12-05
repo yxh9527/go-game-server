@@ -1,7 +1,7 @@
 import type { CardOpponent } from "../../core/robot-cards";
-const { evaluate } = await import("./hand");
-const { payouts } = await import("./scoring");
-const { humanCards, sampleDeals } = await import("../../core/robot-cards");
+import { evaluate } from "./hand";
+import { payouts } from "./scoring";
+import { humanCards, sampleDeals } from "../../core/robot-cards";
 interface DecisionPlayer {
   uid: number;
   pos: number;

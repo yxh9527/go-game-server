@@ -41,7 +41,7 @@ export interface RoomEntryContext {
     ReturnType<typeof import("./session-control").createSessionControl>,
     "promote" | "updateRoom"
   >;
-  gameOf(roomType: number): RoomEntryGame | null | undefined;
+  gameOf(roomType: number, table?: object): RoomEntryGame | null | undefined;
   ctxOf(
     socket: MessageSocket,
     session: RoomEntrySession,

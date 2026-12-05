@@ -14,9 +14,10 @@ import type {
   UserCenterReportState,
   LegacyUserCenterReport,
 } from "./user-center-report-types";
-const { projectUserCenter, holdemUserCenterDetail } = await import("../../../shared/user-center");
-const { captureHoldemReplay } = await import("../../../shared/holdem-replay-store");
-const { captureNativeHistory } = await import("./game-history");
+import { projectUserCenter, holdemUserCenterDetail } from "../../../shared/user-center";
+import { captureHoldemReplay } from "../../../shared/holdem-replay-store";
+import { captureNativeHistory } from "./game-history";
+
 const carryKey = Symbol.for("gogame.cash.carry.member"),
   TTL = 31 * 86400000;
 const tournamentReportsKey = Symbol.for("gogame.tournament.completedReports");

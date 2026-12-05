@@ -9,14 +9,15 @@ import type {
 } from "./entry-types";
 import type { HoldemSeat } from "./types";
 import config from "./config";
+import { SEND, PUSH } from "../../messages";
+import { SeatGame } from "../../core/SeatGame";
+import * as engine from "./engine";
+import { holdemRoomSettings, assertHoldemPlayable } from "../../../../shared/holdem-room";
+import { initializeCritical } from "./critical";
+import * as tournamentBlinds from "../../core/tournament-blinds";
+import { queryHoldemReplay } from "../../../../shared/holdem-replay-store";
 
-const { SEND, PUSH } = await import("../../messages");
-const { SeatGame } = await import("../../core/SeatGame");
-const engine = await import("./engine");
-const { holdemRoomSettings, assertHoldemPlayable } = await import("../../../../shared/holdem-room");
-const { initializeCritical } = await import("./critical");
-const { blindAt, tournamentRestSeconds } = ((await import("../../core/tournament-blinds")) as unknown as HoldemBlindExports);
-const { queryHoldemReplay } = await import("../../../../shared/holdem-replay-store");
+const { blindAt, tournamentRestSeconds } = tournamentBlinds as unknown as HoldemBlindExports;
 
 export class HoldemGame extends SeatGame<HoldemEntryTable> {
   declare config: typeof config;

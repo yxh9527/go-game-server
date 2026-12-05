@@ -43,6 +43,7 @@ export interface TableContext<T extends object = GameTable> {
   smartBet?: boolean;
   smartAttemptId?: string;
   incrementalSeatUpdates?: boolean;
+  deferReleaseStart?: boolean;
 }
 export interface GameContext<T extends object = GameTable> extends TableContext<T> {
   session: PlayerSession;

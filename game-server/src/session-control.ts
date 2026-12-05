@@ -594,11 +594,11 @@ export function createRoomDeparture({
         ws,
         session,
         session.roomLeave.table,
-        gameOf(session.roomLeave.table.roomType)!,
+        gameOf(session.roomLeave.table.roomType, session.roomLeave.table)!,
       );
     leaveHundred(ws, session);
     const table = runtime.registry.getTable(session.roomId, session.agentId, session.gameId);
-    const game = table ? gameOf(table.roomType) : null;
+    const game = table ? gameOf(table.roomType, table) : null;
     if (table && game && session.inRoom !== false) {
       await leaveTable(ws, session, table, game);
     } else if (session.inRoom !== false) {
@@ -886,7 +886,7 @@ export function createRoomEntry({
     if (msgid === SEND.LOGIN_ROOM) {
       session.roomHydrating = false;
       const table = runtime.registry.getTable(session.roomId, session.agentId, session.gameId);
-      const game = table ? gameOf(table.roomType) : null;
+      const game = table ? gameOf(table.roomType, table) : null;
       if (table && game) await game.afterRound?.(ctxOf(ws, session, table));
       if (!currentSession()) return;
       if (table?.kind === "normal" && lifecycle.isExpired(table) && table.phase !== "playing") {
@@ -917,7 +917,7 @@ export function createRoomEntry({
           source &&
           (Number(source.roomId) !== roomId ||
             (roomType && Number(source.roomType) !== roomType)) &&
-          rejectSeatedExit(ws, session, source, gameOf(source.roomType))
+          rejectSeatedExit(ws, session, source, gameOf(source.roomType, source))
         )
           return;
         const table = ensureTable(roomId, roomType, session.agentId) as RoomEntryTable | null;
@@ -937,7 +937,7 @@ export function createRoomEntry({
             return;
           }
         }
-        await gameOf(table.roomType)?.afterRound?.(ctxOf(ws, session, table));
+        await gameOf(table.roomType, table)?.afterRound?.(ctxOf(ws, session, table));
         if (table.kind === "normal" && lifecycle.isExpired(table)) {
           await expireRoom(table);
           send(ws, PUSH.ROOM_DISSMISS, { roomId: table.roomId });
@@ -949,12 +949,12 @@ export function createRoomEntry({
             ws,
             session,
             session.roomLeave.table,
-            gameOf(session.roomLeave.table.roomType),
+            gameOf(session.roomLeave.table.roomType, session.roomLeave.table),
           );
         if (!currentSession()) return;
         const previous = runtime.registry.getTable(session.roomId, session.agentId, session.gameId);
         if (session.inRoom !== false && previous && previous !== table) {
-          await leaveTable(ws, session, previous, gameOf(previous.roomType));
+          await leaveTable(ws, session, previous, gameOf(previous.roomType, previous));
         }
         if (!currentSession()) return;
         session.openHundredGame = Boolean(body.openHundredGame ?? session.openHundredGame);
@@ -964,7 +964,7 @@ export function createRoomEntry({
         session.hasJoined = true;
         session.roomHydrating = Boolean(body.changeRoom);
         table.standby = false;
-        const game = gameOf(table.roomType);
+        const game = gameOf(table.roomType, table);
         game!.onJoin(ctxOf(ws, session, table, body));
         playerPanel.syncRoomBots(table);
         if (!(await sessions.updateRoom(session, table))) {
@@ -999,7 +999,7 @@ export function createRoomEntry({
           ws,
           session,
           session.roomLeave.table,
-          gameOf(session.roomLeave.table.roomType),
+          gameOf(session.roomLeave.table.roomType, session.roomLeave.table),
         );
       else sendLeaveResult(ws, session);
       return;
@@ -1063,7 +1063,7 @@ export function createTableMessages({
       }
     }
     if (msgid === SEND.GGL_STATE) session.roomHydrating = false;
-    const game = gameOf(table.roomType);
+    const game = gameOf(table.roomType, table);
     if (
       [SEND.USER_INFO, SEND.USER_EMO, SEND.SEND_IM_USERREMARK, SEND.SEND_USER_CHAT].includes(msgid)
     ) {
@@ -1134,7 +1134,7 @@ export function createTableMessages({
         ? runtime.registry.getTable(Number(request.roomId), session.agentId, session.gameId) ||
           table
         : table;
-    const messageGame = gameOf(messageTable.roomType) || game;
+    const messageGame = gameOf(messageTable.roomType, messageTable) || game;
     const messageContext =
       messageTable === table
         ? ctxOf(ws, session, table as unknown as RoomState, request)

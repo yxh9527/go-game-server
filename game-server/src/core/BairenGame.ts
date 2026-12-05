@@ -14,10 +14,11 @@ import type {
 } from "./bairen-entry-types";
 import type { NativeHistoryContext } from "../../../shared/native-history-types";
 import type { BairenEnginePlayerHost, BairenEngineIO } from "./bairen-engine-types";
-const { HundredGame } = await import("./HundredGame");
-const { SEND, PUSH } = await import("../messages");
-const { configuredHundredRooms } = await import("./hundred-subscriptions");
-const { queryHundredHistory } = await import("./game-history");
+import { HundredGame } from "./HundredGame";
+import { SEND, PUSH } from "../messages";
+import { configuredHundredRooms } from "./hundred-subscriptions";
+import { queryHundredHistory } from "./game-history";
+import { boundRoomGame } from "../game-release";
 
 export class BairenGame<
   TTable extends BairenTable = BairenTable,
@@ -171,7 +172,10 @@ export class BairenGame<
       customData: Number(body.customData) || 0,
     });
     ctx.send(PUSH.MB_REGED_ROOM_INFOS, {
-      roomInfos: rooms.map((row) => this.engine.roomSnapshot(row, session)),
+      roomInfos: rooms.map((row) => {
+        const game = boundRoomGame(row);
+        return game?.enterSnapshot ? game.enterSnapshot(row, session) : this.engine.roomSnapshot(row, session);
+      }),
       customData: Number(body.customData) || 0,
     });
   }
@@ -183,7 +187,10 @@ export class BairenGame<
     if (id === SEND.GR_GET_ALL_ROOMS_REQ) {
       ctx.send(
         PUSH.GR_GET_ALL_ROOMS_RES,
-        this.configuredRooms(ctx).map((room) => this.siblingRoomPayload(room)),
+        this.configuredRooms(ctx).map((room) => {
+          const game = boundRoomGame(room);
+          return game?.siblingRoomPayload ? game.siblingRoomPayload(room) : this.siblingRoomPayload(room);
+        }),
       );
       return true;
     }

@@ -342,6 +342,28 @@ test("production proof backlog, admission, cash guards and draining retain their
   assert.equal(f.table.expiresAt, expiresAt);
 });
 
+test("a settling desk does not start another old round inside the engine tick", async () => {
+  const f = fixture();
+  const started: string[] = [];
+  let settled = false;
+  const next = { ...f.game, tick() { started.push("new hand"); } };
+  f.game.tick = async (ctx) => {
+    await Promise.resolve();
+    settled = true;
+    f.table.phase = "starting";
+    if (!ctx.deferReleaseStart) started.push("old hand");
+  };
+  f.context.gameReleases = {
+    atBoundary: () => (settled ? next : f.game) as unknown as import("../../../game-server/src/games/catalog-types").CatalogEntry,
+    pending: () => true,
+  };
+  const { tick } = lifecycle.createRoomTick(f.context);
+  await tick(f.table);
+  assert.deepEqual(started, []);
+  await tick(f.table);
+  assert.deepEqual(started, ["new hand"]);
+});
+
 test("tick failures keep original fault association and authoritative rejection without replaying engine work", async () => {
   for (const authoritative of [false, true]) {
     const f = fixture(),

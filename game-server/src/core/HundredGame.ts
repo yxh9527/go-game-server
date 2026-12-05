@@ -11,14 +11,14 @@ import type {
 import type { RoomConfig } from "../../../shared/types";
 import type { GameContext, TableContext } from "./game-types";
 import type { RoomState, PlayerSession } from "../../../shared/types";
-const { SEND, PUSH } = await import("../messages");
-const { debit, walletOf, walletSucceeded } = await import("../wallet/index");
-const { scoreAmount, validWager, checkedTotal, beforeWagerDeadline } = await import("./wager");
-const { canAddHundredBettor } = await import("../../../shared/cash-limits");
-const { wagerFinance } = await import("./hundred-finance");
-const { GameBase } = await import("./GameBase");
-const robots = await import("./robot");
-const { configuredHundredRooms } = await import("./hundred-subscriptions");
+import { SEND, PUSH } from "../messages";
+import { debit, walletOf, walletSucceeded } from "../wallet/index";
+import { scoreAmount, validWager, checkedTotal, beforeWagerDeadline } from "./wager";
+import { canAddHundredBettor } from "../../../shared/cash-limits";
+import { wagerFinance } from "./hundred-finance";
+import { GameBase } from "./GameBase";
+import * as robots from "./robot";
+import { configuredHundredRooms } from "./hundred-subscriptions";
 
 export interface HundredGame {
   robotsEnabled?(table: RoomState): boolean;

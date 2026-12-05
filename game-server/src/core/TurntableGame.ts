@@ -2,9 +2,9 @@ import type { GameContext, TableContext } from "./game-types";
 import type { RoomState, RoomConfig } from "../../../shared/types";
 import type { TurntableTable, TurntableSettings, TurntableRules } from "./turntable-types";
 import type { BairenEnginePlayerHost } from "./bairen-engine-types";
-const { BairenGame } = await import("./BairenGame");
-const { engine } = await import("./turntable-engine");
-const { roomRules } = await import("./turntable-rules");
+import { BairenGame } from "./BairenGame";
+import { engine } from "./turntable-engine";
+import { roomRules } from "./turntable-rules";
 
 // The five original arcade modules differ only in identity, wheel layout and odds.
 // Betting, wallet retry, subscriptions, history and robots remain in public core.

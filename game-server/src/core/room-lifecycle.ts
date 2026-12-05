@@ -1,5 +1,6 @@
 import type { RoomTickContext, TickRuntime, TickTable, TickResult } from "./room-tick-types";
 import type { RoomState } from "../../../shared/types";
+import type { TableContext } from "./game-types";
 import type { FaultRoom } from "../../../shared/game-server-routing-types";
 import type {
   ExpiryTable,
@@ -310,6 +311,7 @@ export function createRoomTick({
   finishPendingLeave,
   leaveTable,
   gameOf,
+  gameReleases,
   tableIo,
   lifecycle,
   fair,
@@ -366,10 +368,12 @@ export function createRoomTick({
       return batch;
     }
     const closing: unknown[] = [];
+    let pendingLeaves: Set<object> | undefined;
     for (const [ws, session] of runtime.registry.sessions) {
       if (!session.roomLeave) continue;
       const table = session.roomLeave.table;
       if (onlyTable && table !== onlyTable) continue;
+      if (gameReleases) (pendingLeaves ??= new Set()).add(table);
       if (session.leaveTask) {
         const status = leaveTaskStatus.get(session.leaveTask);
         if (status?.settled) delete session.leaveTask;
@@ -387,7 +391,7 @@ export function createRoomTick({
         }
       }
       closing.push(
-        leaveTable(ws, session, table, gameOf(table.roomType))
+        leaveTable(ws, session, table, gameOf(table.roomType, table))
           .then(() => {
             if (ws.readyState !== 1) runtime.registry.drop(ws);
           })
@@ -406,8 +410,8 @@ export function createRoomTick({
       try {
         if (runtime.gameServerDraining && table.kind === "normal" && !table.mtt)
           table.expiresAt = Math.min(table.expiresAt || Date.now(), Date.now());
-        const game = gameOf(table.roomType);
-        const context = {
+        const previous = gameOf(table.roomType, table);
+        const context: TableContext<RoomState> = {
           runtime: rawRuntime,
           io: tableIo(table as unknown as RoomState),
           table: table as unknown as RoomState,
@@ -429,7 +433,7 @@ export function createRoomTick({
           });
           continue;
         }
-        const admission = game?.afterRound?.(context);
+        const admission = previous?.afterRound?.(context);
         if (admission) {
           closing.push(admission);
           continue;
@@ -445,6 +449,14 @@ export function createRoomTick({
           !table.hand
         )
           continue;
+        const game = gameReleases && !pendingLeaves?.has(table)
+          ? gameReleases.atBoundary(context.table, Date.now())
+          : previous;
+        if (table.kind === "normal" && table.phase === "playing" && gameReleases?.pending(context.table)) {
+          // Blackjack can re-enter the seat tick from inside its settlement.
+          // Adopt on the next transaction, after the old payout commits.
+          context.deferReleaseStart = true;
+        }
         if (game) {
           if (table.smartTasks?.size) {
             closing.push(

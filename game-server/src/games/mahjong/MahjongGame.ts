@@ -10,11 +10,11 @@ import type {
   MahjongConfiguration,
   MahjongRoomExtras,
 } from "./entry-types";
-const { SeatGame } = await import("../../core/SeatGame");
-const { default: config, roomRules } = await import("./config");
-const { PROTOCOL } = await import("./messages");
-const engine = await import("./engine");
-const { queryNativeHistory } = await import("../../core/game-history");
+import { SeatGame } from "../../core/SeatGame";
+import config, { roomRules } from "./config";
+import { PROTOCOL } from "./messages";
+import * as engine from "./engine";
+import { queryNativeHistory } from "../../core/game-history";
 export class MahjongGame extends SeatGame<MahjongTable> {
   declare config: typeof config;
   declare createTable: (

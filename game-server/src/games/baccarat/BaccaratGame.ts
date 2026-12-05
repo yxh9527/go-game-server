@@ -1,9 +1,9 @@
 import type { BaccaratTable, BaccaratSettings } from "./types";
 import type { RoomState, PlayerSession } from "../../../../shared/types";
-const { CardShoeGame } = await import("../../core/CardShoeGame");
-const { default: config } = await import("./config");
-const engine = await import("./engine");
-const history = await import("./history");
+import { CardShoeGame } from "../../core/CardShoeGame";
+import config from "./config";
+import * as engine from "./engine";
+import * as history from "./history";
 export class BaccaratGame extends CardShoeGame<BaccaratTable, BaccaratSettings> {
   declare config: BaccaratSettings;
   declare engine: typeof engine;
