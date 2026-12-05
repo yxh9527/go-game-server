@@ -148,10 +148,8 @@ export async function buildProduction({
       if (bytecode && !relativePath.startsWith("static/") && /\.[cm]?[jt]s$/.test(relativePath))
         throw new Error("Uncompiled server source in JSC package: " + relativePath);
       // Non-module gameplay assets have no import closure; treat them as resident inputs.
-      if (isResidentGameInput(relativePath) || relativePath.startsWith("game-server/src/games/") || relativePath === "package-lock.json") {
-        const content = relativePath === "package-lock.json"
-          ? await fs.readFile(source, "utf8")
-          : await fs.readFile(source);
+      if (isResidentGameInput(relativePath) || relativePath.startsWith("game-server/src/games/")) {
+        const content = await fs.readFile(source);
         recordInput(relativePath, content);
         await write(relativePath, content);
         return;
@@ -189,9 +187,12 @@ export async function buildProduction({
   recordInput("ecosystem.config.cjs", config);
   await write("ecosystem.config.cjs", config);
   if (includeStatic) await copy("static");
+  const deployLock = await fs.readFile(path.join(root, "scripts/production-package-lock.json"), "utf8");
+  const { packages } = JSON.parse(deployLock) as { packages: { "": { dependencies: { pm2: string } } } };
   const pkg = JSON.parse(
     await fs.readFile(path.join(root, "package.json"), "utf8"),
-  ) as ProductionPackage;
+  ) as ProductionPackage & { dependencies: Record<string, string> };
+  pkg.dependencies.pm2 = packages[""].dependencies.pm2;
   pkg.type = "commonjs";
   pkg.scripts = {
     start: "pm2 start ./ecosystem.config.cjs",
@@ -203,7 +204,8 @@ export async function buildProduction({
   const packageJson = JSON.stringify(pkg, null, 2) + "\n";
   recordInput("package.json", packageJson);
   await write("package.json", packageJson);
-  await copy("package-lock.json");
+  recordInput("package-lock.json", deployLock);
+  await write("package-lock.json", deployLock);
   await copy(".npmrc");
   for (const source of ["scripts/compile-cjs.ts", "scripts/game-release-graph.ts"]) {
     recordInput(source, await fs.readFile(path.join(root, source), "utf8"));

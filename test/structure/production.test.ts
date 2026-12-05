@@ -56,7 +56,7 @@ test("production filter excludes development files but retains runtime caches an
 async function buildReleaseFixtures(releases: string, bytecode: boolean) {
   const project = await fs.mkdtemp(path.join(root, "dist", "release-input-"));
   try {
-    for (const file of ["ecosystem.config.ts", "package.json", "package-lock.json", ".npmrc", "shared",
+    for (const file of ["ecosystem.config.ts", "package.json", "scripts/production-package-lock.json", ".npmrc", "shared",
       ...["build-prod", "compile-cjs", "cjs-runtime", "cjs-types", "game-release-graph"].map((s) => `scripts/${s}.ts`),
       ...["hall", "client-web", "game-server", "match"].flatMap((s) => [`${s}/src`, `${s}/package.json`])]) {
       await fs.cp(path.join(root, file), path.join(project, file), { recursive: true });
@@ -249,8 +249,11 @@ async function checkProductionBundle(bytecode: boolean) {
     }
     const lock = JSON.parse(await fs.readFile(path.join(outputDir, "package-lock.json"), "utf8"));
     assert.deepEqual(lock.packages[""].workspaces, pkg.workspaces);
+    const sourceLock = JSON.parse(await fs.readFile(path.join(root, "package-lock.json"), "utf8"));
+    assert.equal(sourceLock.packages["node_modules/pm2"], undefined);
     assert.ok(pkg.dependencies.pm2);
-    assert.equal(lock.packages[""].dependencies.pm2, pkg.dependencies.pm2);
+    assert.equal(lock.packages["node_modules/pm2"].version, pkg.dependencies.pm2);
+    assert.deepEqual(lock.packages[""].dependencies, pkg.dependencies);
     for (const service of pkg.workspaces) assert.ok(lock.packages[service]);
     const page = "<!doctype html><head></head><body>production fixture</body>";
     for (const [file, content] of Object.entries({
