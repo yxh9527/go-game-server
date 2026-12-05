@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import http from "node:http";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { createRequire } from "node:module";
 import { Script } from "node:vm";
 import { pathToFileURL } from "node:url";
+import type { AddressInfo } from "node:net";
 import type { CjsManifest } from "../../scripts/cjs-types";
 import type { GameCatalog } from "../../game-server/src/games/catalog-types";
 import type { bindRoomGame, createGameReleases, gameForNewRoom } from "../../game-server/src/game-release";
@@ -69,7 +71,7 @@ const runtime = {
   env: "prod" as const,
   registry,
   configs: [],
-  config: {},
+  config: { match_control_secret: "local-production-probe" },
   log: { ...console, info: (...values: unknown[]) => releaseLogs.push(...values) },
   wallet: wallets.createWallet({}, { rpc }),
 };
@@ -84,8 +86,9 @@ const original = (type: number) => base.byRoomType.get(type)!;
 const cashV2 = releaseApi.gameForNewRoom(runtime, 19)!;
 assert.notEqual(cashV2, original(19));
 const newCash = cashV2.createTable(190001, 19, {});
-assert.equal(releaseApi.gameForNewRoom(runtime, 101), original(101));
-assert.equal(releaseApi.gameForNewRoom(runtime, 61), original(61));
+assert.equal(releaseApi.gameForNewRoom(runtime, 101), cashV2);
+const slots = new Map([61, 63].map(type => [type, releaseApi.gameForNewRoom(runtime, type)!]));
+for (const [type, game] of slots) assert.notEqual(game, original(type));
 const { SeatGame } = await fromBundle("game-server/src/core/seat/SeatGame.ts");
 assert.ok(cashV2 instanceof SeatGame, "staged games inherit the resident shared core");
 
@@ -129,7 +132,8 @@ async function select(id: string) {
 }
 await rounds.refresh();
 for (const game of base.list) for (const type of game.roomTypes) {
-  assert.equal(rounds.gameOf(type), type === 19 ? cashV2 : game, `v2 selection for ${type}`);
+  const expected = slots.get(type) ?? ([19, 101].includes(type) ? cashV2 : game);
+  assert.equal(rounds.gameOf(type), expected, `v2 selection for ${type}`);
 }
 assert.equal(rounds.atBoundary(cash, Date.now()), original(19));
 finishBaseHand();
@@ -141,18 +145,37 @@ delete cash.roundAdmission;
 assert.equal(rounds.atBoundary(cash, cash.startAt!), cashV2);
 dealCashHand(cash, 73)();
 const finishNewHand = dealCashHand(newCash, 73);
+const hundredDesk = desk(52);
+const hundredIo = { wallet: runtime.wallet, broadcast() {}, sendUser() {}, forEachPlayer() {} };
+async function advanceHundred(table: typeof hundredDesk) {
+  const now = table.phaseEndsAt ?? Date.now();
+  const game = rounds.atBoundary(table, now);
+  assert.ok(game?.kind === "hundred");
+  await game.engine.tick(hundredIo, table, now, { runtime });
+  return game;
+}
+await advanceHundred(hundredDesk);
+const oldHand = hundredDesk.hand as HundredNiuHand;
+assert.notEqual(oldHand.ranks.a.cardType, "release rank");
 await select("v3");
 for (const game of base.list) for (const type of game.roomTypes) {
   if (type === 24 || type === 52) assert.notEqual(rounds.gameOf(type), game, `shared evaluator consumer ${type}`);
-  else assert.equal(rounds.gameOf(type), type === 19 ? cashV2 : game, `unchanged v3 entry ${type}`);
+  else assert.equal(rounds.gameOf(type), slots.get(type) ?? ([19, 101].includes(type) ? cashV2 : game), `unchanged v3 entry ${type}`);
 }
 const hundred = rounds.gameOf(52)!;
-function getHand(game: typeof hundred): HundredNiuHand {
-  assert.ok(game.kind === "hundred" && "createHand" in game.engine && typeof game.engine.createHand === "function");
-  return game.engine.createHand(game.createTable(3, 52, {}), () => 0.25);
+const freshHundredDesk = releaseApi.bindRoomGame(hundred.createTable(3, 52, {}), hundred);
+await advanceHundred(freshHundredDesk);
+assert.equal((freshHundredDesk.hand as HundredNiuHand).ranks.a.cardType, "release rank");
+// Drive every remaining phase through the same boundary check used by the room clock.
+// The new desk is already dealing with B while the original desk still settles A's hand.
+for (let tick = 0; tick < 12 && hundredDesk.hand; tick++) {
+  assert.equal(hundredDesk.hand, oldHand);
+  assert.equal(await advanceHundred(hundredDesk), original(52));
 }
-assert.equal(getHand(hundred).ranks.a.cardType, "release rank");
-assert.notEqual(getHand(original(52)).ranks.a.cardType, "release rank", "old hands still use their captured evaluator");
+assert.equal(oldHand.settled, true);
+assert.equal(hundredDesk.hand, null);
+assert.equal(await advanceHundred(hundredDesk), hundred);
+assert.equal((hundredDesk.hand as HundredNiuHand).ranks.a.cardType, "release rank");
 assert.equal(rounds.pending(cash), false, "already adopted v2; v3 changed a different family");
 assert.equal(rounds.atBoundary(niu, 1), rounds.gameOf(24));
 const v3Niu = rounds.gameOf(24)!;
@@ -175,6 +198,76 @@ await select("v3");
 assert.equal(rounds.gameOf(24), v3Niu, "reactivation reuses the release still bound to a live desk");
 assert.equal(rounds.pending(stillPlaying), false);
 assert.equal(handler.getDevHoldemRecordDetail(1, 1), null);
+const { signControl } = await fromBundle("shared/tournament-control.ts");
+Object.assign(runtime, { rpc: { lobby: { async getMatch() { return { agent_id: 1, state: 2 }; } } } });
+async function startCompetition(matchId: number) {
+  const request = signControl(runtime.config.match_control_secret, {
+    action: "start", agentId: 1, matchId,
+    config: { startedAt: Date.now(), initPoint: 1000, levels: [{ min: 5, max: 10, bet: 0, interval: 60 }] },
+    players: [1, 2].map(uid => ({ uid: matchId * 10 + uid, name: `p${uid}`, point: 1000 })),
+  });
+  let reply: { code: number; error?: string; data: { tables: { room_id: number }[] } };
+  await handler.onMessage({ readyState: 1, send(message) { reply = JSON.parse(String(message)); } }, Buffer.from(JSON.stringify(request)));
+  assert.equal(reply!.code, 200, reply!.error);
+  return registry.getTable(reply!.data.tables[0].room_id, 1, "holdem");
+}
+await select("base");
+const competitionA = await startCompetition(1);
+await select("v2");
+const competitionB = await startCompetition(2);
+assert.equal(rounds.atBoundary(competitionA, Date.now()), original(101));
+assert.equal(rounds.atBoundary(competitionB, Date.now()), cashV2);
+await select("base");
+assert.equal(rounds.atBoundary(competitionB, Date.now()), cashV2);
+assert.equal(rounds.atBoundary(await startCompetition(3), Date.now()), original(101));
+// A paid spin passes through the real JS/JSC entry, sampler, RPC adapter and claim validator.
+// Only the external authority transport is local. Both releases use this same desk.
+const { createRpcScratchTickets } = await fromBundle("game-server/src/core/scratch/rpc-tickets.ts");
+for (const type of [61, 63]) {
+  const boot = original(type);
+  assert.ok(boot.kind === "slots");
+  const table = boot.createTable(10000 + type, type, { game_type: 1004, finance_level: 1 });
+  const serial = `${boot.config.ticketKind}-261110-0000001-01-7`;
+  let ticket: { huMask: number[]; reelVersion: string };
+  let claimed = 0;
+  const scratchTickets = createRpcScratchTickets({ async scratch(operation, args) {
+    switch (operation) {
+      case "state": return { code: 0, denominations: boot.config.denominations, winMultipliers: boot.config.winMultipliers, pendingTickets: [] };
+      case "allocate": return { code: 0, matchedSerials: [serial] };
+      case "issue": {
+        ticket = args.candidates[0].tickets[0];
+        return { code: 0, newTickets: [{ serialFull: serial, faceValue: 100, gglKind: args.kind.toUpperCase() }] };
+      }
+      case "reveal": {
+        claimed++;
+        const hits = ticket.huMask.filter(s => s === boot.config.winSymbol).length;
+        const multiplier = hits ? boot.config.winMultipliers[hits - 1] : 0;
+        return { code: 0, serialFull: serial, faceValue: 100, huMask: ticket.huMask, huCount: hits, multiplier,
+          winAmount: 100 * multiplier, gglKind: args.kind.toUpperCase(), purchaseRoomId: table.roomId, claimedAt: Date.now(), finalReportStored: true };
+      }
+      default: throw new Error(operation);
+    }
+  } }, { routes: { resolve: () => ({ number: 91000 + type }) } });
+  for (const id of ["base", "v2", "base"]) {
+    await select(id);
+    const game = rounds.gameOf(type, table)!;
+    assert.ok(game.kind === "slots");
+    const { reelProfile: profile, winMultipliers, winSymbol } = game.config;
+    const expectedVersion = createHash("sha256").update(JSON.stringify({ profile, winMultipliers, winSymbol })).digest("hex");
+    const previous = claimed;
+    await game.onMessage({ table, session: { agentId: 1, userId: 42, currency: "CNY", wallet: 1000 },
+      io: { send() {}, sendUser() {}, forEachPlayer() {}, broadcast() {} },
+      runtime: { env: "prod", scratchTickets, wallet: { async load() {}, guardExternalMoney() {} } },
+      send(msg, body: { code: number }) { assert.equal(msg, 3713); assert.equal(body.code, 0); },
+    } as Parameters<typeof game.onMessage>[0], 3701, { kind: boot.config.ticketKind, faceValue: 100, serialFull: "", revealMode: "RANDOM_BUY_REVEAL" });
+    assert.equal(claimed, previous + 1);
+    assert.equal(ticket!.reelVersion, expectedVersion);
+    if (id === "v2") {
+      assert.notDeepEqual(profile, boot.config.reelProfile);
+      assert.ok(ticket!.huMask.every(symbol => symbol === 1 || symbol === 10));
+    } else assert.equal(game, boot);
+  }
+}
 const engine = await fromBundle("game-server/src/games/holdem/engine.ts");
 const table = engine.createTexasTable(1, 19, { small_blind: 10, big_blind: 20 });
 table.history.push({ currentInningNum: 1, firstGameList: [], secondGameList: [] });
@@ -196,14 +289,69 @@ const hall = await createApp({
   log: console,
 });
 const { createClientApp } = await fromBundle("client-web/src/app.ts");
+// Exercise a recovered A competition and a B competition side by side against an
+// actual staged Match business graph, including its shared snapshot implementation.
+const { createMatchDispatch } = await fromBundle("match/src/match-release.ts");
+const rows = [1, 2].map(id => ({ id, agent_id: 1, state: 2 }));
+const recovered = await createMatchDispatch({ env: "prod", config: {}, store: { listMatches: async () => rows }, bus: {} }, {
+  async readMatch(id) {
+    return { row: rows[id - 1], state: { matchRelease: id === 1 ? "base" : "v2", outbox: [], registrations: {}, seq: id } };
+  },
+});
+for (const id of ["v2", "base"]) {
+  await select(id);
+  const [oldCompetition, newCompetition] = await recovered.tournaments.snapshot({ agentId: 1 });
+  assert.deepEqual([oldCompetition.sequence, newCompetition.sequence], [1, 2]);
+  assert.equal(oldCompetition.presentation, undefined);
+  assert.equal(newCompetition.presentation, "tournament-v2");
+}
 const match = await fromBundle("match/src/create-app.ts");
-await match.createApp({
+const matchApp = await match.createApp({
   env: "prod",
-  config: {},
+  config: { tournament_scheduler: false },
   store: {},
   bus: {},
 });
+async function heldResponse(url: string) {
+  const upload = http.request(url + "/release-test/hold", { method: "POST", headers: { "Content-Type": "application/octet-stream" } });
+  const admitted = once(upload, "response", { signal: AbortSignal.timeout(3000) });
+  upload.write("first chunk");
+  const [response] = await admitted;
+  assert.equal(response.statusCode, 200);
+  const result = (async () => { let body = ""; for await (const chunk of response) body += chunk; return body; })();
+  return { finish() { upload.end("last chunk"); return result; } };
+}
 const client = createClientApp();
+const servers = [hall, client, matchApp].map(app => http.createServer(app));
+try {
+  const urls = await Promise.all(servers.map(async server => {
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  }));
+  for (const id of ["base", "v2", "base"]) {
+    await select(id);
+    const [hallResponse, clientResponse, matchResponse] = await Promise.all([
+      fetch(urls[0] + "/health"), fetch(urls[1] + "/2.0.1279/"),
+      fetch(urls[2] + "/internal/v1/tournament", { method: "POST", headers: { "Content-Type": "application/json" }, body: '{"action":"snapshot"}' }),
+    ]);
+    assert.equal(hallResponse.status, 200);
+    assert.ok((await hallResponse.text()).includes(id === "v2" ? '"hall-candidate"' : '"hall"'));
+    assert.equal(clientResponse.status, 200);
+    assert.equal((await clientResponse.text()).includes("<!--client-candidate-->"), id === "v2");
+    assert.equal(matchResponse.status, 401);
+    assert.equal((await matchResponse.json() as { msg: string }).msg, id === "v2" ? "match-v2 missing credentials" : "缺少登录凭证");
+  }
+  await select("v2");
+  const held = await Promise.all(urls.slice(0, 2).map(heldResponse));
+  // Both uploads are inside B before rollback; finish them after observing new A responses.
+  await select("base");
+  assert.equal((await (await fetch(urls[0] + "/health")).json() as {data:{service:string}}).data.service, "hall");
+  assert.ok(!(await (await fetch(urls[1] + "/2.0.1279/")).text()).includes("<!--client-candidate-->"));
+  assert.deepEqual(await Promise.all(held.map(r => r.finish())), ["accepted-v2:completed-v2", "accepted-v2:completed-v2"]);
+} finally {
+  await Promise.all(servers.map(server => new Promise<void>(resolve => server.close(() => resolve()))));
+}
 const scriptUrl = "/2.0.1279/assets/main/index.smoke.js";
 for (const [app, url] of [
   [hall, "/21/0?userId=1&userToken=smoke&openId=1&v=2.0.1279"],

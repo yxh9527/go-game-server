@@ -117,7 +117,12 @@ export function createDistributedTournamentTables(
       const plan = JSON.parse(
         (await redis.get!(key)) || "null",
       ) as DistributedTournamentPlan | null;
-      if (plan) plan.controlVersion = controlVersion;
+      if (plan) {
+        plan.controlVersion = controlVersion;
+        // Pre-release plans already running (or partly acknowledged) ran the boot rules.
+        if (plan.phase !== "starting" || Object.values(plan.nodes).some((node) => node.processId))
+          plan.gameRelease ??= "base";
+      }
       return await work(plan, save, controlVersion);
     } finally {
       clearInterval(timer);
@@ -146,11 +151,19 @@ export function createDistributedTournamentTables(
       matchId: plan.matchId,
       controlVersion: plan.controlVersion,
       action,
+      ...(action === "distributed-start" && plan.gameRelease ? { gameRelease: plan.gameRelease } : {}),
       ...body,
     });
     const expected = plan.nodes[id]?.processId;
     if (expected && result.processId && expected !== result.processId)
       throw failure("比赛实例进程已更换", 404, "MATCH_STATE_LOST");
+    if (action === "distributed-start") {
+      const release = result.gameRelease;
+      if (typeof release !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(release) ||
+          (plan.gameRelease !== undefined && plan.gameRelease !== release))
+        throw failure("比赛实例未确认原玩法版本", 503, "MATCH_INTEGRITY_FAILURE");
+      plan.gameRelease = release;
+    }
     if (result.processId)
       plan.nodes[id] = { ...(plan.nodes[id] || {}), processId: result.processId };
     return result;
@@ -403,9 +416,11 @@ export function createDistributedTournamentTables(
       for (const id of new Set<string>(
         target.tables.map((table: DistributedPlacement) => table.gameServerId),
       )) {
-        if (plan.nodes[id]) continue;
-        plan.nodes[id] = {};
-        await save(plan);
+        if (plan.nodes[id]?.processId) continue;
+        if (!plan.nodes[id]) {
+          plan.nodes[id] = {};
+          await save(plan);
+        }
         await call(plan, id, "distributed-start", {
           config: plan.config,
           roster: plan.roster,

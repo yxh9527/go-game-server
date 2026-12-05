@@ -14,6 +14,8 @@ import type { DevelopmentHistoryProvider } from "../core/history/handler-display
 import type { ReportCaptureContext } from "../core/history/user-center-report-types";
 import type { PlayerPanelDirectory } from "../core/history/player-panel-types";
 import type { SmartBetPolicy } from "../core/hundred/smart-bet-types";
+import type { ScratchSettings } from "../core/scratch/types";
+import type { ScratchTicketRules } from "../core/scratch/ticket-rules";
 
 /** The cross-game registry still owns legacy RoomState objects. This contract
  * names the shared dispatcher hooks; each concrete game keeps its own table. */
@@ -104,6 +106,8 @@ export interface CatalogSeatGame extends CatalogGame {
 }
 export interface CatalogSlotsGame extends CatalogGame {
   kind: "slots";
+  config: ScratchSettings;
+  readonly ticketRules: ScratchTicketRules;
 }
 export type CatalogEntry = CatalogSeatGame | CatalogHundredGame | CatalogSlotsGame;
 export interface GameCatalog {

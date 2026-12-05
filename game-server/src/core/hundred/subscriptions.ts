@@ -262,6 +262,7 @@ export function createHundredRouting({
   SEND,
   PUSH,
   gameOf,
+  refreshSlotRelease,
   subscriptions,
   hundredOwner,
   assertHundredAgentOwner,
@@ -399,8 +400,13 @@ export function createHundredRouting({
       return;
     }
     if (msgid === SEND.MB_GGLE_BET_REQ) {
-      const body = payload || {},
-        table = subscriptions.target(session, body.roomId, body.roomType);
+      const body = payload || {};
+      let table = subscriptions.target(session, body.roomId, body.roomType);
+      if (table?.kind === "slots" && refreshSlotRelease) {
+        await refreshSlotRelease();
+        if (!currentSession() || rawSession.roomClosing) return;
+        if (subscriptions.target(session, body.roomId, body.roomType) !== table) table = null;
+      }
       const game = table && gameOf(table.roomType, table);
       const enabled =
         table &&
@@ -411,7 +417,7 @@ export function createHundredRouting({
             Number(row.game_room_config_id) === Number(table.cfg?.game_room_config_id) &&
             Number(row.room_index || 0) === table.roomIndex,
         );
-      if (!game?.multiBet || !enabled) {
+      if (!table || !game?.multiBet || !enabled) {
         send(ws, PUSH.MB_GGLE_BET_RES, {
           code: 95041,
           roomId: Number(body.roomId) || 0,

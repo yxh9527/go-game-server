@@ -35,3 +35,51 @@ export function gameReleaseManifest(
   }
   return { version: 2, residentDigest: fingerprint(residentRoots, true), fingerprints };
 }
+
+/** Follow actual boot imports up to the admission boundary. Code also reachable
+ * from the listener/scheduler is resident even when the business entry imports it. */
+export function serviceReleaseManifests(
+  hashes: ReadonlyMap<string, string>,
+  dependencies: ReadonlyMap<string, ReadonlySet<string | null>>,
+  extension: string,
+): NonNullable<CjsManifest["serviceReleases"]> {
+  const entries: NonNullable<CjsManifest["serviceReleases"]> = {};
+  const compiled = (file: string) => file.replace(/\.ts$/, extension);
+  function digest(files: Set<string>) {
+    const hash = createHash("sha256");
+    for (const file of [...files].sort()) hash.update(JSON.stringify([file, hashes.get(file)]));
+    return hash.digest("hex");
+  }
+  const services = [["hall", "http-handlers"], ["client-web", "http-handlers"], ["match", "business"]];
+  const boundaries = new Set(services.map(([service, name]) => `${service}/src/${name}.ts`));
+  // Never clone shared state that a boot path or the resident game server can also reach.
+  const fixed = new Set(services.map(([service]) => `${service}/src/boot.ts`));
+  for (const file of hashes.keys()) {
+    if (file.startsWith("game-server/") || file.startsWith("shared/rpc/") || file.startsWith("shared/cjs-")) fixed.add(file);
+  }
+  for (const file of fixed) for (const next of dependencies.get(file) ?? []) {
+    if (next && !boundaries.has(next) && !next.startsWith("cache/")) fixed.add(next);
+  }
+  for (const [service, name] of services) {
+    const prefix = `${service}/src/`, entry = prefix + name + ".ts";
+    const resident = new Set([prefix + "boot.ts", `${service}/package.json`, "package.json", "package-lock.json", "ecosystem.config.cjs"]);
+    for (const file of hashes.keys()) if ((file.startsWith("shared/") && fixed.has(file)) || file.startsWith("scripts/")) resident.add(file);
+    const owned = new Set([entry]);
+    function walk(files: Set<string>) {
+      for (const file of files) {
+        if (!hashes.has(file)) throw new Error(`Missing ${service} release input: ${file}`);
+        for (const target of dependencies.get(file) ?? []) {
+          if (target === null) throw new Error(`Cannot determine runtime import in ${file}`);
+          if (target.startsWith("cache/") || target === entry) continue;
+          if (files === owned && !target.startsWith(prefix) && !(target.startsWith("shared/") && !fixed.has(target))) resident.add(target);
+          else files.add(target);
+        }
+      }
+    }
+    walk(owned);
+    walk(resident);
+    for (const file of resident) owned.delete(file);
+    entries[compiled(entry)] = { residentDigest: digest(resident), digest: digest(owned), modules: [...owned].map(compiled).sort() };
+  }
+  return entries;
+}

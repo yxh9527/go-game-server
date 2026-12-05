@@ -470,6 +470,7 @@ export interface TableMessageContext {
   SEND: typeof import("./messages").SEND;
   PUSH: typeof import("./messages").PUSH;
   gameOf(roomType: number, table?: object): TableMessageGame | null | undefined;
+  refreshSlotRelease?(): Promise<void>;
   ctxOf(
     socket: MessageSocket,
     session: TableMessageSession,

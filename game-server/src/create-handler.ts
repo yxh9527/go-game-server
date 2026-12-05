@@ -34,6 +34,7 @@ export async function createHandler(rawRuntime: GameRuntime) {
     log: rawRuntime.log,
   });
   const { gameOf } = gameReleases;
+  const refreshSlotRelease = releaseDirectory && globalThis.loadGameRelease ? gameReleases.refreshSlotRelease : undefined;
   await gameReleases.refresh();
   const fair = await import("./core/fair/fair-code");
   const lifecycle = await import("./core/room/lifecycle");
@@ -50,7 +51,7 @@ export async function createHandler(rawRuntime: GameRuntime) {
   const { createTournamentControl } = await import("./core/tournament/control");
   const tournament = await createTournamentControl(
     runtime,
-    gameOf as unknown as Parameters<typeof createTournamentControl>[1],
+    gameReleases.tournamentGame,
     tableIo as unknown as import("./core/tournament/types").TournamentGameIoOf,
   );
   const localHttp = runtime.env === "dev" ? await import("../../cache/game-server/http") : null;
@@ -306,6 +307,7 @@ export async function createHandler(rawRuntime: GameRuntime) {
     SEND,
     PUSH,
     gameOf,
+    refreshSlotRelease,
     subscriptions,
     hundredOwner,
     assertHundredAgentOwner,
@@ -376,6 +378,7 @@ export async function createHandler(rawRuntime: GameRuntime) {
     SEND,
     PUSH,
     gameOf,
+    refreshSlotRelease,
     ctxOf,
     tableIo,
     lifecycle,

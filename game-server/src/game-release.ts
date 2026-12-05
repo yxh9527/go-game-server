@@ -3,6 +3,7 @@ import path from "node:path";
 import type { GameDefinition, GameRuntime, Logger, RoomConfig, RoomState } from "../../shared/types";
 import type { CatalogEntry, GameCatalog } from "./games/catalog-types";
 import { assertCompatibleSeatFunding, seatFundingOf } from "./core/seat/funding-policy";
+import type { TournamentGame, TournamentGameRelease } from "./core/tournament/types";
 
 const roomGame = Symbol("room game release");
 const roomCreationGames = new WeakMap<GameRuntime, GameReleases["gameOf"]>();
@@ -37,7 +38,9 @@ export interface GameReleaseRounds {
 }
 export interface GameReleases extends GameReleaseRounds {
   refresh(): Promise<void> | undefined;
+  refreshSlotRelease(): Promise<void>;
   gameOf(roomType: unknown, table?: object): CatalogEntry | null;
+  tournamentGame(id?: string): Promise<TournamentGameRelease>;
 }
 interface RoundTable {
   roomType: number;
@@ -76,6 +79,18 @@ interface RoundPolicy {
   phasesFor?(table: RoomState): readonly { state: number; cycle?: number }[] | undefined;
 }
 
+function isTournamentGame(game: CatalogEntry | undefined): game is CatalogEntry & TournamentGame {
+  return game?.kind === "normal" && Number.isSafeInteger(game.config.maxPeople) &&
+    "queueStart" in game && typeof game.queueStart === "function" &&
+    "watch" in game && typeof game.watch === "function" &&
+    "roomInfo" in game && typeof game.roomInfo === "function";
+}
+
+function sameNumbers(values: readonly number[], original: readonly number[]): boolean {
+  return Array.isArray(values) && values.length === original.length &&
+    original.every((value, index) => values[index] === value);
+}
+
 function validateCatalog(base: GameCatalog, candidate: GameCatalog): void {
   if (candidate.byRoomType.size !== base.byRoomType.size) throw new Error("Room types changed");
   for (const [roomType, original] of base.byRoomType) {
@@ -90,6 +105,16 @@ function validateCatalog(base: GameCatalog, candidate: GameCatalog): void {
       typeof game.createTable !== "function" ||
       typeof game.tick !== "function" ||
       typeof game.onMessage !== "function" ||
+      // The authority's paid tickets have no rules-version field. A pending
+      // serial must remain claimable (and verifiable) after publish or rollback.
+      (game.kind === "slots" && (original.kind !== "slots" ||
+        game.config.ticketKind !== original.config.ticketKind ||
+        game.config.winSymbol !== original.config.winSymbol ||
+        !sameNumbers(game.config.denominations, original.config.denominations) ||
+        !sameNumbers(game.config.winMultipliers, original.config.winMultipliers) ||
+        game.ticketRules?.evaluate !== original.ticketRules.evaluate ||
+        typeof game.ticketRules.prepareCandidates !== "function")) ||
+      (roomType === 101 && (!isTournamentGame(game) || game.config.maxPeople !== original.config.maxPeople)) ||
       (game.kind === "normal" && (original.kind !== "normal" ||
         typeof game.seatFundingMode !== "function" || game.seatFundingMode !== original.seatFundingMode)) ||
       (game.kind === "hundred" &&
@@ -156,39 +181,73 @@ export function createGameReleases(
     }
   }
 
-  async function stage(file: string, importRelease: GameLoader): Promise<void> {
-    const id = await readActive(file);
-    if (id === undefined || id === activeId || id === failedId) return;
-    try {
-      if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(id)) throw new Error("Invalid release ID");
-      const candidate = id === "base" ? base : await (await importRelease(path.resolve(file, "..", id))).loadGames();
-      validateCatalog(base, candidate);
-      if (await readActive(file) !== id) return;
-      active = candidate;
-      activeId = id;
-      failedId = undefined;
-      log.info?.(`[game-release] ${id} available for the next round`);
-    } catch (error) {
-      failedId = id;
-      log.warn?.(`[game-release] rejected ${id}; keeping ${activeId}`, error);
+  async function loadCatalog(id: string): Promise<GameCatalog> {
+    if (id === "base") return base;
+    if (typeof id !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(id))
+      throw new Error("Invalid release ID");
+    if (!directory || !load) throw new Error(`Game release ${id} is unavailable`);
+    const candidate = await (await load(path.resolve(directory, id))).loadGames();
+    validateCatalog(base, candidate);
+    return candidate;
+  }
+
+  async function stage(file: string): Promise<void> {
+    let id = await readActive(file);
+    while (id !== undefined && id !== activeId && id !== failedId) {
+      try {
+        const candidate = await loadCatalog(id);
+        const latest = await readActive(file);
+        if (latest !== id) {
+          id = latest;
+          continue;
+        }
+        active = candidate;
+        activeId = id;
+        failedId = undefined;
+        log.info?.(`[game-release] ${id} available for the next round`);
+        return;
+      } catch (error) {
+        failedId = id;
+        log.warn?.(`[game-release] rejected ${id}; keeping ${activeId}`, error);
+        id = await readActive(file);
+      }
     }
   }
 
   function refresh(): Promise<void> | undefined {
     if (!marker || !load) return;
-    return inFlight ??= stage(marker, load).finally(() => { inFlight = undefined; });
+    return inFlight ??= stage(marker).finally(() => { inFlight = undefined; });
+  }
+
+  async function refreshSlotRelease(): Promise<void> {
+    // A clock read already in flight may predate this request's marker rename.
+    // Coalesce admissions on a read that starts after their arrival.
+    if (inFlight) await inFlight;
+    await refresh();
+  }
+
+  async function tournamentGame(requested?: string): Promise<TournamentGameRelease> {
+    // A new competition samples the marker; a migrating one must use its
+    // original immutable bundle even on a node that has never hosted it.
+    if (requested === undefined) await refresh();
+    const id = requested === undefined ? activeId : requested;
+    const catalog = id === activeId ? active : await loadCatalog(id);
+    const game = catalog.byRoomType.get(101);
+    if (!isTournamentGame(game)) throw new Error(`Game release ${id} lacks tournament Holdem`);
+    return { id, game };
   }
 
   function gameOf(roomType: unknown, table?: object): CatalogEntry | null {
     const type = Number(roomType);
     const original = base.byRoomType.get(type) ?? null;
-    if (!original || type === 101 || original.kind === "slots" || (table && "mtt" in table && table.mtt)) return original;
+    if (!original) return null;
+    if (original.kind === "slots") return active.byRoomType.get(type)!;
     if (table) return boundRoomGame(table) ?? original;
     return active.byRoomType.get(type) ?? original;
   }
 
   function pending(table: RoomState): boolean {
-    if (table.mtt) return false;
+    if (table.roomType === 101 || table.mtt) return false;
     const current = gameOf(table.roomType, table);
     const next = gameOf(table.roomType);
     return !!current && !!next && current !== next && rejected.get(table) !== next;
@@ -228,5 +287,5 @@ export function createGameReleases(
 
   if (marker && runtime) roomCreationGames.set(runtime, gameOf);
 
-  return { refresh, gameOf, atBoundary, pending };
+  return { refresh, refreshSlotRelease, gameOf, tournamentGame, atBoundary, pending };
 }

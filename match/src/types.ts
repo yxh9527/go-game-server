@@ -310,6 +310,7 @@ export interface DistributedTournamentPlan extends Record<string, unknown> {
   matchId: number;
   controlVersion: number;
   processId: string;
+  gameRelease?: string;
   rosterDigest: string;
   roster: number[];
   config: DistributedMatchConfig;
@@ -343,6 +344,7 @@ export interface DistributedRemoteSnapshot extends Record<string, unknown> {
   tableStates?: DistributedRemoteTable[];
   checkpointReady: boolean;
   processId?: string;
+  gameRelease?: string;
   released?: boolean;
   invalidated?: boolean;
   acknowledged?: boolean;
@@ -805,6 +807,7 @@ export interface MatchOrchestrationRow extends MatchLifecycleRow {
   current_live_player?: number;
 }
 export interface MatchOrchestrationState extends MatchManagementState {
+  matchRelease?: string;
   seq?: number;
   outbox: MatchOutboxEvent[];
   announced?: boolean;

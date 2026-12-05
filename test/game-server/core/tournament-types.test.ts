@@ -32,7 +32,7 @@ async function call(control: Controller, secret: string, payload: unknown) {
 const runtimeView = (x: ReturnType<typeof tournamentRuntime>) =>
   x.runtime as unknown as TournamentGameRuntime;
 const gameOf = (x: ReturnType<typeof tournamentRuntime>) => () =>
-  x.game as unknown as TournamentGame;
+  ({ id: "base", game: x.game as unknown as TournamentGame });
 const ioOf = (x: ReturnType<typeof tournamentRuntime>) => x.io as TournamentGameIoOf;
 const payload = (action: string, more: Record<string, unknown> = {}) => ({
   action,

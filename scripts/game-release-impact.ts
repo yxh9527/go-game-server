@@ -18,11 +18,18 @@ export function releaseImpact(current: CjsManifest, candidate: CjsManifest) {
   if (current.gameRelease.residentDigest !== candidate.gameRelease.residentDigest)
     reasons.push("常驻输入有变更");
 
+  for (const [entry, scope] of Object.entries(current.serviceReleases ?? {})) {
+    const name = entry.replace(/\.jsc?$/, b ? ".jsc" : ".js");
+    if (candidate.serviceReleases?.[name]?.residentDigest !== scope.residentDigest)
+      reasons.push(`服务常驻输入有变更：${entry}`);
+  }
   // Fingerprints are keyed by compiled path. Normalize only the build suffix so a format
   // mismatch is reported as such, not as one deletion and one addition per game.
   const entries = (manifest: CjsManifest) =>
     new Map(
-      Object.entries(manifest.gameRelease.fingerprints).map(
+      Object.entries({ ...manifest.gameRelease.fingerprints, ...Object.fromEntries(
+        Object.entries(manifest.serviceReleases ?? {}).map(([file, scope]) => [file, scope.digest]),
+      ) }).map(
         ([name, digest]) => [name.replace(/\.jsc?$/, ""), digest] as const,
       ),
     );
@@ -61,7 +68,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     ] as const)
       for (const entry of entries) console.log(`${label}  ${entry}`);
     if (!changed.length && !added.length && !removed.length) console.log("没有玩法入口指纹变化。");
-    console.log("仅比较构建清单；比赛、刮刮乐不在线切换，房间兼容性与局间边界仍由运行时校验。");
+    console.log("仅比较构建清单；请求、比赛、spin 和牌局仍按各自的业务边界切换。");
     if (reasons.length) process.exitCode = 2;
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);

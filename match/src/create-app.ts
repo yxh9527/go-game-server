@@ -9,20 +9,12 @@ import type {
 } from "./types";
 import express from "express";
 import { ensureTournamentScheduler } from "./scheduler-loop";
+import { createMatchDispatch } from "./match-release";
 
 export async function createApp(rawRuntime: GameRuntime): Promise<Application> {
   const runtime = rawRuntime as unknown as MatchHttpRuntime;
-  const { createMatchService } = await import("./services/match");
-  const { createMetaService } = await import("./services/meta");
   const { createAdminScope } = await import("./admin-scope");
-  const matches = await createMatchService(rawRuntime);
-  const meta = await createMetaService(rawRuntime);
-  const { createTournaments } = await import("./tournaments");
-  const tournaments = await createTournaments(rawRuntime, matches);
-  if (!runtime.tournamentTables) {
-    const { createTournamentTables } = await import("./tables");
-    runtime.tournamentTables = await createTournamentTables(rawRuntime);
-  }
+  const { matches, meta, tournaments } = await createMatchDispatch(rawRuntime);
 
   const app = express();
   app.locals.tournaments = tournaments;

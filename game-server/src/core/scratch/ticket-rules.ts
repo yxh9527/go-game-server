@@ -71,10 +71,10 @@ export function hitCountPrizes({ big, huge, super: top }: { big: number; huge: n
 }
 
 /** Rules generate private proposals. Only the ticket authority chooses and owns a paid result. */
-export function reelTickets(face: CountedFace, pay: CountSchedule, plan: ScratchCandidatePlan): ScratchTicketRules {
+export function reelTickets(face: CountedFace, pay: CountSchedule) {
   const evaluate = (mask: unknown, config: PrizeConfig) =>
     pay.evaluate(face.hits(mask, config.winSymbol), config.winMultipliers);
-  return Object.freeze({
+  return (plan: ScratchCandidatePlan): ScratchTicketRules => Object.freeze({
     evaluate,
     drawNatural(config: ScratchDrawConfig, rng?: ReelRandom) {
       return compileReels(config.reelProfile, config.winSymbol).sample(rng).symbols;
@@ -107,3 +107,10 @@ export function reelTickets(face: CountedFace, pay: CountSchedule, plan: Scratch
     },
   });
 }
+
+// Paid tickets from either release must use the same authority face and prize
+// decoder. The private proposal plan and reel profile are game-release inputs.
+export const lotteryReelTickets = reelTickets(
+  countedSymbolFace(20, 1, 10),
+  hitCountPrizes({ big: 20, huge: 35, super: 50 }),
+);

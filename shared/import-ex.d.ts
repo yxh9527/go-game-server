@@ -9,4 +9,5 @@ export type LoadGameRelease = <T = unknown>(absoluteReleaseDirectory: string) =>
 declare global {
   var importEx: ImportEx;
   var loadGameRelease: LoadGameRelease | undefined;
+  var loadServiceRelease: ((directory: string, entry: string) => Promise<unknown>) | undefined;
 }

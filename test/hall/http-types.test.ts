@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { TestContext } from "node:test";
+import { once } from "node:events";
+import { json } from "node:stream/consumers";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import express from "express";
+import { httpReleases } from "../fixtures/http-releases";
+import { createHttpHandlers } from "../../hall/src/http-handlers";
 import type { Application } from "express";
 import { createApp } from "../../hall/src/create-app";
 import { createMatchStore, createRoomStore } from "../../hall/src/store";
@@ -187,14 +192,35 @@ test("typed HTTP middleware retains preflight, original JSON parse error handlin
   assert.equal(f.auth.length, 0);
 });
 
-test("hall serves health while a player profile request waits for authentication", async (t) => {
+test("hall publishes and rolls back on one listener without disturbing an admitted login or reloading metadata", async (t) => {
   const f = fixture();
+  let metadataReads = 0;
+  f.runtime.rpc.lobby.listAwards = async () => {
+    metadataReads++;
+    return [{ id: 1, name: "boot" }];
+  };
+  const select = await httpReleases(t, async (_directory, entry) => {
+    assert.equal(entry, "hall/src/http-handlers.ts");
+    return {
+      async createHttpHandlers(...args: Parameters<typeof createHttpHandlers>) {
+        const router = express.Router();
+        router.get("/api/internal/v1/do", (_req, res) => {
+          res.json({ msgCode: 200, data: { name: args[0].matchStore.getAward(1)?.name } });
+        });
+        return router.use(await createHttpHandlers(...args));
+      },
+    };
+  });
   let release!: () => void, accepted!: () => void;
   const gate = new Promise<void>((resolve) => (release = resolve)),
     started = new Promise<void>((resolve) => (accepted = resolve));
+  let first = true;
   f.runtime.gateway!.getLoginData = async () => {
-    accepted();
-    await gate;
+    if (first) {
+      first = false;
+      accepted();
+      await gate;
+    }
     return { agentId: 7, userName: "old request", currency: { symbol: "CNY" } };
   };
   const app = await createApp(f.runtime as GameRuntime);
@@ -202,18 +228,63 @@ test("hall serves health while a player profile request waits for authentication
     const server = await listen(t, () => app);
     const pending = server.query({ op: "53", userId: "42", token: "issued" });
     await started;
+    f.store.replaceMetadata({ awards: [{ id: 1, name: "live award" }] });
+    await select("v2");
+    const switched = await server.query({ op: "53", userId: "42", token: "issued" });
+    assert.deepEqual(switched.body.data, { name: "live award" });
     const health = await (await fetch(server.origin + "/health")).json();
     assert.deepEqual(health.data, { service: "hall", env: "prod", matches: 0, rooms: 0 });
     release();
     const finished = await pending;
     assert.equal(finished.body.msgCode, 200);
-    assert.equal((finished.body.data as { name: string }).name, "old request");
+    assert.partialDeepStrictEqual(finished.body.data, { name: "old request" });
     assert.equal(f.auth.length, 1);
-    assert.equal(f.runtime.matchStore, f.store);
-    assert.equal(f.runtime.roomStore, f.roomStore);
-    assert.equal(server.server.listening, true);
+    await select("base");
+    const rolledBack = await server.query({ op: "53", userId: "42", token: "issued" });
+    assert.deepEqual(rolledBack.body.data, finished.body.data);
+    assert.equal(f.auth.length, 2);
+    assert.equal(metadataReads, 1);
+    assert.equal(f.store.getAward(1)?.name, "live award");
     assert.equal(f.errors.length, 0);
   } finally {
     release();
+  }
+});
+
+test("publishing while a JSON upload is incomplete cannot change that request's handler", async (t) => {
+  const f = fixture();
+  const select = await httpReleases(t, async () => ({
+    createHttpHandlers() {
+      const router = express.Router();
+      router.post("/api/internal/v1/game-room-route", (req, res) => {
+        res.json({ release: "B", roomId: req.body.roomId });
+      });
+      return router;
+    },
+  }));
+  const app = await createApp(f.runtime as GameRuntime);
+  const { origin, server } = await listen(t, () => app);
+  const target = origin + "/api/internal/v1/game-room-route";
+  const headers = { "Content-Type": "application/json" };
+  const receivedHeaders = once(server, "request");
+  const completed = Promise.withResolvers<unknown>();
+  const upload = http.request(target, { method: "POST", headers }, (response) => {
+    json(response).then(completed.resolve, completed.reject);
+  });
+  upload.on("error", completed.reject);
+  upload.write('{"roomId":');
+  try {
+    await receivedHeaders;
+    // Complete any pending selection without completing the first request's body.
+    const health = await (await fetch(origin + "/health")).json();
+    assert.equal(health.data.service, "hall");
+    await select("B");
+    const current = await fetch(target, { method: "POST", headers, body: '{"roomId":23}' });
+    assert.deepEqual(await current.json(), { release: "B", roomId: 23 });
+    upload.end("23}");
+    assert.partialDeepStrictEqual(await completed.promise, { msgCode: 400 });
+  } finally {
+    upload.destroy();
+    await completed.promise.catch(() => {});
   }
 });

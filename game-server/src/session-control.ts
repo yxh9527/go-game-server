@@ -1003,6 +1003,7 @@ export function createTableMessages({
   SEND,
   PUSH,
   gameOf,
+  refreshSlotRelease,
   ctxOf,
   tableIo,
   lifecycle,
@@ -1032,6 +1033,11 @@ export function createTableMessages({
     const table = runtime.registry.getTable(session.roomId, session.agentId, session.gameId);
     if (!table) {
       return;
+    }
+    if (table.kind === "slots" && refreshSlotRelease) {
+      await refreshSlotRelease();
+      if (!currentSession() || session.roomClosing ||
+        runtime.registry.getTable(session.roomId, session.agentId, session.gameId) !== table) return;
     }
     if (session.inRoom === false) return;
     if (table.mtt?.fault) {
@@ -1123,7 +1129,7 @@ export function createTableMessages({
         ? runtime.registry.getTable(Number(request.roomId), session.agentId, session.gameId) ||
           table
         : table;
-    const messageGame = gameOf(messageTable.roomType, messageTable) || game;
+    const messageGame = game?.kind === "slots" ? game : gameOf(messageTable.roomType, messageTable) || game;
     const messageContext =
       messageTable === table
         ? ctxOf(ws, session, table as unknown as RoomState, request)

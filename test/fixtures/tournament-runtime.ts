@@ -14,6 +14,7 @@ export function tournamentRuntime() {
     log: { error() {} },
   };
   const game = {
+    kind: "normal" as const,
     id: "holdem",
     config: { maxPeople: 9 },
     createTable(roomId, roomType, cfg) {

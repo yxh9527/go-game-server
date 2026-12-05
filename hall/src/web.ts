@@ -1,5 +1,5 @@
 import type { ServiceConfig, RoomRouteRequest } from "../../shared/types";
-import type { Application, NextFunction } from "express";
+import type { IRouter, NextFunction } from "express";
 import type {
   HallWebRuntime,
   HallWebHostRequest,
@@ -8,12 +8,12 @@ import type {
 } from "./types";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import express from "express";
 import {
   clientVersion,
   browserEndpoints,
   browserSocketDomain,
+  staticRoot,
 } from "../../shared/client-version";
 import {
   gameServerForRoom,
@@ -34,9 +34,6 @@ export function publicGameServerDomain(
 export const HALL_DEV_PATCH = env.isDev
   ? (await import("../../cache/hall/dev-patch")).HALL_DEV_PATCH
   : "";
-
-const here = path.dirname(fileURLToPath(import.meta.url));
-const staticRoot = path.resolve(here, "../../static");
 
 export function publicWsHost(
   req: HallWebHostRequest | null | undefined,
@@ -140,7 +137,7 @@ export function withLoginQuery(url: string, version: string): string {
   return `${u.pathname}${u.search}`;
 }
 
-export function mountWeb(app: Application, runtime: HallWebRuntime): void {
+export function mountWeb(app: IRouter, runtime: HallWebRuntime): void {
   const endpoints = browserEndpoints(runtime.config);
   const version = clientVersion();
   const port = runtime.config.server_port || 11042;

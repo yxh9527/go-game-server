@@ -178,23 +178,11 @@ export async function saveTournamentSchedule(
   return repo.saveSchedule(Number(id) || 0, row);
 }
 
-export async function tickTournaments(context: MatchTickContext) {
-  const {
-    repo,
-    runtime,
-    scheduleSlot,
-    now,
-    withMatch,
-    notify,
-    start,
-    syncPause,
-    poll,
-    drain,
-    awards,
-    closeInvalidTables,
-    flush,
-    invalidate,
-  } = context;
+export async function tickTournaments(
+  context: MatchTickContext,
+  run = (row: MatchOrchestrationRow, work: "announce" | "tick") => tickTournament(row, context, work),
+) {
+  const { repo, runtime, scheduleSlot, now } = context;
   for (const schedule of await repo.listSchedules()) {
     if (!schedule.enabled) continue;
     try {
@@ -213,13 +201,7 @@ export async function tickTournaments(context: MatchTickContext) {
         create_time: Math.floor(now() / 1000),
         update_time: Math.floor(now() / 1000),
       });
-      if (row)
-        await withMatch(row.id, (r, s) => {
-          if (!s.announced) {
-            s.announced = true;
-            notify(r, s);
-          }
-        });
+      if (row) await run(row, "announce");
     } catch (error) {
       runtime.log.error(
         "tournament schedule failed",
@@ -230,36 +212,48 @@ export async function tickTournaments(context: MatchTickContext) {
   }
   for (const row of await runtime.store.listMatches()) {
     try {
-      // Decide at the deadline before processing any still-pending payment.
-      if (Number(row.state) === 1 && Number(row.start_time) <= now()) await start(row.id);
-      else if (Number(row.state) === 2) {
-        await syncPause(row.id);
-        await poll(row.id);
-        await drain(row.id);
-      } else if (Number(row.state) === 3) {
-        await drain(row.id);
-        await awards(row.id);
-      } else {
-        await closeInvalidTables(row.id);
-        await drain(row.id);
-      }
-      await withMatch(row.id, (r, s) => {
-        if (!s.lastBroadcastAt || now() - s.lastBroadcastAt >= 30000) {
-          s.lastBroadcastAt = now();
-          notify(r, s);
-        }
-      });
-      await flush(row.id);
+      await run(row, "tick");
     } catch (error) {
-      if ((error as MatchLifecycleError).reason === "MATCH_INTEGRITY_FAILURE")
-        await invalidate(row.id, "GAME_INTEGRITY_FAILURE", error as MatchLifecycleError);
-      else
-        runtime.log.error(
-          "tournament tick failed",
-          row.id,
-          (error as MatchLifecycleError).message,
-          (error as MatchLifecycleError).stack,
-        );
+      runtime.log.error("tournament tick failed", row.id, error);
     }
+  }
+}
+
+export async function tickTournament(row: MatchOrchestrationRow, context: MatchTickContext, work: "announce" | "tick") {
+  const { now, start, syncPause, poll, drain, awards, closeInvalidTables, withMatch, notify,
+    flush, invalidate } = context;
+  if (work === "announce") {
+    await withMatch(row.id, (r, s) => {
+      if (!s.announced) {
+        s.announced = true;
+        notify(r, s);
+      }
+    });
+    return;
+  }
+  try {
+    // Decide at the deadline before processing any still-pending payment.
+    if (Number(row.state) === 1 && Number(row.start_time) <= now()) await start(row.id);
+    else if (Number(row.state) === 2) {
+      await syncPause(row.id);
+      await poll(row.id);
+      await drain(row.id);
+    } else if (Number(row.state) === 3) {
+      await drain(row.id);
+      await awards(row.id);
+    } else {
+      await closeInvalidTables(row.id);
+      await drain(row.id);
+    }
+    await withMatch(row.id, (r, s) => {
+      if (!s.lastBroadcastAt || now() - s.lastBroadcastAt >= 30000) {
+        s.lastBroadcastAt = now();
+        notify(r, s);
+      }
+    });
+    await flush(row.id);
+  } catch (error) {
+    if ((error as MatchLifecycleError).reason !== "MATCH_INTEGRITY_FAILURE") throw error;
+    await invalidate(row.id, "GAME_INTEGRITY_FAILURE", error as MatchLifecycleError);
   }
 }

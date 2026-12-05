@@ -112,8 +112,8 @@ test("issuance and reveal use this game's trusted schedule, never the caller's p
     winMultipliers: [7, ...Array<number>(19).fill(0)], // Only a single hit wins.
   };
   const f = fixture(rules, reelTickets(
-    countedSymbolFace(20, 1, 11), hitCountPrizes({ big: 7, huge: 35, super: 50 }), queenCandidates,
-  ));
+    countedSymbolFace(20, 1, 11), hitCountPrizes({ big: 7, huge: 35, super: 50 }),
+  )(queenCandidates));
   const serial = "ggl2-261110-0000001-01-7";
   await f.service.purchase(f.ctx, {
     purchaseMode: "RANDOM_SINGLE", serialFulls: [serial], faceValue: 300,

@@ -13,6 +13,13 @@ import { captureGameState } from "../../game-server/src/wallet/transaction-state
 import { seatFundingOf } from "../../game-server/src/core/seat/funding-policy";
 import * as baccarat from "../../game-server/src/games/baccarat/engine";
 import type { BaccaratTable } from "../../game-server/src/games/baccarat/types";
+import { fixtureGameContext } from "../fixtures/game-context";
+import { createGameRouteIndex } from "../../shared/rpc/game-routes";
+import { createRpcScratchTickets } from "../../game-server/src/core/scratch/rpc-tickets";
+import type { ScratchRpcInput, ScratchRpcGateway, ScratchRpcResponse } from "../../game-server/src/core/scratch/types";
+import { lotteryReelTickets } from "../../game-server/src/core/scratch/ticket-rules";
+import { SEND } from "../../game-server/src/messages";
+import { createHash } from "node:crypto";
 
 function nextCatalog(base: GameCatalog): GameCatalog {
   const byRoomType = new Map<number, CatalogEntry>();
@@ -50,7 +57,125 @@ async function fixture(t: TestContext, load?: (id: string, catalog: GameCatalog)
 
 const at = 10000;
 
-test("cash desks switch independently, while tournament and scratch games stay on the boot bundle", async (t) => {
+for (const type of [61, 63]) test(`slot ${type} pins an accepted spin and a queued purchase across publish and rollback`, async (t) => {
+  const f = await fixture(t);
+  const boot = f.base.byRoomType.get(type)!, next = f.next.byRoomType.get(type)!;
+  if (boot.kind !== "slots" || next.kind !== "slots") throw Error("Expected a slot game");
+  const profile = { rows: 4, strips: Array.from({ length: 5 }, () => [1, 1, 1, 1, 10, 10, 10, 10]) };
+  next.config.reelProfile = profile;
+  // B's natural candidate is always the jackpot; require both its new plan
+  // and its new profile to reach the real issue RPC, not just new metadata.
+  Object.defineProperty(next, "ticketRules", { value: lotteryReelTickets(draw => [
+    draw("natural", multiplier => multiplier === 10000), draw("win", m => m > 1), draw("lose", m => m < 1),
+  ]) });
+  const version = (game: typeof next) => createHash("sha256").update(JSON.stringify({
+    profile: game.config.reelProfile, winMultipliers: game.config.winMultipliers, winSymbol: game.config.winSymbol,
+  })).digest("hex");
+  const table = boot.createTable(700000, type, { game_type: 1004, finance_level: 1 });
+  const session = { userId: 42, agentId: 7, currency: "CNY", wallet: 1000 };
+  const { ticketKind: kind, denominations, winMultipliers } = boot.config;
+  const roomId = table.roomId!;
+  const blocked = Promise.withResolvers<void>(), resume = Promise.withResolvers<void>();
+  const issues: ScratchRpcInput[] = [], claims: string[] = [];
+  const tickets = new Map<string, { mask: readonly number[]; claimed: boolean }>();
+  let allocated = 0;
+  const publicTicket = (serialFull: string) => ({ serialFull, faceValue: 100, gglKind: kind.toUpperCase() });
+  const common: ScratchRpcGateway = { async scratch(op, input): Promise<ScratchRpcResponse> {
+    switch (op) {
+      case "state": return { code: 0, denominations, winMultipliers,
+        pendingTickets: [...tickets].filter(([, t]) => !t.claimed).map(([serial]) => publicTicket(serial)) };
+      case "allocate": return { code: 0, matchedSerials: [`direct-${++allocated}`] };
+      case "issue": {
+        issues.push(input);
+        const { serialFull, huMask } = input.candidates![0].tickets[0];
+        if (!tickets.has(serialFull)) tickets.set(serialFull, { mask: huMask, claimed: false });
+        if (issues.length === 1) {
+          blocked.resolve();
+          await resume.promise;
+          throw Object.assign(Error("Lost issue acknowledgement"), { uncertain: true });
+        }
+        return { code: 0, newTickets: [publicTicket(serialFull)] };
+      }
+      case "reveal": {
+        const serial = input.serialFull!, paid = tickets.get(serial)!;
+        claims.push(serial);
+        paid.claimed = true;
+        const prize = boot.ticketRules.evaluate(paid.mask, boot.config);
+        return { ...publicTicket(serial), ...prize, code: 0, huMask: paid.mask, winAmount: 100 * prize.multiplier,
+          purchaseRoomId: roomId, claimedAt: 1000, finalReportStored: true };
+      }
+      default: throw Error(`Unexpected ${op}`);
+    }
+  } };
+  const routes = createGameRouteIndex([{ gameType: 1004, roomType: type, number: 91000 + type,
+    symbol: boot.id, state: 1, isFrozen: 0 }]);
+  const runtime = { env: "prod", scratchTickets: createRpcScratchTickets(common, { routes }),
+    wallet: { guardExternalMoney() {}, async load() {} } };
+  type Reply = { code: number; winAmount?: number; newTickets?: unknown[]; pendingTickets?: unknown[] };
+  function ctx(send: (id: number, body: Reply) => void) {
+    return fixtureGameContext({ table, session, runtime, send });
+  }
+  async function request(id: number, body: object) {
+    let response!: Reply;
+    await f.releases.gameOf(type, table)!.onMessage(ctx((_id, result) => { response = result; }), id, body);
+    assert.equal(response.code, 0);
+    return response;
+  }
+  const instant = { kind, serialFull: "", faceValue: 100, revealMode: "RANDOM_BUY_REVEAL" };
+  const first = request(SEND.GGL_BUY, instant);
+  await blocked.promise;
+  let purchase: Promise<Reply>;
+  try {
+    await f.select("v2");
+    await f.releases.refresh();
+    purchase = request(SEND.GGL_PURCHASE, { kind, serialFulls: ["owned"], faceValue: 100, purchaseMode: "RANDOM_SINGLE" });
+    await f.select("base");
+    await f.releases.refresh();
+  } finally { resume.resolve(); }
+  await first;
+  assert.deepEqual((await purchase!).newTickets, [publicTicket("owned")]);
+  assert.deepEqual(issues[0], issues[1], "uncertain retry must retain the original request ID, rounds and masks");
+  assert.deepEqual(issues.map(i => i.candidates![0].tickets[0].reelVersion), [version(boot), version(boot), version(next)]);
+  assert.deepEqual(tickets.get("owned")!.mask, Array(20).fill(1));
+  assert.deepEqual((await request(SEND.GGL_STATE, {})).pendingTickets, [publicTicket("owned")]);
+  const claimed = await request(SEND.GGL_BUY, { kind, serialFull: "owned", revealMode: "SPECIFIED", faceValue: 10000 });
+  assert.equal(claimed.winAmount, 100 * 10000);
+  assert.deepEqual(claims, ["direct-1", "owned"]);
+  assert.equal(issues.length, 3, "a claim must not issue again");
+  const multiSpin = () => f.releases.gameOf(type, table)!.multiBet!(ctx(() => {}), instant) as Promise<Reply>;
+  assert.equal((await multiSpin()).code, 0);
+  assert.equal(issues.at(-1)!.candidates![0].tickets[0].reelVersion, version(boot));
+  await f.select("v2");
+  await f.releases.refresh();
+  assert.equal((await multiSpin()).winAmount, 100 * 10000);
+  assert.equal(issues.at(-1)!.candidates![0].tickets[0].reelVersion, version(next));
+});
+
+test("an incompatible paid-ticket contract rejects the release before exposing it to existing or new rooms", async t => {
+  const f = await fixture(t, async (id, next) => {
+    if (id === "good") return next;
+    const candidate = nextCatalog(next), game = candidate.byRoomType.get(63)!;
+    if (game.kind !== "slots") throw Error("Expected a slot game");
+    if (id === "evaluator") Object.defineProperty(game, "ticketRules", {
+      value: { ...game.ticketRules, evaluate: () => ({ huCount: 0, multiplier: 0, prizeTier: "NONE" }) },
+    });
+    else Object.assign(game.config, { [id]: { winSymbol: 2, ticketKind: "ggl1", denominations: [1], winMultipliers: [1] }[id] });
+    return candidate;
+  });
+  const existing = f.create(63);
+  await f.select("good");
+  await f.releases.refresh();
+  const good = f.releases.gameOf(63)!;
+  for (const id of ["evaluator", "winSymbol", "ticketKind", "denominations", "winMultipliers"]) {
+    await f.select(id);
+    await f.releases.refresh();
+    assert.equal(f.releases.gameOf(63, existing), good);
+    assert.equal(f.releases.gameOf(63), good);
+    assert.equal(f.releases.gameOf(19), f.next.byRoomType.get(19));
+  }
+});
+
+test("cash desks switch independently without migrating tournament desks", async (t) => {
   const f = await fixture(t);
   const playing = f.create(19), idle = f.create(19, 190001), tournament = f.create(101);
   f.runtime.registry!.setTable(idle.roomId!, idle, 0, "holdem");
@@ -74,12 +199,10 @@ test("cash desks switch independently, while tournament and scratch games stay o
   assert.equal(f.releases.gameOf(19, idle), old, "a failed wallet transaction rolls back the dispatch and config together");
   assert.equal(idle.config, old!.config);
   assert.equal(f.releases.atBoundary(tournament, at), old);
-  const matchDesk = f.create(19, 190003);
+  const matchDesk = f.create(101, 190003);
   Object.assign(matchDesk, { mtt: { id: 1 } });
-  assert.equal(f.releases.gameOf(19, matchDesk), old);
+  assert.equal(f.releases.gameOf(101, matchDesk), next);
   assert.equal(f.releases.pending(matchDesk), false, "match hands must not defer a start for a cash release");
-  const slots = f.base.list.find((game) => game.kind === "slots")!;
-  assert.equal(f.releases.gameOf(slots.roomTypes[0]), slots);
 
   Object.assign(playing, { phase: "starting", startAt: at, hand: null, roundAdmission: {} });
   assert.equal(f.releases.atBoundary(playing, at), old);
@@ -234,4 +357,20 @@ test("an obsolete import and an incompatible release never change the active gam
   await f.select("v3");
   await f.releases.refresh();
   assert.equal(f.releases.gameOf(19), f.next.byRoomType.get(19));
+});
+
+test("competition admission does not pin stale gameplay when a publication overtakes an in-flight load", async t => {
+  const loading = Promise.withResolvers<void>(), gate = Promise.withResolvers<void>();
+  const f = await fixture(t, async (id, catalog) => {
+    if (id === "superseded") { loading.resolve(); await gate.promise; }
+    return catalog;
+  });
+  await f.select("superseded");
+  const refresh = f.releases.refresh();
+  await loading.promise;
+  await f.select("championship");
+  const admission = f.releases.tournamentGame();
+  gate.resolve();
+  await refresh;
+  assert.equal((await admission).id, "championship");
 });

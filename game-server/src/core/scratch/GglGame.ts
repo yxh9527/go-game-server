@@ -21,23 +21,35 @@ export class GglGame extends SlotsGame<ScratchEngineTable> {
   createTable(roomId: number, roomType: number, row: RoomConfig) {
     return engine.createScratchTable(roomId, roomType, row, this.config, this.ticketRules);
   }
+  // Only game inputs are versioned. In-flight and queued requests keep their
+  // selected inputs; routing, maintenance, reporting and wallet ownership stay live.
+  private requestTable(rawTable: RoomState): ScratchEngineTable {
+    const table = rawTable as unknown as ScratchEngineTable;
+    if (table.config === this.config && table.ticketRules === this.ticketRules) return table;
+    return Object.assign(Object.create(table), { config: this.config, ticketRules: this.ticketRules });
+  }
+  private requestContext(rawCtx: GameContext): ScratchEngineContext {
+    const ctx = rawCtx as unknown as ScratchEngineContext;
+    const table = this.requestTable(rawCtx.table);
+    return table === ctx.table ? ctx : { ...ctx, table };
+  }
   buildConf(table: RoomState) {
-    return engine.scratchConf(table as unknown as ScratchEngineTable);
+    return engine.scratchConf(this.requestTable(table));
   }
   multiRoomSnapshot(table: RoomState) {
-    return engine.multiRoomSnapshot(table as unknown as ScratchEngineTable);
+    return engine.multiRoomSnapshot(this.requestTable(table));
   }
   siblingRoomPayload(table: RoomState) {
     return this.multiRoomSnapshot(table);
   }
   multiBet(ctx: GameContext, body: unknown) {
-    return engine.multiBet(ctx as unknown as ScratchEngineContext, body);
+    return engine.multiBet(this.requestContext(ctx), body);
   }
   beforeLeave(ctx: GameContext) {
     ctx.session.inRoom = false;
     // Queue behind any purchase/reveal already accepted on this connection.
     return engine.scratchState(
-      ctx.table as unknown as ScratchEngineTable,
+      this.requestTable(ctx.table),
       ctx.session,
       ctx as unknown as ScratchEngineOptions,
     );
@@ -53,7 +65,7 @@ export class GglGame extends SlotsGame<ScratchEngineTable> {
       const [method, response] = routes[msgid];
       ctx.send(
         response,
-        await engine.scratchRequest(ctx as unknown as ScratchEngineContext, method, body),
+        await engine.scratchRequest(this.requestContext(ctx), method, body),
       );
       return true;
     }
@@ -61,7 +73,7 @@ export class GglGame extends SlotsGame<ScratchEngineTable> {
       try {
         ctx.send(
           PUSH.RETURN_100_RECORD,
-          await engine.scratchHistory(ctx as unknown as ScratchEngineContext),
+          await engine.scratchHistory(this.requestContext(ctx)),
         );
       } catch (err: unknown) {
         ctx.runtime?.log?.error?.("scratch history failed", (err as { message?: unknown }).message);

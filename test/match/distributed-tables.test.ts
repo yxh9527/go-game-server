@@ -4,6 +4,48 @@ import { distributedGames } from "../fixtures/distributed-games";
 import { logGameServerFault } from "../../shared/game-server-routing";
 import { createTournamentTables } from "../../match/src/tables";
 import { requestControl } from "../../shared/tournament-control";
+import { createDistributedTournamentTables } from "../../match/src/distributed-tables";
+import type { DistributedTournamentOptions } from "../../match/src/types";
+
+test("an initial peer and a later migration must acknowledge the first node's pinned release, even after lost replies", async (t) => {
+  const f = await distributedGames(t);
+  if (!f) return;
+  const starts: { node: string; release?: string }[] = [];
+  const available = new Map(f.nodes.map((n) => [n.address, n.id === "node-0" ? "v2" : "base"]));
+  let conflict = true, lost = true;
+  const request: DistributedTournamentOptions["requestControl"] = async <T>(address: string, _secret: string, raw: unknown) => {
+    const command = raw as { action: string; gameRelease?: string };
+    const node = f.nodes.find((n) => n.address === address)!;
+    if (command.action === "distributed-start") {
+      starts.push({ node: node.id, release: command.gameRelease });
+      if (node.id === "node-2" && lost) { lost = false; throw Error("lost start acknowledgement"); }
+      const gameRelease = conflict && node.id === "node-1" ? "base" : command.gameRelease ?? available.get(address);
+      return { processId: node.id, gameRelease } as T;
+    }
+    return { processId: node.id, checkpointReady: true, players: f.players(14)
+      .filter((_, i) => i % 2 === node.slot).map((p) => ({ uid: p.userId, point: p.points })) } as T;
+  };
+  const coordinator = createDistributedTournamentTables({ ...f.runtime, config: f.runtime.config! }, {
+    requestControl: request, blindPlan: async () => [{ type: 1, min: 5, max: 10, interval: 0, bet: 0 }],
+  });
+  await assert.rejects(coordinator.start(f.row, f.players(14)), { reason: "MATCH_INTEGRITY_FAILURE" });
+  assert.equal(JSON.parse((await f.redis.get("gogame:tournament-plan:v2:17:900"))!).gameRelease, "v2");
+  conflict = false;
+  available.set(f.nodes[0].address, "base");
+  await coordinator.start(f.row, f.players(14));
+  assert.deepEqual(starts, [
+    { node: "node-0", release: undefined }, { node: "node-1", release: "v2" },
+    { node: "node-0", release: "v2" }, { node: "node-1", release: "v2" },
+  ]);
+  await coordinator.release(f.row);
+  await f.add();
+  await f.directory.drain("node-1", true);
+  const checkpoint = { revision: 0, admissions: [] };
+  await assert.rejects(coordinator.advance(f.row, checkpoint), /lost start acknowledgement/);
+  const next = await coordinator.advance(f.row, checkpoint);
+  assert.deepEqual(next.tables.map((table) => table.gameServerId), ["node-0", "node-2"]);
+  assert.deepEqual(starts.slice(-2), [{ node: "node-2", release: "v2" }, { node: "node-2", release: "v2" }]);
+});
 
 test("real Redis and signed WS controls split one tournament across instances and migrate only after a committed checkpoint", async (t) => {
   const f = await distributedGames(t);

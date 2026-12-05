@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadGames } from "../../../../game-server/src/games/catalog";
 import { ERROR } from "../../../../game-server/src/core/scratch/rules";
-import { countedSymbolFace, hitCountPrizes, reelTickets, type ScratchTicketRules } from "../../../../game-server/src/core/scratch/ticket-rules";
+import { countedSymbolFace, hitCountPrizes, reelTickets } from "../../../../game-server/src/core/scratch/ticket-rules";
+import { GglGame } from "../../../../game-server/src/core/scratch/GglGame";
 import mjRules from "../../../../game-server/src/games/ggl-mjhl/rules";
 import queenRules, { queenCandidates } from "../../../../game-server/src/games/ggl-queen/rules";
 import mj from "../../../../game-server/src/games/ggl-mjhl/config";
@@ -19,10 +20,8 @@ import { createRegistry } from "../../../../game-server/src/registry";
 import { encodeFrame, decodeFrame } from "../../../../game-server/src/codec";
 const games = await loadGames();
 const mask = (n) => [...Array(n).fill(1), ...Array(20 - n).fill(8)];
-function fixture(type = 61, wins = 9, ticketRules?: ScratchTicketRules) {
-  const game = games.byRoomType.get(type),
-    created = game.createTable(type * 10000 + 26, type, {}),
-    table = ticketRules ? { ...created, ticketRules } : created;
+function fixture(type = 61, wins = 9, game = games.byRoomType.get(type)!) {
+  const table = game.createTable(type * 10000 + 26, type, {});
   const wallet: FaultWallet = new LocalWallet({ localBalance: 100000 });
   const resident = {};
   const runtime: GameRuntime = {
@@ -69,14 +68,11 @@ test("winning symbol counts 0..20 map exactly to original multiplier table", () 
 });
 
 test("development tickets draw and price the selected game's reels, not another game's defaults", async () => {
-  const a = fixture(61), b = fixture(63, 0, reelTickets(
-    countedSymbolFace(20, 1, 11), hitCountPrizes({ big: 3, huge: 5, super: 8 }),
-    queenCandidates,
-  ));
-  b.table.config = {
+  const rules = reelTickets(countedSymbolFace(20, 1, 11), hitCountPrizes({ big: 3, huge: 5, super: 8 }))(queenCandidates);
+  const b = fixture(63, 0, new GglGame({
     ...queen, denominations: [300], winSymbol: 11, winMultipliers: Array<number>(20).fill(3),
     reelProfile: { rows: 4, strips: Array.from({ length: 5 }, () => [11, 11, 11, 11]) },
-  };
+  }, rules)), a = fixture(61);
   b.runtime.scratchTickets = createScratchTickets();
   const buy = { kind: "ggl2", revealMode: "RANDOM_BUY_REVEAL", serialFull: "", faceValue: 300 };
   assert.equal((await a.request(3701, { ...buy, kind: "ggl1" })).code, ERROR.INVALID);

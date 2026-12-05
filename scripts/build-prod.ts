@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import Module, { createRequire } from "node:module";
 import type { compileCode } from "bytenode";
 import { compileCjs, compileSyncCjs } from "./compile-cjs";
-import { gameReleaseManifest } from "./game-release-graph";
+import { gameReleaseManifest, serviceReleaseManifests } from "./game-release-graph";
 import type {
   CjsManifest,
   ProductionBuildOptions,
@@ -170,7 +170,7 @@ export async function buildProduction({
     pkg.scripts = { start: launch("../ecosystem.config.cjs", ".") };
     const packageFile = service + "/package.json";
     const packageJson = JSON.stringify(pkg, null, 2) + "\n";
-    if (service === "game-server") recordInput(packageFile, packageJson);
+    recordInput(packageFile, packageJson);
     await write(packageFile, packageJson);
   }
   await copy("shared");
@@ -207,6 +207,10 @@ export async function buildProduction({
   for (const source of ["scripts/compile-cjs.ts", "scripts/game-release-graph.ts"]) {
     recordInput(source, await fs.readFile(path.join(root, source), "utf8"));
   }
+  const serviceReleases = serviceReleaseManifests(inputHashes, dependencies, extension);
+  for (const scope of Object.values(serviceReleases)) for (const module of scope.modules) {
+    if (module.startsWith("shared/")) residentInputs.delete(module.slice(0, -extension.length) + ".ts");
+  }
   const cjsManifest: CjsManifest = {
     ...(bytecode && {
       bytecodeTarget: {
@@ -217,6 +221,7 @@ export async function buildProduction({
       },
     }),
     gameRelease: gameReleaseManifest(inputHashes, dependencies, residentInputs, extension),
+    serviceReleases,
     modules: sourceFiles.map((file) => compiledName(relativeName(file))).sort(),
   };
   await write("shared/cjs-manifest.json", JSON.stringify(cjsManifest, null, 2) + "\n");
@@ -225,7 +230,7 @@ export async function buildProduction({
     : "Server modules are compiled to asynchronous CommonJS `.js` files without `.jsc` bytecode.";
   await write(
     "DEPLOY.md",
-    `# Production bundle\n\nInstall dependencies with npm ci --omit=dev and install the PM2 CLI on the deployment host. Configure all four services and their credentials in the exported ecosystem.config.cjs before starting PM2. No service config.yaml files are generated.\n\nThe production package declares \`"type": "commonjs"\`. ${moduleFormat} Both PM2 and npm start the services at src/boot${extension}. Browser static files and installed third-party dependencies retain their original formats.\n\nStart with pm2 start ecosystem.config.cjs, check each service's health and logs, then run pm2 save. Configure boot recovery using pm2 startup and the command it prints. All four applications use fork mode with one instance and PM2 watch disabled; client-web manages its own workers behind one port. The ecosystem configuration sets NODE_ENV=production, GOGAME_ENV=prod and IS_DEV=0. Non-gameplay changes require a maintenance deployment and restart. Compatible game-server gameplay builds can be staged as immutable releases; see the source repository's doc/部署文档.md or doc/Docker部署.md for activation and rollback.\n\nAll production database access is delegated to gogames data-center. Data-center is discovered through the shared Redis registry (go-datacenter by default). Each gRPC channel randomly selects a registered instance and reselects when it disappears. Set data_center_token in ecosystem.config.cjs to match the server. Node services do not require MySQL connection settings. Deploy the matching GogameStorageService protocol, Go implementation and schema changes before enabling these Node adapters. Overlay tests alone do not apply the data-center changes or migrate the database. Authoritative payment integration must be verified separately.\n\nThe existing npm run hall/game-server/match/client-web commands remain available as alternative production launchers; do not run them alongside the same PM2-managed services. scripts/, docker/, test/ and cache/ are intentionally absent. Existing runtime room/ranking state and production Redis caching remain in the service code. The production package disables the development launch profile; online wallet and all cash finance room types are defined centrally. The source repository's doc/部署文档.md describes the outer nginx and full deployment sequence; its templates are distributed separately.\n`,
+    `# Production bundle\n\nInstall dependencies with npm ci --omit=dev and install the PM2 CLI on the deployment host. Configure all four services and their credentials in the exported ecosystem.config.cjs before starting PM2. No service config.yaml files are generated.\n\nThe production package declares \`"type": "commonjs"\`. ${moduleFormat} Both PM2 and npm start the services at src/boot${extension}. Browser static files and installed third-party dependencies retain their original formats.\n\nStart with pm2 start ecosystem.config.cjs, check each service's health and logs, then run pm2 save. Configure boot recovery using pm2 startup and the command it prints. All four applications use fork mode with one instance and PM2 watch disabled; client-web manages its own workers behind one port. The ecosystem configuration sets NODE_ENV=production, GOGAME_ENV=prod and IS_DEV=0. Set GOGAME_GAME_RELEASES to the immutable release directory for compatible updates. Hall and client-web select handlers per request, Match pins competitions through settlement, and game-server switches at competition, spin or round boundaries. Resident changes require a maintenance deployment. See doc/部署文档.md for activation and rollback.\n\nAll production database access is delegated to gogames data-center. Data-center is discovered through the shared Redis registry (go-datacenter by default). Each gRPC channel randomly selects a registered instance and reselects when it disappears. Set data_center_token in ecosystem.config.cjs to match the server. Node services do not require MySQL connection settings. Deploy the matching GogameStorageService protocol, Go implementation and schema changes before enabling these Node adapters. Overlay tests alone do not apply the data-center changes or migrate the database. Authoritative payment integration must be verified separately.\n\nThe existing npm run hall/game-server/match/client-web commands remain available as alternative production launchers; do not run them alongside the same PM2-managed services. scripts/, docker/, test/ and cache/ are intentionally absent. Existing runtime room/ranking state and production Redis caching remain in the service code. The production package disables the development launch profile; online wallet and all cash finance room types are defined centrally. The source repository's doc/部署文档.md describes the outer nginx and full deployment sequence; its templates are distributed separately.\n`,
   );
   manifest.files.sort();
   await fs.writeFile(

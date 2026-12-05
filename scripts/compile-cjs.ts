@@ -271,7 +271,7 @@ export function compileCjs(
         recordImport(node.arguments.length <= 2 && request?.type === "Literal" && typeof request.value === "string"
           ? request.value : undefined);
         (scopedImportNames ??= new Set()).add(property);
-        if (gameModule) {
+        if (gameModule || /^(?:(hall|match|client-web)\/src|shared)\//.test(sourceName)) {
           usesImportEx = true;
           const { start, end, name } = object;
           edits.push({ start, end, text: `(${releaseGlobals} ? ${releaseGlobals}(${name}) : ${name})` });

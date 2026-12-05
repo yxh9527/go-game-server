@@ -10,16 +10,21 @@ import type { FaultWallet } from "../../../fixtures/fault-wallet";
 import { createScratchTickets } from "../../../../cache/game-server/scratch-tickets";
 import { scratchRequest } from "../../../../game-server/src/core/scratch/engine";
 import { ERROR } from "../../../../game-server/src/core/scratch/rules";
+import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { loadGames } from "../../../../game-server/src/games/catalog";
+import type { CatalogEntry } from "../../../../game-server/src/games/catalog-types";
 
 const mask = (n) => [...Array(n).fill(1), ...Array(20 - n).fill(8)];
-async function fixture(wins = 2) {
+async function fixture(wins = 2, env: "dev" | "prod" = "dev") {
   const registry = createRegistry(),
     configs = seedRooms(),
     messages = [],
     resident = {};
   const wallet: FaultWallet = new LocalWallet({ localBalance: 100000 });
   const runtime: GameRuntime = {
-    env: "dev",
+    env,
     registry,
     configs,
     wallet,
@@ -83,6 +88,58 @@ async function fixture(wins = 2) {
     },
   };
 }
+
+test("first 3701 and 6127 spins on existing rooms read the renamed marker without a tick", async t => {
+  const root = await mkdtemp(path.join(tmpdir(), "slot-request-release-"));
+  const previous = process.env.GOGAME_GAME_RELEASES, loader = globalThis.loadGameRelease;
+  t.after(async () => {
+    if (previous === undefined) delete process.env.GOGAME_GAME_RELEASES;
+    else process.env.GOGAME_GAME_RELEASES = previous;
+    globalThis.loadGameRelease = loader;
+    await rm(root, { recursive: true, force: true });
+  });
+  const base = await loadGames(), byRoomType = new Map<number, CatalogEntry>();
+  const list = base.list.map(game => {
+    const next = game.kind === "slots" ? Object.create(game, { config: { value: { ...game.config,
+      reelProfile: { rows: 4, strips: Array.from({ length: 5 }, () => [1, 1, 1, 1, 2, 2, 2, 2]) },
+    } } }) as CatalogEntry : game;
+    for (const type of game.roomTypes) byRoomType.set(type, next);
+    return next;
+  });
+  async function select(id: string) {
+    await writeFile(path.join(root, "next"), id);
+    await rename(path.join(root, "next"), path.join(root, "active"));
+  }
+  process.env.GOGAME_GAME_RELEASES = root;
+  globalThis.loadGameRelease = async <T>(dir: string) => {
+    assert.equal(path.basename(dir), "v2");
+    return { loadGames: async () => ({ list, byRoomType }) } as T;
+  };
+  await select("base");
+  const f = await fixture(2, "prod");
+  f.runtime.scratchTickets = createScratchTickets({ draw: ({ table }) => table.ticketRules.drawNatural(table.config, () => 0n) });
+  const rooms = await f.register();
+  assert.deepEqual(rooms.map(r => r.roomType).sort(), [61, 63]);
+  for (const room of rooms) {
+    const boot = base.byRoomType.get(room.roomType)!;
+    if (boot.kind !== "slots") throw Error("Expected scratch room");
+    const oldMask = boot.ticketRules.drawNatural(boot.config, () => 0n), newMask = Array(20).fill(1);
+    assert.notDeepEqual(oldMask, newMask);
+    Object.assign(f.session, { roomId: room.roomId, gameId: boot.id, roomType: room.roomType });
+    const direct = () => f.send(3701, { kind: boot.config.ticketKind, faceValue: 100, serialFull: "", revealMode: "RANDOM_BUY_REVEAL" });
+    for (const [send, response] of [[direct, 3713], [() => f.buy(room), 6231]] as const) {
+      for (const [id, expected] of [["v2", newMask], ["base", oldMask]] as const) {
+        await select(id);
+        const before = f.messages.length;
+        await send();
+        const receipt = f.messages.slice(before).find(frame => frame.msgid === response);
+        assert.ok(receipt, `missing ${response} after ${id}`);
+        assert.equal(receipt.payload.code, 0);
+        assert.deepEqual(receipt.payload.huMask, expected);
+      }
+    }
+  }
+});
 
 test("native category registration exposes both scratch games without selecting or seating them", async () => {
   const f = await fixture(),

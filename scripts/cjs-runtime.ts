@@ -76,7 +76,7 @@ function readReleaseDefinition(file: string, residentFile: string): CjsDefinitio
   return compiled.exports as CjsDefinition;
 }
 
-function createLoader(files: ReadonlySet<string>, releaseRoot?: string, fingerprints?: Record<string, string>) {
+function createLoader(files: ReadonlySet<string>, releaseRoot?: string, fingerprints?: Record<string, string>, service = false) {
   const evaluations = new Map<string, Promise<CjsNamespace>>();
   const waiting = new Map<string, Set<string>>();
 
@@ -101,11 +101,12 @@ function createLoader(files: ReadonlySet<string>, releaseRoot?: string, fingerpr
       const relative = requested === undefined ? undefined : (
         relativeInside(releaseRoot, requested) ?? relativeInside(baseRoot, requested)
       )?.replaceAll(path.sep, "/");
-      if (relative === games || relative?.startsWith(gamePrefix)) {
-        target = resolveLocal(path.join(releaseRoot, relative), files);
-        if (!target) throw new Error(`Game release is missing a compiled module: ${relative}`);
-      } else {
-        // Delegate packages, builtins and paths outside games/ to the resident graph.
+      if (relative !== undefined) target = resolveLocal(path.join(releaseRoot, relative), files);
+      if (!target && !service && (relative === games || relative?.startsWith(gamePrefix))) {
+        throw new Error(`Game release is missing a compiled module: ${relative}`);
+      }
+      if (!target) {
+        // External packages and resident module instances stay anchored to the boot bundle.
         if (requested && (path.isAbsolute(request) || request.startsWith("file:"))) {
           const mapped = residentFile(requested);
           if (mapped !== requested) {
@@ -214,7 +215,7 @@ async function requireReleaseFile(file: string): Promise<void> {
   }
 }
 
-globalThis.loadGameRelease = async function <T>(absoluteReleaseDirectory: string): Promise<T> {
+async function readCandidate(absoluteReleaseDirectory: string) {
   if (!path.isAbsolute(absoluteReleaseDirectory)) throw new Error("Game release directory must be absolute");
   const releaseRoot = await realpath(absoluteReleaseDirectory);
   if (releaseRoot === await realpath(baseRoot)) throw new Error("Game release directory must differ from the base bundle");
@@ -228,6 +229,24 @@ globalThis.loadGameRelease = async function <T>(absoluteReleaseDirectory: string
     (target && (target.node !== process.versions.node || target.v8 !== process.versions.v8 ||
       target.platform !== process.platform || target.arch !== process.arch))
   ) throw new Error("Incompatible game release runtime target: " + manifestFile);
+  return { releaseRoot, manifestFile, release };
+}
+
+globalThis.loadServiceRelease = async (directory, entry) => {
+  const compiled = entry.replace(/\.ts$/, extension);
+  const boot = manifest.serviceReleases?.[compiled];
+  const { releaseRoot, release } = await readCandidate(directory);
+  const scope = release.serviceReleases?.[compiled];
+  if (!boot || !scope || scope.residentDigest !== boot.residentDigest)
+    throw new Error(`Incompatible service release: ${entry}`);
+  if (scope.digest === boot.digest) return resident.load(path.join(baseRoot, compiled));
+  const files = new Set(scope.modules.map(file => path.join(releaseRoot, file)));
+  await Promise.all([...files].map(requireReleaseFile));
+  return createLoader(files, releaseRoot, undefined, true).load(path.join(releaseRoot, compiled));
+};
+
+globalThis.loadGameRelease = async function <T>(absoluteReleaseDirectory: string): Promise<T> {
+  const { releaseRoot, manifestFile, release } = await readCandidate(absoluteReleaseDirectory);
   if (release.gameRelease.residentDigest !== manifest.gameRelease.residentDigest) {
     throw new Error("Incompatible game release resident modules: " + manifestFile);
   }

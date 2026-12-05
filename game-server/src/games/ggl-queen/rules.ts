@@ -1,4 +1,4 @@
-import { countedSymbolFace, hitCountPrizes, reelTickets } from "../../core/scratch/ticket-rules";
+import { lotteryReelTickets } from "../../core/scratch/ticket-rules";
 import type { ScratchCandidatePlan } from "../../core/scratch/ticket-rules";
 
 export const queenCandidates: ScratchCandidatePlan = (draw) => [
@@ -7,8 +7,4 @@ export const queenCandidates: ScratchCandidatePlan = (draw) => [
   draw("lose", (multiplier) => multiplier < 1),
 ];
 
-export default reelTickets(
-  countedSymbolFace(20, 1, 10),
-  hitCountPrizes({ big: 20, huge: 35, super: 50 }),
-  queenCandidates,
-);
+export default lotteryReelTickets(queenCandidates);

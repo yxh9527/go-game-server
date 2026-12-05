@@ -117,6 +117,7 @@ export interface HundredRoutingContext {
   SEND: typeof import("../../messages").SEND;
   PUSH: typeof import("../../messages").PUSH;
   gameOf(roomType: unknown, table?: object): HundredRoutingGame | null | undefined;
+  refreshSlotRelease?(): Promise<void>;
   subscriptions: ReturnType<typeof import("./subscriptions").createHundredSubscriptions>;
   hundredOwner(agentId: number | undefined): unknown | PromiseLike<unknown>;
   assertHundredAgentOwner: typeof import("../../../../shared/game-server-routing").assertHundredAgentOwner;

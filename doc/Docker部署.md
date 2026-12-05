@@ -209,7 +209,7 @@ PM2 启动时从挂载文件读取业务配置和服务代码，不自动重读�
 
 新版本发布时，先构建匹配的镜像和完整生产包、保留线上配置，再在维护窗口替换宿主机上的包并重新创建受影响容器。四个容器挂载同一份 `shared`；更新共享代码时须协调四个服务使用同一版本。挂载只读，只重建镜像不会替换宿主机挂载的代码。
 
-兼容的普通现金／百人玩法可按 [部署文档的按局发布流程](部署文档.md#兼容玩法按局发布) 切换。首次启用时，在每个 `game-server-*` 服务（含扩容实例）的 Compose 配置中额外只读绑定同一个宿主机版本目录，例如 `/opt/gogame/releases` → `/Server/releases`，并设置 `environment.GOGAME_GAME_RELEASES: /Server/releases`。UID 10001 必须能读取版本目录。完成首次更新容器后，宿主机原子替换版本目录下的 `active` 即可，不必重建容器，不覆盖 `/Server/game-server` 或 `/Server/shared` 中的启动包。
+兼容的服务与游戏业务按[部署文档的版本切换流程](部署文档.md#兼容玩法按局发布)发布。首次启用时，在 `hall`、`client-web`、`match` 和所有 `game-server-*`（含扩容实例）的 Compose 配置中只读挂载同一个版本目录，如 `/opt/gogame/releases:/Server/releases:ro`，并设置 `environment.GOGAME_GAME_RELEASES: /Server/releases`。UID 10001 必须可读。首次更新容器后，上传完整新版本并在宿主机原子替换 `active` 即可；不覆盖容器中的启动包。
 
 ## 8. 常见问题
 

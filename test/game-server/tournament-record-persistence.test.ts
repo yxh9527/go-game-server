@@ -24,6 +24,7 @@ async function fixture() {
   };
   let center = installUserCenter(runtime);
   const game: TournamentGame = {
+    kind: "normal",
     id: "holdem",
     watch: () => assert.fail("record persistence does not seat players"),
     roomInfo: () => assert.fail("record persistence does not query room info"),
@@ -44,7 +45,7 @@ async function fixture() {
     }),
   };
   const io = () => ({ broadcast() {}, send() {}, sendUser() {}, forEachPlayer() {} });
-  let control = await createTournamentControl(runtime, () => game, io);
+  let control = await createTournamentControl(runtime, () => ({ id: "base", game }), io);
   const call = async (action, more: Record<string, any> = {}, matchId = 99) => {
     let response;
     await control.handle(

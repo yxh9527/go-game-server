@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ServiceConfig, PublicEndpoints } from "./types";
 export interface BrowserEndpoints extends PublicEndpoints {
@@ -6,7 +7,9 @@ export interface BrowserEndpoints extends PublicEndpoints {
   game_server_directory?: boolean;
 }
 
-const clientRoot = fileURLToPath(new URL("../static/client/", import.meta.url));
+// Assets belong to the listening deployment, even when HTTP handlers come from a staged release.
+export const staticRoot = fileURLToPath(new URL("../static/", import.meta.url));
+const clientRoot = join(staticRoot, "client");
 
 // The hall can look up the client version without loading the client HTTP app.
 export function clientVersion(): string {

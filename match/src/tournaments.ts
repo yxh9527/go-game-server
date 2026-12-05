@@ -8,6 +8,7 @@ import type {
 } from "../../shared/types";
 import type {
   MatchOrchestrationRepository,
+  MatchOrchestrationDocument,
   MatchOrchestrationRow,
   MatchOrchestrationState,
   MatchOrchestrationWork,
@@ -36,15 +37,17 @@ import type {
   MatchLifecycleError,
 } from "./types";
 
+import { tournamentStore } from "../../shared/rpc/tournaments";
+
 export async function createTournaments(
   rawRuntime: GameRuntime,
   matches: Pick<
     Awaited<ReturnType<typeof import("./services/match").createMatchService>>,
     "prepare"
   >,
+  repo = tournamentStore(rawRuntime) as unknown as MatchOrchestrationRepository,
 ) {
   const runtime = rawRuntime as unknown as MatchMainRuntime;
-  const { tournamentStore } = await import("../../shared/rpc/tournaments");
   const {
     scheduleSlot,
     notifyTournament,
@@ -52,13 +55,9 @@ export async function createTournaments(
     flushTournamentOutbox,
     saveTournamentSchedule,
     tickTournaments,
+    tickTournament,
   } = await import("./schedule");
   const { tournamentSnapshot, isTournamentParticipant: participant } = await import("../../shared/tournament-snapshot");
-  const repo = tournamentStore(rawRuntime) as unknown as MatchOrchestrationRepository;
-  if (runtime.env === "dev") {
-    const { createDevTournamentStore } = await import("../../cache/match/store");
-    Object.assign(repo, createDevTournamentStore(rawRuntime));
-  }
   const { userCenterMatch } = await import("../../shared/user-center-matches");
   const { lateRegistrationOpen, registrationOpen } = await import("../../shared/tournament-registration");
   const { verifyTournamentCharge, tournamentPaymentMode } = await import("../../shared/tournament-payment");
@@ -191,12 +190,15 @@ export async function createTournaments(
       paymentEntry,
     });
   }
-  async function snapshot(user: Pick<MatchRegistrationUser, "agentId">) {
+  const snapshotView = async ({ row, state }: MatchOrchestrationDocument) => tournamentSnapshot(row, state);
+  async function snapshot(user: Pick<MatchRegistrationUser, "agentId">, project = snapshotView) {
     const rows = await runtime.store.listMatches(),
       result = [];
     for (const row of rows) {
       if (Number(row.agent_id || (runtime.env === "dev" ? 1 : 0)) !== user.agentId) continue;
-      result.push(await withMatch(row.id, (r, s) => tournamentSnapshot(r, s)));
+      const saved = await repo.readMatch(row.id);
+      if (saved && Number(saved.row.agent_id || (runtime.env === "dev" ? 1 : 0)) === user.agentId)
+        result.push(await project(saved));
     }
     return result;
   }
@@ -427,13 +429,14 @@ export async function createTournaments(
   function removeDraft(id: unknown) {
     return removeTournamentDraft(id, managementContext());
   }
-  async function listAdmin(agentId: number) {
+  const adminView = async ({ row, state }: MatchOrchestrationDocument) => adminMatch(row, state, now());
+  async function listAdmin(agentId: number, project = adminView) {
     const rows = [];
     for (const row of await runtime.store.listMatches())
       if (Number(row.agent_id) === agentId) {
         const saved = await repo.readMatch(row.id);
         if (saved && Number(saved.row.agent_id) === agentId)
-          rows.push(adminMatch(saved.row, saved.state, now()));
+          rows.push(await project(saved));
       }
     return rows;
   }
@@ -516,24 +519,24 @@ export async function createTournaments(
       notify,
     });
   }
-  function tick(): Promise<void> {
-    return tickTournaments({
-      repo,
-      runtime: runtime as unknown as MatchTickContext["runtime"],
-      scheduleSlot,
-      now,
-      withMatch,
-      notify,
-      start,
-      syncPause,
-      poll,
-      drain,
-      awards,
-      closeInvalidTables,
-      flush,
-      invalidate,
-    });
-  }
+  const tickContext: MatchTickContext = {
+    repo,
+    runtime: runtime as unknown as MatchTickContext["runtime"],
+    scheduleSlot,
+    now,
+    withMatch,
+    notify,
+    start,
+    syncPause,
+    poll,
+    drain,
+    awards,
+    closeInvalidTables,
+    flush,
+    invalidate,
+  };
+  const tickOne = (row: MatchOrchestrationRow, work: "announce" | "tick") => tickTournament(row, tickContext, work);
+  const tick = (run?: typeof tickOne) => tickTournaments(tickContext, run);
   async function history(
     user: Pick<MatchRegistrationUser, "userId" | "agentId">,
     query: MatchHistoryInput | null | undefined,
@@ -579,6 +582,8 @@ export async function createTournaments(
   return {
     identify,
     snapshot,
+    snapshotView,
+    adminView,
     history,
     register,
     reenter,
@@ -587,6 +592,7 @@ export async function createTournaments(
     terminate,
     start,
     tick,
+    tickOne,
     poll,
     saveSchedule,
     update,

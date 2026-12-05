@@ -77,6 +77,7 @@ export interface TournamentGameTable {
 export interface TournamentGameMatch {
   id: number;
   agentId: number;
+  release: TournamentGameRelease;
   config: TournamentGameConfig;
   roster: number[];
   tables: TournamentGameTable[];
@@ -124,6 +125,7 @@ export interface TournamentGamePayload extends Record<string, unknown> {
   agentId: number;
   matchId: number;
   action: string;
+  gameRelease?: string;
   config: TournamentGameConfig;
   players: TournamentGamePlayer[];
   roster: number[];
@@ -161,12 +163,17 @@ export interface TournamentGameIO {
 }
 export type TournamentGameIoOf = (table: TournamentGameTable) => TournamentGameIO;
 export interface TournamentGame {
+  kind: "normal";
   id: string;
   config: { maxPeople: number };
   createTable(roomId: number, roomType: number, cfg: RoomConfig): RoomState;
   queueStart(table: RoomState): unknown;
   watch(table: RoomState, session: PlayerSession): unknown;
   roomInfo(table: RoomState): unknown;
+}
+export interface TournamentGameRelease {
+  readonly id: string;
+  readonly game: TournamentGame;
 }
 export interface TournamentGameRuntime {
   env?: string;

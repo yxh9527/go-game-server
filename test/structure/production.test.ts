@@ -80,6 +80,28 @@ async function buildReleaseFixtures(releases: string, bytecode: boolean) {
       await fs.rename(config, path.join(games, game, "original-config.ts"));
       await fs.writeFile(config, `import original from './original-config'; export * from './original-config'; export default { ...original, ${override} };`);
     }
+    for (const game of ["ggl-mjhl", "ggl-queen"]) {
+      await fs.writeFile(path.join(games, game, "reel-config.ts"),
+        `export default { rows: 4, strips: Array.from({ length: 5 }, () => [1,1,1,1,10,10,10,10]) };`);
+    }
+    for (const [name, original, next] of [
+      ["hall/src/http-handlers.ts", 'service: "hall",', 'service: "hall-candidate",'],
+      ["client-web/src/http-handlers.ts", '<head>${CLIENT_DEV_PATCH}', '<head><!--client-candidate-->${CLIENT_DEV_PATCH}'],
+      ["match/src/tournaments.ts", '"缺少登录凭证"', '"match-v2 missing credentials"'],
+      ["shared/tournament-snapshot.ts", "sequence: state.seq || 0,", "sequence: state.seq || 0, presentation: 'tournament-v2',"],
+      ...["hall", "client-web"].map(service => [`${service}/src/http-handlers.ts`, "const app = express.Router();", `
+        const app = express.Router();
+        app.post('/release-test/hold', (req, res) => {
+          res.write('accepted-v2:');
+          req.resume();
+          req.once('end', () => res.end('completed-v2'));
+        });
+      `]),
+    ]) {
+      const file = path.join(project, name), text = await fs.readFile(file, "utf8");
+      assert.ok(text.includes(original), name);
+      await fs.writeFile(file, text.replace(original, next));
+    }
     await publish("v2");
     // This evaluator is imported both by the ordinary game and by hundred-niuniu.
     const hand = path.join(games, "niuniu/hand.ts");

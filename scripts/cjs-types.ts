@@ -8,6 +8,7 @@ export interface CjsCompileOptions {
 export interface CjsManifest {
   modules: string[];
   gameRelease: { version: 2; residentDigest: string; fingerprints: Record<string, string> };
+  serviceReleases?: Record<string, { residentDigest: string; digest: string; modules: string[] }>;
   bytecodeTarget?: {
     node: string;
     v8: string;
@@ -34,6 +35,17 @@ export function isReleaseManifest(value: unknown): value is CjsManifest {
     if (/^game-server\/src\/games\/[^/]+\/index\.(js|jsc)$/.test(file)) {
       if (!Object.hasOwn(gameRelease.fingerprints, file) || !digest(gameRelease.fingerprints[file])) return false;
       entries++;
+    }
+  }
+  const services = (value as CjsManifest).serviceReleases;
+  if (services !== undefined) {
+    if (!services || typeof services !== "object" || Array.isArray(services)) return false;
+    const files = new Set(modules);
+    for (const [entry, scope] of Object.entries(services)) {
+      const prefix = /^(hall|client-web|match)\/src\//.exec(entry)?.[0];
+      if (!prefix || !files.has(entry) || !scope || !digest(scope.digest) || !digest(scope.residentDigest) ||
+        !Array.isArray(scope.modules) || !scope.modules.includes(entry) ||
+        !scope.modules.every(file => files.has(file) && (file.startsWith(prefix) || file.startsWith("shared/")))) return false;
     }
   }
   return entries === Object.keys(gameRelease.fingerprints).length && new Set(modules).size === modules.length;
