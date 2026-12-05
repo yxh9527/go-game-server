@@ -7,7 +7,7 @@ import type {
   UserCenterSource,
   UserCenterQuery,
   TournamentDisplayState,
-} from "../../shared/user-center-types";
+} from "../../shared/types";
 
 test("room projection preserves zero aggregate values and server paging without mutating settled source rows", () => {
   const first: UserCenterRecord = {

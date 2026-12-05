@@ -9,7 +9,7 @@ import type {
   ReplayList,
   ReplayInningPlayer,
   ReplayDetail,
-} from "./holdem-replay-types";
+} from "./types";
 import { OP } from "../game-server/src/games/holdem/op";
 import { evaluate7 } from "../game-server/src/games/holdem/cards";
 import { REPLAY_GAME_STATE } from "../game-server/src/games/holdem/replay-state";

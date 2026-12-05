@@ -12,9 +12,8 @@ import type {
   RoomClosure,
   RoomClosurePayout,
 } from "./types";
-import type { RoomState } from "../../../../shared/types";
+import type { RoomState, FaultRoom } from "../../../../shared/types";
 import type { TableContext } from "../game-types";
-import type { FaultRoom } from "../../../../shared/game-server-routing-types";
 const finiteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 // Cash-table capacity and lifetime policy. The creation clock belongs to the room.

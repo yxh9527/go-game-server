@@ -3,7 +3,7 @@ import type {
   DevelopmentReplayHand,
   ReplayCaptureResult,
   ReplayCaptureSeat,
-} from "../../shared/holdem-replay-store-types";
+} from "../../shared/types";
 const { userInfoOf } = await import("../../game-server/src/core/room/member");
 export {
   formatHoldemReplayList as texasHistoryPayload,

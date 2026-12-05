@@ -10,14 +10,12 @@ import type {
   ReplayQueryResult,
   ReplaySourceRecord,
   AuthorizedReplayRecord,
-} from "./holdem-replay-store-types";
-import type {
   StoredReplayHand,
   ReplayList,
   ReplayDetail,
   ReplayFormatTable,
-} from "./holdem-replay-types";
-import type { HistoryGateway } from "./history-types";
+  HistoryGateway,
+} from "./types";
 import { formatHoldemReplayList, formatHoldemReplayDetail } from "./holdem-replay-format";
 import { queryHistory } from "./history-query";
 

@@ -8,7 +8,7 @@ import type {
   SessionClaimResult,
   SessionFlag,
   SessionRevocation,
-} from "./types/session-store-types";
+} from "../types";
 import { EventEmitter } from "node:events";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
@@ -97,7 +97,7 @@ return redis.error_reply('GAME_SESSION_ACTION')
 
 export function createInMemoryGameSessionBackend(): SessionBackend {
   return {
-    records: new Map<string, import("./types/session-store-types").SessionRecord>(),
+    records: new Map<string, import("../types").SessionRecord>(),
     sequences: new Map<string, number>(),
     tails: new Map<string, Promise<void>>(),
     events: new EventEmitter(),

@@ -4,7 +4,7 @@ import {
   createGameSessionStore,
   createInMemoryGameSessionBackend,
 } from "../../shared/rpc/game-session-store";
-import type { BusRpcService, BusListener } from "../../shared/rpc/types/rpcTypes";
+import type { BusRpcService, BusListener } from "../../shared/types";
 
 const gameSessionBackend = createInMemoryGameSessionBackend();
 

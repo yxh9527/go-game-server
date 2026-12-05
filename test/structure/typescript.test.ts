@@ -1,8 +1,71 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import type { ServiceConfig, GameServerNode } from "../../shared/types";
+import type {
+  ServiceConfig,
+  GameServerNode,
+  LoginProfile,
+  PanelStatistics,
+  PanelStatisticsRecord,
+  PersistedPanelRecord,
+  PlayerNote,
+  HistoryRuntime,
+  NormalizedHistoryQuery,
+  HistoryQueryState,
+  StoredReplayPlayer,
+  ClientReplayPlayer,
+  ReplayDetail,
+  StoredReplayAction,
+  ReplayReadRuntime,
+  ReplayAccount,
+  ReplayQueryRequest,
+  ReplayReadState,
+  ReplayCaptureTable,
+  UserCenterRecord,
+  UserCenterSource,
+  UserCenterQuery,
+  UserCenterMatchRow,
+  NativeHistoryRow,
+  NativeHistoryPlayer,
+  NativeHistoryRecords,
+  NativeHistorySnapshot,
+  NativeHistoryDetail,
+  HistoryDetailIdentity,
+  RoutingRuntime,
+  StoredDirectoryNode,
+  RoomRouteRequest,
+  LotteryTransport,
+  LotteryResponse,
+  LotteryTransportOptions,
+  LotteryEndpointConfig,
+  StorageTransport,
+  StorageMatchDocument,
+  StorageTransportOptions,
+  DataCenterTransport,
+  DataCenterTransportOptions,
+  GatewayLoginFields,
+  GatewayReportRecord,
+  GatewayReportReceipt,
+  DataCenterStore,
+  DataCenterStoreResults,
+  SessionBackend,
+  SessionClaimResult,
+  CashLeaseRecord,
+  ProductionDependencies,
+  BusRedisSet,
+  DevelopmentRpcModules,
+  DevelopmentTournamentExports,
+  TournamentRepository,
+  TournamentChargePlan,
+  TournamentChargeReceipt,
+  TournamentPaymentAuthority,
+  TournamentDedupState,
+  TournamentBlindLevel,
+  TournamentClock,
+  TournamentClockMatch,
+  TournamentRegistrationRow,
+  SignedTournamentControl,
+} from "../../shared/types";
 import type { GameContext, TableIO } from "../../game-server/src/core/game-types";
-import type { LoginProfile } from "../../shared/rpc/types/rpcTypes";
 import { decodeFrame, encodeFrame } from "../../game-server/src/codec";
 import { isWireObject } from "../../shared/wire-value";
 import * as cards from "../../game-server/src/games/holdem/cards";
@@ -96,40 +159,10 @@ import type {
   PanelServiceRecord,
 } from "../../game-server/src/core/history/player-panel-types";
 import * as sharedPanel from "../../shared/player-panel";
-import type {
-  PanelStatistics,
-  PanelStatisticsRecord,
-  PersistedPanelRecord,
-  PlayerNote,
-} from "../../shared/player-panel-types";
 import * as developmentPlayerNotes from "../../cache/game-server/player-notes";
 import { queryHistory } from "../../shared/history-query";
-import type {
-  HistoryRuntime,
-  NormalizedHistoryQuery,
-  HistoryQueryState,
-} from "../../shared/history-types";
-import type {
-  StoredReplayPlayer,
-  ClientReplayPlayer,
-  ReplayDetail,
-  StoredReplayAction,
-} from "../../shared/holdem-replay-types";
 import { queryHoldemReplay, captureHoldemReplay } from "../../shared/holdem-replay-store";
-import type {
-  ReplayReadRuntime,
-  ReplayAccount,
-  ReplayQueryRequest,
-  ReplayReadState,
-  ReplayCaptureTable,
-} from "../../shared/holdem-replay-store-types";
 import { projectUserCenter } from "../../shared/user-center";
-import type {
-  UserCenterRecord,
-  UserCenterSource,
-  UserCenterQuery,
-  UserCenterMatchRow,
-} from "../../shared/user-center-types";
 import type {
   HallCenterFilter,
   HallCenterGateway,
@@ -141,17 +174,7 @@ import type {
   ReportResult,
   ReportGateway,
 } from "../../game-server/src/core/history/user-center-report-types";
-import type {
-  NativeHistoryRow,
-  NativeHistoryPlayer,
-  NativeHistoryRecords,
-  NativeHistorySnapshot,
-} from "../../shared/native-history-types";
 import { nativeHistorySnapshot } from "../../shared/native-history-snapshot";
-import type {
-  NativeHistoryDetail,
-  HistoryDetailIdentity,
-} from "../../shared/game-history-detail-types";
 import * as developmentPanelRecords from "../../cache/game-server/player-panel";
 import type {
   HoldemTable,
@@ -258,11 +281,6 @@ import baccaratWrappedGame from "../../game-server/src/games/baccarat/index";
 import dragonTigerWrappedGame from "../../game-server/src/games/dragon-tiger/index";
 import * as developmentHundredHistory from "../../cache/game-server/hundred-history";
 import type {
-  RoutingRuntime,
-  StoredDirectoryNode,
-  RoomRouteRequest,
-} from "../../shared/game-server-routing-types";
-import type {
   BairenTable,
   BairenRules,
   BairenRequest,
@@ -360,42 +378,11 @@ import type {
   DevelopmentScratchResident,
   DevelopmentScratchOptions,
 } from "../../cache/game-server/scratch-ticket-types";
-import type {
-  LotteryTransport,
-  LotteryResponse,
-  LotteryTransportOptions,
-  LotteryEndpointConfig,
-} from "../../shared/rpc/types/lottery-transport-types";
-import type {
-  StorageTransport,
-  StorageMatchDocument,
-  StorageTransportOptions,
-} from "../../shared/rpc/types/storage-transport-types";
 import { CommonRpcProd as TypedCommonRpcProd } from "../../shared/rpc/implementations/prod/commonRpcProd";
-import type {
-  DataCenterTransport,
-  DataCenterTransportOptions,
-} from "../../shared/rpc/types/data-center-transport-types";
-import type {
-  GatewayLoginFields,
-  GatewayReportRecord,
-  GatewayReportReceipt,
-} from "../../shared/rpc/types/gateway-prod-types";
 import { GatewayRpcProd as TypedGatewayRpcProd } from "../../shared/rpc/implementations/prod/gatewayRpcProd";
-import type {
-  DataCenterStore,
-  DataCenterStoreResults,
-} from "../../shared/rpc/types/data-center-store-types";
 import { LobbyRpcProd as TypedLobbyRpcProd } from "../../shared/rpc/implementations/prod/lobbyRpcProd";
 import { BusRpcProd as TypedBusRpcProd } from "../../shared/rpc/implementations/prod/busRpcProd";
-import type {
-  SessionBackend,
-  SessionClaimResult,
-  CashLeaseRecord,
-} from "../../shared/rpc/types/session-store-types";
-import type { ProductionDependencies, BusRedisSet } from "../../shared/rpc/types/bus-prod-types";
 import { RpcAdapter as TypedRpcAdapter } from "../../shared/rpc/adapters/rpcAdapter";
-import type { DevelopmentRpcModules } from "../../shared/rpc/types/rpc-adapter-types";
 import * as actualDevelopmentBus from "../../cache/rpc/busRpcDev";
 import * as actualDevelopmentCommon from "../../cache/rpc/commonRpcDev";
 import * as actualDevelopmentGateway from "../../cache/rpc/gatewayRpcDev";
@@ -408,17 +395,7 @@ import type {
   DevelopmentRoom,
 } from "../../cache/rpc/store-types";
 import type { DevelopmentTournamentMemory } from "../../cache/match/store-types";
-import type {
-  DevelopmentTournamentExports,
-  TournamentRepository,
-} from "../../shared/rpc/types/tournament-store-types";
 import * as actualDevelopmentTournamentStore from "../../cache/match/store";
-import type {
-  TournamentChargePlan,
-  TournamentChargeReceipt,
-  TournamentPaymentAuthority,
-} from "../../shared/tournament-payment-types";
-import type { TournamentDedupState } from "../../shared/tournament-dedup-types";
 import { createMatchPayments as typedMatchPayments } from "../../match/src/payments";
 import type {
   TournamentTablesService,
@@ -428,17 +405,10 @@ import type {
   TournamentClockSnapshot,
 } from "../../match/src/types";
 import { createTournamentTables as typedTournamentTables } from "../../match/src/tables";
-import type {
-  TournamentBlindLevel,
-  TournamentClock,
-  TournamentClockMatch,
-  TournamentRegistrationRow,
-} from "../../shared/tournament-blinds-types";
 import {
   requestControl as typedRequestControl,
   verifyControl as typedVerifyControl,
 } from "../../shared/tournament-control";
-import type { SignedTournamentControl } from "../../shared/tournament-control-types";
 import type {
   DevelopmentPaymentPlan,
   DevelopmentPaymentResult,
@@ -2182,7 +2152,7 @@ test("production common facade matches actual finance/cash/ticket contracts whil
   const cash: CashCommon = common,
     finance: FinanceRpc = common,
     tickets: ScratchRpcGateway = common;
-  const legacy: import("../../shared/rpc/types/rpcTypes").CommonRpcService = common;
+  const legacy: import("../../shared/types").CommonRpcService = common;
   const verify = (
     transport: StorageTransport,
     document: StorageMatchDocument,
@@ -2218,7 +2188,7 @@ test("production common facade matches actual finance/cash/ticket contracts whil
 });
 
 test("data-center transport and gateway constrain actual auth/report capabilities while raw metadata remains unknown", () => {
-  const gateway: import("../../shared/rpc/types/rpcTypes").GatewayRpcService =
+  const gateway: import("../../shared/types").GatewayRpcService =
     new TypedGatewayRpcProd();
   const history: import("../../game-server/src/core/scratch/types").ScratchHistoryGateway =
     new TypedGatewayRpcProd();
@@ -2248,7 +2218,7 @@ test("data-center transport and gateway constrain actual auth/report capabilitie
 });
 
 test("production lobby and repository expose finite operations and preserve transaction result types", () => {
-  const lobby: import("../../shared/rpc/types/rpcTypes").LobbyRpcService =
+  const lobby: import("../../shared/types").LobbyRpcService =
     new TypedLobbyRpcProd();
   const verify = (store: DataCenterStore, results: DataCenterStoreResults): void => {
     // @ts-expect-error Arbitrary SQL/operation names are not repository capabilities.
@@ -2280,7 +2250,7 @@ test("production bus and session state constrain subscription, original lease ow
     deps: ProductionDependencies,
     set: BusRedisSet,
   ): void => {
-    const contract: import("../../shared/rpc/types/rpcTypes").BusRpcService = bus;
+    const contract: import("../../shared/types").BusRpcService = bus;
     // @ts-expect-error Bus callbacks receive the original string payload.
     bus.subscribe("match", (message: number) => {});
     // @ts-expect-error Resident account tails remain promises.
@@ -2309,7 +2279,7 @@ test("RPC adapters preserve service-specific capabilities and development module
   const gateway: DevelopmentRpcModules["gateway"] = actualDevelopmentGateway,
     lobby: DevelopmentRpcModules["lobby"] = actualDevelopmentLobby;
   const verify = (rpc: TypedRpcAdapter): void => {
-    const auth: Promise<import("../../shared/rpc/types/rpcTypes").AuthResult> = rpc
+    const auth: Promise<import("../../shared/types").AuthResult> = rpc
       .getService("gateway")
       .authenticate("token", 42);
     // @ts-expect-error Bus access retains its own service type.

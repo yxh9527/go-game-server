@@ -1,7 +1,7 @@
 import { isIP } from "node:net";
 import { env } from "../env";
 import { prodDeps } from "../implementations/prod/prodDeps";
-import type { BusRedis } from "../types/bus-prod-types";
+import type { BusRedis } from "../../types";
 import type { ChannelOptions, experimental } from "@grpc/grpc-js";
 
 type Endpoint = experimental.Endpoint;

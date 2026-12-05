@@ -8,7 +8,7 @@ import type {
   ReplayCaptureResult,
   ReplayReadRuntime,
   ReplaySourceRecord,
-} from "../../shared/holdem-replay-store-types";
+} from "../../shared/types";
 
 function fixture() {
   const table: ReplayCaptureTable = {

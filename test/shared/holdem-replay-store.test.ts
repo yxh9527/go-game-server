@@ -1,5 +1,4 @@
-import type { GameRuntime } from "../../shared/types";
-import type { ReplayCaptureTable } from "../../shared/holdem-replay-store-types";
+import type { GameRuntime, ReplayCaptureTable } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { captureHoldemReplay, queryHoldemReplay } from "../../shared/holdem-replay-store";

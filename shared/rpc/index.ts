@@ -51,4 +51,20 @@ export async function closeRpc() {
 
 export { env, loadEnv, RpcAdapter };
 export { loadServiceConfig } from "./env";
-export * from "./types/rpcTypes";
+export const ModuleType = {
+  gateway: "gateway",
+  common: "common",
+  lobby: "lobby",
+  bus: "bus",
+} as const;
+export type {
+  AuthResult,
+  LoginProfile,
+  GatewayRpcService,
+  CommonRpcService,
+  LobbyRpcService,
+  BusListener,
+  BusRpcService,
+  RpcResult,
+  ModuleTypeName,
+} from "../types";

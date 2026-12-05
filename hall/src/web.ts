@@ -1,5 +1,4 @@
-import type { ServiceConfig } from "../../shared/types";
-import type { RoomRouteRequest } from "../../shared/game-server-routing-types";
+import type { ServiceConfig, RoomRouteRequest } from "../../shared/types";
 import type { Application, NextFunction } from "express";
 import type {
   HallWebRuntime,

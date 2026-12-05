@@ -1,6 +1,5 @@
 import { createDataCenterStore } from "./dataCenterStore";
-import type { LobbyRpcService } from "../../types/rpcTypes";
-import type { StoreRowInput } from "../../types/data-center-store-types";
+import type { LobbyRpcService, StoreRowInput } from "../../../types";
 
 export class LobbyRpcProd implements LobbyRpcService {
   declare store: ReturnType<typeof createDataCenterStore>;

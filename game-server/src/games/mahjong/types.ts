@@ -1,4 +1,4 @@
-import type { RoomConfig } from "../../../../shared/types";
+import type { RoomConfig, NativeHistoryRequest } from "../../../../shared/types";
 import type { GameContext, TableContext, GameSend } from "../../core/game-types";
 import type { SeatFundingMember, SeatRoomInfo } from "../../core/seat/types";
 import type { SeatCreationState, RoomStatsTable } from "../../core/room/types";
@@ -6,7 +6,6 @@ import type { roomRules } from "./config";
 import type { HuResult, MahjongMeld, HuContext } from "./hand";
 import type { MahjongTransferDetail } from "./scoring";
 import type { MahjongGame } from "./MahjongGame";
-import type { NativeHistoryRequest } from "../../../../shared/native-history-types";
 import type { FairTable, FairIO } from "../../core/fair/types";
 import type { UserInfo } from "../../core/room/member";
 

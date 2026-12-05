@@ -8,8 +8,8 @@ import type {
   NativeHistoryPlayer,
   NativeHistoryRecord,
   NativeHistoryContext,
-} from "../../../shared/native-history-types";
-import type { NormalizedHistoryQuery } from "../../../shared/history-types";
+  NormalizedHistoryQuery,
+} from "../../../shared/types";
 
 test("native capture clones accepted event and player snapshots while removing original private event fields", () => {
   const table = { roomId: 700000, roomType: 25, currentInning: 1, ante: 100 };

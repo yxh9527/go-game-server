@@ -1,5 +1,4 @@
-import type { GameRuntime, RoomState, PlayerSession } from "../../shared/types";
-import type { UserCenterPlayer } from "../../shared/user-center-types";
+import type { GameRuntime, RoomState, PlayerSession, UserCenterPlayer } from "../../shared/types";
 import { fixtureGameContext } from "../fixtures/game-context";
 import test from "node:test";
 import assert from "node:assert/strict";

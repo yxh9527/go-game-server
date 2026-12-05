@@ -1,4 +1,4 @@
-import type { GameRuntime, ServiceConfig } from "../../shared/types";
+import type { GameRuntime, ServiceConfig, TournamentTermination } from "../../shared/types";
 import type {
   MatchCheckpointContext,
   MatchLifecycleRow,
@@ -22,7 +22,6 @@ import type {
   TournamentTablePlacement,
   TournamentPlacementList,
 } from "./types";
-import type { TournamentTermination } from "../../shared/tournament-projection-types";
 
 export async function createTournamentTables(
   runtime: GameRuntime,

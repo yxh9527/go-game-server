@@ -1,8 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { initializeHandlerRouting } from "../../shared/game-server-routing";
-import type { HandlerRoutingRuntime } from "../../shared/game-server-routing-types";
-import type { GameRuntime, GameServerNode } from "../../shared/types";
+import type { HandlerRoutingRuntime, GameRuntime, GameServerNode } from "../../shared/types";
 
 test("routing initialization preserves the owner cache and topology fence while duplicate agent/game/mode rooms remain rejected", async () => {
   const pins = new Map<number, GameServerNode>(),

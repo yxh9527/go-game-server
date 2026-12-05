@@ -3,10 +3,7 @@ import assert from "node:assert/strict";
 import { createDataCenterStore } from "../../shared/rpc/implementations/prod/dataCenterStore";
 import { createMatchStore } from "../../hall/src/store";
 import { tournamentSnapshot } from "../../shared/tournament-snapshot";
-import type {
-  StorageTransport,
-  StorageMatchWork,
-} from "../../shared/rpc/types/storage-transport-types";
+import type { StorageTransport, StorageMatchWork } from "../../shared/types";
 
 test("production tournament persistence delegates the entire callback transaction to data-center", async () => {
   const calls = [],

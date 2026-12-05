@@ -1,14 +1,14 @@
-import type { RoomConfig } from "../../../../shared/types";
-import type { SeatDisplayMember } from "../../core/room/member";
-import type { RoomStatsTable, SeatCreationState } from "../../core/room/types";
-import type { FairIO, FairTable } from "../../core/fair/types";
 import type {
+  RoomConfig,
   StoredReplayHand,
   ReplayFormatTable,
   ReplayListRequest,
   ReplayList,
   ReplayDetail,
-} from "../../../../shared/holdem-replay-types";
+} from "../../../../shared/types";
+import type { SeatDisplayMember } from "../../core/room/member";
+import type { RoomStatsTable, SeatCreationState } from "../../core/room/types";
+import type { FairIO, FairTable } from "../../core/fair/types";
 import type { PokerRank } from "./cards";
 import type { GameContext, TableContext } from "../../core/game-types";
 import type { SeatRoomInfo } from "../../core/seat/types";

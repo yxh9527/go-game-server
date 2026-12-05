@@ -1,6 +1,6 @@
 import { seedAwards, seedBlinds, seedMatches, seedRates, seedRooms, seedTickets } from "./seed";
 import type { WireObject } from "../../shared/wire-value";
-import type { StoreRowInput } from "../../shared/rpc/types/data-center-store-types";
+import type { StoreRowInput } from "../../shared/types";
 import type {
   DevelopmentRoom,
   DevelopmentRow,

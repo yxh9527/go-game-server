@@ -4,12 +4,13 @@ import type {
   RoomConfig,
   GameServerNode,
   RedisCommands,
+  TournamentClock,
+  HistoryRuntime,
+  UserCenterQuery,
+  UserCenterResult,
 } from "../../shared/types";
 import type { RpcAdapter } from "../../shared/rpc/index";
 import type { RpcWallet } from "../../game-server/src/wallet/types";
-import type { TournamentClock } from "../../shared/tournament-blinds-types";
-import type { HistoryRuntime } from "../../shared/history-types";
-import type { UserCenterQuery, UserCenterResult } from "../../shared/user-center-types";
 import type { Request, Response, RequestHandler } from "express";
 
 // Boot

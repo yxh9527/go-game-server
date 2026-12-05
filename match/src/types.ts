@@ -3,33 +3,27 @@ import type {
   TournamentChargePlan,
   TournamentChargeReceipt,
   TournamentPaymentAuthority,
-} from "../../shared/tournament-payment-types";
-import type {
   ServiceConfig,
   GameRuntime,
   GameServerNode,
   RedisCommands,
   Environment,
-} from "../../shared/types";
-import type {
   TournamentBlindLevel,
   TournamentClock as SharedTournamentClock,
   TournamentRegistrationRow,
   TournamentRegistrationClock,
   TournamentClock,
-} from "../../shared/tournament-blinds-types";
-import type { FinanceGameRoute } from "../../shared/rpc/game-routes";
-import type {
   TournamentEliminationOrder,
   TournamentTermination,
   TournamentAdminActor,
-} from "../../shared/tournament-projection-types";
+  UserCenterSource,
+  RoutingRuntime,
+} from "../../shared/types";
+import type { FinanceGameRoute } from "../../shared/rpc/game-routes";
 import type { MatchSchedule, ScheduleSlot } from "./schedule";
 import type { tournamentSnapshot } from "../../shared/tournament-snapshot";
-import type { UserCenterSource } from "../../shared/user-center-types";
 import type { Application, Request, Response, NextFunction, RequestHandler } from "express";
 import type { TournamentScheduler } from "./scheduler-loop";
-import type { RoutingRuntime } from "../../shared/game-server-routing-types";
 
 // Meta
 export type MatchMetaInput = Readonly<Record<string, unknown>>;
@@ -124,7 +118,7 @@ export interface MatchTemplateRuntime {
 }
 
 // Table service
-export type { TournamentBlindLevel } from "../../shared/tournament-blinds-types";
+export type { TournamentBlindLevel } from "../../shared/types";
 
 export interface TournamentTableRow extends Record<string, unknown> {
   id: number;
@@ -284,7 +278,7 @@ export interface DistributedMatchConfig extends Record<string, unknown> {
   forceShowCard: boolean;
   currency: string;
   name: string;
-  levels: import("../../shared/tournament-blinds-types").TournamentBlindLevel[];
+  levels: import("../../shared/types").TournamentBlindLevel[];
   startedAt: number;
   rebuyLimit: number;
   lateLevel: number;

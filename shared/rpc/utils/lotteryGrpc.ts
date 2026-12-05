@@ -11,7 +11,7 @@ import type {
   LotteryUnaryClient,
   LotteryTransportOptions,
   LotteryTransport,
-} from "../types/lottery-transport-types";
+} from "../../types";
 
 const protoFile = fileURLToPath(new URL("../proto/lottery.proto", import.meta.url));
 const methods = [

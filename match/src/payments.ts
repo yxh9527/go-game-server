@@ -6,7 +6,7 @@ import type {
   TournamentPaymentAuthority,
   TournamentPaymentState,
   TournamentPaymentError,
-} from "../../shared/tournament-payment-types";
+} from "../../shared/types";
 import type {
   MatchRegistrationPaymentContext,
   MatchPaymentEntry,

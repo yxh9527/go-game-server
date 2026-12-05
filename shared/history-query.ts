@@ -11,7 +11,7 @@ import type {
   HistoryQueryState,
   HistoryCache,
   HistoryGateway,
-} from "./history-types";
+} from "./types";
 import { createHash } from "node:crypto";
 
 const kinds: ReadonlySet<string> = new Set([

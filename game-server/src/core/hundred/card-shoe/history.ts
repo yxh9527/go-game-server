@@ -1,6 +1,5 @@
-import type { RoomState } from "../../../../../shared/types";
+import type { RoomState, NativeHistoryContext } from "../../../../../shared/types";
 import type { GameContext } from "../../game-types";
-import type { NativeHistoryContext } from "../../../../../shared/native-history-types";
 import type { CardShoeHistoryDetail } from "./types";
 import type {
   HundredHistoryTable,

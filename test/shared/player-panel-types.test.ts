@@ -6,7 +6,7 @@ import {
   projectPlayerNotes,
   playerPanelWindows,
 } from "../../shared/player-panel";
-import type { PanelStatisticsRecord, PlayerNote } from "../../shared/player-panel-types";
+import type { PanelStatisticsRecord, PlayerNote } from "../../shared/types";
 
 test("incomplete statistics keep observed cash totals but leave behavior and lifetime counters unavailable", () => {
   const now = Date.UTC(2026, 10, 30, 18),

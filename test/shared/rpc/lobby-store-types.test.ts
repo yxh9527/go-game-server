@@ -5,11 +5,9 @@ import { LobbyRpcProd } from "../../../shared/rpc/implementations/prod/lobbyRpcP
 import type {
   DataCenterStoreClient,
   DataCenterStore,
-} from "../../../shared/rpc/types/data-center-store-types";
-import type {
   StorageMatchDocument,
   StorageMatchWork,
-} from "../../../shared/rpc/types/storage-transport-types";
+} from "../../../shared/types";
 
 function fixture() {
   const calls: { operation: string; payload: unknown }[] = [],

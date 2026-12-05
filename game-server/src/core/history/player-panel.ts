@@ -1,4 +1,4 @@
-import type { GameRuntime } from "../../../../shared/types";
+import type { GameRuntime, PlayerNote, PanelResult } from "../../../../shared/types";
 import type {
   PanelSession,
   PanelServiceTable,
@@ -17,7 +17,6 @@ import type {
   MemoryPlayerNotesExports,
   PlayerPanelProjection,
 } from "./player-panel-types";
-import type { PlayerNote, PanelResult } from "../../../../shared/player-panel-types";
 import type { CatalogEntry } from "../../games/catalog-types";
 import { randomInt } from "node:crypto";
 import { userInfoOf } from "../room/member";

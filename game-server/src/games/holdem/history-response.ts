@@ -1,8 +1,4 @@
-import type {
-  ReplayFormatTable,
-  ReplayListRequest,
-  ReplayList,
-} from "../../../../shared/holdem-replay-types";
+import type { ReplayFormatTable, ReplayListRequest, ReplayList } from "../../../../shared/types";
 // Existing empty replay response for environments without a replay provider.
 export function emptyHistoryPayload(
   table: ReplayFormatTable,

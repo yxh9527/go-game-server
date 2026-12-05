@@ -11,7 +11,7 @@ import type {
   DataCenterTransport,
   DataCenterCached,
   DataCenterOpening,
-} from "../types/data-center-transport-types";
+} from "../../types";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const protoDir = path.join(here, "../proto");

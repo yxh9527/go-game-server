@@ -6,7 +6,7 @@ import type {
   ProductionFinanceRequest,
   ProductionFinanceResponse,
   ProductionPaymentOperation,
-} from "../../types/common-prod-types";
+} from "../../../types";
 import type {
   FinanceMethod,
   FinanceRequest,

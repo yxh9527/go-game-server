@@ -25,7 +25,7 @@ npm run build:prod
 
 根 `tsconfig.json` 使用 `**/*.ts` 自动发现自有源码并开启 `strict: true`，排除测试、原版／第三方资源、文档、生成产物及临时文件。`test/tsconfig.json` 继承根配置，递归收录 `test/` 下的 TypeScript；旧测试和夹具保留兼容模式。`npm run typecheck` 和生产构建运行两套检查，新增文件不需要更新清单。
 
-`shared/types.ts` 定义 ServiceConfig、GameServerNode、GameRegistry、GameRuntime、GameTable、GameSession、RoomConfig、FinanceOperation、RoundFinanceState 等。协议边界先做既有运行时校验，再使用类型合同；类型断言不替代鉴权、资金校验或状态确认。
+共享类型统一从 `shared/types.ts` 按需 `import type`，包括服务配置、房间与会话、战绩与回放、玩家面板、比赛及 RPC 合同。下文逐批迁移记录中的共享类型文件名是当时的路径。浏览器和运行时的全局声明仍放在 `.d.ts`；RPC 运行时常量 `ModuleType` 仍由 `shared/rpc/index.ts` 导出。协议边界先做既有运行时校验，再使用类型合同；类型断言不替代鉴权、资金校验或状态确认。
 
 类型检查使用 `module: ESNext`、`moduleResolution: Bundler`、`noEmit`、`verbatimModuleSyntax` 和 `erasableSyntaxOnly`。内部 TypeScript 模块导入省略文件后缀；JSON 等资源和直接执行的入口文件名仍保留实际后缀。
 

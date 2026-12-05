@@ -7,7 +7,7 @@ import type {
   DevelopmentHistoryTable,
 } from "../../../cache/game-server/history-types";
 import type { UserCenterReport } from "../../../game-server/src/core/history/user-center-report-types";
-import type { PanelHandRecord } from "../../../shared/player-panel-types";
+import type { PanelHandRecord } from "../../../shared/types";
 
 function fixture() {
   const saved: UserCenterReport = {

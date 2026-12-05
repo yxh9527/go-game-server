@@ -1,4 +1,4 @@
-import type { NativeHistoryAction, NativeHistoryPlayer } from "../../../../shared/native-history-types";
+import type { NativeHistoryAction, NativeHistoryPlayer } from "../../../../shared/types";
 
 /** Golden Flower and Sanguo both display a deal followed by the seat's accepted actions. */
 export function captureThreeCardOperations(players: NativeHistoryPlayer[], events: NativeHistoryAction[]) {

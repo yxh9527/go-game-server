@@ -17,8 +17,8 @@ import type {
   DataCenterMethod,
   DataCenterUnaryClient,
   DataCenterUnaryMethod,
-} from "../../../shared/rpc/types/data-center-transport-types";
-import type { GatewayReportRecord } from "../../../shared/rpc/types/gateway-prod-types";
+  GatewayReportRecord,
+} from "../../../shared/types";
 
 test("all thirteen data-center methods preserve raw responses, client binding, deadlines and original error classification", async (t) => {
   t.mock.method(Date, "now", () => 1800000000000);

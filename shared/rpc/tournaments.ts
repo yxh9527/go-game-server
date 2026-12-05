@@ -1,10 +1,6 @@
-import type { GameRuntime } from "../types";
+import type { GameRuntime, TournamentRepository, DevelopmentTournamentExports } from "../types";
 import { createDataCenterStore } from "./implementations/prod/dataCenterStore";
 import { createRequire } from "node:module";
-import type {
-  TournamentRepository,
-  DevelopmentTournamentExports,
-} from "./types/tournament-store-types";
 const require = createRequire(import.meta.url);
 
 // Tournament-specific persistence remains behind the unified RPC boundary.

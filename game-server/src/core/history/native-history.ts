@@ -1,7 +1,15 @@
 import type {
-  NativeCaptureHand, NativeCaptureTable, NativeHistoryAction, NativeHistoryContext, NativeHistoryPlayer,
-  NativeHistoryRecord, NativeHistoryRequest, NativeHistoryRow, NativeHistorySnapshot, NativePublicResult,
-} from "../../../../shared/native-history-types";
+  NativeCaptureHand,
+  NativeCaptureTable,
+  NativeHistoryAction,
+  NativeHistoryContext,
+  NativeHistoryPlayer,
+  NativeHistoryRecord,
+  NativeHistoryRequest,
+  NativeHistoryRow,
+  NativeHistorySnapshot,
+  NativePublicResult,
+} from "../../../../shared/types";
 import { nativeHistorySnapshot } from "../../../../shared/native-history-snapshot";
 import { gameHistoryRecords, type HistoryReadOptions } from "./records";
 

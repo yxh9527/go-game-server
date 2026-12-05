@@ -5,7 +5,7 @@ import type {
   PanelStatistics,
   PanelStatisticsRecord,
   PlayerNote,
-} from "../../../../shared/player-panel-types";
+} from "../../../../shared/types";
 import type { RoomPerson, RoomStatsHand, RoomPlayerStats } from "../room/types";
 
 export type {
@@ -14,7 +14,7 @@ export type {
   PanelHandRecord,
   PokerPanelRow,
   PanelEnd,
-} from "../../../../shared/player-panel-types";
+} from "../../../../shared/types";
 
 
 

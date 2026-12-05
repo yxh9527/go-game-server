@@ -1,5 +1,4 @@
-import type { GameRuntime } from "../../shared/types";
-import type { UserCenterQuery } from "../../shared/user-center-types";
+import type { GameRuntime, UserCenterQuery } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { userCenterQuery, userCenterResponse, userCenterProfileResponse } from "../../hall/src/user-center";

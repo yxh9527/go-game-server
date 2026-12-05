@@ -4,11 +4,9 @@ import type {
   RoomState,
   PlayerSession,
   ServiceConfig,
-} from "../../../../shared/types";
-import type {
   TournamentBlindConfig,
   TournamentClock,
-} from "../../../../shared/tournament-blinds-types";
+} from "../../../../shared/types";
 
 export interface TournamentGameConfig extends TournamentBlindConfig {
   initPoint: number;

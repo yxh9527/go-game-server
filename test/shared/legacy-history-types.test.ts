@@ -5,8 +5,8 @@ import { nativeHistoryDetail, queryGameHistoryDetail } from "../../shared/game-h
 import type {
   NativeHistoryPlayer,
   NativeHistorySnapshot,
-} from "../../shared/native-history-types";
-import type { ReplayReadRuntime } from "../../shared/holdem-replay-store-types";
+  ReplayReadRuntime,
+} from "../../shared/types";
 
 test("legacy masking traverses nested arrays while preserving owner holes and the original stored log", () => {
   const peer: NativeHistoryPlayer = {

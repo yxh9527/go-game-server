@@ -29,12 +29,7 @@ import type {
   ControlIdentity,
   ControlEntry,
 } from "./types";
-import type { RoomState } from "../../shared/types";
-import type {
-  SessionClaimResult,
-  SessionFlag,
-} from "../../shared/rpc/types/session-store-types";
-import type { GameRuntime } from "../../shared/types";
+import type { RoomState, SessionClaimResult, SessionFlag, GameRuntime } from "../../shared/types";
 import { createHash, randomUUID } from "node:crypto";
 import { seatFundingOf } from "./core/seat/funding-policy";
 import { currentWagerWindow, markReceivedWager } from "./core/hundred/wager-window";

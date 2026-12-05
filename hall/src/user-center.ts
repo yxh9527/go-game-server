@@ -9,8 +9,7 @@ import type {
   HallCenterProfileResponse,
   HallPoolRuntime,
 } from "./types";
-import type { HistoryKind } from "../../shared/history-types";
-import type { UserCenterSource } from "../../shared/user-center-types";
+import type { HistoryKind, UserCenterSource } from "../../shared/types";
 import { requestRoomPool } from "./room-pool";
 import { projectUserCenter } from "../../shared/user-center";
 import { userInfoOf } from "../../game-server/src/core/room/member";

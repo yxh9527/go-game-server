@@ -1,5 +1,5 @@
-import type { HistoryKind } from "./history-types";
 import type {
+  HistoryKind,
   UserCenterRecord,
   UserCenterQuery,
   UserCenterPlayer,
@@ -10,7 +10,7 @@ import type {
   UserCenterResult,
   UserCenterResultFor,
   UserCenterLog,
-} from "./user-center-types";
+} from "./types";
 export const TABLE_ROOM_TYPES = new Set([19, 20, 21, 24, 25, 26, 27, 28, 30, 31, 32]);
 const names: Readonly<Partial<Record<number, string>>> = {
   19: "dzpk",

@@ -1,4 +1,11 @@
-import type { GameRuntime } from "../../shared/types";
+import type {
+  GameRuntime,
+  TournamentTermination,
+  UserCenterSource,
+  UserCenterMatchRow,
+  TournamentDisplayState,
+  UserCenterQuery,
+} from "../../shared/types";
 import type {
   MatchOrchestrationRepository,
   MatchOrchestrationRow,
@@ -28,13 +35,6 @@ import type {
   MatchHistoryInput,
   MatchLifecycleError,
 } from "./types";
-import type { TournamentTermination } from "../../shared/tournament-projection-types";
-import type {
-  UserCenterSource,
-  UserCenterMatchRow,
-  TournamentDisplayState,
-  UserCenterQuery,
-} from "../../shared/user-center-types";
 
 export async function createTournaments(
   rawRuntime: GameRuntime,
@@ -93,7 +93,7 @@ export async function createTournaments(
     (runtime.rpc?.common?.matchPayment
       ? createMatchPayments(
           runtime.rpc
-            .common as import("../../shared/tournament-payment-types").TournamentPaymentAuthority,
+            .common as import("../../shared/types").TournamentPaymentAuthority,
         )
       : undefined);
   const now = () => (runtime.clock ? runtime.clock() : Date.now());

@@ -1,11 +1,11 @@
-import type { ReplayReadRuntime } from "./holdem-replay-store-types";
 import type {
+  ReplayReadRuntime,
   HistoryDetailIdentity,
   GameHistoryAccount,
   GameHistoryRequest,
   NativeHistoryDetail,
-} from "./game-history-detail-types";
-import type { ReplayDetail } from "./holdem-replay-types";
+  ReplayDetail,
+} from "./types";
 import { queryHistory } from "./history-query";
 import { queryHoldemReplay } from "./holdem-replay-store";
 import { nativeHistorySnapshot } from "./native-history-snapshot";

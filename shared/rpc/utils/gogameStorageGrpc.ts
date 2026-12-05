@@ -13,7 +13,7 @@ import type {
   StorageTransport,
   StorageCached,
   StorageOpening,
-} from "../types/storage-transport-types";
+} from "../../types";
 
 const protoFile = fileURLToPath(new URL("../proto/gogame.proto", import.meta.url));
 const fail = (message: string, status = 503) => Object.assign(new Error(message), { status });

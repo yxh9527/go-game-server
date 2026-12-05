@@ -1,11 +1,12 @@
-import type { UserCenterRecord, UserCenterDetail } from "../../../../shared/user-center-types";
 import type {
+  UserCenterRecord,
+  UserCenterDetail,
   ReplayCaptureTable,
   ReplayCaptureHand,
   ReplayCaptureSeat,
   ReplayCaptureResult,
-} from "../../../../shared/holdem-replay-store-types";
-import type { StoredReplayAction } from "../../../../shared/holdem-replay-types";
+  StoredReplayAction,
+} from "../../../../shared/types";
 import type { RoomStats } from "../room/types";
 
 export interface ReportSession {

@@ -10,11 +10,7 @@ import {
 } from "../../../shared/rpc/utils/lotteryGrpc";
 import { env, loadEnv } from "../../../shared/rpc/env";
 import { CommonRpcProd } from "../../../shared/rpc/implementations/prod/commonRpcProd";
-import type {
-  LotteryMethod,
-  LotteryUnaryClient,
-  LotteryUnaryMethod,
-} from "../../../shared/rpc/types/lottery-transport-types";
+import type { LotteryMethod, LotteryUnaryClient, LotteryUnaryMethod } from "../../../shared/types";
 
 const methods = [
   "Bet",

@@ -1,5 +1,5 @@
-import type { HandlerRoutingRuntime } from "./game-server-routing-types";
 import type {
+  HandlerRoutingRuntime,
   GameRuntime,
   RoomState,
   ServiceConfig,
@@ -7,15 +7,13 @@ import type {
   RoomConfig,
   AgentId,
   RedisCommands,
-} from "./types";
-import type {
   DirectoryOptions,
   StoredDirectoryNode,
   RoutingError,
   RoutingRuntime,
   RoomRouteRequest,
   FaultOptions,
-} from "./game-server-routing-types";
+} from "./types";
 import { createHash, randomUUID } from "node:crypto";
 
 export const POOLED_ROOM_TYPES = Object.freeze([19, 24, 25, 26, 27, 28, 30, 31, 32]);

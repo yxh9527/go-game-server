@@ -9,12 +9,12 @@ import type {
   GameKind,
   GameServerNode,
   RoomState,
+  FaultRoom,
+  LeaseSession,
 } from "../../shared/types";
 import type { RpcAdapter } from "../../shared/rpc/index";
 import type { RpcWallet, WalletSession, AuthorityCapabilities } from "./wallet/types";
 import type { ResidentTickState } from "../../shared/resident-tick";
-import type { FaultRoom } from "../../shared/game-server-routing-types";
-import type { LeaseSession } from "../../shared/rpc/types/session-store-types";
 import type { CatalogGame } from "./games/catalog-types";
 import type { GameContext, TableIO } from "./core/game-types";
 import type { HundredSubscriptionRequest } from "./core/hundred/types";

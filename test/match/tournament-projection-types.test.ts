@@ -15,7 +15,7 @@ import type {
   TournamentProjectionState,
   TournamentAdminRuntime,
   TournamentAdminRequest,
-} from "../../shared/tournament-projection-types";
+} from "../../shared/types";
 import { tournamentSnapshot } from "../../shared/tournament-snapshot";
 import { adminMatch } from "../../match/src/admin-match";
 import { createAdminScope } from "../../match/src/admin-scope";

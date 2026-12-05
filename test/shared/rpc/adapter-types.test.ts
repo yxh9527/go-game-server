@@ -8,7 +8,7 @@ import { BusRpcProd } from "../../../shared/rpc/implementations/prod/busRpcProd"
 import { BusRpcDev } from "../../../cache/rpc/busRpcDev";
 import { Redis } from "ioredis";
 import { temporaryRedis } from "../../fixtures/temporary-redis";
-import type { ModuleTypeName } from "../../../shared/rpc/types/rpcTypes";
+import type { ModuleTypeName } from "../../../shared/types";
 
 test("both RPC modes select the original service objects and unknown names retain their original rejection", async () => {
   const previous = env.config;

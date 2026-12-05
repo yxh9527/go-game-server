@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { queryHistory } from "../../shared/history-query";
-import type { HistoryRuntime, NormalizedHistoryQuery } from "../../shared/history-types";
+import type { HistoryRuntime, NormalizedHistoryQuery } from "../../shared/types";
 
 const query = {
   kind: "hands" as const,

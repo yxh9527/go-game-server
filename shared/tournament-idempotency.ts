@@ -1,10 +1,10 @@
-import type { GameRuntime } from "./types";
-import { createHash } from "node:crypto";
 import type {
+  GameRuntime,
   TournamentRequestPayload,
   TournamentDedupRuntime,
   TournamentDedupEntry,
-} from "./tournament-dedup-types";
+} from "./types";
+import { createHash } from "node:crypto";
 
 export const TOURNAMENT_DEDUP_TTL_MS = 60 * 60 * 1000;
 export const TOURNAMENT_DEDUP_SWEEP_MS = 60 * 1000;

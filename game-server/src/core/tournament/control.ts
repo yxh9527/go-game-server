@@ -17,8 +17,12 @@ import type {
   TournamentDevIoOf,
   TournamentGameError,
 } from "./types";
-import type { TournamentClockMatch } from "../../../../shared/tournament-blinds-types";
-import type { GameRuntime, RoomState, PlayerSession } from "../../../../shared/types";
+import type {
+  TournamentClockMatch,
+  GameRuntime,
+  RoomState,
+  PlayerSession,
+} from "../../../../shared/types";
 import { randomUUID } from "node:crypto";
 
 export async function createTournamentControl(

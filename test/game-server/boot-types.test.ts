@@ -19,7 +19,7 @@ import type {
   GameBootHandler,
   GameHandlerExports,
 } from "../../game-server/src/types";
-import type { FaultOptions } from "../../shared/game-server-routing-types";
+import type { FaultOptions } from "../../shared/types";
 import type { acquireGameServerLease } from "../../shared/game-server-routing";
 
 const deferred = () => {

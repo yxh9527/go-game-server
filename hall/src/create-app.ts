@@ -11,8 +11,7 @@ import type {
   HallPoolRoom,
   HallWebRuntime,
 } from "./types";
-import type { RoomRouteRequest } from "../../shared/game-server-routing-types";
-import type { GameRuntime } from "../../shared/types";
+import type { RoomRouteRequest, GameRuntime } from "../../shared/types";
 import express from "express";
 
 export async function createApp(rawRuntime: GameRuntime) {

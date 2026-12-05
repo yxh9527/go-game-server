@@ -10,9 +10,9 @@ import type {
   TournamentPaymentAuthority,
   TournamentPaymentOperation,
   TournamentPaymentPlan,
-} from "../../shared/tournament-payment-types";
-import type { TournamentDedupState } from "../../shared/tournament-dedup-types";
-import type { GameRuntime } from "../../shared/types";
+  TournamentDedupState,
+  GameRuntime,
+} from "../../shared/types";
 import { createTournamentIdempotency, TOURNAMENT_DEDUP_TTL_MS } from "../../shared/tournament-idempotency";
 
 for (const [operation, status, field] of [

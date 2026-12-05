@@ -3,7 +3,7 @@ import type {
   TournamentProjectionRow,
   TournamentProjectionState,
   TournamentAdminEntry,
-} from "../../shared/tournament-projection-types";
+} from "../../shared/types";
 import type { MatchManagementContext, MatchManagementActor } from "./types";
 
 // A read-only projection; financial receipts stay in the existing runtime record.

@@ -4,8 +4,7 @@ import { createHmac } from "node:crypto";
 import { WebSocketServer } from "ws";
 import { signControl, verifyControl, requestControl } from "../../shared/tournament-control";
 import { TOURNAMENT_DEDUP_TTL_MS } from "../../shared/tournament-idempotency";
-import type { GameRuntime } from "../../shared/types";
-import type { TournamentDedupState } from "../../shared/tournament-dedup-types";
+import type { GameRuntime, TournamentDedupState } from "../../shared/types";
 import type {
   DevelopmentPaymentLedgerEntry,
   DevelopmentWalletState,

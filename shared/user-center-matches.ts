@@ -4,7 +4,7 @@ import type {
   UserCenterQuery,
   UserCenterMatchRow,
   UserCenterMatchRank,
-} from "./user-center-types";
+} from "./types";
 const asMs = (n: unknown): number =>
   Number(n) > 0 && Number(n) < 100000000000 ? Number(n) * 1000 : Number(n) || 0;
 export function userCenterMatch(

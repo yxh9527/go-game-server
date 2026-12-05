@@ -11,8 +11,8 @@ import type {
   AdapterBus,
   RpcServiceMap,
   DevelopmentRpcModules,
-} from "../types/rpc-adapter-types";
-import type { ModuleTypeName } from "../types/rpcTypes";
+  ModuleTypeName,
+} from "../../types";
 const require = createRequire(import.meta.url);
 
 /**

@@ -1,4 +1,4 @@
-import type { StorageMatchDocument } from "../../shared/rpc/types/storage-transport-types";
+import type { StorageMatchDocument } from "../../shared/types";
 import type { createMemoryStore } from "../rpc/store";
 
 export interface DevelopmentSchedule extends Record<string, unknown> {

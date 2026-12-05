@@ -11,8 +11,8 @@ import type {
   StorageRequest,
   StorageRpcError,
   StorageMatchDocument,
-} from "../../../shared/rpc/types/storage-transport-types";
-import type { LotteryUnaryMethod } from "../../../shared/rpc/types/lottery-transport-types";
+  LotteryUnaryMethod,
+} from "../../../shared/types";
 
 function fixture() {
   const events = new EventEmitter(),

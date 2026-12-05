@@ -1,4 +1,9 @@
-import type { NativeHistoryContext, NativeHistoryRequest, NativeHistoryRecord, NativeHistoryRecords } from "../../../../shared/native-history-types";
+import type {
+  NativeHistoryContext,
+  NativeHistoryRequest,
+  NativeHistoryRecord,
+  NativeHistoryRecords,
+} from "../../../../shared/types";
 import { queryHistory } from "../../../../shared/history-query";
 
 export interface HistoryReadOptions {

@@ -1,7 +1,4 @@
-import type {
-  TournamentAdminKind,
-  TournamentTermination,
-} from "../../shared/tournament-projection-types";
+import type { TournamentAdminKind, TournamentTermination } from "../../shared/types";
 // The caller supplies the authenticated admin scope, never a client-selected
 // actor. Keep access credentials out of durable operational audit records.
 export function terminationRequest(rawScope: unknown, reason: unknown): TournamentTermination {

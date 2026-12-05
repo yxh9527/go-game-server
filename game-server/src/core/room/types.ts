@@ -8,6 +8,7 @@ import type {
   GameRuntime,
   GameServerNode,
   RoomState,
+  PlayerNote,
 } from "../../../../shared/types";
 import type { PartialSeatPayout, RoundSeatPayout, SeatGameSettings, SeatTickTable } from "../seat/types";
 import type { GameTableSeed, TableIO } from "../game-types";
@@ -16,7 +17,6 @@ import type { FinanceRouteIndex } from "../../../../shared/rpc/game-routes";
 import type { PanelSession, PanelServiceTable } from "../history/player-panel-types";
 import type { StoredFairProof, FairPersistence } from "../fair/types";
 import type { CatalogSeatGame, CatalogGame } from "../../games/catalog-types";
-import type { PlayerNote } from "../../../../shared/player-panel-types";
 import type { DepartureSession, DepartureGame, DepartureTable, ControlSocket } from "../../types";
 import type { GameReleaseRounds } from "../../game-release";
 

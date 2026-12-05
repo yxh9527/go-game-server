@@ -5,8 +5,8 @@ import type {
   StoreRowInput,
   DataCenterStore,
   DataCenterStoreClient,
-} from "../../types/data-center-store-types";
-import type { StorageMatchWork } from "../../types/storage-transport-types";
+  StorageMatchWork,
+} from "../../../types";
 
 export function createDataCenterStore(
   getClient: () => Promise<DataCenterStoreClient> = getGogameStorageClient,

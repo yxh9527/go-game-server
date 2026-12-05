@@ -7,8 +7,7 @@ import type {
   DevelopmentRecordResult,
   DevelopmentHistoryProvider,
 } from "./handler-display-types";
-import type { RoomState } from "../../../../shared/types";
-import type { NativeHistoryContext } from "../../../../shared/native-history-types";
+import type { RoomState, NativeHistoryContext } from "../../../../shared/types";
 import { boundRoomGame } from "../../game-release";
 import { gameHistoryRecords } from "./records";
 

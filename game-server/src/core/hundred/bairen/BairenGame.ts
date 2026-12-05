@@ -1,6 +1,10 @@
 import type { GameContext, TableContext } from "../../game-types";
-import type { RoomState, PlayerSession } from "../../../../../shared/types";
-import type { RoomConfig } from "../../../../../shared/types";
+import type {
+  RoomState,
+  PlayerSession,
+  RoomConfig,
+  NativeHistoryContext,
+} from "../../../../../shared/types";
 import type { HundredBet } from "../types";
 import type {
   BairenSettings,
@@ -14,7 +18,6 @@ import type {
   BairenEnginePlayerHost,
   BairenEngineIO,
 } from "./types";
-import type { NativeHistoryContext } from "../../../../../shared/native-history-types";
 import { HundredGame } from "../HundredGame";
 import { SEND, PUSH } from "../../../messages";
 import { configuredHundredRooms } from "../subscriptions";

@@ -13,7 +13,7 @@ import type {
   NotePayload,
   PanelMetric,
   NoteProjection,
-} from "./player-panel-types";
+} from "./types";
 import {
   zjhRecordActions,
   blackjackRecordActions,

@@ -5,7 +5,7 @@ import type {
   TournamentClock,
   TournamentBlindConfig,
   TournamentClockMatch,
-} from "./tournament-blinds-types";
+} from "./types";
 
 export function normalizeTournamentLevels(rawInput: unknown): TournamentBlindLevel[] {
   const input = rawInput as unknown[];
