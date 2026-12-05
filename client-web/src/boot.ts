@@ -1,9 +1,18 @@
+import { once } from "node:events";
+import { createServiceLogger } from "../../shared/logger";
 import http from "node:http";
 import cluster from "node:cluster";
 import { availableParallelism } from "node:os";
 import { initializeImportEx } from "../../shared/install-import-ex";
 import { loadEnv, loadServiceConfig } from "../../shared/rpc/env";
 import type { ClientServiceConfig, ClientShutdownMessage } from "./types";
+
+const { log, close: closeLog } = createServiceLogger("client-web");
+
+async function exit(code: number) {
+  await closeLog();
+  process.exit(code);
+}
 
 function loadConfig(): ClientServiceConfig {
   return loadServiceConfig("client-web");
@@ -28,7 +37,7 @@ function startCluster(count: number) {
   function finish() {
     if (!stopping || Object.keys(cluster.workers!).length) return;
     clearTimeout(shutdownTimer);
-    process.exit(exitCode);
+    void exit(exitCode);
   }
   function shutdown(code = 0) {
     if (stopping) return;
@@ -49,12 +58,12 @@ function startCluster(count: number) {
   function fork(slot: number, failures = 0) {
     const started = Date.now();
     const worker = cluster.fork();
-    console.log(`[client-web] worker starting slot=${slot} pid=${worker.process.pid}`);
+    log.log(`[client-web] worker starting slot=${slot} pid=${worker.process.pid}`);
     worker.on("error", (error) =>
-      console.error(`[client-web] worker pid=${worker.process.pid}`, error.message),
+      log.error(`[client-web] worker pid=${worker.process.pid}`, error.message),
     );
     worker.on("listening", (address) => {
-      console.log(
+      log.log(
         `[client-web] worker ready slot=${slot} pid=${worker.process.pid} port=${address.port}`,
       );
     });
@@ -64,11 +73,11 @@ function startCluster(count: number) {
         return;
       }
       const nextFailures = Date.now() - started > 30000 ? 1 : failures + 1;
-      console.error(
+      log.error(
         `[client-web] worker exited slot=${slot} pid=${worker.process.pid} code=${code} signal=${signal}`,
       );
       if (nextFailures >= 5) {
-        console.error(
+        log.error(
           "[client-web] repeated worker failures; stopping cluster (check port, config and startup errors)",
         );
         shutdown(1);
@@ -91,7 +100,7 @@ function startCluster(count: number) {
     if (message?.type === "client-web:shutdown") shutdown();
   });
   process.on("disconnect", () => shutdown());
-  console.log(
+  log.log(
     `[client-web] primary pid=${process.pid} workers=${count}; all workers share one listening port`,
   );
   for (let slot = 1; slot <= count; slot++) fork(slot);
@@ -99,15 +108,15 @@ function startCluster(count: number) {
 
 async function main(config: ClientServiceConfig) {
   loadEnv(config);
-  const log = console;
   // Load the application after its development environment has been selected.
   const { createClientApp } = await import("./app");
-  const app = createClientApp();
+  const app = createClientApp(log);
 
   const port = config.client_web_port || 4000;
   const host = config.server_ip || "0.0.0.0";
   const server = http.createServer(app);
-  await new Promise<void>((resolve) => server.listen(port, host, resolve));
+  server.listen(port, host);
+  await once(server, "listening");
   log.info(`[client-web] listening http://${host}:${port}`);
   log.info(`[client-web] open http://localhost:${port}/`);
 
@@ -116,11 +125,8 @@ async function main(config: ClientServiceConfig) {
     if (stopping) return;
     stopping = true;
     // Drain active HTTP requests before exit.
-    server.close(() => process.exit(0));
-    setTimeout(() => {
-      server.closeAllConnections();
-      process.exit(0);
-    }, 10000).unref();
+    server.close(() => void exit(0));
+    setTimeout(() => server.closeAllConnections(), 10000).unref();
   };
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
@@ -140,6 +146,6 @@ async function start() {
 }
 
 start().catch((err: unknown) => {
-  console.error(err);
-  process.exit(1);
+  log.error(err);
+  return exit(1);
 });

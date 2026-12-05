@@ -1,5 +1,7 @@
 import type { GameBootRuntime, GameBootHandler, GameBootError } from "./types";
 import type { RoomState } from "../../shared/types";
+import { once } from "node:events";
+import { createServiceLogger } from "../../shared/logger";
 import http from "node:http";
 import { initializeImportEx } from "../../shared/install-import-ex";
 import { closeRpc, env, initRpc, loadServiceConfig } from "../../shared/rpc/index";
@@ -13,6 +15,10 @@ import {
   gameServerSlot,
   logGameServerFault,
 } from "../../shared/game-server-routing";
+import type { ServiceLogSink } from "../../shared/logger";
+
+let logger: ServiceLogSink | undefined;
+let hasGameListener = false;
 
 function loadConfig() {
   return loadServiceConfig("game-server");
@@ -21,7 +27,8 @@ function loadConfig() {
 async function main() {
   initializeImportEx();
   const config = loadConfig();
-  const log = console;
+  logger = createServiceLogger("game-server", config.game_server_instance_id);
+  const { log, fatal, flush, close: closeLog } = logger;
   const rpc = await initRpc(config, log);
   let handlerReady = false;
   if (!env.isDev) validateProductionFinance(config);
@@ -42,8 +49,7 @@ async function main() {
           await lease!.renew(metrics());
           runtime.gameServerDraining = lease!.draining;
         } catch (error) {
-          logGameServerFault(runtime, error, { event: "game-server-lease-failed", fatal: true });
-          process.exit(1);
+          fatalFault(error, "game-server-lease-failed");
         } finally {
           renewing = false;
         }
@@ -81,14 +87,17 @@ async function main() {
       uptime: Math.floor(process.uptime()),
     };
   }
-  process.on("uncaughtException", (error) => {
-    logGameServerFault(runtime, error, { event: "uncaughtException", fatal: true });
-    process.exit(1);
-  });
-  process.on("unhandledRejection", (error) => {
-    logGameServerFault(runtime, error, { event: "unhandledRejection", fatal: true });
-    process.exit(1);
-  });
+  function fatalFault(error: unknown, event: string) {
+    // Closing listeners cannot cancel admitted game actions or in-flight wallet work.
+    // Emit the room diagnostics synchronously and never yield back to that work.
+    try {
+      logGameServerFault({ ...runtime, log: { error: fatal } }, error, { event, fatal: true });
+    } finally {
+      process.exit(1);
+    }
+  }
+  process.on("uncaughtException", (error) => fatalFault(error, "uncaughtException"));
+  process.on("unhandledRejection", (error) => fatalFault(error, "unhandledRejection"));
 
   try {
     runtime.configs = await rpc.lobby.listRooms();
@@ -159,6 +168,7 @@ async function main() {
       }
     },
   });
+  hasGameListener = true;
 
   const tickLoop = (runtime.residentTick ||= { task: null });
   const tickTimer = setInterval(() => {
@@ -176,7 +186,8 @@ async function main() {
   }, 1000);
 
   const port = config.server_port || 11041;
-  await new Promise<void>((resolve) => server.listen(port, host, resolve));
+  server.listen(port, host);
+  await once(server, "listening");
   if (lease) {
     await lease!.renew(metrics());
     runtime.gameServerDraining = lease!.draining;
@@ -186,19 +197,35 @@ async function main() {
   );
 
   const shutdown = async () => {
-    clearInterval(leaseTimer);
+    if (!handlerReady) return;
+    handlerReady = false;
     clearInterval(tickTimer);
     sockets.close();
     server.close();
-    if (lease) await lease.release().catch((error: unknown) => log.error(error));
-    await closeRpc();
+    // Drain while we still own the lease, not after another process can acquire it.
+    if (lease?.isValid()) await flush();
+    clearInterval(leaseTimer);
+    if (lease) await lease.release().catch((error: unknown) => fatal(error));
+    await closeRpc().catch(fail);
+    if (!lease) await closeLog();
     process.exit(0);
   };
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
 }
 
-main().catch((err: unknown) => {
-  console.error(err);
-  process.exit(1);
-});
+async function fail(err: unknown) {
+  // Config/import errors precede instance discovery but still belong in centralized logs.
+  logger ??= createServiceLogger("game-server");
+  try {
+    if (hasGameListener) logger.fatal(err);
+    else {
+      logger.log.error(err);
+      await logger.close();
+    }
+  } finally {
+    process.exit(1);
+  }
+}
+
+main().catch(fail);

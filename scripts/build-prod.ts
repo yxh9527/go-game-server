@@ -14,7 +14,14 @@ import type {
 } from "./cjs-types";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const services = ["hall", "client-web", "game-server", "match"];
+const serviceSources = {
+  hall: "hall/src",
+  "client-web": "client-web/src",
+  "game-server": "game-server/src",
+  match: "match/src",
+  logServer: "logServer",
+};
+const services = Object.keys(serviceSources);
 const excluded = new Set<string>([
   "test",
   "tests",
@@ -87,7 +94,7 @@ export async function buildProduction({
   };
   manifest.serverFormat = "commonjs-async-factory";
   const sourceFiles: string[] = [];
-  for (const directory of [...services.map((service) => service + "/src"), "shared"]) {
+  for (const directory of [...Object.values(serviceSources), "shared"]) {
     for (const name of await fs.readdir(path.join(root, directory), { recursive: true })) {
       const file = directory + "/" + name.replaceAll("\\", "/");
       if (name.endsWith(".ts") && !name.endsWith(".d.ts") && isProductionPath(file))
@@ -122,14 +129,14 @@ export async function buildProduction({
     recordInput(file, javascript);
     return write(compiledName(file), compileBytecode ? compileBytecode(Module.wrap(javascript)) : javascript);
   };
-  async function copy(relativePath: string): Promise<void> {
+  async function copy(relativePath: string, modulesOnly = false): Promise<void> {
     if (!isProductionPath(relativePath)) return;
     const source = path.join(root, relativePath);
     const stat = await fs.lstat(source);
     if (stat.isSymbolicLink())
       throw new Error("Unexpected symlink in production input: " + relativePath);
     if (stat.isDirectory()) {
-      for (const item of await fs.readdir(source)) await copy(relativePath + "/" + item);
+      for (const item of await fs.readdir(source)) await copy(relativePath + "/" + item, modulesOnly);
     } else if (stat.isFile()) {
       if (compilationFiles.has(source) && relativePath.endsWith(".ts")) {
         const imports = new Set<string | null>();
@@ -145,6 +152,7 @@ export async function buildProduction({
         );
         return;
       }
+      if (modulesOnly) return;
       if (bytecode && !relativePath.startsWith("static/") && /\.[cm]?[jt]s$/.test(relativePath))
         throw new Error("Uncompiled server source in JSC package: " + relativePath);
       // Non-module gameplay assets have no import closure; treat them as resident inputs.
@@ -159,8 +167,9 @@ export async function buildProduction({
       manifest.files.push(relativePath);
     }
   }
-  for (const service of services) {
-    await copy(service + "/src");
+  for (const [service, directory] of Object.entries(serviceSources)) {
+    // A workspace-root source tree contributes modules, not its source package.json or tooling.
+    await copy(directory, directory === service);
     const pkg = JSON.parse(
       await fs.readFile(path.join(root, service, "package.json"), "utf8"),
     ) as ProductionPackage;
@@ -195,7 +204,7 @@ export async function buildProduction({
   pkg.dependencies.pm2 = packages[""].dependencies.pm2;
   pkg.type = "commonjs";
   pkg.scripts = {
-    start: "pm2 start ./ecosystem.config.cjs",
+    start: "node ./ecosystem.config.cjs",
     ...Object.fromEntries(services.map((service) => [service, launch("./ecosystem.config.cjs", service)])),
   };
   pkg.workspaces = services;
@@ -233,7 +242,18 @@ export async function buildProduction({
     : "Server modules are compiled to asynchronous CommonJS `.js` files without `.jsc` bytecode.";
   await write(
     "DEPLOY.md",
-    `# Production bundle\n\nInstall dependencies with npm ci --omit=dev (includes the local PM2 CLI). Configure all four services and their credentials in the exported ecosystem.config.cjs before starting PM2. No service config.yaml files are generated.\n\nThe production package declares \`"type": "commonjs"\`. ${moduleFormat} PM2 starts the services at src/boot${extension}. Browser static files and installed third-party dependencies retain their original formats.\n\nStart all configured apps with npm start, check each service's health and logs, then run npx pm2 save. Configure boot recovery using npx pm2 startup and the command it prints. All four applications use fork mode with one instance and PM2 watch disabled; client-web manages its own workers behind one port. The ecosystem configuration sets NODE_ENV=production, GOGAME_ENV=prod and IS_DEV=0. Set GOGAME_GAME_RELEASES to the immutable release directory for compatible updates. Hall and client-web select handlers per request, Match pins competitions through settlement, and game-server switches at competition, spin or round boundaries. Resident changes require a maintenance deployment. See doc/部署文档.md for activation and rollback.\n\nAll production database access is delegated to gogames data-center. Data-center is discovered through the shared Redis registry (go-datacenter by default). Each gRPC channel randomly selects a registered instance and reselects when it disappears. Set data_center_token in ecosystem.config.cjs to match the server. Node services do not require MySQL connection settings. Deploy the matching GogameStorageService protocol, Go implementation and schema changes before enabling these Node adapters. Overlay tests alone do not apply the data-center changes or migrate the database. Authoritative payment integration must be verified separately.\n\nTo start one PM2 application, use npm run hall, npm run game-server (instance 1), npm run match or npm run client-web. scripts/, docker/, test/ and cache/ are intentionally absent. Existing runtime room/ranking state and production Redis caching remain in the service code. The production package disables the development launch profile; online wallet and all cash finance room types are defined centrally. The source repository's doc/部署文档.md describes the outer nginx and full deployment sequence; its templates are distributed separately.\n`,
+    `# Production bundle
+
+Install dependencies with npm ci --omit=dev (includes the local PM2 CLI). Configure the five services and their credentials in the exported ecosystem.config.cjs before starting PM2. No service config.yaml files are generated.
+
+The production package declares \`"type": "commonjs"\`. ${moduleFormat} PM2 starts each service at its workspace's src/boot${extension}. Browser static files and installed third-party dependencies retain their original formats.
+
+Start with npm start. It starts logServer first and waits for the collector before launching the configured business apps. Logs are written to logs/ beside logServer/; give the service write access there. Check each service's health and logs, then run npx pm2 save. Configure boot recovery using npx pm2 startup and the command it prints. Each configured PM2 application uses fork mode with one instance and watch disabled; client-web manages its own workers behind one port. The ecosystem configuration sets NODE_ENV=production, GOGAME_ENV=prod and IS_DEV=0. Set GOGAME_GAME_RELEASES to the immutable release directory for compatible updates. Hall and client-web select handlers per request, Match pins competitions through settlement, and game-server switches at competition, spin or round boundaries. Resident changes require a maintenance deployment. See doc/部署文档.md for activation and rollback.
+
+All production database access is delegated to gogames data-center. Data-center is discovered through the shared Redis registry (go-datacenter by default). Each gRPC channel randomly selects a registered instance and reselects when it disappears. Set data_center_token in ecosystem.config.cjs to match the server. Node services do not require MySQL connection settings. Deploy the matching GogameStorageService protocol, Go implementation and schema changes before enabling these Node adapters. Overlay tests alone do not apply the data-center changes or migrate the database. Authoritative payment integration must be verified separately.
+
+To start one PM2 application, use npm run logServer, npm run hall, npm run game-server (instance 1), npm run match or npm run client-web. Start the collector before business services when launching them individually. scripts/, docker/, test/ and cache/ are intentionally absent. Existing runtime room/ranking state and production Redis caching remain in the service code. The production package disables the development launch profile; online wallet and all cash finance room types are defined centrally. The source repository's doc/部署文档.md describes the outer nginx and full deployment sequence; its templates are distributed separately.
+`,
   );
   manifest.files.sort();
   await fs.writeFile(

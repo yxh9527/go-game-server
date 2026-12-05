@@ -23,6 +23,24 @@ assert.equal(typeof globalThis.importEx, "function");
 const fromBundle = (file: string) => cjs.load(path.join(root, file.replace(/\.ts$/, extension)));
 assert.equal(fs.existsSync(path.join(root, "test")), false);
 assert.equal(fs.existsSync(path.join(root, "cache")), false);
+const { createLogServer } = await fromBundle("logServer/index.ts");
+const collector = createLogServer({ listenHost: "127.0.0.1", port: 0 });
+await collector.start();
+const logLine = JSON.stringify({ level: 50, msg: "production websocket smoke " + "x".repeat(32 * 1024) }) + "\n";
+try {
+  const ws = new WebSocket(`ws://127.0.0.1:${collector.getPort()}/?service=smoke`);
+  const signal = AbortSignal.timeout(3000);
+  await once(ws, "open", { signal });
+  ws.send(logLine);
+  const closed = once(ws, "close", { signal });
+  ws.close();
+  await closed;
+} finally {
+  await collector.stop();
+}
+for (const file of ["main.log", "error.log"]) {
+  assert.ok(fs.readFileSync(path.join(root, "logs", file), "utf8").includes(logLine), file);
+}
 const rpcModule = await fromBundle("shared/rpc/index.ts");
 for (const file of ["shared/rpc/index", "shared/rpc/index.js"]) {
   assert.equal(await globalThis.importEx(pathToFileURL(path.join(root, file)).href), rpcModule);

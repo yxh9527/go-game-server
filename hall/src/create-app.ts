@@ -52,7 +52,7 @@ export async function createApp(rawRuntime: GameRuntime) {
       runtime.env === "prod",
       await createHttpHandlers(...args),
       args,
-      express.json({ limit: "1mb" }),
+      { before: express.json({ limit: "1mb" }), log: rawRuntime.log },
     ),
   );
   app.use((err: unknown, _req: HallHttpRequest, res: HallHttpResponse, _next: NextFunction) => {

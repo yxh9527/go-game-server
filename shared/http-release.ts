@@ -1,6 +1,7 @@
 import express from "express";
 import type { RequestHandler } from "express";
 import { createServiceRelease } from "./service-release";
+import type { Logger } from "./types";
 
 function isHandler(value: unknown): value is RequestHandler {
   return typeof value === "function";
@@ -12,7 +13,7 @@ export function releaseHttpHandler(
   production: boolean,
   base: RequestHandler,
   args: readonly unknown[],
-  before?: RequestHandler,
+  { before, log }: { before?: RequestHandler; log?: Pick<Logger, "warn" | "info"> } = {},
 ): RequestHandler {
   const stack = (handler: RequestHandler) =>
     before ? express.Router().use(before, handler) : handler;
@@ -31,7 +32,7 @@ export function releaseHttpHandler(
     const handler: unknown = await module.createHttpHandlers(...args);
     if (!isHandler(handler)) throw new TypeError(`${entry} did not return an HTTP handler`);
     return stack(handler);
-  });
+  }, { log });
   return (req, res, next) => {
     release.current().then((handler) => handler(req, res, next)).catch(next);
   };

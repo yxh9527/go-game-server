@@ -27,6 +27,7 @@ RUN set -eu; \
 FROM node-base AS builder
 WORKDIR /build
 COPY package.json package-lock.json .npmrc ./
+COPY logServer/package.json ./logServer/package.json
 COPY hall/package.json ./hall/package.json
 COPY match/package.json ./match/package.json
 COPY client-web/package.json ./client-web/package.json
@@ -47,7 +48,7 @@ WORKDIR /Server
 RUN useradd --uid 10001 --user-group --create-home --shell /bin/bash gogame
 ENV PATH="/Server/node_modules/.bin:${PATH}"
 COPY --from=builder --chown=gogame:gogame /build/dist/production/ ./
-RUN npm ci --omit=dev && chown -R gogame:gogame /Server
+RUN npm ci --omit=dev && mkdir -p /Server/logs && chown -R gogame:gogame /Server
 COPY --from=builder /build/dist/docker-tools/ /usr/local/lib/gogame/
 COPY --chmod=755 docker/gogame-tool /usr/local/bin/gogame-tool
 ENV NODE_ENV=production GOGAME_ENV=prod IS_DEV=0 GOGAME_DOCKER=1

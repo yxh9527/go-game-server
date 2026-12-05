@@ -1,5 +1,5 @@
 import type { Application } from "express";
-import type { ServiceConfig } from "../../shared/types";
+import type { Logger, ServiceConfig } from "../../shared/types";
 
 // Service
 export interface ClientServiceConfig extends ServiceConfig {
@@ -7,7 +7,7 @@ export interface ClientServiceConfig extends ServiceConfig {
   client_web_port?: number;
 }
 export interface ClientAppExports {
-  createClientApp(): Application;
+  createClientApp(log?: Logger): Application;
 }
 export type ClientScriptAdapter = (source: string) => string;
 export interface ClientShutdownMessage {

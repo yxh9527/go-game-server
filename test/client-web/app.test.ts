@@ -13,6 +13,31 @@ import { adaptPlayerPanelResponse } from "../../client-web/src/player-panel-resp
 import { adaptRoomUiResponse } from "../../client-web/src/room-ui-response";
 import { adaptHundredCleanupResponse } from "../../client-web/src/hundred-cleanup-response";
 
+import { once } from "node:events";
+import type { AddressInfo } from "node:net";
+
+test("asset errors reach the injected logger without replacing the default HTTP error", async (t) => {
+  const errors: { status?: number }[] = [];
+  const app = createClientApp({ error: (err) => errors.push(err as { status?: number }) });
+  app.set("env", "production");
+  const server = http.createServer(app);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(async () => {
+    const stopped = once(server, "close");
+    server.close();
+    await stopped;
+  });
+  const origin = "http://127.0.0.1:" + (server.address() as AddressInfo).port;
+  const response = await fetch(origin + "/assets/Holdem/native/19/191afff0f.png", {
+    headers: { Range: "bytes=999999999-" },
+  });
+  assert.equal(response.status, 416);
+  assert.match(response.headers.get("content-range") ?? "", /^bytes \*\/\d+$/);
+  assert.match(await response.text(), /<pre>Range Not Satisfiable<\/pre>/);
+  assert.deepEqual(errors.map((error) => error.status), [416]);
+});
+
 test("main script serves the spectator replay fix at both routes without rewriting original static assets", async () => {
   const file = new URL("../../static/client/2.0.1279/assets/main/index.88f4e.js", import.meta.url);
   const original = fs.readFileSync(file, "utf8"),

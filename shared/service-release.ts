@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import type { Logger } from "./types";
 
 type ServiceLoader = (directory: string, entry: string) => Promise<unknown>;
 
@@ -8,8 +9,8 @@ export function createServiceRelease<T>(
   entry: string,
   base: T,
   prepare: (module: unknown) => T | Promise<T>,
-  { directory = process.env.GOGAME_GAME_RELEASES, load = globalThis.loadServiceRelease }:
-    { directory?: string; load?: ServiceLoader } = {},
+  { directory = process.env.GOGAME_GAME_RELEASES, load = globalThis.loadServiceRelease, log = console }:
+    { directory?: string; load?: ServiceLoader; log?: Pick<Logger, "warn" | "info"> } = {},
 ) {
   if (directory && !path.isAbsolute(directory)) throw new Error("GOGAME_GAME_RELEASES must be absolute");
   const marker = directory && load ? path.join(directory, "active") : undefined;
@@ -45,7 +46,7 @@ export function createServiceRelease<T>(
     } catch (error) {
       if (!readFailed && (error as NodeJS.ErrnoException).code !== "ENOENT") {
         readFailed = true;
-        console.warn(`[service-release] ${entry}: cannot read active release`, error);
+        log.warn?.(`[service-release] ${entry}: cannot read active release`, error);
       }
     }
   }
@@ -58,11 +59,11 @@ export function createServiceRelease<T>(
         if (observed !== id) { id = observed; continue; }
         active = { id, value };
         rejected = undefined;
-        console.info(`[service-release] ${entry}: ${id} active`);
+        log.info?.(`[service-release] ${entry}: ${id} active`);
         break;
       } catch (error) {
         rejected = id;
-        console.warn(`[service-release] ${entry}: rejected ${id}; keeping ${active.id}`, error);
+        log.warn?.(`[service-release] ${entry}: rejected ${id}; keeping ${active.id}`, error);
         id = await readId(marker);
       }
     }

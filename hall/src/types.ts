@@ -9,6 +9,7 @@ import type {
   UserCenterQuery,
   UserCenterResult,
 } from "../../shared/types";
+import type { ServiceLogger } from "../../shared/logger";
 import type { RpcAdapter } from "../../shared/rpc/index";
 import type { RpcWallet } from "../../game-server/src/wallet/types";
 import type { Request, Response, RequestHandler } from "express";
@@ -21,7 +22,7 @@ export interface HallBootConfig extends ServiceConfig {
 export interface HallBootRuntime {
   config: HallBootConfig;
   env: Environment;
-  log: Console;
+  log: ServiceLogger;
   rpc: RpcAdapter;
   wallet: RpcWallet;
   matchStore: HallMatchStore;

@@ -1,3 +1,6 @@
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import type WebSocketClient from "ws";
 import path from "node:path";
 import { createRequire } from "node:module";
 import type { CjsManifest } from "./scripts/cjs-types";
@@ -8,9 +11,9 @@ import type {
   Pm2Application,
   Pm2Configuration,
 } from "./docker/deployment-types";
-type ServiceName = DeploymentService;
+type BusinessService = Exclude<DeploymentService, "logServer">;
 
-// 四种服务的唯一默认配置入口；Docker 默认运行四个 game-server 实例。
+// Docker 默认运行一个日志服务和四个 game-server 实例。
 // PM2 reads the .cjs configuration; only source service entries need tsx.
 const root = import.meta.dirname;
 // 生产构建会将此值改为 false，移除 PM2 开发环境入口。
@@ -121,7 +124,7 @@ function gameServers(development: boolean): GameServerNode[] {
 }
 const configuredGameServers = gameServers(false);
 
-const services: Record<ServiceName, ServiceConfig> = {
+const services: Record<BusinessService, ServiceConfig> = {
   hall: {
     // 同机 nginx 可改为 127.0.0.1；跨机器代理需监听可达的内网地址。
     server_ip: "0.0.0.0",
@@ -169,7 +172,7 @@ const services: Record<ServiceName, ServiceConfig> = {
 };
 
 function configuration(
-  service: ServiceName,
+  service: BusinessService,
   development: boolean,
   gameServerNode: GameServerNode | null = null,
 ): ServiceConfig {
@@ -195,24 +198,28 @@ function configuration(
 }
 
 function environment(
-  service: ServiceName,
+  service: DeploymentService,
   development: boolean,
   gameServerNode: GameServerNode | null = null,
 ): Pm2Environment {
-  const selectedNode =
-    gameServerNode && gameServers(development).find((node) => node.id === gameServerNode.id);
-  const config = configuration(service, development, selectedNode);
-  return {
+  const profile: Pm2Environment = {
     NODE_ENV: development ? "development" : "production",
     GOGAME_ENV: development ? "dev" : "prod",
     IS_DEV: development ? "1" : "0",
-    // PM2 将完整配置快照传给对应服务；client-web worker 继承同一快照。
-    GOGAME_SERVICE_CONFIG: JSON.stringify(config),
+  };
+  if (service === "logServer") return profile;
+  const selectedNode =
+    gameServerNode && gameServers(development).find((node) => node.id === gameServerNode.id);
+  return {
+    ...profile,
+    LOG_SERVER_URL: process.env.LOG_SERVER_URL ??
+      `ws://${docker ? "logServer" : "127.0.0.1"}:${process.env.LOG_SERVER_PORT ?? 9703}`,
+    GOGAME_SERVICE_CONFIG: JSON.stringify(configuration(service, development, selectedNode)),
   };
 }
 
 function app(
-  service: ServiceName,
+  service: DeploymentService,
   name: string = service,
   gameServerNode: GameServerNode | null = null,
 ): Pm2Application {
@@ -222,6 +229,7 @@ function app(
     script: path.join(root, service, "src", "boot" + entryExtension),
     interpreter: process.execPath,
     ...(nodeArgs && { node_args: nodeArgs }),
+    ...(service === "logServer" && { wait_ready: true, listen_timeout: 30000 }),
     // client-web owns its own Node cluster; PM2 manages only its primary.
     exec_mode: "fork",
     instances: 1,
@@ -240,8 +248,44 @@ function app(
 }
 
 export const apps: Pm2Configuration["apps"] = [
+  app("logServer"),
   ...configuredGameServers.map((node) => app("game-server", node.id, node)),
   app("match"),
   app("client-web"),
   app("hall"),
 ];
+
+// `npm start` executes this config; PM2 configuration loads and JSC preloads do not.
+if (!developmentEnabled && import.meta.main) void startProduction();
+
+async function startProduction(): Promise<void> {
+  const bundleRequire = createRequire(import.meta.url);
+  const start = [
+    bundleRequire.resolve("pm2/bin/pm2"), "start", path.join(root, "ecosystem.config.cjs"), "--only",
+  ];
+  const [collector, ...consumers] = apps;
+  const startId = randomUUID();
+  execFileSync(process.execPath, [...start, collector!.name, "--update-env"], {
+    cwd: root, stdio: "inherit", env: { ...process.env, GOGAME_LOGSERVER_START_ID: startId },
+  });
+  // PM2 can finish wait_ready on timeout or early exit; another listener is not this collector.
+  const bind = process.env.LOG_SERVER_HOST ?? "127.0.0.1";
+  const host = bind === "0.0.0.0" ? "127.0.0.1" : bind === "::" ? "::1" : bind;
+  const WebSocket: typeof WebSocketClient = bundleRequire("ws");
+  const authority = host.includes(":") ? `[${host}]` : host;
+  const socket = new WebSocket(`ws://${authority}:${process.env.LOG_SERVER_PORT ?? 9703}/ready`);
+  const identity = Promise.withResolvers<string>();
+  socket.once("message", (data) => identity.resolve(String(data)));
+  socket.once("error", identity.reject);
+  socket.once("close", () => identity.reject(new Error("logServer closed before identifying itself")));
+  const timeout = setTimeout(() => identity.reject(new Error("logServer readiness timed out")), 4000);
+  try {
+    if (await identity.promise !== startId) throw new Error("Another logServer answered the readiness check");
+  } finally {
+    clearTimeout(timeout);
+    socket.terminate();
+  }
+  execFileSync(process.execPath, [...start, consumers.map(({ name }) => name).join(",")], {
+    cwd: root, stdio: "inherit",
+  });
+}

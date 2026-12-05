@@ -5,6 +5,8 @@ import type {
   HallMatchPlayerRow,
   HallMatchTableRow,
 } from "./types";
+import { once } from "node:events";
+import { createServiceLogger } from "../../shared/logger";
 import http from "node:http";
 import { initializeImportEx } from "../../shared/install-import-ex";
 import { closeRpc, env, initRpc, loadServiceConfig } from "../../shared/rpc/index";
@@ -13,6 +15,7 @@ import { attachGameProxy } from "./game-proxy";
 import { isGameStaticHost, isHallApiPath, proxyToClientWeb } from "./static-proxy";
 import { createMatchStore, createRoomStore } from "./store";
 
+const { log, close: closeLog } = createServiceLogger("hall");
 const REDIS_CHANNEL_MATCH = "match";
 
 function loadConfig(): HallBootConfig {
@@ -43,7 +46,6 @@ async function loadSnapshot(runtime: HallBootRuntime) {
 async function main() {
   initializeImportEx();
   const config = loadConfig();
-  const log = console;
   const rpc = await initRpc(config, log);
   const matchStore = createMatchStore();
   const roomStore = createRoomStore();
@@ -82,7 +84,8 @@ async function main() {
 
   const port = config.server_port || 11042;
   const host = config.server_ip || "0.0.0.0";
-  await new Promise<void>((resolve) => server.listen(port, host, resolve));
+  server.listen(port, host);
+  await once(server, "listening");
   log.info(`[hall] listening http://${host}:${port} env=${runtime.env}`);
   if (env.isDev) {
     log.info(
@@ -92,14 +95,18 @@ async function main() {
 
   const shutdown = async () => {
     server.close();
-    await closeRpc();
+    await closeRpc().catch(fail);
+    await closeLog();
     process.exit(0);
   };
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
 }
 
-main().catch((err: unknown) => {
-  console.error(err);
+async function fail(err: unknown) {
+  log.error(err);
+  await closeLog();
   process.exit(1);
-});
+}
+
+main().catch(fail);

@@ -20,6 +20,7 @@ export async function exportProduction(
   if ((await fs.readdir(destination)).length)
     throw new Error("Export directory must be empty; existing deployment was not changed");
   const required = [
+    "logServer",
     "hall",
     "match",
     "client-web",
@@ -30,7 +31,7 @@ export async function exportProduction(
   ];
   for (const file of required) await fs.access(path.join(source, file));
   for (const file of await fs.readdir(source)) {
-    if (file === "node_modules") continue;
+    if (file === "node_modules" || file === "logs") continue;
     await fs.cp(path.join(source, file), path.join(destination, file), {
       recursive: true,
       force: false,

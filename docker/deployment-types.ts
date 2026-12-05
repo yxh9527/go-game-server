@@ -1,6 +1,6 @@
 import type { GameServerNode, PublicEndpoints, RedisSettings } from "../shared/types";
 
-export type DeploymentService = "hall" | "match" | "game-server" | "client-web";
+export type DeploymentService = "logServer" | "hall" | "match" | "game-server" | "client-web";
 export interface DeploymentHealthBody {
   code?: unknown;
   data?: { service?: unknown; env?: unknown } | null;
@@ -16,7 +16,7 @@ export interface Pm2Environment extends DeploymentEnvironment {
   NODE_ENV: "development" | "production";
   GOGAME_ENV: "dev" | "prod";
   IS_DEV: "0" | "1";
-  GOGAME_SERVICE_CONFIG: string;
+  LOG_SERVER_URL?: string;
 }
 export interface Pm2Application {
   name: string;
@@ -24,6 +24,8 @@ export interface Pm2Application {
   script: string;
   interpreter: string;
   node_args?: string[];
+  wait_ready?: true;
+  listen_timeout?: number;
   exec_mode: "fork";
   instances: 1;
   watch: false;

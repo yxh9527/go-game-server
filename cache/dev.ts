@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -53,7 +53,7 @@ function ensureLocalHosts(): void {
 
 if (!publicConfig.hall_url || !publicConfig.client_url) ensureLocalHosts();
 
-const children: ReturnType<typeof spawn>[] = [];
+let stopping = false;
 
 function prefix(
   name: string,
@@ -69,29 +69,46 @@ function prefix(
   }
 }
 
-for (const { name, args, color } of processes) {
+function launch(name: string, args: string[], color: string, ipc = false) {
   const child = spawn(process.execPath, args, {
     cwd: root,
-    env: { ...process.env, GOGAME_ENV: "dev", IS_DEV: "1" },
-    stdio: ["ignore", "pipe", "pipe"],
+    env: { ...process.env, GOGAME_ENV: "dev", IS_DEV: "1", ...(ipc && { GOGAME_DEV_COLLECTOR: "1" }) },
+    // The launcher signals the collector only after producers finish; terminal Ctrl-C must not race it.
+    detached: ipc && process.platform !== "win32",
+    stdio: ["ignore", "pipe", "pipe", ...(ipc ? ["ipc" as const] : [])],
   });
-  child.stdout.on("data", (data: unknown) => prefix(name, color, data, process.stdout));
-  child.stderr.on("data", (data: unknown) => prefix(name, color, data, process.stderr));
+  child.stdout!.on("data", (data: unknown) => prefix(name, color, data, process.stdout));
+  child.stderr!.on("data", (data: unknown) => prefix(name, color, data, process.stderr));
   child.on("exit", (code) => {
     process.stdout.write(`[${name}] exit ${code}\n`);
   });
-  children.push(child);
+  return child;
 }
 
-function shutdown(): never {
-  for (const child of children) {
-    try {
-      child.kill();
-    } catch {
-      /* ignore */
-    }
-  }
-  process.exit(0);
+const collector = launch("logServer", ["--import", "tsx", "logServer/src/boot.ts"], "34", true);
+const children: ChildProcess[] = [];
+collector.once("message", (message) => {
+  if (message !== "ready" || stopping) return;
+  for (const { name, args, color } of processes) children.push(launch(name, args, color));
+});
+collector.once("exit", (code) => {
+  if (!stopping && !children.length) process.exitCode = code || 1;
+});
+
+function terminate(child: ChildProcess): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
+  const { promise, resolve } = Promise.withResolvers<void>();
+  child.once("exit", () => resolve());
+  if (child.connected) child.disconnect(); // Cooperative shutdown, including on Windows.
+  else child.kill();
+  return promise;
+}
+
+async function shutdown(): Promise<void> {
+  if (stopping) return;
+  stopping = true;
+  await Promise.all(children.map(terminate));
+  await terminate(collector);
 }
 
 process.on("SIGINT", shutdown);

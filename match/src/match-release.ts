@@ -95,7 +95,7 @@ export async function createMatchDispatch(
         if (typeof Reflect.get(next[group], method) !== "function")
           throw new Error(`Incompatible match release: ${group}.${method}`);
     return next;
-  }, options);
+  }, { ...options, log: runtime.log });
   const { run, view } = createCompetitionDispatch(repo, releases);
   const atMatch = <A extends unknown[], R>(method: (service: Tournaments) => (id: unknown, ...args: A) => Promise<R>) =>
     (id: unknown, ...args: A) => run(id, (business) => method(business.tournaments)(id, ...args));

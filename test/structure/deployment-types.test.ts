@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+import { once } from "node:events";
+import { WebSocketServer } from "ws";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import type { AddressInfo } from "node:net";
@@ -34,6 +36,29 @@ test("deployment contracts constrain service names, PM2 ownership and serialized
   void verify;
   const result: DeploymentCheck = { name: "health", ok: true };
   assert.equal(result.ok, true);
+});
+
+test("collector readiness requires a WebSocket listener, not just a bound HTTP port", async (t) => {
+  const server = http.createServer((_, response) => response.end());
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(async () => {
+    server.close();
+    await once(server, "close");
+  });
+  const port = (server.address() as AddressInfo).port;
+  const probe = async () => {
+    const file = fileURLToPath(new URL("../../docker/healthcheck.ts", import.meta.url));
+    const child = spawn(process.execPath, [file, "logServer"], {
+      env: { ...process.env, LOG_SERVER_PORT: String(port) },
+    });
+    const [code] = await once(child, "close");
+    return code;
+  };
+  assert.equal(await probe(), 1);
+  const collector = new WebSocketServer({ server });
+  t.after(() => collector.close());
+  assert.equal(await probe(), 0);
 });
 
 test("real health CLI checks all four service responses and rejects stale, malformed and unadapted responses", async (t) => {

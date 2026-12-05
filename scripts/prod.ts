@@ -4,11 +4,11 @@ import { fileURLToPath } from "node:url";
 
 const filename = fileURLToPath(import.meta.url);
 const root = path.resolve(path.dirname(filename), "..");
-const services = new Set<string>(["hall", "game-server", "match", "client-web"]);
+const services = ["hall", "game-server", "match", "client-web", "logServer"];
 const [service, ...args] = process.argv.slice(2);
-if (!services.has(service!))
+if (!service || !services.includes(service))
   throw new Error(
-    `Usage: node ${path.relative(root, filename)} hall|game-server|match|client-web [--config path]`,
+    `Usage: node ${path.relative(root, filename)} ${services.join("|")} [--config path]`,
   );
 const entry = path.join(root, service!, "src", "boot.ts");
 const child = spawn(process.execPath, ["--import", "tsx", entry, ...args], {

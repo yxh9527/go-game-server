@@ -1,10 +1,10 @@
-# Docker Compose 部署：四个 Node 服务，集中配置，无需 .env
+# Docker Compose 部署：日志收集与四类业务服务
 
 第一次部署可以按 [线上 Docker 配置 Demo](线上Docker配置Demo.md) 配置镜像、端口、网关和生产凭证。
 
-多实例配置、公开 WS 入口、Redis 租约和首次切换流程见 [game-server 多实例](game-server多实例.md)。当前四类服务共七个容器，四个 game-server 容器各运行一个游戏进程。
+默认共八个容器：一个 logServer、hall、match、client-web 和四个 game-server。多实例配置、公开 WS 入口、Redis 租约和首次切换流程见 [game-server 多实例](game-server多实例.md)。
 
-本项目部署 hall、match、client-web 和四个 game-server 实例。nginx、域名和证书由第三方平台维护。容器内使用 pm2-runtime，服务端运行编译后的 CJS。client-web 自动多进程，共用 4000。
+nginx、域名和证书由第三方平台维护。容器内使用 pm2-runtime，服务端运行编译后的 CJS。client-web 自动多进程，共用 4000。logServer 不需要业务配置和凭证。
 
 Docker 默认始终使用线上模式：NODE_ENV=production、GOGAME_ENV=prod、IS_DEV=0，生产配置的钱包模式为 online。镜像标签统一为 gogame-node:production，不使用开发内存钱包或 local 模式。
 
@@ -32,6 +32,7 @@ hall → game-server-1～4:11045（WS）、match:11040（HTTP）
 match → 全场协调，不同比赛桌分配到 game-server-1～4:11045（WS）
 web-api → Docker 主机内网:11040 → match:11040
 Node → 既有 data-center、lottery、Redis
+业务进程 → ws://logServer:9703（仅 Compose 网络，不发布宿主机端口）
 ```
 
 默认端口写在 Compose 各服务 ports，例如 `0.0.0.0:11042:11042`。第一个地址是宿主机绑定网卡，中间是宿主机端口，最后是容器内部端口。可将 0.0.0.0 改为平台可达的内网网卡，或修改宿主机端口避免占用。不要随意改最后的内部端口，否则需同步服务配置、内部连接和健康检查。
@@ -40,9 +41,10 @@ Node → 既有 data-center、lottery、Redis
 
 ## 2. 实际挂载目录
 
-compose.yaml 的 x-node.volumes 已配置七项挂载，四个服务共同继承，默认：
+compose.yaml 的 x-node.volumes 为业务容器配置了以下只读挂载：
 
 ```text
+/opt/gogame/production/logServer           → /Server/logServer
 /opt/gogame/production/hall                 → /Server/hall
 /opt/gogame/production/match                → /Server/match
 /opt/gogame/production/client-web           → /Server/client-web
@@ -52,9 +54,11 @@ compose.yaml 的 x-node.volumes 已配置七项挂载，四个服务共同继承
 /opt/gogame/production/ecosystem.config.cjs  → /Server/ecosystem.config.cjs
 ```
 
-修改宿主机部署位置时，统一替换七个 source 的 `/opt/gogame/production` 前缀。Windows Docker Desktop 使用实际可共享的绝对路径，例如 `D:/deploy/gogame`。
+修改宿主机部署位置时，统一替换 source 的 `/opt/gogame/production` 前缀。Windows Docker Desktop 使用实际可共享的绝对路径，例如 `D:/deploy/gogame`。
 
 挂载为只读，容器读取宿主机发布的文件。不要整体挂载 `/Server`：`/Server/node_modules` 由镜像提供，不由宿主机覆盖。目录内必须是配套编译后的生产包；缺少挂载源直接报错，不会创建空目录冒充代码/配置。运行账号 UID 10001 需要读取文件和遍历目录。
+
+日志容器复用 logServer、shared 和 ecosystem.config.cjs 挂载，另外使用可写的 Compose 命名卷 `logs`，挂在 `/Server/logs`（与 `/Server/logServer` 同级）。重建容器不删除日志；备份此卷，勿使用 `docker compose down -v` 删除它。
 
 ## 3. 首次构建和导出
 
@@ -75,7 +79,7 @@ docker compose build hall
 
 健康检查、导出和部署验证统一通过 `/usr/local/bin/gogame-tool` 执行。构建阶段把工具单独编译到 `dist/docker-tools/`，镜像将它们安装到 `/usr/local/lib/gogame/`，不纳入应用生产包。命令根据镜像自带工具的 `.js` 或 `.jsc` 文件选择执行格式，与宿主机挂载的服务格式无关。
 
-四服务复用镜像 `gogame-node:production`。首次导出到空的宿主机目录（使用 Linux 示例路径）：
+五类服务复用镜像 `gogame-node:production`。首次导出到空的宿主机目录（使用 Linux 示例路径）：
 
 ```sh
 sudo mkdir -p /opt/gogame/production
@@ -166,7 +170,7 @@ docker compose ps
 docker compose logs -f --tail=100 hall
 ```
 
-不需要复制或加载环境配置文件。game-server 健康后启动 match，hall 等待这两项，client-web 独立启动。容器内 pm2-runtime 前台托管应用，不需要 pm2 save/startup。unhealthy 标记本身不自动重建容器。
+Compose 先启动 logServer（PM2 应用 `gogame-logServer`），用 WebSocket 握手检查就绪；通过后启动游戏服和 client-web。match 等待所有游戏服，hall 等待游戏服和 match。日志服务仅在内部网络接收连接，不要添加 ports 或配 nginx 公网转发。容器内 pm2-runtime 前台托管应用，不需要 pm2 save/startup。unhealthy 标记本身不自动重建容器。
 
 需要排查部署包的文件变化时，可在 Compose 对应服务的 `environment` 设置 `GOGAME_IMPORT_WATCH_ROOT: /Server/shared`。默认不开启；开启后只记录 `shared/` 清单中 JS／JSC 模块的变化，忽略 `static/`，不会重启或重新加载模块。
 
@@ -175,6 +179,8 @@ docker compose logs -f --tail=100 hall
 ## 6. 验证和第三方对接
 
 ```sh
+docker compose exec logServer /usr/local/bin/gogame-tool healthcheck logServer
+docker compose exec logServer ls -lh /Server/logs
 docker compose logs --tail=100 game-server-1 game-server-2 game-server-3 game-server-4
 docker compose logs --tail=100 match
 docker compose logs --tail=100 client-web
@@ -207,7 +213,7 @@ PM2 启动时从挂载文件读取业务配置和服务代码，不自动重读�
 
 从旧的 HTTP/WS 共用端口升级时，先安排维护窗口排空牌局、结清资金责任。准备配套的新版镜像与挂载包，保留线上凭证和公开 URL，更新挂载的集中配置、Compose 映射和平台 nginx 上游（提前确认新端口未占用且平台可访问）。在窗口内使用 `docker compose up -d --no-build --force-recreate --wait --wait-timeout 180` 重新创建容器；已有第三实例时也传入 `-f compose.yaml -f compose.scale-out.yaml`。随后切换平台上游并验证原 HTTP 与所有实例的 `/`、`/hundred` 升级。仅运行 `docker compose restart` 不会应用新的端口映射。
 
-新版本发布时，先构建匹配的镜像和完整生产包、保留线上配置，再在维护窗口替换宿主机上的包并重新创建受影响容器。四个容器挂载同一份 `shared`；更新共享代码时须协调四个服务使用同一版本。挂载只读，只重建镜像不会替换宿主机挂载的代码。
+新版本发布时，先构建匹配的镜像和完整生产包、保留线上配置，再在维护窗口替换宿主机上的包并重新创建受影响容器。各容器挂载同一份 `shared`；共享代码和生产包内的日志模块都应使用同一版本。只重建镜像不会替换宿主机挂载的代码。
 
 兼容的服务与游戏业务按[部署文档的版本切换流程](部署文档.md#兼容玩法按局发布)发布。首次启用时，在 `hall`、`client-web`、`match` 和所有 `game-server-*`（含扩容实例）的 Compose 配置中只读挂载同一个版本目录，如 `/opt/gogame/releases:/Server/releases:ro`，并设置 `environment.GOGAME_GAME_RELEASES: /Server/releases`。UID 10001 必须可读。首次更新容器后，上传完整新版本并在宿主机原子替换 `active` 即可；不覆盖容器中的启动包。
 
@@ -215,7 +221,7 @@ PM2 启动时从挂载文件读取业务配置和服务代码，不自动重读�
 
 | 现象 | 检查 |
 | --- | --- |
-| 挂载源不存在 | 七个 source 是否正确，是否先导出编译生产包 |
+| 挂载源不存在 | bind source 是否正确，是否已导出含 logServer 的完整生产包 |
 | Permission denied | UID 10001 能否读取文件、遍历目录 |
 | 平台 502 | 平台到本方端口的网络、监听网卡、容器健康和日志 |
 | 后端不可达 | common 地址、凭证，127.0.0.1 是否误指容器自己 |

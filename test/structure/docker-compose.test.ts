@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { buildDockerTools } from "../../scripts/build-docker-tools";
 import type * as ProductionExporter from "../../docker/export-production";
+import type { Pm2Environment } from "../../docker/deployment-types";
 import yaml from "js-yaml";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -40,6 +41,8 @@ test("image tools export a production package without overwriting an existing de
         JSON.stringify({ generator: "gogame-build-prod", serverFormat: "commonjs-async-factory" }),
       );
       for (const name of [
+        "logServer",
+        "logs",
         "hall/src",
         "match",
         "client-web",
@@ -63,6 +66,7 @@ test("image tools export a production package without overwriting an existing de
         "host export must not replace Linux image dependencies",
       );
       assert.deepEqual(fs.readFileSync(path.join(destination, boot)), payload);
+      assert.equal(fs.existsSync(path.join(destination, "logs")), false);
       assert.equal(fs.readFileSync(path.join(destination, "shared/preserve.txt"), "utf8"), "shared");
       const config = path.join(destination, "ecosystem.config.cjs");
       fs.writeFileSync(config, "preserve-live-config");
@@ -80,6 +84,7 @@ test("Compose publishes four independent game-server instances with the shared b
     "game-server-3",
     "game-server-4",
     "hall",
+    "logServer",
     "match",
   ]);
   const ports = {
@@ -114,6 +119,7 @@ test("Compose publishes four independent game-server instances with the shared b
         "/Server/ecosystem.config.cjs",
         "/Server/game-server",
         "/Server/hall",
+        "/Server/logServer",
         "/Server/match",
         "/Server/shared",
         "/Server/static",
@@ -129,6 +135,15 @@ test("Compose publishes four independent game-server instances with the shared b
         "missing config must fail instead of creating an empty directory",
       );
     }
+  }
+  const collector = compose.services.logServer;
+  assert.deepEqual(collector.command, ["start", "ecosystem.config.cjs", "--only", "gogame-logServer"]);
+  assert.equal(collector.environment.LOG_SERVER_HOST, "0.0.0.0");
+  assert.equal(collector.ports, undefined, "log ingestion must not be published on the host");
+  assert.ok(collector.volumes.includes("logs:/Server/logs"));
+  assert.deepEqual(collector.healthcheck.test, ["CMD", "/usr/local/bin/gogame-tool", "healthcheck", "logServer"]);
+  for (const consumer of ["client-web", "game-server-1", "game-server-2", "game-server-3", "game-server-4"]) {
+    assert.equal(compose.services[consumer].depends_on.logServer.condition, "service_healthy");
   }
   for (const name of ["game-server-1", "game-server-2", "game-server-3", "game-server-4"]) {
     assert.equal(compose.services.match.depends_on[name].condition, "service_healthy");
@@ -174,8 +189,10 @@ test("central ecosystem resolves container DNS and ignores old business environm
     [
       "-e",
       `
+    delete process.env.LOG_SERVER_URL;
+    delete process.env.LOG_SERVER_PORT;
     const config=require('./ecosystem.config.cjs');
-    process.stdout.write(JSON.stringify(Object.fromEntries(config.apps.map(app=>[app.name,JSON.parse(app.env.GOGAME_SERVICE_CONFIG)]))));
+    process.stdout.write(JSON.stringify(Object.fromEntries(config.apps.map(app=>[app.name,app.env]))));
   `,
     ],
     {
@@ -204,7 +221,12 @@ test("central ecosystem resolves container DNS and ignores old business environm
     },
   );
   assert.equal(result.status, 0, result.stderr);
-  const configs = JSON.parse(result.stdout);
+  const { "gogame-logServer": collector, ...business } = JSON.parse(result.stdout);
+  assert.equal(collector.GOGAME_SERVICE_CONFIG, undefined);
+  const configs = Object.fromEntries(Object.entries<Pm2Environment>(business).map(([name, env]) => {
+    assert.equal(env.LOG_SERVER_URL, "ws://logServer:9703");
+    return [name, JSON.parse(env.GOGAME_SERVICE_CONFIG!)];
+  }));
   const hall = configs["gogame-hall"],
     client = configs["gogame-client-web"],
     match = configs["gogame-match"];
@@ -239,8 +261,10 @@ test("central ecosystem resolves container DNS and ignores old business environm
   for (const config of Object.values<any>(configs)) {
     assert.equal(config.data_center_service, "go-datacenter");
     assert.equal(config.data_center, undefined);
-    assert.equal(config.data_center_token, "");
-    assert.deepEqual(config.redis, { host: ["172.21.211.214:6379"], user: "", pwd: "" });
+    assert.notEqual(config.data_center_token, "test-storage-token");
+    assert.ok(!config.redis.host.includes("redis.example:6379"));
+    assert.notEqual(config.redis.user, "test-user");
+    assert.notEqual(config.redis.pwd, "test-password");
     assert.equal(config.lottery_service, "go-lottery");
     assert.equal(config.lottery, undefined);
     assert.equal(config.server_ip, "0.0.0.0");

@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import vm from "node:vm";
 import { EventEmitter } from "node:events";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { stripTypeScriptTypes } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -212,13 +213,23 @@ test("typed communication log porter keeps MQTT delivery and refuses ambiguous i
   assert.equal(fs.existsSync(absent), false);
 });
 
-test("development launcher starts restartable services and a type watcher and cleans up on exit", () => {
+test("development launcher waits for logServer before starting services and stops it last", async () => {
   class Child extends EventEmitter {
     stdout = new EventEmitter();
     stderr = new EventEmitter();
     kills = 0;
+    connected = false;
+    disconnect() {
+      this.connected = false;
+      this.exitCode = 0;
+      this.emit("exit", 0);
+    }
+    exitCode: number | null = null;
+    signalCode: string | null = null;
     kill() {
       this.kills++;
+      this.signalCode = "SIGTERM";
+      this.emit("exit", null, this.signalCode);
       return true;
     }
   }
@@ -257,6 +268,7 @@ test("development launcher starts restartable services and a type watcher and cl
       spawn(exec: string, args: string[], options: (typeof calls)[number]["options"]) {
         calls.push({ exec, args, options });
         const child = new Child();
+        child.connected = options.stdio.includes("ipc");
         children.push(child);
         return child;
       },
@@ -282,7 +294,11 @@ test("development launcher starts restartable services and a type watcher and cl
     },
     { timeout: 1000 },
   );
-  const services = calls.filter((call) => call.args.includes("--import"));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].args.at(-1), "logServer/src/boot.ts");
+  assert.ok(calls[0].options.stdio.includes("ipc"));
+  children[0].emit("message", "ready");
+  const services = calls.slice(1).filter((call) => call.args.includes("--import"));
   assert.deepEqual(services.map((call) => call.args.at(-1)), [
     "match/src/boot.ts",
     "game-server/src/boot.ts",
@@ -300,9 +316,10 @@ test("development launcher starts restartable services and a type watcher and cl
     assert.equal(call.options.env.fixture, "retained");
     assert.equal(call.options.cwd, path.resolve(fileURLToPath(new URL("../", location))));
   }
-  children[0].stdout.emit("data", Buffer.from("one\n\ntwo\n"));
-  children[0].stderr.emit("data", "error");
-  children[0].emit("exit", 7);
+  children[1].stdout.emit("data", Buffer.from("one\n\ntwo\n"));
+  children[1].stderr.emit("data", "error");
+  children[1].exitCode = 7;
+  children[1].emit("exit", 7);
   children[calls.indexOf(watch)].stdout.emit("data", "Found 1 error. Watching for file changes.");
   assert.equal(out[0], "\u001b[36m[match]\u001b[0m one\n");
   assert.equal(out[1], "\u001b[36m[match]\u001b[0m two\n");
@@ -311,8 +328,12 @@ test("development launcher starts restartable services and a type watcher and cl
   assert.equal(out.at(-1), "\u001b[90m[tsc]\u001b[0m Found 1 error. Watching for file changes.\n");
   assert.ok(children.every((child) => child.kills === 0));
   events.emit("SIGTERM");
-  assert.ok(children.every((child) => child.kills === 1));
-  assert.deepEqual(exits, [0]);
+  assert.equal(children[0].connected, true);
+  await nextTurn();
+  assert.equal(children[0].connected, false);
+  assert.equal(children[0].kills, 0);
+  assert.ok(children.slice(2).every((child) => child.kills === 1));
+  assert.deepEqual(exits, []);
 });
 
 test("typed development detail transport keeps original token precedence and its existing response container checks", async (t) => {

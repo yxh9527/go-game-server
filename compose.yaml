@@ -13,10 +13,16 @@ x-node: &node
   networks: [gogame]
   extra_hosts:
     - "host.docker.internal:host-gateway"
-  # Host deployment path: change /opt/gogame/production in the seven sources below.
+  # Bind the host's matching production bundle without hiding the image's node_modules.
   # Service settings are read from the mounted ecosystem.config.cjs; no .env needed.
-  # Mount subdirectories to preserve /Server/node_modules from the image.
+  # Collector logs use a separate persistent volume, never a writable code mount.
   volumes:
+    - &log-code
+      type: bind
+      source: /opt/gogame/production/logServer
+      target: /Server/logServer
+      read_only: true
+      bind: { create_host_path: false }
     - type: bind
       source: /opt/gogame/production/hall
       target: /Server/hall
@@ -37,7 +43,8 @@ x-node: &node
       target: /Server/game-server
       read_only: true
       bind: { create_host_path: false }
-    - type: bind
+    - &shared-code
+      type: bind
       source: /opt/gogame/production/shared
       target: /Server/shared
       read_only: true
@@ -47,7 +54,8 @@ x-node: &node
       target: /Server/static
       read_only: true
       bind: { create_host_path: false }
-    - type: bind
+    - &ecosystem
+      type: bind
       source: /opt/gogame/production/ecosystem.config.cjs
       target: /Server/ecosystem.config.cjs
       read_only: true
@@ -70,9 +78,29 @@ x-health: &health
   retries: 5
   start_period: 60s
 
+x-log-ready: &log-ready
+  logServer:
+    condition: service_healthy
+
 services:
+  logServer:
+    <<: *node
+    command: ["start", "ecosystem.config.cjs", "--only", "gogame-logServer"]
+    environment:
+      GOGAME_DOCKER: "1"
+      LOG_SERVER_HOST: "0.0.0.0"
+    volumes:
+      - *log-code
+      - *shared-code
+      - *ecosystem
+      - logs:/Server/logs
+    healthcheck:
+      <<: *health
+      test: ["CMD", "/usr/local/bin/gogame-tool", "healthcheck", "logServer"]
+
   game-server-1:
     <<: *node
+    depends_on: *log-ready
     command: ["start", "ecosystem.config.cjs", "--only", "gogame-game-server-1"]
     expose: ["11041", "11045"]
     ports:
@@ -84,6 +112,7 @@ services:
 
   game-server-2:
     <<: *node
+    depends_on: *log-ready
     command: ["start", "ecosystem.config.cjs", "--only", "gogame-game-server-2"]
     expose: ["11041", "11045"]
     ports:
@@ -95,6 +124,7 @@ services:
 
   game-server-3:
     <<: *node
+    depends_on: *log-ready
     command: ["start", "ecosystem.config.cjs", "--only", "gogame-game-server-3"]
     expose: ["11041", "11045"]
     ports:
@@ -106,6 +136,7 @@ services:
 
   game-server-4:
     <<: *node
+    depends_on: *log-ready
     command: ["start", "ecosystem.config.cjs", "--only", "gogame-game-server-4"]
     expose: ["11041", "11045"]
     ports:
@@ -136,6 +167,7 @@ services:
 
   client-web:
     <<: *node
+    depends_on: *log-ready
     command: ["start", "ecosystem.config.cjs", "--only", "gogame-client-web"]
     expose: ["4000"]
     ports:
@@ -168,3 +200,6 @@ services:
 networks:
   gogame:
     driver: bridge
+
+volumes:
+  logs:

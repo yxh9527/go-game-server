@@ -12,6 +12,7 @@ import type {
   FaultRoom,
   LeaseSession,
 } from "../../shared/types";
+import type { ServiceLogger } from "../../shared/logger";
 import type { RpcAdapter } from "../../shared/rpc/index";
 import type { RpcWallet, WalletSession, AuthorityCapabilities } from "./wallet/types";
 import type { ResidentTickState } from "../../shared/resident-tick";
@@ -40,7 +41,7 @@ export interface GameHandlerExports {
 export interface GameBootRuntime extends GameRuntime {
   config: ServiceConfig;
   env: Environment;
-  log: Console;
+  log: ServiceLogger;
   registry: GameRegistry;
   configs: RoomConfig[];
   rpc: RpcAdapter;

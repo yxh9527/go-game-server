@@ -10,6 +10,7 @@ dist
 **/.git
 .tmp*
 **/*.log
+/logs/
 .env
 .env.*
 /static.zip

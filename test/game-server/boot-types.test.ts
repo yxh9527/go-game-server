@@ -12,6 +12,7 @@ import { WebSocket } from "ws";
 import { createRegistry, findConfig } from "../../game-server/src/registry";
 import { MAX_FRAME_BYTES } from "../../game-server/src/codec";
 import { runResidentTick } from "../../shared/resident-tick";
+import { initializeImportEx } from "../../shared/install-import-ex";
 import { productionFinanceConfig, validateProductionFinance } from "../../shared/finance-policy";
 import { listenGameWebSockets } from "../../game-server/src/websocket-server";
 import type {
@@ -37,6 +38,10 @@ async function boot(
   {
     failInitial = false,
     handlerFailure = undefined as Error | undefined,
+    configFailure = undefined as Error | undefined,
+    readyRenewFailure = undefined as Error | undefined,
+    releaseFailure = undefined as Error | undefined,
+    drain = Promise.resolve(),
     handler = { onMessage() {}, tick() {} } as GameBootHandler,
   } = {},
 ) {
@@ -45,13 +50,15 @@ async function boot(
     wsPort = 0,
     closeWebSockets: (() => void) | undefined,
     valid = true,
-    renewFailure: unknown,
+    renewFailure: unknown = readyRenewFailure,
+    logCloses = 0,
     closed = 0,
     released = 0,
     loads = 0;
   const timers = new Set<Timer>(),
     signals = new Map<string, (...args: unknown[]) => unknown>(),
     logs: unknown[][] = [],
+    fatalLogs: unknown[][] = [],
     exits: number[] = [],
     faults: { error: unknown; options: FaultOptions }[] = [],
     faultWaiters: (() => void)[] = [],
@@ -65,6 +72,7 @@ async function boot(
     },
     async release() {
       released++;
+      if (releaseFailure) throw releaseFailure;
       return true;
     },
   };
@@ -114,18 +122,32 @@ async function boot(
     validateProductionFinance,
     gameServerSlot: () => ({ id: "test-node" }),
     acquireGameServerLease: async () => lease,
-    console: {
-      info: (...values: unknown[]) => logs.push(values),
-      warn: (...values: unknown[]) => logs.push(values),
-      error: (...values: unknown[]) => logs.push(values),
-    },
-    env: { isDev: false },
-    loadServiceConfig: () => ({
-      server_ip: "127.0.0.1",
-      server_port: 11041,
-      game_server_directory: true,
-      finance: productionFinanceConfig(),
+    once,
+    initializeImportEx,
+    createServiceLogger: () => ({
+      log: {
+        info: (...values: unknown[]) => logs.push(values),
+        warn: (...values: unknown[]) => logs.push(values),
+        error: (...values: unknown[]) => logs.push(values),
+      },
+      fatal: (...values: unknown[]) => fatalLogs.push(values),
+      flush: () => drain,
+      close: () => {
+        logCloses++;
+        return drain;
+      },
     }),
+    env: { isDev: false },
+    loadServiceConfig: () => {
+      if (configFailure) throw configFailure;
+      return {
+        server_ip: "127.0.0.1",
+        server_port: 11041,
+        game_server_instance_id: "test-node",
+        game_server_directory: true,
+        finance: productionFinanceConfig(),
+      };
+    },
     initRpc: async () => rpc,
     closeRpc: async () => {
       closed++;
@@ -162,8 +184,9 @@ async function boot(
   });
   vm.runInContext(source, context);
   const main = vm.runInContext("main", context) as () => Promise<void>;
-  if (handlerFailure) {
-    await assert.rejects(main(), (error) => error === handlerFailure);
+  if (handlerFailure || configFailure || readyRenewFailure) {
+    const fail = vm.runInContext("fail", context) as (error: unknown) => Promise<void>;
+    await main().catch(fail);
   } else {
     await main();
   }
@@ -188,6 +211,10 @@ async function boot(
     timers,
     signals,
     logs,
+    fatalLogs,
+    get logCloses() {
+      return logCloses;
+    },
     exits,
     faults,
     renewals,
@@ -226,8 +253,46 @@ async function boot(
   };
 }
 
+test("configuration errors drain before exit, but failed ready registration cannot leave a live game process waiting for logs", async (t) => {
+  const configError = Error("invalid config snapshot");
+  const startup = await boot(t, { configFailure: configError });
+  assert.deepEqual(startup.logs, [[configError]]);
+  assert.equal(startup.logCloses, 1);
+  assert.deepEqual(startup.exits, [1]);
+
+  const ownershipError = Error("ready registration lost ownership");
+  const live = await boot(t, { readyRenewFailure: ownershipError });
+  assert.ok(live.server.listening); // The stubbed exit intercepts termination after binding.
+  assert.deepEqual(live.fatalLogs, [[ownershipError]]);
+  assert.equal(live.logCloses, 0);
+  assert.deepEqual(live.exits, [1]);
+});
+
+test("graceful log draining holds the game lease until the listener has stopped", async (t) => {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const error = Error("lease release failed");
+  const f = await boot(t, { drain: promise, releaseFailure: error });
+  const shutdown = f.signals.get("SIGTERM")!();
+  try {
+    assert.equal(f.server.listening, false);
+    assert.equal(f.logCloses, 0);
+    assert.equal(f.released, 0);
+    assert.deepEqual(f.exits, []);
+  } finally {
+    resolve();
+    await shutdown;
+  }
+  assert.equal(f.released, 1);
+  assert.deepEqual(f.fatalLogs, [[error]]);
+  assert.deepEqual(f.exits, [0]);
+});
+
 test("game boot releases its Redis lease immediately when handler startup fails", async (t) => {
-  const f = await boot(t, { handlerFailure: Error("storage unavailable") });
+  const error = Error("storage unavailable");
+  const f = await boot(t, { handlerFailure: error });
+  assert.deepEqual(f.logs, [[error]]);
+  assert.equal(f.logCloses, 1);
+  assert.deepEqual(f.exits, [1]);
   assert.equal(f.released, 1);
   assert.equal(f.closed, 1);
   assert.equal(f.timers.size, 0);

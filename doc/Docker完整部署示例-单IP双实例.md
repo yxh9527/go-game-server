@@ -1,6 +1,6 @@
 # Docker 完整部署示例：单 IP、四个游戏实例
 
-以当前源码为准。Linux 宿主机、第三方平台 nginx、七个 Node 容器。镜像使用 Ubuntu 24.04 和 Node.js 24.14.1，容器内 pm2-runtime 启动 CJS。无需宿主机安装 Node/PM2，无需 .env。
+以当前源码为准。Linux 宿主机、第三方平台 nginx、八个 Node 容器（含一个内部日志服务）。镜像使用 Ubuntu 24.04 和 Node.js 24.14.1，容器内 pm2-runtime 启动 CJS。无需宿主机安装 Node/PM2，无需 .env。
 
 ## 1. 示例地址
 
@@ -52,7 +52,7 @@ docker compose config --quiet
 
 Docker Engine 必须已运行。使用 Compose V2，第五实例扩容文件的 `!override` 要求 Compose 2.24.4 或更新版本，参见 [Docker 官方合并说明](https://docs.docker.com/reference/compose-file/merge/#replace-value)。
 
-默认 [compose.yaml](../compose.yaml) 已对应本例的后端端口和七项挂载，路径相同则不需要改它。
+默认 [compose.yaml](../compose.yaml) 已对应本例的后端端口和挂载，路径相同则不需要改它。
 
 ## 4. 构建镜像并导出 CJS 包
 
@@ -61,7 +61,7 @@ cd /opt/gogame/source
 docker compose build hall
 ```
 
-七个容器共用 `gogame-node:production` 镜像，构建一次即可。Dockerfile 内自动安装依赖并执行生产编译。
+所有容器共用 `gogame-node:production` 镜像，构建一次即可。Dockerfile 内自动安装依赖并执行生产编译。
 
 首次导出到空目录：
 
@@ -83,6 +83,7 @@ sudo chown -R 10001:10001 /opt/gogame/production
 /opt/gogame/source/                    构建源码与 compose.yaml
 /opt/gogame/production/
   ecosystem.config.cjs                线上唯一业务配置
+  logServer/src/boot.jsc
   hall/src/boot.jsc
   match/src/boot.jsc
   client-web/src/boot.jsc
@@ -200,17 +201,18 @@ sudo chown 10001:10001 /opt/gogame/production/ecosystem.config.cjs
 sudo chmod 640 /opt/gogame/production/ecosystem.config.cjs
 
 docker compose run --rm --no-deps --entrypoint node hall \
-  -e 'const c=require("/Server/ecosystem.config.cjs"); for(const a of c.apps){const x=JSON.parse(a.env.GOGAME_SERVICE_CONFIG); console.log(a.name, a.script, x.env, x.wallet.mode);}'
+  -e 'for(const a of require("/Server/ecosystem.config.cjs").apps){ console.log(a.name, a.script, a.env.GOGAME_ENV); }'
 ```
 
-预期列出七个 app，全部 prod/online，入口是 `/Server/…/src/boot.jsc`（纯 JS 包为 `boot.js`）。此命令使用正式启动时的挂载，只解析配置，不启动业务。
+预期列出八个 app，全部 prod，首项是 `gogame-logServer`，入口是 `/Server/…/src/boot.jsc`（纯 JS 包为 `boot.js`）。此命令只解析配置，不启动业务。
 
 ## 6. 挂载在哪里设置
 
 根目录 compose.yaml 的 `x-node.volumes` 已配置：
 
-| 宿主机实际目录/文件 | 每个容器中的路径 |
+| 宿主机实际目录/文件 | 业务容器中的路径 |
 | --- | --- |
+| /opt/gogame/production/logServer | /Server/logServer |
 | /opt/gogame/production/hall | /Server/hall |
 | /opt/gogame/production/match | /Server/match |
 | /opt/gogame/production/client-web | /Server/client-web |
@@ -219,19 +221,19 @@ docker compose run --rm --no-deps --entrypoint node hall \
 | /opt/gogame/production/static | /Server/static |
 | /opt/gogame/production/ecosystem.config.cjs | /Server/ecosystem.config.cjs |
 
-挂载全部只读，容器读宿主机发布内容；`/Server/node_modules` 使用镜像自带的文件。改部署目录时同步修改这七个 source 和导出命令，不把整个目录覆盖 `/Server`。
+代码挂载全部只读；`/Server/node_modules` 使用镜像自带的文件。改部署目录时同步修改 bind source 和导出命令，不把整个目录覆盖 `/Server`。logServer 的日志单独保存到持久卷 `logs`（`/Server/logs`），不随代码覆盖。
 
-## 7. 一次启动七个容器
+## 7. 一次启动八个容器
 
 ```bash
 cd /opt/gogame/source
 docker compose config --quiet
 docker compose up -d --no-build --wait --wait-timeout 180
 docker compose ps
-docker compose logs --tail=100 game-server-1 game-server-2 game-server-3 game-server-4 match client-web hall
+docker compose logs --tail=100 logServer game-server-1 game-server-2 game-server-3 game-server-4 match client-web hall
 ```
 
-四个游戏服健康后启动 match，hall 等待游戏服和 match，client-web 独立启动。此行为依据 [Docker 健康依赖说明](https://docs.docker.com/compose/how-tos/startup-order/)。
+logServer 就绪后启动游戏服和 client-web。四个游戏服健康后启动 match，hall 等待游戏服和 match。见 [Docker 健康依赖说明](https://docs.docker.com/compose/how-tos/startup-order/)。
 
 各容器的 command 已用 `--only` 选定一个 PM2 app；ENTRYPOINT 是 pm2-runtime。不要在容器内再执行一次 pm2 start，也不用 pm2 save/startup。
 
@@ -339,7 +341,7 @@ const publicProduction = {
 | 现象 | 查看什么 |
 | --- | --- |
 | 导出拒绝 | 目标目录是否非空；已有生产目录不能重复首次导出 |
-| 启动提示挂载源不存在 | 七项 source 路径和首次导出是否完成 |
+| 启动提示挂载源不存在 | bind source 路径和首次导出是否完成 |
 | 权限错误 | UID 10001 能否遍历生产目录并读取配置 |
 | 游戏服反复退出 | Redis 连通性、实例 ID 重复、lottery/资金映射、控制密钥、启动日志 |
 | 平台 502 | 平台能否访问 216 的宿主机映射端口 |

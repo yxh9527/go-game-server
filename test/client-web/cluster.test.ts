@@ -5,6 +5,10 @@ import path from "node:path";
 import net from "node:net";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { once } from "node:events";
+import type { AddressInfo } from "node:net";
+import type { TestContext } from "node:test";
+import { WebSocketServer } from "ws";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -18,7 +22,29 @@ async function freePort() {
   return port;
 }
 
-async function launch(t, workers) {
+async function captureLogs(t: TestContext) {
+  const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+  const records: { service: string; pid: number; level: number; msg: string }[] = [];
+  server.on("connection", (socket) => {
+    socket.on("message", (data) => {
+      for (const line of data.toString().trimEnd().split("\n")) records.push(JSON.parse(line));
+    });
+  });
+  await once(server, "listening");
+  const closed = once(server, "close");
+  const drain = () => {
+    server.close();
+    return closed;
+  };
+  t.after(() => {
+    for (const client of server.clients) client.terminate();
+    return drain();
+  });
+  return { records, drain, url: `ws://127.0.0.1:${(server.address() as AddressInfo).port}` };
+}
+
+async function launch(t: TestContext, workers: number) {
+  const logs = await captureLogs(t);
   const directory = await fs.mkdtemp(path.join(root, ".tmp-client-cluster-"));
   const port = await freePort();
   const snapshot = JSON.stringify({
@@ -31,7 +57,13 @@ async function launch(t, workers) {
     cwd: root,
     windowsHide: true,
     stdio: ["ignore", "pipe", "pipe", "ipc"],
-    env: { ...process.env, GOGAME_ENV: "dev", IS_DEV: "1", GOGAME_SERVICE_CONFIG: snapshot },
+    env: {
+      ...process.env,
+      LOG_SERVER_URL: logs.url,
+      GOGAME_ENV: "dev",
+      IS_DEV: "1",
+      GOGAME_SERVICE_CONFIG: snapshot,
+    },
   });
   let output = "",
     status;
@@ -65,7 +97,7 @@ async function launch(t, workers) {
     await stop();
     await fs.rm(directory, { recursive: true, force: true });
   });
-  return { child, port, waitFor, stop, closed, output: () => output };
+  return { child, port, waitFor, stop, closed, logs, output: () => output };
 }
 
 test(
@@ -79,6 +111,11 @@ test(
     const initial = readyPids(service.output());
     assert.equal(new Set<any>(initial).size, 2);
     assert.ok(!initial.includes(service.child.pid));
+    const expected: [number, string][] = initial.map(pid => [pid, "[client-web] listening"]);
+    expected.push([service.child.pid!, "[client-web] primary"]);
+    await service.waitFor(() => expected.every(([pid, message]) =>
+      service.logs.records.some(r => r.service === "client-web" && r.pid === pid && r.msg.includes(message)),
+    ));
     const origin = `http://127.0.0.1:${service.port}`;
     for (const resource of ["/2.0.1279/", "/2.0.1279/assets/main/index.88f4e.js"]) {
       const responses = await Promise.all(
@@ -123,7 +160,12 @@ test(
   async (t) => {
     const service = await launch(t, 0);
     assert.equal(await service.closed, 1);
+    await service.logs.drain();
     assert.match(service.output(), /client_web_workers must be auto or an integer/);
     assert.ok(!service.output().includes("worker starting"));
+    assert.ok(service.logs.records.some(record =>
+      record.service === "client-web" && record.level === 50 &&
+      record.msg.includes("client_web_workers must be auto or an integer"),
+    ));
   },
 );

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { spawnSync } from "node:child_process";
+import { fork, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import test from "node:test";
 import { createRequire } from "node:module";
 import { buildProduction, isProductionPath } from "../../scripts/build-prod";
@@ -16,6 +17,7 @@ test("business trees contain no tests or static cache imports", async () => {
     "game-server/src",
     "match/src",
     "client-web/src",
+    "logServer",
   ]) {
     for (const file of await fs.readdir(path.join(root, directory), { recursive: true })) {
       assert.doesNotMatch(file, /\.(test|spec)\.[cm]?js$/);
@@ -56,10 +58,13 @@ test("production filter excludes development files but retains runtime caches an
 async function buildReleaseFixtures(releases: string, bytecode: boolean) {
   const project = await fs.mkdtemp(path.join(root, "dist", "release-input-"));
   try {
-    for (const file of ["ecosystem.config.ts", "package.json", "scripts/production-package-lock.json", ".npmrc", "shared",
+    for (const file of ["ecosystem.config.ts", "package.json", "scripts/production-package-lock.json", ".npmrc", "shared", "logServer",
       ...["build-prod", "compile-cjs", "cjs-runtime", "cjs-types", "game-release-graph"].map((s) => `scripts/${s}.ts`),
       ...["hall", "client-web", "game-server", "match"].flatMap((s) => [`${s}/src`, `${s}/package.json`])]) {
-      await fs.cp(path.join(root, file), path.join(project, file), { recursive: true });
+      await fs.cp(path.join(root, file), path.join(project, file), {
+        recursive: true,
+        filter: (source) => isProductionPath(path.relative(root, source)),
+      });
     }
     const builder: { buildProduction: typeof buildProduction } = await import(pathToFileURL(path.join(project, "scripts/build-prod.ts")).href);
     await fs.mkdir(releases, { recursive: true });
@@ -135,11 +140,18 @@ async function checkProductionBundle(bytecode: boolean) {
       assert.ok(file.endsWith(`.${suffix}`) && outputFiles.has(file), file);
     }
     assert.ok(runtimeManifest.modules.includes(`game-server/src/create-handler.${suffix}`));
+    const loggerSources = await fs.readdir(path.join(root, "logServer"), { recursive: true });
+    for (const file of loggerSources) {
+      if (!file.endsWith(".ts") || !isProductionPath(file)) continue;
+      const module = "logServer/" + file.replaceAll("\\", "/").replace(/\.ts$/, `.${suffix}`);
+      assert.ok(runtimeManifest.modules.includes(module), module);
+    }
     assert.ok(outputFiles.has(`shared/cjs-runtime.${suffix}`));
     for (const directory of ["scripts", "docker"]) {
       await assert.rejects(fs.stat(path.join(outputDir, directory)), { code: "ENOENT" });
     }
     assert.ok(manifest.files.every(isProductionPath));
+    assert.equal(new Set(manifest.files).size, manifest.files.length, "each artifact is packaged only once");
     assert.equal(
       manifest.files.some((file) => file.startsWith("cache/") || file.startsWith("test/")),
       false,
@@ -157,19 +169,16 @@ async function checkProductionBundle(bytecode: boolean) {
       else process.env.GOGAME_DOCKER = previousDockerMode;
     }
     const names = ecosystem.apps.map((app) => app.name);
-    assert.deepEqual(
-      names.filter((name) => name.startsWith("gogame-game-server-")),
-      [
-        "gogame-game-server-1",
-        "gogame-game-server-2",
-        "gogame-game-server-3",
-        "gogame-game-server-4",
-      ],
-    );
-    assert.deepEqual(
-      names.filter((name) => !name.startsWith("gogame-game-server-")),
-      ["gogame-match", "gogame-client-web", "gogame-hall"],
-    );
+    assert.equal(names[0], "gogame-logServer", "the collector must start before business services");
+    assert.deepEqual(names.filter((name) => name.startsWith("gogame-game-server-")), [
+      "gogame-game-server-1",
+      "gogame-game-server-2",
+      "gogame-game-server-3",
+      "gogame-game-server-4",
+    ]);
+    assert.deepEqual(names.filter((name) => !name.startsWith("gogame-game-server-")), [
+      "gogame-logServer", "gogame-match", "gogame-client-web", "gogame-hall",
+    ]);
     for (const app of ecosystem.apps) {
       assert.equal(app.cwd, outputDir, "PM2 must run the deployed bundle, not the source checkout");
       const service = app.name.startsWith("gogame-game-server-")
@@ -220,10 +229,12 @@ async function checkProductionBundle(bytecode: boolean) {
     assert.equal(pkg.type, "commonjs");
     assert.equal(pkg.scripts.dev, undefined);
     assert.equal(pkg.scripts.test, undefined);
+    assert.ok(pkg.workspaces.includes("logServer"));
     for (const service of pkg.workspaces) {
       const workspaceDir = path.join(outputDir, service);
       const workspace = JSON.parse(await fs.readFile(path.join(workspaceDir, "package.json"), "utf8"));
       assert.equal(workspace.type, "commonjs");
+      if (service === "logServer") assert.equal(workspace.name, "gogame-logserver");
       for (const [cwd, script] of [
         [outputDir, pkg.scripts[service]],
         [workspaceDir, workspace.scripts.start],
@@ -237,6 +248,23 @@ async function checkProductionBundle(bytecode: boolean) {
       }
       // Exercise the configured service entry without contacting production backends.
       const app = ecosystem.apps.find((entry) => entry.script === path.join(workspaceDir, "src", `boot.${suffix}`));
+      if (service === "logServer") {
+        const child = fork(app.script, {
+          cwd: app.cwd,
+          execArgv: app.node_args ?? [],
+          env: { ...process.env, ...app.env, LOG_SERVER_HOST: "127.0.0.1", LOG_SERVER_PORT: "0" },
+        });
+        try {
+          const signal = AbortSignal.timeout(5000);
+          assert.equal((await once(child, "message", { signal }))[0], "ready");
+          const exited = once(child, "exit", { signal });
+          child.kill("SIGTERM");
+          assert.deepEqual(await exited, [0, null]);
+        } finally {
+          child.kill("SIGKILL");
+        }
+        continue;
+      }
       const launch = spawnSync(process.execPath, [...(app.node_args ?? []), app.script, "--config"], {
         cwd: app.cwd,
         encoding: "utf8",
@@ -254,6 +282,10 @@ async function checkProductionBundle(bytecode: boolean) {
     assert.ok(pkg.dependencies.pm2);
     assert.equal(lock.packages["node_modules/pm2"].version, pkg.dependencies.pm2);
     assert.deepEqual(lock.packages[""].dependencies, pkg.dependencies);
+    for (const dependency of ["pino", "pino-pretty", "pino-roll", "uWebSockets.js"]) {
+      assert.ok(pkg.dependencies[dependency] && lock.packages[`node_modules/${dependency}`], dependency);
+    }
+    assert.equal(lock.packages["node_modules/gogame-logserver"].resolved, "logServer");
     for (const service of pkg.workspaces) assert.ok(lock.packages[service]);
     const page = "<!doctype html><head></head><body>production fixture</body>";
     for (const [file, content] of Object.entries({

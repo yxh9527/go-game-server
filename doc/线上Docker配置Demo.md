@@ -1,6 +1,6 @@
 # 线上 Docker 部署手册
 
-本手册按你的服务器配置。Docker 宿主机是 **172.21.211.219**，Redis 是 **172.21.211.219:9531**。一共启动七个容器，分别是大厅、游戏资源、比赛和四个独立的游戏服。
+本手册按你的服务器配置。Docker 宿主机是 **172.21.211.219**，Redis 是 **172.21.211.219:9531**。一共启动八个容器：日志、大厅、游戏资源、比赛和四个独立的游戏服。
 
 | 项目 | 路径或地址 |
 | --- | --- |
@@ -33,7 +33,7 @@
 )
 ```
 
-七个容器共用一个镜像，所以构建一次即可。镜像需要包含支持 lottery Redis 发现的新版代码。已有该版本镜像时，可以直接下一步。
+所有容器共用一个镜像，所以构建一次即可。镜像需要包含支持日志收集和 lottery Redis 发现的新版代码。已有该版本镜像时，可以直接下一步。
 
 ## 2. 导出生产包
 
@@ -57,7 +57,7 @@
 )
 ```
 
-导出后，/opt/gogame/production 应该包含 ecosystem.config.cjs、hall/、client-web/、match/、game-server/、shared/ 和 static/。源码目录也有一个同名 CJS，它是源码入口。线上使用镜像导出的那份文件。
+导出后，/opt/gogame/production 应该包含 ecosystem.config.cjs、logServer/、hall/、client-web/、match/、game-server/、shared/ 和 static/。源码目录也有一个同名 CJS，它是源码入口。线上使用镜像导出的那份文件。
 
 `gogame-tool` 使用镜像内 `/usr/local/lib/gogame/` 的工具，工具的执行格式与挂载包的 JS 或 JSC 格式无关。Docker 工具和镜像依赖不会导出到宿主机。
 
@@ -137,7 +137,7 @@ GOGAME_ADMIN_TOKEN=<与 services.match.admin_token 一致>
     static/hall/21/0/index.html static/client/2.0.1279/index.html; do
     test -s "$prod/$file" || { echo "生产包缺少：$prod/$file" >&2; exit 1; }
   done
-  for entry in hall/src/boot match/src/boot client-web/src/boot game-server/src/boot shared/cjs-runtime; do
+  for entry in logServer/src/boot hall/src/boot match/src/boot client-web/src/boot game-server/src/boot shared/cjs-runtime; do
     test -s "$prod/$entry.jsc" || test -s "$prod/$entry.js" || {
       echo "生产包缺少：$prod/$entry.jsc 或 $prod/$entry.js" >&2
       exit 1
@@ -149,7 +149,7 @@ GOGAME_ADMIN_TOKEN=<与 services.match.admin_token 一致>
 )
 ```
 
-七个容器都健康后，在服务器执行：
+日志服务先就绪，其余容器陆续启动。八个容器都健康后，在服务器执行：
 
 ```bash
 cd /root/games/go/game-server
