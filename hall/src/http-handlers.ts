@@ -37,14 +37,37 @@ import express from "express";
 
 // The electronic menu is 46 in the UI, but both list and entry requests use 2000.
 const electronicGameType = 2000;
-// Public cover IDs from the captured catalog. Keep the observed leading order;
-// remaining covers are ordered by ID, not by popularity or player history.
+// Keep the published catalog order. A missing rank excludes the game from that tab.
 const electronicCatalog = [{
   gameType: electronicGameType,
   slotList: [
-    135, 74, 65, 84, 87, 104, 67, 106, 89, 54, 1312883, 117, 1508783, 98, 1695365, 75,
-    24, 48, 60, 68, 85, 127, 1451122, 1543462, 1623475, 1879752,
-  ].map((platGameId) => ({ platGameId })),
+    { platGameId: 135, hotSeq: 1 },
+    { platGameId: 74, hotSeq: 2 },
+    { platGameId: 65, hotSeq: 3 },
+    { platGameId: 84, hotSeq: 4 },
+    { platGameId: 87, hotSeq: 5 },
+    { platGameId: 104, hotSeq: 6, newSeq: 2 },
+    { platGameId: 67, hotSeq: 8, newSeq: 10 },
+    { platGameId: 106, hotSeq: 7 },
+    { platGameId: 89, hotSeq: 10 },
+    { platGameId: 54, hotSeq: 12 },
+    { platGameId: 1312883, hotSeq: 9 },
+    { platGameId: 117, hotSeq: 11, newSeq: 1 },
+    { platGameId: 1508783, hotSeq: 14 },
+    { platGameId: 98, hotSeq: 13, newSeq: 5 },
+    { platGameId: 1695365, newSeq: 4 },
+    { platGameId: 1623475, hotSeq: 16 },
+    { platGameId: 75, hotSeq: 15, newSeq: 7 },
+    { platGameId: 48, newSeq: 3 },
+    { platGameId: 127 },
+    { platGameId: 1543462, newSeq: 6 },
+    { platGameId: 1451122 },
+    { platGameId: 68 },
+    { platGameId: 85, newSeq: 9 },
+    { platGameId: 60 },
+    { platGameId: 24 },
+    { platGameId: 1879752, newSeq: 8 },
+  ],
 }];
 
 export async function createHttpHandlers(

@@ -120,12 +120,13 @@ test("real typed hall list and detail routes override spoofed agent scope and ho
   assert.equal(f.errors.length, 0);
 });
 
-test("electronic op 38 lists captured cover IDs without inventing rankings, play history or launch URLs", async (t) => {
+test("electronic op 38 publishes the catalog and independent hot and new rankings without player history or launch URLs", async (t) => {
   const app = await createApp(fixture().runtime as GameRuntime);
   const server = await listen(t, () => app);
   const list = await server.query({ param: Buffer.from("op=38&gameType=2000").toString("base64") });
   assert.equal(list.body.msgCode, 200);
-  const groups = list.body.data as { gameType: number; slotList: { platGameId: number }[] }[];
+  type Slot = { platGameId: number; hotSeq?: number; newSeq?: number };
+  const groups = list.body.data as { gameType: number; slotList: Slot[] }[];
   assert.equal(groups.length, 1);
   const [{ gameType, slotList }] = groups;
   assert.equal(gameType, 2000);
@@ -133,8 +134,14 @@ test("electronic op 38 lists captured cover IDs without inventing rankings, play
   assert.deepEqual(ids.slice(0, 4), [135, 74, 65, 84]);
   const covers = await readdir(new URL("../../static/hall/l01/img/room/dianzi/", import.meta.url));
   assert.deepEqual(ids.map((id) => `${id}.webp`).sort(), covers.filter((name) => name.endsWith(".webp")).sort());
-  assert.ok(slotList.every((game) =>
-    !["hotSeq", "newSeq", "playedSeq", "gameUrl"].some((field) => field in game)));
+  for (const [field, expected] of [
+    ["hotSeq", [135, 74, 65, 84, 87, 104, 106, 67, 1312883, 89, 117, 54, 98, 1508783, 75, 1623475]],
+    ["newSeq", [117, 104, 48, 1695365, 98, 1543462, 75, 1879752, 85, 67]],
+  ] as const) {
+    const ranked = slotList.filter((game) => game[field] != null).sort((a, b) => a[field]! - b[field]!);
+    assert.deepEqual(ranked.map((game) => game.platGameId), expected, field);
+  }
+  assert.ok(slotList.every((game) => !("playedSeq" in game) && !("gameUrl" in game)));
 
   const entry = await server.query({ op: "45", gameType: "2000", roomType: "2000", playMode: "135" });
   assert.notEqual(entry.body.msgCode, 200);
