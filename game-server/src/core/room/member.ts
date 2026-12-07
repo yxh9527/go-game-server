@@ -1,11 +1,3 @@
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-const avatarDir = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "../../../../static/avator",
-);
 export interface MemberIdentity {
   uid?: number;
   name?: unknown;
@@ -39,18 +31,32 @@ export interface UserInfo {
   remarkName: string;
   regionCode: string;
 }
-const avatarFiles = fs.existsSync(avatarDir)
-  ? fs
-      .readdirSync(avatarDir)
-      .filter((file) => /^\d+\.(?:png|jpe?g|webp)$/i.test(file))
-      .sort()
-  : [];
+// Keep the existing sorted avatar catalogue without requiring image files.
+const avatarFiles = [
+  "10002.jpg",
+  "90007.png",
+  "90009.png",
+  "90010.png",
+  "90011.png",
+  "90012.png",
+  "90013.png",
+  "90014.png",
+  "90015.png",
+  "90016.png",
+  "90017.png",
+  "90018.png",
+  "90019.png",
+  "90020.png",
+  "90021.png",
+  "90022.png",
+  "90023.png",
+  "90024.png",
+];
 const avatarFilesById = new Map<string, string>(
-  avatarFiles.map((file) => [path.parse(file).name, file]),
+  avatarFiles.map((file) => [file.split(".")[0]!, file]),
 );
 
 function avatarFor(uid: unknown): string {
-  if (!avatarFiles.length) return "";
   const value = String(uid ?? "");
   let hash = 0;
   for (let i = 0; i < value.length; i += 1) {

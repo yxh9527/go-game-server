@@ -41,7 +41,7 @@ Node → 既有 data-center、lottery、Redis
 
 ## 2. 实际挂载目录
 
-compose.yaml 的 x-node.volumes 为业务容器配置了以下只读挂载：
+compose.yaml 的 x-node.volumes 配置公共代码与配置挂载。只有 client-web 挂载静态资源，logServer 使用独立的日志卷。
 
 ```text
 /opt/gogame/production/logServer           → /Server/logServer
@@ -50,11 +50,11 @@ compose.yaml 的 x-node.volumes 为业务容器配置了以下只读挂载：
 /opt/gogame/production/client-web           → /Server/client-web
 /opt/gogame/production/game-server          → /Server/game-server
 /opt/gogame/production/shared               → /Server/shared
-/opt/gogame/production/static               → /Server/static
 /opt/gogame/production/ecosystem.config.cjs  → /Server/ecosystem.config.cjs
+/opt/gogame/static                          → /Server/static（仅 client-web）
 ```
 
-修改宿主机部署位置时，统一替换 source 的 `/opt/gogame/production` 前缀。Windows Docker Desktop 使用实际可共享的绝对路径，例如 `D:/deploy/gogame`。
+修改生产包位置时，统一替换 source 的 /opt/gogame/production 前缀。资源路径在 client-web 的 source 中单独配置。hall 默认通过 client-web:4000 加载模板并转发资源。跨主机部署在生产 CJS 的 services.hall.client_web 填写可达的内网地址。
 
 挂载为只读，容器读取宿主机发布的文件。不要整体挂载 `/Server`：`/Server/node_modules` 由镜像提供，不由宿主机覆盖。目录内必须是配套编译后的生产包；缺少挂载源直接报错，不会创建空目录冒充代码/配置。运行账号 UID 10001 需要读取文件和遍历目录。
 
@@ -75,7 +75,7 @@ docker compose config --quiet
 docker compose build hall
 ```
 
-默认构建 JSC 字节码，除原样保留的 `static/` 外不输出 `.js` 文件；`ecosystem.config.cjs` 仍可编辑。需要纯 JS 包时用 `docker compose build --build-arg GOGAME_SERVER_FORMAT=js hall`。该参数只控制镜像内的构建产物，不用于运行时。容器始终从 `ecosystem.config.cjs` 启动，按实际部署包的 `shared/cjs-manifest.json` 选择 JS 或 JSC 入口；镜像内置产物与宿主机挂载产物均支持。切换格式时使用同一构建导出的完整挂载包，不要混用不同构建的服务目录与 `shared/`。JSC 要求构建与运行的 Node.js、V8、操作系统及 CPU 架构一致。
+Docker 默认构建 JSC 字节码，静态资源单独发布。需要纯 JS 包时用 `docker compose build --build-arg GOGAME_SERVER_FORMAT=js hall`。容器从 `ecosystem.config.cjs` 启动，按挂载包的 `shared/cjs-manifest.json` 选择 JS 或 JSC 入口。JSC 要求构建与运行的 Node.js、V8、操作系统及 CPU 架构一致。使用同一发行版本的镜像与生产包。
 
 健康检查、导出和部署验证统一通过 `/usr/local/bin/gogame-tool` 执行。构建阶段把工具单独编译到 `dist/docker-tools/`，镜像将它们安装到 `/usr/local/lib/gogame/`，不纳入应用生产包。命令根据镜像自带工具的 `.js` 或 `.jsc` 文件选择执行格式，与宿主机挂载的服务格式无关。
 
@@ -221,7 +221,7 @@ PM2 启动时从挂载文件读取业务配置和服务代码，不自动重读�
 
 | 现象 | 检查 |
 | --- | --- |
-| 挂载源不存在 | bind source 是否正确，是否已导出含 logServer 的完整生产包 |
+| 挂载源不存在 | 核对生产包是否完整（含 logServer），以及 client-web 的独立静态资源路径 |
 | Permission denied | UID 10001 能否读取文件、遍历目录 |
 | 平台 502 | 平台到本方端口的网络、监听网卡、容器健康和日志 |
 | 后端不可达 | common 地址、凭证，127.0.0.1 是否误指容器自己 |

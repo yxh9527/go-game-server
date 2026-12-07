@@ -2,7 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import express from "express";
 import { env } from "../../shared/rpc/env";
-import { clientEndpointScript, staticRoot } from "../../shared/client-version";
+import { browserEndpoints, clientEndpointScript, staticRoot as defaultStaticRoot } from "../../shared/client-version";
+import { hallTemplatePath, mountHallAssets } from "../../shared/hall-assets";
 import { adaptScratchMultiResponse } from "./scratch-multi-response";
 import { adaptHoldemReplayResponse } from "./holdem-replay-response";
 import { adaptPlayerPanelResponse } from "./player-panel-response";
@@ -38,10 +39,15 @@ function serveIndex(clientDir: string, res: Response) {
   res.set("Cache-Control", "no-store").type("html").send(html);
 }
 
-export function createHttpHandlers(version: string, clientDir: string) {
+export function createHttpHandlers(version: string, clientDir: string, staticRoot = defaultStaticRoot) {
   const app = express.Router();
 
   app.use("/avator", express.static(path.join(staticRoot, "avator")));
+  app.get(hallTemplatePath, (_req, res) => {
+    res.set("X-Gogame-Client-Version", version).set("Cache-Control", "no-store");
+    res.sendFile(path.join(staticRoot, "hall/21/0/index.html"));
+  });
+  mountHallAssets(app, staticRoot, browserEndpoints(env.config).client_url);
   app.get(["/", `/${version}`, `/${version}/`, `/${version}/index.html`], (_req, res) => {
     serveIndex(clientDir, res);
   });

@@ -678,6 +678,6 @@ export async function createHttpHandlers(
     };
   app.get("/internal/v1/do", wrap(handleDo));
   app.get("/api/internal/v1/do", wrap(handleDo));
-  web.mountWeb(app, runtime as HallWebRuntime);
+  await web.mountWeb(app, runtime as HallWebRuntime);
   return app;
 }

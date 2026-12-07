@@ -31,7 +31,7 @@ function productionExtension(): ".js" | ".jsc" {
   ) {
     throw new Error(
       `Incompatible JSC bundle: built for Node ${target.node}, V8 ${target.v8}, ${target.platform}/${target.arch}; ` +
-      `running Node ${process.versions.node}, V8 ${process.versions.v8}, ${process.platform}/${process.arch}. Rebuild on the deployment target.`,
+        `running Node ${process.versions.node}, V8 ${process.versions.v8}, ${process.platform}/${process.arch}. Rebuild on the deployment target.`,
     );
   }
   requireBundle("bytenode");
@@ -134,6 +134,7 @@ const services: Record<BusinessService, ServiceConfig> = {
     hundred_server: configuredGameServers[0]!.address,
     game_http_server: gameHttpAddress,
     match_server: matchAddress,
+    ...(docker ? { client_web: "client-web:4000" } : {}),
   },
   "client-web": {
     server_ip: "0.0.0.0",

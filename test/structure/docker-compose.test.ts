@@ -38,7 +38,11 @@ test("image tools export a production package without overwriting an existing de
       fs.mkdirSync(destination);
       fs.writeFileSync(
         path.join(source, "build-manifest.json"),
-        JSON.stringify({ generator: "gogame-build-prod", serverFormat: "commonjs-async-factory" }),
+        JSON.stringify({
+          generator: "gogame-build-prod",
+          serverFormat: "commonjs-async-factory",
+          includesStatic: false,
+        }),
       );
       for (const name of [
         "logServer",
@@ -48,7 +52,6 @@ test("image tools export a production package without overwriting an existing de
         "client-web",
         "game-server",
         "shared",
-        "static",
         "node_modules",
       ]) {
         fs.mkdirSync(path.join(source, name), { recursive: true });
@@ -67,7 +70,11 @@ test("image tools export a production package without overwriting an existing de
       );
       assert.deepEqual(fs.readFileSync(path.join(destination, boot)), payload);
       assert.equal(fs.existsSync(path.join(destination, "logs")), false);
-      assert.equal(fs.readFileSync(path.join(destination, "shared/preserve.txt"), "utf8"), "shared");
+      assert.equal(fs.existsSync(path.join(destination, "static")), false);
+      assert.equal(
+        fs.readFileSync(path.join(destination, "shared/preserve.txt"), "utf8"),
+        "shared",
+      );
       const config = path.join(destination, "ecosystem.config.cjs");
       fs.writeFileSync(config, "preserve-live-config");
       await assert.rejects(exportProduction(source, destination), /must be empty/);
@@ -122,12 +129,13 @@ test("Compose publishes four independent game-server instances with the shared b
         "/Server/logServer",
         "/Server/match",
         "/Server/shared",
-        "/Server/static",
+        ...(service === "client-web" ? ["/Server/static"] : []),
       ],
       "host mounts must not hide image dependencies",
     );
     for (const volume of app.volumes) {
-      assert.ok(volume.source.startsWith("/opt/gogame/production/"));
+      if (volume.target === "/Server/static") assert.equal(volume.source, "/opt/gogame/static");
+      else assert.ok(volume.source.startsWith("/opt/gogame/production/"));
       assert.equal(volume.read_only, true);
       assert.equal(
         volume.bind.create_host_path,
@@ -137,12 +145,28 @@ test("Compose publishes four independent game-server instances with the shared b
     }
   }
   const collector = compose.services.logServer;
-  assert.deepEqual(collector.command, ["start", "ecosystem.config.cjs", "--only", "gogame-logServer"]);
+  assert.deepEqual(collector.command, [
+    "start",
+    "ecosystem.config.cjs",
+    "--only",
+    "gogame-logServer",
+  ]);
   assert.equal(collector.environment.LOG_SERVER_HOST, "0.0.0.0");
   assert.equal(collector.ports, undefined, "log ingestion must not be published on the host");
   assert.ok(collector.volumes.includes("logs:/Server/logs"));
-  assert.deepEqual(collector.healthcheck.test, ["CMD", "/usr/local/bin/gogame-tool", "healthcheck", "logServer"]);
-  for (const consumer of ["client-web", "game-server-1", "game-server-2", "game-server-3", "game-server-4"]) {
+  assert.deepEqual(collector.healthcheck.test, [
+    "CMD",
+    "/usr/local/bin/gogame-tool",
+    "healthcheck",
+    "logServer",
+  ]);
+  for (const consumer of [
+    "client-web",
+    "game-server-1",
+    "game-server-2",
+    "game-server-3",
+    "game-server-4",
+  ]) {
     assert.equal(compose.services[consumer].depends_on.logServer.condition, "service_healthy");
   }
   for (const name of ["game-server-1", "game-server-2", "game-server-3", "game-server-4"]) {
@@ -150,6 +174,7 @@ test("Compose publishes four independent game-server instances with the shared b
     assert.equal(compose.services.hall.depends_on[name].condition, "service_healthy");
     assert.deepEqual(compose.services[name].expose, ["11041", "11045"]);
   }
+  assert.equal(compose.services.hall.depends_on["client-web"].condition, "service_healthy");
   const scaleOut = yaml.load(fs.readFileSync(path.join(root, "compose.scale-out.yaml"), "utf8"), {
     schema: yaml.DEFAULT_SCHEMA.extend(new yaml.Type("!override", { kind: "sequence" })),
   });
@@ -223,10 +248,12 @@ test("central ecosystem resolves container DNS and ignores old business environm
   assert.equal(result.status, 0, result.stderr);
   const { "gogame-logServer": collector, ...business } = JSON.parse(result.stdout);
   assert.equal(collector.GOGAME_SERVICE_CONFIG, undefined);
-  const configs = Object.fromEntries(Object.entries<Pm2Environment>(business).map(([name, env]) => {
-    assert.equal(env.LOG_SERVER_URL, "ws://logServer:9703");
-    return [name, JSON.parse(env.GOGAME_SERVICE_CONFIG!)];
-  }));
+  const configs = Object.fromEntries(
+    Object.entries<Pm2Environment>(business).map(([name, env]) => {
+      assert.equal(env.LOG_SERVER_URL, "ws://logServer:9703");
+      return [name, JSON.parse(env.GOGAME_SERVICE_CONFIG!)];
+    }),
+  );
   const hall = configs["gogame-hall"],
     client = configs["gogame-client-web"],
     match = configs["gogame-match"];
@@ -234,6 +261,7 @@ test("central ecosystem resolves container DNS and ignores old business environm
   assert.equal(hall.hundred_server, "game-server-1:11045");
   assert.equal(hall.game_http_server, "game-server-1:11041");
   assert.equal(hall.match_server, "match:11040");
+  assert.equal(hall.client_web, "client-web:4000");
   assert.equal(match.game_server, hall.game_server);
   assert.deepEqual(
     hall.game_servers.map((node) => [node.id, node.slot, node.address]),
@@ -261,10 +289,10 @@ test("central ecosystem resolves container DNS and ignores old business environm
   for (const config of Object.values<any>(configs)) {
     assert.equal(config.data_center_service, "go-datacenter");
     assert.equal(config.data_center, undefined);
-    assert.notEqual(config.data_center_token, "test-storage-token");
-    assert.ok(!config.redis.host.includes("redis.example:6379"));
-    assert.notEqual(config.redis.user, "test-user");
-    assert.notEqual(config.redis.pwd, "test-password");
+    assert.ok(config.data_center_token !== "test-storage-token");
+    assert.deepEqual(config.redis, hall.redis);
+    assert.ok(config.redis.host[0] !== "redis.example:6379");
+    assert.ok(config.redis.user !== "test-user" && config.redis.pwd !== "test-password");
     assert.equal(config.lottery_service, "go-lottery");
     assert.equal(config.lottery, undefined);
     assert.equal(config.server_ip, "0.0.0.0");

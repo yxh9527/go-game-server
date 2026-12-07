@@ -2,3 +2,4 @@
 /cache export-ignore
 /tools export-ignore
 /.tmp* export-ignore
+/docker/gogame-tool text eol=lf

@@ -1,11 +1,6 @@
 import type { ServiceConfig, RoomRouteRequest } from "../../shared/types";
 import type { IRouter, NextFunction } from "express";
-import type {
-  HallWebRuntime,
-  HallWebHostRequest,
-  HallWebRequest,
-  HallWebResponse,
-} from "./types";
+import type { HallWebRuntime, HallWebHostRequest, HallWebRequest, HallWebResponse } from "./types";
 import fs from "node:fs";
 import path from "node:path";
 import express from "express";
@@ -22,9 +17,10 @@ import {
   selectGameServer,
 } from "../../shared/game-server-routing";
 import { env } from "../../shared/rpc/env";
-import * as roomListRefresh from "./room-list-refresh";
+import { adaptClientOrigin, hallTemplatePath, mountHallAssets } from "../../shared/hall-assets";
+import { proxyToClientWeb } from "./static-proxy";
 
-export { clientVersion };
+export { adaptClientOrigin, clientVersion };
 export function publicGameServerDomain(
   node: Parameters<typeof instanceDomain>[0],
   hundred = false,
@@ -137,11 +133,25 @@ export function withLoginQuery(url: string, version: string): string {
   return `${u.pathname}${u.search}`;
 }
 
-export function mountWeb(app: IRouter, runtime: HallWebRuntime): void {
+export function mountWeb(app: IRouter, runtime: HallWebRuntime): void | Promise<void> {
+  const upstream = runtime.config.client_web;
+  if (!upstream) return mountHall(app, runtime, hallTemplate(), clientVersion());
+  return fetch(new URL(hallTemplatePath, "http://" + upstream), {
+    redirect: "error",
+    signal: AbortSignal.timeout(5000),
+  }).then(async (response) => {
+    const version = response.headers.get("X-Gogame-Client-Version");
+    if (!response.ok || !version || !/^\d+\.\d[\d.]*$/.test(version)) {
+      await response.body?.cancel();
+      throw new Error("client-web failed to serve the hall template: HTTP " + response.status);
+    }
+    mountHall(app, runtime, await response.text(), version);
+  });
+}
+
+function mountHall(app: IRouter, runtime: HallWebRuntime, template: string, version: string) {
   const endpoints = browserEndpoints(runtime.config);
-  const version = clientVersion();
   const port = runtime.config.server_port || 11042;
-  const template = hallTemplate();
   const hallEntry = `/21/0`;
 
   function renderHall(_req: HallWebRequest, res: HallWebResponse): void {
@@ -241,56 +251,13 @@ export function mountWeb(app: IRouter, runtime: HallWebRuntime): void {
     },
   );
 
-  // Apply the current hall's common polling adapter to the served response,
-  // without editing the original static bundle or changing protocol fields.
-  const chunks = path.join(staticRoot, "hall/_next/static/chunks");
-  if (endpoints.client_url) {
-    const pages = path.join(chunks, "pages");
-    for (const name of fs.readdirSync(pages).filter((name) => /^_app[-.].*\.js$/.test(name))) {
-      const file = path.join(pages, name);
-      let modified = -1,
-        adapted: string | undefined;
-      app.get(
-        "/_next/static/chunks/pages/" + name,
-        (_req: HallWebRequest, res: HallWebResponse) => {
-          const current = fs.statSync(file).mtimeMs;
-          if (modified !== current) {
-            adapted = adaptClientOrigin(fs.readFileSync(file, "utf8"), endpoints.client_url!);
-            modified = current;
-          }
-          res.set("Cache-Control", "no-store").type("js").send(adapted);
-        },
-      );
-    }
+  const upstream = runtime.config.client_web;
+  if (upstream) {
+    app.get(/^\/(?:_next|l01|avator)(?:\/|$)/, (req, res) => {
+      proxyToClientWeb(req, res, upstream, undefined, { assetOnly: true });
+    });
+  } else {
+    mountHallAssets(app, staticRoot, endpoints.client_url);
+    app.use("/avator", express.static(path.join(staticRoot, "avator")));
   }
-  if (fs.existsSync(chunks)) {
-    const bundles = fs.readdirSync(chunks).filter((name) => /^434[.-][a-f0-9]+\.js$/.test(name));
-    for (const name of bundles) {
-      const filename = path.join(chunks, name);
-      let modified = fs.statSync(filename).mtimeMs;
-      let adapted = roomListRefresh.adaptRoomListRefresh(fs.readFileSync(filename, "utf8"));
-      app.get("/_next/static/chunks/" + name, (_req: HallWebRequest, res: HallWebResponse) => {
-        const current = fs.statSync(filename).mtimeMs;
-        if (current !== modified) {
-          adapted = roomListRefresh.adaptRoomListRefresh(fs.readFileSync(filename, "utf8"));
-          modified = current;
-        }
-        res.set("Cache-Control", "no-store").type("js").send(adapted);
-      });
-    }
-  }
-  app.use("/_next", express.static(path.join(staticRoot, "hall/_next")));
-  app.use("/l01", express.static(path.join(staticRoot, "hall/l01")));
-  app.use("/avator", express.static(path.join(staticRoot, "avator")));
-}
-
-export function adaptClientOrigin(source: string, origin: string): string {
-  const original =
-    'let n=new URL("localhost"===window.location.hostname?"https://lobby-h5.yezoc.xyz":window.location.origin),r=n.hostname.split(".");r[0]="www",n.hostname=r.join(".");let a=n.origin';
-  if (!source.includes(original))
-    throw new Error("Hall iframe URL adapter does not match the current _app bundle");
-  return source.replace(
-    original,
-    `let n=new URL(${JSON.stringify(origin).replaceAll("<", "\\u003c")});let a=n.origin`,
-  );
 }

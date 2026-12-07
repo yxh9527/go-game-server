@@ -4,28 +4,26 @@
 
 | 项目 | 路径或地址 |
 | --- | --- |
-| 源码和 Compose | `/root/games/go/game-server` |
+| Compose 所在目录 | `/root/games/go/game-server` |
 | 生产包和挂载配置 | `/opt/gogame/production` |
+| 独立静态资源 | `/opt/gogame/static`，仅挂给 client-web |
 | Docker 镜像 | `gogame-node:production` |
 | 对外域名示例 | `game.example.com` |
 
 容器由 PM2 读取生产包的 `ecosystem.config.cjs`，按 `shared/cjs-manifest.json` 运行 JSC 字节码或纯 JS。源码用于构建镜像。部署时编辑导出的 `/opt/gogame/production/ecosystem.config.cjs`，Compose 将它作为 `/Server/ecosystem.config.cjs` 挂载给 PM2。gogame 的业务配置集中在这份文件，Docker 无需另外创建 `.env`。
 
-## 1. 补齐资源并构建镜像
+线上可以只接收编译好的生产包、配套镜像、Compose 配置和独立静态资源。JSC 包要使用与编译时一致的 Node.js、V8、操作系统和 CPU 架构。生产包保留 CJS 配置、清单和协议文件。运行时使用同一发行版本的镜像与导出包。
 
-将完整静态资源上传到 /root/games/go/game-server/static/。普通 Git 拉取不包含这个目录。构建阶段需要大厅、游戏客户端和头像资源。同一宿主机的容器共享导出后的那一份 static/。
+## 1. 准备镜像和静态资源
 
-下面的命令在服务器上以 root 执行。任一检查失败就先补齐缺少的文件。
+将原版 `hall/`、`client/`、`avator/` 分别放到 `/opt/gogame/static/` 下。Docker 构建和导出生产包都不需要这个目录，只有资源服启动时会挂载它。大厅从 client-web 读取资源，四个游戏服只用包内的头像文件名。
+
+线上只拿到编译产物时，将配套的 `compose.yaml` 放到 `/root/games/go/game-server`，用 `docker load -i 镜像文件.tar` 导入镜像，再进入第 2 节。只有构建机需要完整源码，在构建机的源码目录执行：
 
 ```bash
 (
   set -e
   cd /root/games/go/game-server
-
-  for file in static/hall/21/0/index.html static/client/2.0.1279/index.html; do
-    test -s "$file" || { echo "缺少静态资源：$PWD/$file" >&2; exit 1; }
-  done
-  test -d static/avator || { echo "缺少头像目录：$PWD/static/avator" >&2; exit 1; }
 
   docker compose config --quiet
   docker compose build hall
@@ -35,9 +33,11 @@
 
 所有容器共用一个镜像，所以构建一次即可。镜像需要包含支持日志收集和 lottery Redis 发现的新版代码。已有该版本镜像时，可以直接下一步。
 
+构建机可用 `docker save -o gogame-node-production.tar gogame-node:production` 生成供线上导入的镜像文件。镜像和 JSC 包使用同一构建产物，静态资源另行传输。
+
 ## 2. 导出生产包
 
-在你的源码目录 `/root/games/go/game-server` 执行。第一步从这里构建镜像，第二步从镜像导出已编译的生产包。导出目标 `/opt/gogame/production` 是当前 `compose.yaml` 中的宿主机挂载目录。
+在 `/root/games/go/game-server` 执行。导出从已准备好的镜像读取编译结果，目标 `/opt/gogame/production` 是 Compose 的宿主机挂载目录。已收到配套的完整生产包时，可以直接解包到该目录。
 
 首次导出要求目标目录为空。已有生产包时保留其中的线上配置。更新版本时先将新镜像导出到另一个空目录，再按维护流程切换 Compose 挂载。
 
@@ -47,17 +47,17 @@
   cd /root/games/go/game-server
   prod=/opt/gogame/production
   mkdir -p "$prod"
-  args=(--rm --user 0 --entrypoint node)
+  tool=/usr/local/bin/gogame-tool
+  args=(--rm --user 0 --entrypoint "$tool")
   args+=(--mount "type=bind,source=$prod,target=/export")
-  args+=(gogame-node:production)
-  args+=(/usr/local/lib/gogame-export.cjs)
+  args+=(gogame-node:production export-production)
   docker run "${args[@]}"
   test -s "$prod/ecosystem.config.cjs"
   chown -R 10001:10001 "$prod"
 )
 ```
 
-导出后，/opt/gogame/production 应该包含 ecosystem.config.cjs、logServer/、hall/、client-web/、match/、game-server/、shared/ 和 static/。源码目录也有一个同名 CJS，它是源码入口。线上使用镜像导出的那份文件。
+导出后，/opt/gogame/production 包含 ecosystem.config.cjs、logServer/、hall/、client-web/、match/、game-server/ 和 shared/。static 单独部署到 /opt/gogame/static。线上使用镜像导出的 CJS。
 
 `gogame-tool` 使用镜像内 `/usr/local/lib/gogame/` 的工具，工具的执行格式与挂载包的 JS 或 JSC 格式无关。Docker 工具和镜像依赖不会导出到宿主机。
 
@@ -118,6 +118,8 @@ chmod 640 /opt/gogame/production/ecosystem.config.cjs
 
 每个公开游戏入口的 / 和 /hundred 都固定转到对应游戏服。带 WebSocket Upgrade 的请求走 WS 上游，保留 Upgrade、Connection 和原路径。如果资源域收到 /internal/v1/do 或 /api/internal/v1/do，将这两个路径转到大厅 11042。
 
+大厅页面和 API 转发到 hall。原版页面引用的 `/_next/`、`/l01/`、`/avator/` 默认由 hall 转发到 client-web，浏览器仍访问大厅域名。网关也可以把这些资源路径直接转发到 client-web，保留 `/_next/data/` 在 hall，以继续提供大厅的动态响应。Docker 中 hall 的内网资源地址默认是 `client-web:4000`。跨主机部署时，在生产 CJS 的 `services.hall.client_web` 填资源服的可达内网 `主机:端口`。
+
 比赛后台从现有 NewAdminclient 进入。平台网关把 /api/auth/v1/gogame-match/* 转发给 web-api，保留路径。给 **web-api 自己的进程**配置下面两项，比赛服 11040 和内部管理路由只在内网访问。
 
 ```dotenv
@@ -127,16 +129,48 @@ GOGAME_ADMIN_TOKEN=<与 services.match.admin_token 一致>
 
 ## 5. 启动并验收
 
+先用临时容器检查镜像和挂载包是否兼容。它使用 `client-web` 的正式挂载，以容器自己的运行账号检查配置、JSC 入口与静态资源。命令不启动应用，也不会输出凭证。
+
+```bash
+cd /root/games/go/game-server
+docker compose config --quiet
+docker compose run --rm --no-deps -T --entrypoint node client-web - <<'NODE'
+const fs = require('node:fs');
+const path = require('node:path');
+const root = '/Server';
+const manifest = require(root + '/shared/cjs-manifest.json');
+const config = require(root + '/ecosystem.config.cjs');
+const ext = manifest.bytecodeTarget ? '.jsc' : '.js';
+require(root + '/shared/cjs-runtime' + ext);
+if (config.apps.length !== 8) throw Error('Expected eight production apps');
+for (const app of config.apps) {
+  if (!app.script.endsWith(ext)) throw Error('Wrong entry format: ' + app.name);
+  fs.accessSync(app.script, fs.constants.R_OK);
+}
+const assets = path.join(root, 'static');
+for (const file of ['hall/21/0/index.html', 'client/2.0.1279/index.html', 'avator']) {
+  fs.accessSync(path.join(assets, file), fs.constants.R_OK);
+}
+console.log('Bundle preflight OK:', ext, process.version, process.platform, process.arch);
+NODE
+```
+
+看到 `Bundle preflight OK` 后再启动八个容器。若资源包用了别的客户端版本，将命令里的 `2.0.1279` 换成对应目录。
+
 ```bash
 (
   set -e
   cd /root/games/go/game-server
   prod=/opt/gogame/production
 
-  for file in ecosystem.config.cjs shared/cjs-manifest.json \
-    static/hall/21/0/index.html static/client/2.0.1279/index.html; do
+  for file in ecosystem.config.cjs shared/cjs-manifest.json; do
     test -s "$prod/$file" || { echo "生产包缺少：$prod/$file" >&2; exit 1; }
   done
+  assets=/opt/gogame/static
+  for file in hall/21/0/index.html client/2.0.1279/index.html; do
+    test -s "$assets/$file" || { echo "Missing asset: $assets/$file" >&2; exit 1; }
+  done
+  test -d "$assets/avator" || { echo "Missing avatar directory: $assets/avator" >&2; exit 1; }
   for entry in logServer/src/boot hall/src/boot match/src/boot client-web/src/boot game-server/src/boot shared/cjs-runtime; do
     test -s "$prod/$entry.jsc" || test -s "$prod/$entry.js" || {
       echo "生产包缺少：$prod/$entry.jsc 或 $prod/$entry.js" >&2
@@ -170,9 +204,10 @@ docker compose exec -T hall /usr/local/bin/gogame-tool validate-deployment /Serv
 
 | 报错 | 检查项 |
 | --- | --- |
-| ENOENT: /build/static | 源码目录缺静态资源。补齐第 1 节要求的文件，再构建镜像。 |
-| bind source path does not exist | 生产包未导出，或 Compose 的 source 路径指错了。必须先完成第 2 节。 |
-| -bash: /usr/local/lib/gogame-export.cjs: No such file or directory | 导出命令被断行，Bash 在宿主机执行了镜像内的脚本路径。复制第 2 节完整命令块。 |
+| ENOENT: /build/static | 使用了旧 Dockerfile。新版 Docker 构建使用 `--no-static`；资源随 client-web 单独挂载。 |
+| bind source path does not exist | 核对报错指向 `/opt/gogame/production` 还是 `/opt/gogame/static`，补齐对应包。 |
+| 找不到旧版 gogame-export.cjs | 新镜像使用 `/usr/local/bin/gogame-tool export-production`。复制第 2 节完整命令块。 |
+| Incompatible JSC bundle 或 cachedDataRejected | 核对发行镜像和挂载包是否配套。检查 Node.js、V8、操作系统和 CPU 架构，在兼容的构建环境重新生成。 |
 | lottery 连接失败或超时 | 确认已构建新版、Redis 地址正确，go-lottery 有一个有效注册地址且容器可达。 |
 | 容器没通过健康检查 | 运行 docker compose ps 和 docker compose logs --tail=100 服务名，查看第一个失败的服务。 |
 | 公网 /health 返回 HTML | 检查平台网关的大厅入口是否转向 11042。 |

@@ -37,8 +37,8 @@ COPY . .
 # Emit the existing production bundle; source files stay out of the final image.
 ARG GOGAME_SERVER_FORMAT=jsc
 RUN case "$GOGAME_SERVER_FORMAT" in \
-      js) npm run build:prodJs ;; \
-      jsc) npm run build:prod ;; \
+      js) npm run build:prodJs -- --no-static ;; \
+      jsc) npm run build:prod -- --no-static ;; \
       *) echo "Unsupported GOGAME_SERVER_FORMAT: $GOGAME_SERVER_FORMAT" >&2; exit 1 ;; \
     esac
 RUN node --import tsx scripts/build-docker-tools.ts "$GOGAME_SERVER_FORMAT"

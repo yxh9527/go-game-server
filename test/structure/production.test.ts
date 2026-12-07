@@ -114,9 +114,16 @@ async function buildReleaseFixtures(releases: string, bytecode: boolean) {
 }
 
 async function checkProductionBundle(bytecode: boolean) {
-  const outputDir = path.join(root, `dist/test-production-${bytecode ? "jsc" : "js"}-${process.pid}`);
+  const outputDir = path.join(
+    root,
+    `dist/test-production-${bytecode ? "jsc" : "js"}-${process.pid}`,
+  );
   try {
-    await buildProduction({ outputDir, includeStatic: false, ...(!bytecode && { bytecode: false }) });
+    await buildProduction({
+      outputDir,
+      includeStatic: false,
+      ...(!bytecode && { bytecode: false }),
+    });
     const manifest = JSON.parse(
       await fs.readFile(path.join(outputDir, "build-manifest.json"), "utf8"),
     );
@@ -232,7 +239,9 @@ async function checkProductionBundle(bytecode: boolean) {
     assert.ok(pkg.workspaces.includes("logServer"));
     for (const service of pkg.workspaces) {
       const workspaceDir = path.join(outputDir, service);
-      const workspace = JSON.parse(await fs.readFile(path.join(workspaceDir, "package.json"), "utf8"));
+      const workspace = JSON.parse(
+        await fs.readFile(path.join(workspaceDir, "package.json"), "utf8"),
+      );
       assert.equal(workspace.type, "commonjs");
       if (service === "logServer") assert.equal(workspace.name, "gogame-logserver");
       for (const [cwd, script] of [
@@ -259,7 +268,8 @@ async function checkProductionBundle(bytecode: boolean) {
           assert.equal((await once(child, "message", { signal }))[0], "ready");
           const exited = once(child, "exit", { signal });
           child.kill("SIGTERM");
-          assert.deepEqual(await exited, [0, null]);
+          // Windows terminates a child directly rather than delivering SIGTERM to Node.
+          assert.deepEqual(await exited, process.platform === "win32" ? [null, "SIGTERM"] : [0, null]);
         } finally {
           child.kill("SIGKILL");
         }
@@ -289,9 +299,11 @@ async function checkProductionBundle(bytecode: boolean) {
     for (const service of pkg.workspaces) assert.ok(lock.packages[service]);
     const page = "<!doctype html><head></head><body>production fixture</body>";
     for (const [file, content] of Object.entries({
-      "static/hall/21/0/index.html": page,
-      "static/client/2.0.1279/index.html": page,
-      "static/client/2.0.1279/assets/main/index.smoke.js": `
+      "fixture-static/hall/21/0/index.html": page,
+      "fixture-static/hall/l01/asset.txt": "hall resource from client-web",
+      "fixture-static/avator/90024.png": "avatar fixture",
+      "fixture-static/client/2.0.1279/index.html": page,
+      "fixture-static/client/2.0.1279/assets/main/index.smoke.js": `
 aE['prototype']['onExitRoomClick']=function(){};
 Object['defineProperty'](N,'roomSocket',{'get':function(){},'enumerable':true});
 ({'chatPanel':[function(){
@@ -323,6 +335,8 @@ Y['prototype']['init']=function(Z){};
       },
     );
     assert.equal(result.status, 0, result.stdout + result.stderr);
+    // Simulate Docker's client-web-only mount for the process smoke test.
+    await fs.rename(path.join(outputDir, "fixture-static"), path.join(outputDir, "static"));
     const cluster = spawnSync(
       process.execPath,
       [path.join(root, "test/fixtures/cjs-cluster-smoke.ts"), outputDir],
@@ -361,12 +375,10 @@ Y['prototype']['init']=function(Z){};
 }
 
 test("actual JS production bundle loads without test/cache and never falls back to dev", () =>
-  checkProductionBundle(false),
-);
+  checkProductionBundle(false));
 
 test("default JSC production bundle loads with plain Node and rejects an incompatible runtime", () =>
-  checkProductionBundle(true),
-);
+  checkProductionBundle(true));
 
 test("builder refuses source-tree and unmarked output paths", async () => {
   await assert.rejects(

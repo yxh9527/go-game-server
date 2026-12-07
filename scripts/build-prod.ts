@@ -264,10 +264,12 @@ To start one PM2 application, use npm run logServer, npm run hall, npm run game-
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [format, ...extra] = process.argv.slice(2);
-  if (extra.length || (format !== undefined && format !== "--js")) {
-    throw new Error("Usage: node --import tsx scripts/build-prod.ts [--js]");
-  }
-  const options = format === "--js" ? { bytecode: false } : undefined;
+  const args = process.argv.slice(2);
+  if (args.some((arg) => arg !== "--js" && arg !== "--no-static"))
+    throw new Error("Usage: node --import tsx scripts/build-prod.ts [--js] [--no-static]");
+  const options = {
+    bytecode: !args.includes("--js"),
+    includeStatic: !args.includes("--no-static"),
+  };
   console.log(JSON.stringify(await buildProduction(options), null, 2));
 }

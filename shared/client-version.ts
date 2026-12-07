@@ -12,10 +12,10 @@ export const staticRoot = fileURLToPath(new URL("../static/", import.meta.url));
 const clientRoot = join(staticRoot, "client");
 
 // The hall can look up the client version without loading the client HTTP app.
-export function clientVersion(): string {
-  if (!fs.existsSync(clientRoot)) return "2.0.1279";
+export function clientVersion(root = clientRoot): string {
+  if (!fs.existsSync(root)) return "2.0.1279";
   const names = fs
-    .readdirSync(clientRoot)
+    .readdirSync(root)
     .filter((name) => /^\d+\.\d/.test(name))
     .sort();
   return names.at(-1) || "2.0.1279";

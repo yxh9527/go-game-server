@@ -2,16 +2,16 @@ import path from "node:path";
 import express from "express";
 import type { Application, NextFunction, Request, Response } from "express";
 import type { Logger } from "../../shared/types";
-import { clientVersion, staticRoot } from "../../shared/client-version";
+import { clientVersion, staticRoot as defaultStaticRoot } from "../../shared/client-version";
 import { env } from "../../shared/rpc/env";
 import { releaseHttpHandler } from "../../shared/http-release";
 import { createHttpHandlers } from "./http-handlers";
 
 export { clientVersion };
 
-export function createClientApp(log: Logger = console): Application {
+export function createClientApp(log: Logger = console, staticRoot = defaultStaticRoot): Application {
   const app = express();
-  const version = clientVersion();
+  const version = clientVersion(path.join(staticRoot, "client"));
   const clientDir = path.join(staticRoot, "client", version);
 
   // Local resource overrides (for example x-switch redirects) retain the
@@ -32,7 +32,7 @@ export function createClientApp(log: Logger = console): Application {
       next();
     });
 
-  const args = [version, clientDir] as const;
+  const args = [version, clientDir, staticRoot] as const;
   app.use(
     releaseHttpHandler("client-web/src/http-handlers.ts", !env.isDev, createHttpHandlers(...args), args, { log }),
   );

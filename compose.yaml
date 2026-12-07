@@ -13,7 +13,7 @@ x-node: &node
   networks: [gogame]
   extra_hosts:
     - "host.docker.internal:host-gateway"
-  # Bind the host's matching production bundle without hiding the image's node_modules.
+
   # Service settings are read from the mounted ecosystem.config.cjs; no .env needed.
   # Collector logs use a separate persistent volume, never a writable code mount.
   volumes:
@@ -23,22 +23,26 @@ x-node: &node
       target: /Server/logServer
       read_only: true
       bind: { create_host_path: false }
-    - type: bind
+    - &hall-code
+      type: bind
       source: /opt/gogame/production/hall
       target: /Server/hall
       read_only: true
       bind: { create_host_path: false }
-    - type: bind
+    - &match-code
+      type: bind
       source: /opt/gogame/production/match
       target: /Server/match
       read_only: true
       bind: { create_host_path: false }
-    - type: bind
+    - &client-code
+      type: bind
       source: /opt/gogame/production/client-web
       target: /Server/client-web
       read_only: true
       bind: { create_host_path: false }
-    - type: bind
+    - &game-code
+      type: bind
       source: /opt/gogame/production/game-server
       target: /Server/game-server
       read_only: true
@@ -47,11 +51,6 @@ x-node: &node
       type: bind
       source: /opt/gogame/production/shared
       target: /Server/shared
-      read_only: true
-      bind: { create_host_path: false }
-    - type: bind
-      source: /opt/gogame/production/static
-      target: /Server/static
       read_only: true
       bind: { create_host_path: false }
     - &ecosystem
@@ -168,6 +167,19 @@ services:
   client-web:
     <<: *node
     depends_on: *log-ready
+    volumes:
+      - *log-code
+      - *hall-code
+      - *match-code
+      - *client-code
+      - *game-code
+      - *shared-code
+      - *ecosystem
+      - type: bind
+        source: /opt/gogame/static
+        target: /Server/static
+        read_only: true
+        bind: { create_host_path: false }
     command: ["start", "ecosystem.config.cjs", "--only", "gogame-client-web"]
     expose: ["4000"]
     ports:
@@ -183,6 +195,8 @@ services:
     ports:
       - "0.0.0.0:11042:11042"
     depends_on:
+      client-web:
+        condition: service_healthy
       game-server-1:
         condition: service_healthy
       game-server-2:

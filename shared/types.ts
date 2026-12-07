@@ -77,6 +77,7 @@ export interface ServiceConfig extends Record<string, unknown> {
   server_port?: number;
   game_ws_port?: number;
   client_web_port?: number;
+  client_web?: string;
   client_web_workers?: unknown;
   data_center_service?: string;
   data_center_token?: string;

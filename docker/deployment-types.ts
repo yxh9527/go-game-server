@@ -61,4 +61,5 @@ export type DeploymentCheck =
 export interface DeploymentExportMarker {
   generator?: unknown;
   serverFormat?: unknown;
+  includesStatic?: boolean;
 }

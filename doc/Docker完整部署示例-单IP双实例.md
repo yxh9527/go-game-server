@@ -89,7 +89,7 @@ sudo chown -R 10001:10001 /opt/gogame/production
   client-web/src/boot.jsc
   game-server/src/boot.jsc
   shared/                             公共模块和加载运行时
-  static/                             游戏、大厅和头像资源
+/opt/gogame/static/                   独立发布的游戏、大厅和头像资源
 ```
 
 ## 5. 填写线上配置
@@ -218,10 +218,10 @@ docker compose run --rm --no-deps --entrypoint node hall \
 | /opt/gogame/production/client-web | /Server/client-web |
 | /opt/gogame/production/game-server | /Server/game-server |
 | /opt/gogame/production/shared | /Server/shared |
-| /opt/gogame/production/static | /Server/static |
 | /opt/gogame/production/ecosystem.config.cjs | /Server/ecosystem.config.cjs |
+| /opt/gogame/static | /Server/static（仅 client-web） |
 
-代码挂载全部只读；`/Server/node_modules` 使用镜像自带的文件。改部署目录时同步修改 bind source 和导出命令，不把整个目录覆盖 `/Server`。logServer 的日志单独保存到持久卷 `logs`（`/Server/logs`），不随代码覆盖。
+代码挂载全部只读。容器使用镜像自带的 /Server/node_modules。修改部署位置时同步修改 bind source；资源路径只在 client-web 上修改，hall 默认从 client-web:4000 读取资源。logServer 的日志单独保存到 /Server/logs 持久卷。
 
 ## 7. 一次启动八个容器
 
@@ -233,7 +233,7 @@ docker compose ps
 docker compose logs --tail=100 logServer game-server-1 game-server-2 game-server-3 game-server-4 match client-web hall
 ```
 
-logServer 就绪后启动游戏服和 client-web。四个游戏服健康后启动 match，hall 等待游戏服和 match。见 [Docker 健康依赖说明](https://docs.docker.com/compose/how-tos/startup-order/)。
+logServer 就绪后启动游戏服和 client-web。四个游戏服健康后启动 match。hall 等待游戏服、match 和 client-web。见 [Docker 健康依赖说明](https://docs.docker.com/compose/how-tos/startup-order/)。
 
 各容器的 command 已用 `--only` 选定一个 PM2 app；ENTRYPOINT 是 pm2-runtime。不要在容器内再执行一次 pm2 start，也不用 pm2 save/startup。
 

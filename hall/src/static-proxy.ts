@@ -17,13 +17,27 @@ export function proxyToClientWeb(
   res: ServerResponse,
   target: string,
   log: HallProxyLogger = console,
+  { assetOnly = false } = {},
 ): void {
-  const [hostname, port] = String(target).split(":");
-  const headers = { ...req.headers, host: `${hostname}:${port || 80}` };
+  const url = new URL("http://" + target);
+  const headers = assetOnly
+    ? Object.fromEntries(
+        Object.entries(req.headers).filter(([key]) =>
+          [
+            "accept",
+            "accept-encoding",
+            "if-modified-since",
+            "if-none-match",
+            "if-range",
+            "range",
+          ].includes(key),
+        ),
+      )
+    : { ...req.headers, host: url.host };
   const upstream = http.request(
     {
-      hostname,
-      port: Number(port || 80),
+      hostname: url.hostname.replace(/^\[|\]$/g, ""),
+      port: Number(url.port || 80),
       path: req.url,
       method: req.method,
       headers,
@@ -40,5 +54,11 @@ export function proxyToClientWeb(
       res.end("game static site unavailable");
     }
   });
-  req.pipe(upstream);
+  if (assetOnly) {
+    upstream.setTimeout(5000, () => upstream.destroy(new Error("client-web asset timeout")));
+    res.once("close", () => {
+      if (!res.writableFinished) upstream.destroy();
+    });
+    upstream.end();
+  } else req.pipe(upstream);
 }

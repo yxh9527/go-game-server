@@ -19,16 +19,8 @@ export async function exportProduction(
   // The bind mount must already exist; do not create arbitrary target paths.
   if ((await fs.readdir(destination)).length)
     throw new Error("Export directory must be empty; existing deployment was not changed");
-  const required = [
-    "logServer",
-    "hall",
-    "match",
-    "client-web",
-    "game-server",
-    "shared",
-    "static",
-    "ecosystem.config.cjs",
-  ];
+  const required = ["logServer", "hall", "match", "client-web", "game-server", "shared", "ecosystem.config.cjs"];
+  if (marker.includesStatic !== false) required.push("static");
   for (const file of required) await fs.access(path.join(source, file));
   for (const file of await fs.readdir(source)) {
     if (file === "node_modules" || file === "logs") continue;
