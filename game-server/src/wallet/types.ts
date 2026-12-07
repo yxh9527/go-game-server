@@ -508,6 +508,7 @@ export type CashOrder =
   | { action: FinanceAction; step?: never; wager?: { table: AuthorityTable; round: AuthorityRound } };
 export interface CashTransaction {
   accounts: Map<string, CachedCashAccount>;
+  loadedAccounts: Set<string>;
   keys: Map<string, number>;
   steps: CashStep[];
   ordered: CashOrder[];

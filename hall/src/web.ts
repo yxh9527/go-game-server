@@ -102,8 +102,32 @@ function hallTemplate(): string {
   return fs.readFileSync(path.join(staticRoot, "hall/21/0/index.html"), "utf8");
 }
 
+function directHallTemplate(template: string, gameType: string, subGameType: string): string {
+  // The export contains SSR markup for 21/0. Direct entries render their own initial page.
+  const root = /<div id="__next">[\s\S]*?<\/div>(?=<script id="__NEXT_DATA__")/;
+  const nextData = /(<script id="__NEXT_DATA__"[^>]*>)([^<]+)(<\/script>)/;
+  if (!root.test(template) || !nextData.test(template))
+    throw new Error("Hall template changed; verify rendering for direct entries");
+  return template
+    .replace(root, '<div id="__next"></div>')
+    .replace(nextData, (_match, start: string, contents: string, end: string) => {
+      const data = JSON.parse(contents) as {
+        props: { pageProps: Record<string, unknown> };
+        query: Record<string, unknown>;
+      };
+      data.query = { ...data.query, gameType, subGameType };
+      data.props.pageProps = {
+        ...data.props.pageProps,
+        initialGameType: Number(gameType),
+        initialSubGameType: Number(subGameType),
+        launchRoomType: Number(subGameType),
+      };
+      return start + JSON.stringify(data).replaceAll("<", "\\u003c") + end;
+    });
+}
+
 function isHallPath(gameType: unknown, subGameType: unknown): boolean {
-  return /^\d+$/.test(String(gameType || "")) && /^-?\d+$/.test(String(subGameType || ""));
+  return /^\d{1,10}$/.test(String(gameType || "")) && /^-?\d{1,10}$/.test(String(subGameType || ""));
 }
 
 export function withLoginQuery(url: string, version: string): string {
@@ -154,8 +178,7 @@ function mountHall(app: IRouter, runtime: HallWebRuntime, template: string, vers
   const port = runtime.config.server_port || 11042;
   const hallEntry = `/21/0`;
 
-  function renderHall(_req: HallWebRequest, res: HallWebResponse): void {
-    let html = template;
+  function renderHall(res: HallWebResponse, html: string): void {
     if (html.indexOf("GOGAME-HALL") < 0) {
       html = html.replace("<head>", `<head>${HALL_DEV_PATCH}`);
     }
@@ -228,16 +251,6 @@ function mountHall(app: IRouter, runtime: HallWebRuntime, template: string, vers
         next();
         return;
       }
-      if (req.params.gameType !== "21" || req.params.subGameType !== "0") {
-        res.redirect(
-          302,
-          withLoginQuery(
-            `${hallEntry}${req.url.includes("?") ? req.url.slice(req.url.indexOf("?")) : ""}`,
-            version,
-          ),
-        );
-        return;
-      }
       if (
         !req.query.userToken ||
         !req.query.v ||
@@ -247,7 +260,13 @@ function mountHall(app: IRouter, runtime: HallWebRuntime, template: string, vers
         res.redirect(302, withLoginQuery(req.originalUrl, version));
         return;
       }
-      renderHall(req, res);
+      const { gameType, subGameType } = req.params;
+      renderHall(
+        res,
+        gameType === "21" && subGameType === "0"
+          ? template
+          : directHallTemplate(template, gameType, subGameType),
+      );
     },
   );
 

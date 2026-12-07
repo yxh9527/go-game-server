@@ -99,7 +99,7 @@ function withPort(value: string, port: number): string {
 }
 
 // Docker 默认四个实例；在线新增实例通过 Redis 目录发现，旧桌归属保持不变。
-// 第三方公开 WS 8445–8448 分别转发到宿主机 11045–11048。
+// 当前公开 WS 10033–10036 分别转发到宿主机 11045–11048。
 // compose.scale-out.yaml 仅为第五实例传入 5，无需改动现有容器。
 const gameServerCount = docker ? Number(process.env.GOGAME_GAME_SERVER_COUNT || 4) : 1;
 if (!Number.isSafeInteger(gameServerCount) || gameServerCount < 1 || gameServerCount > 64)
@@ -213,7 +213,8 @@ function environment(
     gameServerNode && gameServers(development).find((node) => node.id === gameServerNode.id);
   return {
     ...profile,
-    LOG_SERVER_URL: process.env.LOG_SERVER_URL ??
+    LOG_SERVER_URL:
+      process.env.LOG_SERVER_URL ??
       `ws://${docker ? "logServer" : "127.0.0.1"}:${process.env.LOG_SERVER_PORT ?? 9703}`,
     GOGAME_SERVICE_CONFIG: JSON.stringify(configuration(service, development, selectedNode)),
   };
@@ -262,12 +263,17 @@ if (!developmentEnabled && import.meta.main) void startProduction();
 async function startProduction(): Promise<void> {
   const bundleRequire = createRequire(import.meta.url);
   const start = [
-    bundleRequire.resolve("pm2/bin/pm2"), "start", path.join(root, "ecosystem.config.cjs"), "--only",
+    bundleRequire.resolve("pm2/bin/pm2"),
+    "start",
+    path.join(root, "ecosystem.config.cjs"),
+    "--only",
   ];
   const [collector, ...consumers] = apps;
   const startId = randomUUID();
   execFileSync(process.execPath, [...start, collector!.name, "--update-env"], {
-    cwd: root, stdio: "inherit", env: { ...process.env, GOGAME_LOGSERVER_START_ID: startId },
+    cwd: root,
+    stdio: "inherit",
+    env: { ...process.env, GOGAME_LOGSERVER_START_ID: startId },
   });
   // PM2 can finish wait_ready on timeout or early exit; another listener is not this collector.
   const bind = process.env.LOG_SERVER_HOST ?? "127.0.0.1";
@@ -278,15 +284,22 @@ async function startProduction(): Promise<void> {
   const identity = Promise.withResolvers<string>();
   socket.once("message", (data) => identity.resolve(String(data)));
   socket.once("error", identity.reject);
-  socket.once("close", () => identity.reject(new Error("logServer closed before identifying itself")));
-  const timeout = setTimeout(() => identity.reject(new Error("logServer readiness timed out")), 4000);
+  socket.once("close", () =>
+    identity.reject(new Error("logServer closed before identifying itself")),
+  );
+  const timeout = setTimeout(
+    () => identity.reject(new Error("logServer readiness timed out")),
+    4000,
+  );
   try {
-    if (await identity.promise !== startId) throw new Error("Another logServer answered the readiness check");
+    if ((await identity.promise) !== startId)
+      throw new Error("Another logServer answered the readiness check");
   } finally {
     clearTimeout(timeout);
     socket.terminate();
   }
   execFileSync(process.execPath, [...start, consumers.map(({ name }) => name).join(",")], {
-    cwd: root, stdio: "inherit",
+    cwd: root,
+    stdio: "inherit",
   });
 }

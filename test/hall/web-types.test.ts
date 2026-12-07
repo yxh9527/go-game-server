@@ -119,6 +119,44 @@ test("actual typed hall routes preserve duplicate-query coercion, issued tokens 
   assert.deepEqual(JSON.parse(data.body), { pageProps: {}, __N_SSG: true });
 });
 
+test("direct game links keep the catalogue path and supply the room selection to the hall", async (t) => {
+  const app = express();
+  await mountWeb(app, { config: { public: { hall_url: "http://one.example:11042" } } });
+  const get = await listen(t, () => app);
+  const token = "SESSION@issued+/=&";
+  const query = new URLSearchParams({
+    userId: "42",
+    userToken: token,
+    openId: "42",
+    isOb: "false",
+    v: "2.0.1279",
+  });
+  for (const [gameType, roomType] of [[30, 30], [26, 30], [19, 101], [1002, 51]]) {
+    const direct = await get(`/${gameType}/${roomType}/?${query}`);
+    assert.equal(direct.status, 200);
+    assert.equal(direct.headers["cache-control"], "no-store");
+    assert.match(direct.body, /<div id="__next"><\/div>/);
+    const nextData = direct.body.match(/<script id="__NEXT_DATA__"[^>]*>([^<]+)<\/script>/);
+    assert.ok(nextData);
+    const data = JSON.parse(nextData[1]!);
+    assert.deepEqual(data.query, { gameType: String(gameType), subGameType: String(roomType) });
+    assert.deepEqual(data.props.pageProps, {
+      initialGameType: gameType,
+      initialSubGameType: roomType,
+      launchRoomType: roomType,
+    });
+  }
+
+  query.set("token", token);
+  query.set("userToken", "dev");
+  const redirect = await get("/26/30/?" + query);
+  assert.equal(redirect.status, 302);
+  const location = new URL(redirect.headers.location!, "http://one.example:11042");
+  assert.equal(location.pathname, "/26/30/");
+  assert.equal(location.searchParams.get("userToken"), token);
+  assert.equal((await get(location.pathname + location.search)).status, 200);
+});
+
 test("independent hall apps adapt refreshed assets for their own iframe origins", async (t) => {
   const chunks = new URL("../../static/hall/_next/static/chunks/", import.meta.url),
     pages = new URL("pages/", chunks);

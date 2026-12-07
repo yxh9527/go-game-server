@@ -12,7 +12,8 @@ import type {
   PoolRoomSummary,
 } from "../../../game-server/src/core/room/types";
 import type { StoredFairProof } from "../../../game-server/src/core/fair/types";
-import type { CarryRecord } from "../../../game-server/src/wallet/types";
+import type { CarryRecord, CashCarry } from "../../../game-server/src/wallet/types";
+import { createAuthoritativeWallet } from "../../../game-server/src/wallet/authoritative";
 import type { GameRuntime } from "../../../shared/types";
 import * as routing from "../../../shared/game-server-routing";
 import * as fair from "../../../game-server/src/core/fair/fair-code";
@@ -151,6 +152,49 @@ function fixture(gameOf: RoomQueryContext["gameOf"] = () => ({
     },
   };
 }
+
+test("a hall request can check a player's authoritative carry before a game socket logs in", async () => {
+  const f = fixture();
+  const reads: unknown[] = [];
+  let carry: CashCarry | null = null;
+  const wallet = createAuthoritativeWallet({
+    common: {
+      async cashRead(account) {
+        reads.push(account);
+        return { balance: 1000, carry, revision: carry ? 1 : 0, ttlMs: carry ? 300_000 : 0 };
+      },
+      async cashApply() {
+        assert.fail("room pool queries must not write cash");
+      },
+    },
+  });
+  const query = createRoomQuery({ ...f.context, cashWallet: wallet });
+  const request = async (selection: RoomQueryRequest) => {
+    await wallet.run(
+      () => query.internalRoomPool(f.socket, { userId: 42, token: "valid", ...selection }),
+      { registry: { sessions: new Map(), tables: new Map() } },
+    );
+    return f.responses.at(-1)!;
+  };
+
+  assert.equal((await request({ action: "carry-room" })).data, null);
+  assert.equal(
+    (await request({ action: "allocate", gameRoomConfigId: 70, roomType: 19 })).code,
+    200,
+  );
+  carry = { token: "other-table", tableKey: "7:holdem:700001", amount: 500, revision: 1 };
+  assert.deepEqual((await request({ action: "carry-room" })).data, {
+    carryUnresolved: true,
+    roomId: 700001,
+    roomType: 0,
+  });
+  assert.equal(
+    (await request({ action: "allocate", gameRoomConfigId: 70, roomType: 19 })).code,
+    503,
+  );
+  assert.deepEqual(reads, Array(4).fill({ userId: 42, agentId: 7, currency: "USD" }));
+  assert.equal(f.calls.filter(({ name }) => name === "allocate").length, 1);
+});
 
 test("an existing carry blocks allocation of regular blackjack but not the wallet-funded casino", async () => {
   const games = await loadGames();

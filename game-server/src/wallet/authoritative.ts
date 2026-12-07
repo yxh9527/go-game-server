@@ -764,8 +764,13 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
     for (const member of state.members) include(member[memberKey]?.session);
     for (const table of runtime.registry!.tables.values())
       for (const s of retainedSessions(table)) include(s);
+    const loadedAccounts = new Set<string>();
     await Promise.all(
-      [...attached.values()].filter((s) => !state.unconfirmedAccounts.has(identity(s))).map(read),
+      [...attached].map(async ([key, session]) => {
+        if (state.unconfirmedAccounts.has(key)) return;
+        await read(session);
+        loadedAccounts.add(key);
+      }),
     );
     const boundBefore = [...state.members],
       restoreEngine = captureGameState(runtime, [state, ...state.accounts.values()]);
@@ -776,6 +781,7 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
     };
     const t: CashTransaction = {
       accounts: new Map(),
+      loadedAccounts,
       keys: new Map(),
       steps: [],
       ordered: [],
@@ -1084,7 +1090,13 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
       return session;
     },
     async refreshCarry(session: WalletSession) {
-      if (!tx()) await read(session);
+      const current = tx();
+      const key = identity(session);
+      // Hall queries carry before the player has a session on this instance.
+      if (!current || (!current.loadedAccounts.has(key) && !current.accounts.has(key))) {
+        await read(session);
+        current?.loadedAccounts.add(key);
+      }
       return this.carryRecord(session);
     },
     carryRecord(session: WalletSession) {
