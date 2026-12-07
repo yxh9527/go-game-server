@@ -36,25 +36,20 @@ export function adaptClientOrigin(source: string, origin: string): string {
 
 export function adaptHallBootstrap(source: string): string {
   const hydration = "y.default.hydrateRoot(b,P,{onRecoverableError:B.onRecoverableError})";
-  if (!source.includes(hydration))
-    throw new Error("Hall bootstrap changed; verify client rendering for direct entries");
-  return source.replace(
+  return replaceAnchor(
+    source,
     hydration,
     `(b.hasChildNodes()?${hydration}:(()=>{let root=y.default.createRoot(b);root.render(P);return root})())`,
+    "Hall bootstrap changed; verify client rendering for direct entries",
   );
 }
 
 export function adaptHallGameSelection(source: string): string {
-  const props = "{initialGameType:t,initialSubGameType:n}=e";
-  const selection = "(0,m.Pj)(t,n))?e:";
-  if (!source.includes(props) || !source.includes(selection))
-    throw new Error("Hall game selection changed; verify direct room type resolution");
-  return source
-    .replace(props, "{initialGameType:t,initialSubGameType:n,launchRoomType}=e")
-    .replace(
-      selection,
-      '("number"==typeof launchRoomType?(0,m.Pj)(launchRoomType,n):null)||(0,m.Pj)(t,n))?e:',
-    );
+  const error = "Hall game selection changed; verify direct room type resolution";
+  source = replaceAnchor(source, "{initialGameType:t,initialSubGameType:a}=e",
+    "{initialGameType:t,initialSubGameType:a,launchRoomType}=e", error);
+  return replaceAnchor(source, "(0,m.Pj)(t,a)",
+    '("number"==typeof launchRoomType?(0,m.Pj)(launchRoomType,a):null)??(0,m.Pj)(t,a)', error);
 }
 
 export function mountHallAssets(app: IRouter, staticRoot: string, clientOrigin?: string): void {
@@ -86,8 +81,8 @@ export function mountHallAssets(app: IRouter, staticRoot: string, clientOrigin?:
       adaptClientOrigin(source, clientOrigin),
     );
   mountScripts(chunks, /^main-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptHallBootstrap);
-  mountScripts(chunks, /^883-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptHallGameSelection);
-  mountScripts(chunks, /^434[.-][a-f0-9]+\.js$/, "/_next/static/chunks/", adaptRoomListRefresh);
+  mountScripts(chunks, /^6912-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptHallGameSelection);
+  mountScripts(chunks, /^3599-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptRoomListRefresh);
   app.use("/_next", express.static(path.join(staticRoot, "hall/_next")));
   app.use("/l01", express.static(path.join(staticRoot, "hall/l01")));
 }

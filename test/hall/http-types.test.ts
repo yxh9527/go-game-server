@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { TestContext } from "node:test";
 import { once } from "node:events";
+import { readdir } from "node:fs/promises";
 import { json } from "node:stream/consumers";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -117,6 +118,27 @@ test("real typed hall list and detail routes override spoofed agent scope and ho
   assert.equal((await server.query({ ...query, token: "invalid" })).body.msgCode, 401);
   assert.equal((await server.query({ op: "35", userId: "42" })).body.msgCode, 401);
   assert.equal(f.errors.length, 0);
+});
+
+test("electronic op 38 lists captured cover IDs without inventing rankings, play history or launch URLs", async (t) => {
+  const app = await createApp(fixture().runtime as GameRuntime);
+  const server = await listen(t, () => app);
+  const list = await server.query({ param: Buffer.from("op=38&gameType=2000").toString("base64") });
+  assert.equal(list.body.msgCode, 200);
+  const groups = list.body.data as { gameType: number; slotList: { platGameId: number }[] }[];
+  assert.equal(groups.length, 1);
+  const [{ gameType, slotList }] = groups;
+  assert.equal(gameType, 2000);
+  const ids = slotList.map((game) => game.platGameId);
+  assert.deepEqual(ids.slice(0, 4), [135, 74, 65, 84]);
+  const covers = await readdir(new URL("../../static/hall/l01/img/room/dianzi/", import.meta.url));
+  assert.deepEqual(ids.map((id) => `${id}.webp`).sort(), covers.filter((name) => name.endsWith(".webp")).sort());
+  assert.ok(slotList.every((game) =>
+    !["hotSeq", "newSeq", "playedSeq", "gameUrl"].some((field) => field in game)));
+
+  const entry = await server.query({ op: "45", gameType: "2000", roomType: "2000", playMode: "135" });
+  assert.notEqual(entry.body.msgCode, 200);
+  assert.equal(entry.body.data, null);
 });
 
 test("typed login and wallet routes preserve independent query failures, original denial and credential fields", async (t) => {

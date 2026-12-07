@@ -120,7 +120,8 @@ function directHallTemplate(template: string, gameType: string, subGameType: str
         ...data.props.pageProps,
         initialGameType: Number(gameType),
         initialSubGameType: Number(subGameType),
-        launchRoomType: Number(subGameType),
+        // For electronic entries the second segment selects a list (all/hot/new/played), not a room.
+        ...(Number(gameType) === 2000 ? {} : { launchRoomType: Number(subGameType) }),
       };
       return start + JSON.stringify(data).replaceAll("<", "\\u003c") + end;
     });

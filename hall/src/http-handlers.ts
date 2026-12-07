@@ -35,6 +35,18 @@ import { createRoomPopulation } from "./room-population";
 import { smartBetPage } from "./smart-bet-page";
 import express from "express";
 
+// The electronic menu is 46 in the UI, but both list and entry requests use 2000.
+const electronicGameType = 2000;
+// Public cover IDs from the captured catalog. Keep the observed leading order;
+// remaining covers are ordered by ID, not by popularity or player history.
+const electronicCatalog = [{
+  gameType: electronicGameType,
+  slotList: [
+    135, 74, 65, 84, 87, 104, 67, 106, 89, 54, 1312883, 117, 1508783, 98, 1695365, 75,
+    24, 48, 60, 68, 85, 127, 1451122, 1543462, 1623475, 1879752,
+  ].map((platGameId) => ({ platGameId })),
+}];
+
 export async function createHttpHandlers(
   runtime: HallHttpRuntime,
   financeRoutes: FinanceRouteIndex | null,
@@ -431,6 +443,7 @@ export async function createHttpHandlers(
 
   async function roomList(params: HallHttpParams) {
     const gameType = decode.num(params.gameType, 0);
+    if (gameType === electronicGameType) return electronicCatalog;
     const selected = rooms.filterRooms(runtime.roomStore.list(), params);
     // Display population is shared by all games. Real occupancy is consulted
     // only when disabled; listing never creates or wakes a game room.
@@ -492,6 +505,8 @@ export async function createHttpHandlers(
   }
 
   async function enterRoom(params: HallHttpParams, req: HallHttpRequest) {
+    if (Number(params.gameType) === electronicGameType)
+      throw Object.assign(new Error("电子目录仅供浏览，暂不支持进入游戏"), { code: 503 });
     const selected = rooms.findRoom(runtime.roomStore.list(), params);
     if (!selected) {
       return [];

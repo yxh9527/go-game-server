@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
+import type { AddressInfo } from "node:net";
 import test from "node:test";
 import vm from "node:vm";
 import { adaptRoomListRefresh } from "../../hall/src/room-list-refresh";
@@ -70,6 +71,7 @@ function componentHarness() {
       const index = refIndex++;
       return (refs[index] ??= { current: initial });
     },
+    useLayoutEffect() {},
     useEffect(fn, deps) {
       const index = effectIndex++;
       if (effects[index] && deps.every((dep, i) => Object.is(dep, effects[index].deps[i]))) return;
@@ -137,6 +139,15 @@ function componentHarness() {
     listeners,
     props,
     states,
+    initialSelection(script: vm.Script, pageProps) {
+      script.runInContext(context);
+      const page: { A?: (props) => any } = {};
+      chunks[2][1][6912]({}, page, require);
+      const tree = page.A!(pageProps);
+      const selector = tree.props.children.find(child => child?.props?.categoryCode !== undefined);
+      const { categoryCode, gameType, subTypeIndex } = selector.props;
+      return [categoryCode, gameType, subTypeIndex];
+    },
     setResponse(fn) {
       response = fn;
     },
@@ -247,10 +258,10 @@ for (const change of ["new room data", "leaving and returning to the tab"] as co
   });
 }
 
-test("hall serves the adapted bundle without changing the static source file", async (t) => {
+test("served hall components refresh lists and resolve direct room or electronic category links", async (t) => {
   const app = await createApp({
     env: "prod",
-    config: {},
+    config: { public: { hall_url: "http://hall.example" } },
     log: console,
     matchStore: { listMatches: () => [] },
     roomStore: { list: () => [] },
@@ -260,28 +271,26 @@ test("hall serves the adapted bundle without changing the static source file", a
     server.listen(0, "127.0.0.1", resolve),
   );
   t.after(() => new Promise<any>((resolve: (value?: any) => void) => server.close(resolve)));
-  const response = await new Promise<any>((resolve: (value?: any) => void, reject) => {
-    http
-      .get(
-        "http://127.0.0.1:" +
-          (server.address() as import("node:net").AddressInfo).port +
-          "/_next/static/chunks/" +
-          bundle,
-        { headers: { Host: "lobby.example.com" } },
-        (res) => {
-          let body = "";
-          res.setEncoding("utf8");
-          res.on("data", (chunk) => {
-            body += chunk;
-          });
-          res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body }));
-        },
-      )
-      .on("error", reject);
-  });
-  assert.equal(response.status, 200);
-  assert.equal(response.headers["cache-control"], "no-store");
-  assert.equal(response.body, adaptRoomListRefresh(source));
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const list = await fetch(`${origin}/_next/static/chunks/${bundle}`);
+  assert.equal(list.status, 200);
+  assert.equal(list.headers.get("cache-control"), "no-store");
+  assert.equal(await list.text(), adaptRoomListRefresh(source));
   assert.equal(fs.readFileSync(bundleFile, "utf8"), source);
+  const get = async (path: string) => {
+    const response = await fetch(origin + path, { redirect: "manual" });
+    assert.equal(response.status, 200);
+    return response.text();
+  };
+  const pagePath = entry.match(/src="(\/_next\/static\/chunks\/6912-[a-f0-9]+\.js)"/)![1];
+  const page = new vm.Script(await get(pagePath));
+  for (const [path, selected] of [
+    ["/26/30", [1, 1006, 0]], ["/19/101", [1, 19, 1]], ["/1002/51", [2, 1000, 2]],
+    ["/2000/99", [4, 46, 0]], ["/2000/2", [4, 46, 2]],
+  ] as const) {
+    const html = await get(path + "?userId=42&userToken=dev&openId=42&v=2.0.1279");
+    const data = JSON.parse(html.match(/<script id="__NEXT_DATA__"[^>]*>([^<]+)<\/script>/)![1]);
+    assert.deepEqual(componentHarness().initialSelection(page, data.props.pageProps), selected, path);
+  }
   assert.throws(() => adaptRoomListRefresh("unrelated client"), /layout changed/);
 });
