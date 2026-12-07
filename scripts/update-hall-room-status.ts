@@ -2,125 +2,92 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRoomStatusView, hallCardImagePath } from "../hall/src/room-status-view";
+import { browserFunctionSource } from "../shared/browser-function-source";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const chunks = path.join(root, "static/hall/_next/static/chunks");
-const shared = path.join(chunks, "434-da255fd00b51666b.js");
-const begin = "/* GOGAME_ROOM_STATUS_START */",
-  end = "/* GOGAME_ROOM_STATUS_END */";
-const moduleSource =
-  begin +
-  "910038:(module,exports,require)=>{exports.RoomStatus=(" +
-  createRoomStatusView.toString() +
-  ")(require(5868));exports.cardImagePath=(" +
-  hallCardImagePath.toString() +
-  ");}," +
-  end;
-let source = fs.readFileSync(shared, "utf8");
-if (source.includes(begin)) {
-  source =
-    source.slice(0, source.indexOf(begin)) +
-    moduleSource +
-    source.slice(source.indexOf(end) + end.length);
-} else {
-  const anchor = ".push([[434],{";
-  if (!source.includes(anchor)) throw new Error("Shared hall chunk changed");
-  source = source.replace(anchor, anchor + moduleSource);
+const chunks = fileURLToPath(new URL("../static/hall/_next/static/chunks/", import.meta.url));
+const begin = "/* GOGAME_ROOM_STATUS_START */", end = "/* GOGAME_ROOM_STATUS_END */";
+
+function occurrences(source: string, value: string): number {
+  let offset = 0, count = 0;
+  for (;;) {
+    const index = source.indexOf(value, offset);
+    if (index < 0) return count;
+    count++;
+    offset = index + value.length;
+  }
 }
-const interval = "r=window.setInterval(n,5e3)";
-const liveInterval = "r=window.setInterval(n,[1000,1001,1002,1003].includes(t)?1e3:5e3)";
-if (!source.includes(liveInterval)) {
-  if (source.split(interval).length !== 2) throw new Error("Room polling layout changed");
-  source = source.replace(interval, liveInterval);
+
+function patch(source: string, before: string, after: string, expected = 1): string {
+  const installed = occurrences(source, after);
+  if (installed === expected) return source;
+  if (installed || occurrences(source, before) !== expected)
+    throw new Error("Hall room status layout changed at: " + before);
+  return source.replaceAll(before, () => after);
 }
-fs.writeFileSync(shared, source);
-for (const [file, requireName] of [
-  ["553.bbe3bc413ea4869f.js", "t"],
-  ["345.9de70229d91b0fcc.js", "r"],
-  ["194.814b8c8dec766fa3.js", "r"],
-  ["726.ed0f4d2a88a2c3e3.js", "r"],
-]) {
-  const filename = path.join(chunks, file);
-  let code = fs.readFileSync(filename, "utf8");
-  if (!code.includes("GogameRoomStatus")) {
-    if (!code.includes('"use strict";')) throw new Error("Hall module changed: " + file);
-    code = code.replace(
-      '"use strict";',
-      '"use strict";var GogameRoomStatus=' + requireName + "(910038).RoomStatus;",
-    );
-    const anchor = /onClick:\(\)=>\(0,[a-z]\.OY\)\(([a-z])\),children:\[/g;
-    const matches = [...code.matchAll(anchor)];
-    if (matches.length !== 1) throw new Error("Room card changed: " + file);
-    const room = matches[0][1],
-      jsx = file.startsWith("194.") ? "l" : "n";
-    code = code.replace(anchor, (match) =>
-      match.replace(
-        "children:[",
-        'style:{position:"relative"},children:[(0,' +
-          jsx +
-          ".jsx)(GogameRoomStatus,{room:" +
-          room +
-          "}),",
-      ),
-    );
+
+function sharedList(source: string): string {
+  // All four lazy lists use the same module instance and the same display clock.
+  const moduleSource = `${begin}910038:(module,exports,require)=>{
+    const {jsx,jsxs}=require(7876), Status=(${browserFunctionSource(createRoomStatusView)})(require(5868));
+    exports.card=(room,props,key)=>{
+      props.style={position:"relative"};
+      props.children.push(jsx(Status,{room},"status"));
+      return jsxs("li",props,key);
+    };
+    exports.image=(${browserFunctionSource(hallCardImagePath)});
+  },${end}`;
+  const table = ".push([[3599],{";
+  if (source.includes(begin) || source.includes(end)) {
+    if (occurrences(source, table + begin) !== 1 || occurrences(source, end) !== 1 || source.indexOf(end) < source.indexOf(begin))
+      throw new Error("Invalid installed hall status module");
+    source = source.slice(0, source.indexOf(begin)) + moduleSource + source.slice(source.indexOf(end) + end.length);
+  } else {
+    source = patch(source, table, table + moduleSource);
   }
-  if (file.startsWith("345.") && !code.includes("52===e.roomType&&")) {
-    const anchor = "60===e.roomType&&";
-    if (code.split(anchor).length !== 2) throw new Error("Hundred card picture layout changed");
-    const cards =
-      '52===e.roomType&&((e)=>e?(0,n.jsx)("ul",{className:t().left52,children:["banker","a","b","c"].map(key=>(0,n.jsx)("li",{children:(e.showdownPokers?.[key]||[]).map((card,index)=>(0,n.jsx)("span",{children:(0,n.jsx)("img",{src:"/l01/img/cards/small/"+card+".webp"})},index))},key))}):null)(e.extendInfo),';
-    code = code.replace(anchor, cards + anchor);
-  }
-  if (file.startsWith("345.")) {
-    // Native records already use the blue back for -1. Public room cards must
-    // use that same sentinel mapping rather than requesting a nonexistent -1.webp.
-    if (!code.includes("var GogameCardImagePath=")) {
-      code = code.replace(
-        '"use strict";',
-        '"use strict";var GogameCardImagePath=' + requireName + "(910038).cardImagePath;",
-      );
-    }
-    code = code
-      .replaceAll('src:"/l01/img/cards/small/".concat(e,".webp")', "src:GogameCardImagePath(e)")
-      .replaceAll('src:"/l01/img/cards/small/"+card+".webp"', "src:GogameCardImagePath(card)");
-    if ((code.match(/src:GogameCardImagePath\(/g) || []).length !== 4) {
-      throw new Error("Hundred hall card image layout changed");
-    }
-  }
-  // Keep the native title first in DOM/accessibility order. The badge remains
-  // visually positioned at the corner and does not intercept room entry clicks.
-  const firstBadge = /children:\[\(0,([nl])\.jsx\)\(GogameRoomStatus,\{room:([er])\}\),/;
-  const badge = code.match(firstBadge);
-  if (badge) {
-    code = code.replace(firstBadge, "children:[");
-    const root = code.match(
-      /onClick:\(\)=>\(0,[a-z]\.OY\)\([a-z]\),style:\{position:"relative"\},children:\[/,
-    );
-    if (!root) throw new Error("Missing root room card");
-    let depth = 1,
-      quote = "",
-      escaped = false,
-      close = root.index! + root[0].length;
-    for (; close < code.length; close++) {
-      const char = code[close];
-      if (quote) {
-        if (escaped) escaped = false;
-        else if (char === "\\") escaped = true;
-        else if (char === quote) quote = "";
-      } else if (char === '"' || char === "'") quote = char;
-      else if (char === "[") depth++;
-      else if (char === "]" && --depth === 0) break;
-    }
-    if (depth !== 0) throw new Error("Unclosed root room card");
-    code =
-      code.slice(0, close) +
-      ",(0," +
-      badge[1] +
-      ".jsx)(GogameRoomStatus,{room:" +
-      badge[2] +
-      "})" +
-      code.slice(close);
-  }
-  fs.writeFileSync(filename, code);
+  return patch(source, "window.setInterval(l,5e3)", "window.setInterval(l,n>=1e3&&n<=1003?1e3:5e3)");
 }
-console.log("Shared status view installed in all four hundred hall lists.");
+
+// Native webpack names in this export's four clickable hundred-room lists.
+const layouts = {
+  553: { factory: "553:(e,r,t)", require: "t", jsx: "n", entry: "a", room: "r" },
+  2726: { factory: "2726:(e,a,r)", require: "r", jsx: "n", entry: "p", room: "e" },
+  6194: { factory: "6194:(e,a,r)", require: "r", jsx: "l", entry: "p", room: "e" },
+  7726: { factory: "7726:(e,l,r)", require: "r", jsx: "n", entry: "o", room: "e" },
+};
+
+function cardList(source: string, id: keyof typeof layouts): string {
+  const layout = layouts[id];
+  const factory = layout.factory + '=>{"use strict";';
+  source = patch(source, factory, factory + `const status=${layout.require}(910038);`);
+  const props = `{onClick:()=>(0,${layout.entry}.OY)(${layout.room}),children:[`;
+  // Keep the opening parenthesis: minified factories use `return(0,jsx...)` without a space.
+  source = patch(source, `(0,${layout.jsx}.jsxs)("li",` + props, `(status.card)(${layout.room},` + props);
+  if (id !== 7726) return source;
+
+  // Reuse the native side-by-side hands layout for the four public niuniu hands.
+  source = patch(source,
+    '51===e.roomType&&(e=>e?(0,n.jsx)("ul",{className:d().left51,children:["hei","hong"].map',
+    '(51===e.roomType||52===e.roomType)&&((e,type)=>e?(0,n.jsx)("ul",{className:type===52?d().left52:d().left51,children:(type===52?["banker","a","b","c"]:["hei","hong"]).map');
+  source = patch(source, ')(e.extendInfo),50===e.roomType', ')(e.extendInfo,e.roomType),50===e.roomType');
+  return patch(source, 'src:"/l01/img/cards/small/".concat(e,".webp")', 'src:status.image(e)', 3);
+}
+
+export function installHallRoomStatus(directory = chunks): void {
+  const names = fs.readdirSync(directory);
+  const writes = new Map<string, string>();
+  for (const id of [3599, 553, 2726, 6194, 7726] as const) {
+    const pattern = new RegExp(`^${id}${id === 3599 ? "-" : "\\."}[a-f0-9]+\\.js$`);
+    const candidates = names.filter((name) => pattern.test(name));
+    if (candidates.length !== 1) throw new Error(`Expected one hall chunk for ${id}, found ${candidates.length}`);
+    const file = path.join(directory, candidates[0]), original = fs.readFileSync(file, "utf8");
+    const result = id === 3599 ? sharedList(original) : cardList(original, id);
+    if (result !== original) writes.set(file, result);
+  }
+  // Do not touch any export until the layout of every chunk has been checked.
+  for (const [file, result] of writes) fs.writeFileSync(file, result);
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  installHallRoomStatus();
+  console.log("Shared status view installed in all four hundred hall lists.");
+}

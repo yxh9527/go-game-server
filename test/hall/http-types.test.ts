@@ -154,6 +154,18 @@ test("typed login and wallet routes preserve independent query failures, origina
   assert.deepEqual(f.errors[1], ["wallet ticket query failed", "tickets unavailable"]);
 });
 
+test("the advertised hall line resolves to a reachable uncached latency probe", async (t) => {
+  const app = await createApp(fixture().runtime as GameRuntime);
+  const { origin } = await listen(t, () => app);
+  const list = await (await fetch(origin + "/api/open/line/list")).json();
+  assert.equal(list.msgCode, 200);
+  const base = new URL(list.data[0].url, origin);
+  assert.equal(base.origin, origin);
+  const ping = await fetch(base.href + "/open/line/ping");
+  assert.equal(ping.status, 204);
+  assert.equal(ping.headers.get("cache-control"), "no-store");
+});
+
 test("typed HTTP middleware retains preflight, original JSON parse error handling and rejects invalid transfer data before auth", async (t) => {
   const f = fixture(),
     app = await createApp(f.runtime as GameRuntime),

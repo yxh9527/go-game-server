@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import vm from "node:vm";
 import { createRoomStatusView, hallCardImagePath } from "../../hall/src/room-status-view";
+import { browserFunctionSource } from "../../shared/browser-function-source";
 import type {
   HallStatusRoom,
   HallStatusReact,
@@ -47,7 +48,7 @@ function browser() {
     createElement: (type, props, text) => ({ type, props, text }),
   };
   const create: typeof createRoomStatusView = vm.runInNewContext(
-    "(" + createRoomStatusView.toString() + ")",
+    "(" + browserFunctionSource(createRoomStatusView) + ")",
     {
       window: {
         setInterval(work: () => void, delay: number) {
@@ -201,7 +202,7 @@ test("invalid or expired clocks show the original sync text and serialized card 
     b.advance(1000);
     assert.equal(card.render(expiring).text, "状态同步中");
     const image: typeof hallCardImagePath = vm.runInNewContext(
-      "(" + hallCardImagePath.toString() + ")",
+      "(" + browserFunctionSource(hallCardImagePath) + ")",
     );
     assert.equal(image(-1), "/l01/img/cards/small/card-back-blue.png");
     assert.equal(image(0), "/l01/img/cards/small/0.webp");

@@ -11,7 +11,7 @@ import { browserFunctionSource } from "../../shared/browser-function-source";
 const executable = process.argv[2];
 if (!executable) throw new Error("Pass the Chrome/Chromium executable path");
 const css = fs.readFileSync(
-  new URL("../../static/hall/_next/static/css/e72075e8ded8af30.css", import.meta.url),
+  new URL("../../static/hall/_next/static/css/4452923a3e9de074.css", import.meta.url),
   "utf8",
 );
 function browserCheck() {

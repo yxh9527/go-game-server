@@ -4,6 +4,7 @@ import fs from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 import { createRoomStatusView, hallCardImagePath } from "../../hall/src/room-status-view";
+import { browserFunctionSource } from "../../shared/browser-function-source";
 import { loadGames, gameOf } from "../../game-server/src/games/catalog";
 import { createRegistry } from "../../game-server/src/registry";
 import {
@@ -40,7 +41,7 @@ test("status clock handles server skew, refresh, expiry and custom game phases",
     },
     createElement: (type, props, children) => ({ type, props, children }),
   };
-  const RoomStatus = vm.runInNewContext("(" + createRoomStatusView.toString() + ")(React)", {
+  const RoomStatus = vm.runInNewContext("(" + browserFunctionSource(createRoomStatusView) + ")(React)", {
     React,
     Date: { now: () => now },
     window: {
@@ -99,7 +100,7 @@ test("status clock handles server skew, refresh, expiry and custom game phases",
   assert.equal(timers.size, 0);
 });
 
-test("static chunks render shared badges and visible cards for every hundred game", async () => {
+test("installed hall chunks render shared badges and visible cards for every hundred game", async () => {
   const definitions = {},
     cache = {};
   const react = {
@@ -113,23 +114,17 @@ test("static chunks render shared badges and visible cards for every hundred gam
     5868: react,
     7876: { jsx, jsxs: jsx },
     6567: { OY() {} },
-    4988: { ok: () => ({}) },
+    4988: { ok: () => ({}), Tb: () => 0 },
+    9099: { useRouter: () => ({ pathname: "/[gameType]/[subGameType]" }) },
+    7418: { Qn: (url: string) => url },
   });
   const chunks = [];
-  for (const file of [
-    "434-da255fd00b51666b.js",
-    "553.bbe3bc413ea4869f.js",
-    "345.9de70229d91b0fcc.js",
-    "194.814b8c8dec766fa3.js",
-    "726.ed0f4d2a88a2c3e3.js",
-  ]) {
-    vm.runInNewContext(
-      fs.readFileSync(
-        new URL("../../static/hall/_next/static/chunks/" + file, import.meta.url),
-        "utf8",
-      ),
-      { self: { webpackChunk_N_E: chunks } },
-    );
+  const directory = new URL("../../static/hall/_next/static/chunks/", import.meta.url);
+  for (const file of fs.readdirSync(directory)) {
+    if (!/^(3599-|(?:553|2726|6194|7726)\.)[a-f0-9]+\.js$/.test(file)) continue;
+    vm.runInNewContext(fs.readFileSync(new URL(file, directory), "utf8"), {
+      self: { webpackChunk_N_E: chunks },
+    });
   }
   for (const chunk of chunks) Object.assign(definitions, chunk[1]);
   const require = (id) => {

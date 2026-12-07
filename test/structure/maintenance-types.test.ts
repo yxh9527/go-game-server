@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { parse } from "acorn";
+import { installHallRoomStatus } from "../../scripts/update-hall-room-status";
 import type {
   DatabaseConfigDocument,
   DatabaseRenameOptions,
@@ -239,57 +240,36 @@ test("typed finance source migration preserves legacy methods and quoted/comment
   );
 });
 
-test("typed hall status updater processes only an isolated copy and produces repeatable valid JavaScript", (t) => {
-  const root = temporary(t),
-    chunks = "static/hall/_next/static/chunks",
-    names = [
-      "434-da255fd00b51666b.js",
-      "553.bbe3bc413ea4869f.js",
-      "345.9de70229d91b0fcc.js",
-      "194.814b8c8dec766fa3.js",
-      "726.ed0f4d2a88a2c3e3.js",
-    ];
-  const originals = new Map<string, Buffer>();
-  for (const name of names) {
-    const source = new URL("../../" + chunks + "/" + name, import.meta.url),
-      bytes = fs.readFileSync(source);
-    originals.set(name, bytes);
-    const destination = path.join(root, chunks, name);
-    fs.mkdirSync(path.dirname(destination), { recursive: true });
-    fs.writeFileSync(destination, bytes);
+test("hall status installation preflights all five deployable chunks and is repeatable", (t) => {
+  const directory = temporary(t);
+  const exported = new URL("../../static/hall/_next/static/chunks/", import.meta.url);
+  const originals = new Map<string, string>();
+  for (const name of fs.readdirSync(exported)) {
+    if (!/^(3599-|(?:553|2726|6194|7726)\.)[a-f0-9]+\.js$/.test(name)) continue;
+    const text = fs.readFileSync(new URL(name, exported), "utf8");
+    originals.set(name, text);
+    write(directory, name, text);
   }
-  const source = fs.readFileSync(
-      new URL("../../scripts/update-hall-room-status.ts", import.meta.url),
-      "utf8",
-    ),
-    anchor = /from\s+["']\.\.\/hall\/src\/room-status-view["']/;
-  assert.match(source, anchor);
-  write(
-    root,
-    "scripts/update-hall-room-status.ts",
-    source.replace(
-      anchor,
-      "from " + JSON.stringify(new URL("../../hall/src/room-status-view.ts", import.meta.url).href),
-    ),
-  );
-  const run = () =>
-      spawnSync(process.execPath, [path.join(root, "scripts/update-hall-room-status.ts")], {
-        encoding: "utf8",
-        windowsHide: true,
-      }),
-    first = run();
-  assert.equal(first.status, 0, first.stdout + first.stderr);
-  const patched = new Map(
-    names.map((name) => [name, fs.readFileSync(path.join(root, chunks, name), "utf8")]),
-  );
-  for (const code of patched.values()) parse(code, { ecmaVersion: "latest", sourceType: "script" });
-  const second = run();
-  assert.equal(second.status, 0, second.stdout + second.stderr);
-  for (const [name, code] of patched)
-    assert.equal(fs.readFileSync(path.join(root, chunks, name), "utf8"), code);
-  for (const [name, bytes] of originals)
-    assert.deepEqual(
-      fs.readFileSync(new URL("../../" + chunks + "/" + name, import.meta.url)),
-      bytes,
-    );
+  const shared = [...originals.keys()].find((name) => name.startsWith("3599-"))!;
+  const chess = [...originals.keys()].find((name) => name.startsWith("7726."))!;
+  const native = originals.get(shared)!
+    .replace(/\/\* GOGAME_ROOM_STATUS_START \*\/[\s\S]*?\/\* GOGAME_ROOM_STATUS_END \*\//, "")
+    .replace("window.setInterval(l,n>=1e3&&n<=1003?1e3:5e3)", "window.setInterval(l,5e3)");
+  write(directory, shared, native);
+  write(directory, chess, "unexpected new export");
+  assert.throws(() => installHallRoomStatus(directory), /layout changed/);
+  assert.equal(fs.readFileSync(path.join(directory, shared), "utf8"), native);
+
+  write(directory, chess, originals.get(chess)!);
+  installHallRoomStatus(directory);
+  const installed = new Map<string, string>();
+  for (const name of originals.keys()) {
+    const source = fs.readFileSync(path.join(directory, name), "utf8");
+    parse(source, { ecmaVersion: "latest", sourceType: "script" });
+    installed.set(name, source);
+  }
+  assert.notEqual(installed.get(shared), native);
+  installHallRoomStatus(directory);
+  for (const [name, source] of installed)
+    assert.equal(fs.readFileSync(path.join(directory, name), "utf8"), source);
 });

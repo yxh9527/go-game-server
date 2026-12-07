@@ -161,7 +161,7 @@ test("independent hall apps adapt refreshed assets for their own iframe origins"
   const chunks = new URL("../../static/hall/_next/static/chunks/", import.meta.url),
     pages = new URL("pages/", chunks);
   const pageName = fs.readdirSync(pages).find((name) => /^_app[-.].*\.js$/.test(name))!,
-    chunkName = fs.readdirSync(chunks).find((name) => /^434[.-][a-f0-9]+\.js$/.test(name))!;
+    chunkName = fs.readdirSync(chunks).find((name) => /^3599-[a-f0-9]+\.js$/.test(name))!;
   const pageFile = fileURLToPath(new URL(pageName, pages)),
     chunkFile = fileURLToPath(new URL(chunkName, chunks));
   const read = fs.readFileSync, stat = fs.statSync;
@@ -204,7 +204,7 @@ test("independent hall apps adapt refreshed assets for their own iframe origins"
   const get = await listen(t, () => app),
     url = "/_next/static/chunks/pages/" + pageName;
   const before = await get(url);
-  assert.match(before.body, /let n=new URL\("http:\/\/old.example:4000"\)/);
+  assert.ok(before.body.includes(JSON.stringify("http://old.example:4000")));
   assert.equal(before.headers["cache-control"], "no-store");
   const pending = get(url + "?hold=yes");
   await pendingStarted;
@@ -213,16 +213,16 @@ test("independent hall apps adapt refreshed assets for their own iframe origins"
     mountWeb(second, config("http://new.example:4001"));
     app = second;
     const current = await get(url);
-    assert.match(current.body, /let n=new URL\("http:\/\/new.example:4001"\)/);
+    assert.ok(current.body.includes(JSON.stringify("http://new.example:4001")));
     changed = true;
     assert.match((await get(url)).body, /changed asset/);
     const list = await get("/_next/static/chunks/" + chunkName);
     assert.match(list.body, /changed list/);
-    assert.match(list.body, /silent:!0/);
+    assert.equal(list.body, "/* changed list */\n" + adaptRoomListRefresh(read(chunkFile, "utf8")));
     resume();
     const original = await pending;
     assert.match(original.body, /changed asset/);
-    assert.match(original.body, /let n=new URL\("http:\/\/old.example:4000"\)/);
+    assert.ok(original.body.includes(JSON.stringify("http://old.example:4000")));
     assert.doesNotMatch(original.body, /new\.example/);
     assert.equal(original.status, 200);
   } finally {

@@ -8,29 +8,36 @@ const defaultRoot = path.join(repository, "static/hall");
 
 // Discover exact image references in the shipped client, including CSS backgrounds.
 export async function userCenterAssets(root = defaultRoot): Promise<string[]> {
-  const files = [
-    "_next/static/chunks/pages/user-center-a49803c295170ddd.js",
-    "_next/static/chunks/832-7498b6b2aa7730de.js",
-    "_next/static/chunks/725-7aca9f45a6dd3f1d.js",
-    "_next/static/chunks/903-32a74abc84f530c1.js",
-  ];
-  files.push(
-    ...(await fs.readdir(path.join(root, "_next/static/css"))).map(
-      (name) => "_next/static/css/" + name,
-    ),
-  );
+  const chunks = path.join(root, "_next/static/chunks");
+  const pageFiles = await fs.readdir(path.join(chunks, "pages"));
+  const page = pageFiles.find((name) => /^user-center-[a-f0-9]+\.js$/.test(name));
+  const app = pageFiles.find((name) => /^_app-[a-f0-9]+\.js$/.test(name));
+  if (!page || !app) throw new Error("Missing native user-center or app page");
+  const entry = await fs.readFile(path.join(chunks, "pages", page), "utf8");
+  const dependencies = /\.O\(0,\[([\d,]+)\],/.exec(entry);
+  if (!dependencies) throw new Error("Native user-center chunk dependencies changed");
+  const ids = new Set(dependencies[1].split(","));
+  const files = (await fs.readdir(chunks))
+    .filter((name) => ids.has(/^(\d+)[.-][a-f0-9]+\.js$/.exec(name)?.[1] ?? ""))
+    .map((name) => path.join(chunks, name));
+  const css = path.join(root, "_next/static/css");
   const assets = new Set<string>();
   // Values used by the native fund renderer's sourceType mapping and boolean ticket state.
   for (let i = 0; i <= 9; i++) assets.add("/l01/img/fund-details/point_" + i + ".png");
   for (let i = 0; i <= 1; i++) assets.add("/l01/img/fund-details/ticket_" + i + ".png");
-  for (const file of files) {
-    const text = await fs.readFile(path.join(root, file), "utf8");
+  function collect(text: string, shared: boolean): void {
     for (const match of text.matchAll(
       /(?:["']|url\(["']?)(\/l01\/[^\s"'()]+\.(?:png|webp|svg|jpg|gif))(?:["']|\))/g,
     )) {
-      if (!file.endsWith(".css") || /record|user-center|majiang|fund-detail/.test(match[1]))
+      if (!shared || /record|user-center|majiang|fund-detail/.test(match[1]))
         assets.add(match[1]);
     }
+  }
+  collect(entry, false);
+  for (const file of files) collect(await fs.readFile(file, "utf8"), false);
+  collect(await fs.readFile(path.join(chunks, "pages", app), "utf8"), true);
+  for (const name of await fs.readdir(css)) {
+    if (name.endsWith(".css")) collect(await fs.readFile(path.join(css, name), "utf8"), true);
   }
   return [...assets].sort();
 }

@@ -676,6 +676,14 @@ export async function createHttpHandlers(
     (req: HallHttpRequest, res: HallHttpResponse, next: NextFunction) => {
       Promise.resolve(fn(req, res)).catch(next);
     };
+  // The hall advertises its own HTTP line; game WebSocket routing stays with op=45.
+  const lineBase = (runtime.config.public?.hall_url || "").replace(/\/$/, "") + "/api";
+  app.get(["/open/line/list", "/api/open/line/list"], (_req, res) => {
+    res.set("Cache-Control", "no-store").json({ msgCode: 200, data: [{ url: lineBase }] });
+  });
+  app.get(["/open/line/ping", "/api/open/line/ping"], (_req, res) => {
+    res.set("Cache-Control", "no-store").sendStatus(204);
+  });
   app.get("/internal/v1/do", wrap(handleDo));
   app.get("/api/internal/v1/do", wrap(handleDo));
   await web.mountWeb(app, runtime as HallWebRuntime);

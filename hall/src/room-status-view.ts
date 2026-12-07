@@ -1,6 +1,6 @@
 import type { HallStatusRoom, HallStatusReact } from "./types";
-// Serialized into the hall's shared webpack chunk by scripts/update-hall-room-status.ts.
-// Keep this factory self-contained so nginx can serve the finished static files.
+
+// Serialized by scripts/update-hall-room-status.ts into the deployable hall chunks.
 export function hallCardImagePath(card: unknown): string | undefined {
   if (card == null) return undefined;
   return card === -1

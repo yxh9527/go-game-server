@@ -27,7 +27,7 @@ function nativeAPI(file, id, api): any {
   if (id === 6903)
     factory = vm.runInNewContext(
       "(" +
-        factory.toString().replace("n.d(t,{A:()=>I});", "n.d(t,{A:()=>I,testQuery:()=>i});") +
+        factory.toString().replace("n.d(t,{A:()=>L});", "n.d(t,{A:()=>L,testQuery:()=>o});") +
         ")",
       {},
     );
@@ -240,7 +240,7 @@ test("real settled holdem hand appears through native battle and fund requests",
       .once("error", reject);
   });
   assert.equal(avatarStatus, 200);
-  const battle = nativeAPI("static/hall/_next/static/chunks/832-7498b6b2aa7730de.js", 1474, api);
+  const battle = nativeAPI("static/hall/_next/static/chunks/pages/_app-9d788248a22e346a.js", 1474, api);
   const list = await battle.im(27, { roomType: 19, pageNum: 1, startDateDiff: 0, endDateDiff: 0 });
   assert.equal(list.totalSize, 1);
   assert.equal(list.infoList[0].currentScore, mine.net);
@@ -277,7 +277,7 @@ test("real settled holdem hand appears through native battle and fund requests",
     ),
     "bet actions cannot contain private holes",
   );
-  const funds = nativeAPI("static/hall/_next/static/chunks/903-32a74abc84f530c1.js", 6903, api);
+  const funds = nativeAPI("static/hall/_next/static/chunks/6903-8f7dbed451a3a049.js", 6903, api);
   const logs = await funds.testQuery(39, {
     uid: 101,
     clubId: 7,

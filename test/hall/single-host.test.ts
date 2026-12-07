@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import fs from "node:fs";
 import http from "node:http";
 import vm from "node:vm";
 import express from "express";
-import { parse } from "acorn";
 import { mountWeb, publicWsHost, publicHundredWsHost } from "../../hall/src/web";
 import { browserEndpoints, clientEndpointScript } from "../../shared/client-version";
 import { toClientMatch } from "../../hall/src/to-client";
@@ -35,6 +33,50 @@ test("one host uses configured public sockets in dev and prod without changing i
   }
 });
 
+// Exercise the exported iframe component's preload effect and read the iframe it renders.
+function iframeDestination(source: string, location: URL): URL {
+  const chunks = [], states = [], effects = [], timers = [];
+  vm.runInNewContext(source, {
+    self: { webpackChunk_N_E: chunks }, window: { location, URLSearchParams },
+    URL, URLSearchParams, setTimeout: (fn) => timers.push(fn),
+  });
+  const factories = chunks[0][1];
+  let stateIndex = 0;
+  const jsx = (type, props) => ({ type, props });
+  const modules = {
+    7876: { jsx, jsxs: jsx },
+    5868: {
+      useState(initial) {
+        const index = stateIndex++;
+        return [states[index] ?? initial, (next) => { states[index] = next; }];
+      },
+      useRef: (current) => ({ current }),
+      useEffect: (effect) => effects.push(effect),
+    },
+    9099: { useRouter: () => ({ pathname: location.pathname }) },
+    7654: { Zw: () => false },
+    6697: { kM: () => false },
+    5025: {},
+    6606: {}, // The export's actual path and launch-query parser.
+  };
+  const require = (id) => modules[id];
+  require.n = (value) => () => value;
+  require.d = (target, getters) => {
+    for (const [key, get] of Object.entries<any>(getters)) Object.defineProperty(target, key, { get });
+  };
+  factories[6606]({}, modules[6606], require);
+  const iframe: { Ay?: () => any } = {};
+  factories[3857]({}, iframe, require);
+  iframe.Ay!();
+  effects[0]();
+  assert.equal(timers.length, 1);
+  timers[0]();
+  stateIndex = 0;
+  const element = iframe.Ay!().props.children[0].props.children;
+  assert.equal(element.type, "iframe");
+  return new URL(element.props.src);
+}
+
 test("IP hall serves configured iframe origin and keeps login parameters without redirect loops", async () => {
   const app = express();
   mountWeb(app, { config });
@@ -48,19 +90,19 @@ test("IP hall serves configured iframe origin and keeps login parameters without
     const target = new URL(root.headers.get("location"));
     assert.equal(target.origin, config.public.hall_url);
     assert.equal(target.searchParams.get("userToken"), "issued+value");
-    assert.equal(
-      (await fetch(origin + target.pathname + target.search, { redirect: "manual" })).status,
-      200,
-    );
-    const name = fs
-      .readdirSync(new URL("../../static/hall/_next/static/chunks/pages/", import.meta.url))
-      .find((name) => /^_app[-.].*\.js$/.test(name));
-    const response = await fetch(origin + "/_next/static/chunks/pages/" + name);
+    const launch = await fetch(origin + target.pathname + target.search, { redirect: "manual" });
+    assert.equal(launch.status, 200);
+    const appScript = (await launch.text()).match(/src="(\/_next\/static\/chunks\/pages\/_app-[a-f0-9]+\.js)"/)![1];
+    const response = await fetch(origin + appScript);
     assert.equal(response.status, 200);
-    const source = await response.text();
-    parse(source, { ecmaVersion: "latest" });
-    assert.ok(source.includes('let n=new URL("http://172.21.211.216:4000");let a=n.origin'));
-    assert.ok(!source.includes('r[0]="www",n.hostname=r.join(".")'));
+    const frame = iframeDestination(await response.text(), target);
+    assert.equal(frame.origin, config.public.client_url);
+    assert.equal(frame.pathname, "/2.0.1279/");
+    for (const name of ["userId", "openId", "userToken"]) {
+      assert.equal(frame.searchParams.get(name), target.searchParams.get(name));
+    }
+    assert.equal(frame.searchParams.get("gameType"), "21");
+    assert.equal(frame.searchParams.get("isWebHall"), "1");
   } finally {
     server.closeAllConnections();
     await new Promise<any>((resolve: (value?: any) => void) => server.close(resolve));

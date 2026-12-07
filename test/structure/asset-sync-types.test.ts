@@ -108,20 +108,14 @@ test("typed client transport retains the original retry limit and treats a concu
 test("typed personal-center synchronization preserves valid originals and reports invalid existing images without overwriting", async (t) => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "gogame-typed-user-assets-"));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
-  const hall = path.join(root, "hall"),
-    chunks = [
-      "pages/user-center-a49803c295170ddd.js",
-      "832-7498b6b2aa7730de.js",
-      "725-7aca9f45a6dd3f1d.js",
-      "903-32a74abc84f530c1.js",
-    ];
+  const hall = path.join(root, "hall");
   await fs.mkdir(path.join(hall, "_next/static/chunks/pages"), { recursive: true });
   await fs.mkdir(path.join(hall, "_next/static/css"), { recursive: true });
-  for (const file of chunks)
-    await fs.writeFile(
-      path.join(hall, "_next/static/chunks", file),
-      '"/l01/img/user-center/avatar.png"',
-    );
+  const chunks = path.join(hall, "_next/static/chunks");
+  await fs.writeFile(path.join(chunks, "pages/user-center-a123.js"), "e.O(0,[832],()=>e(42))");
+  await fs.writeFile(path.join(chunks, "832-b456.js"), '"/l01/img/user-center/avatar.png"');
+  await fs.writeFile(path.join(chunks, "999-c456.js"), '"/l01/img/unrelated-room.png"');
+  await fs.writeFile(path.join(chunks, "pages/_app-c789.js"), '"/l01/img/record/battle.png"');
   await fs.writeFile(
     path.join(hall, "_next/static/css/fixture.css"),
     "a{background:url(/l01/img/record/row.png)}b{background:url(/l01/img/ignored.png)}",
@@ -141,18 +135,20 @@ test("typed personal-center synchronization preserves valid originals and report
     return new Response(png);
   });
   const report = await syncUserCenterAssets({ source: "https://hall.example/" }, hall);
-  assert.equal(report.expected, 14);
-  assert.equal(report.downloaded.length, 13);
+  assert.equal(report.expected, 15);
+  assert.equal(report.downloaded.length, 14);
   assert.equal(report.errors.length, 1);
   assert.equal(report.errors[0].path, "/l01/img/fund-details/point_0.png");
   assert.match(String(report.errors[0].error), /Invalid image/);
   assert.equal(await fs.readFile(invalid, "utf8"), "existing invalid image");
   assert.ok(!requested.includes("/l01/img/fund-details/point_0.png"));
   assert.ok(!requested.includes("/l01/img/ignored.png"));
+  assert.ok(!requested.includes("/l01/img/unrelated-room.png"));
+  assert.ok(requested.includes("/l01/img/record/battle.png"));
   const count = requested.length,
     audited = await syncUserCenterAssets({ audit: true }, hall);
   assert.equal(requested.length, count);
-  assert.equal(audited.existing, 13);
+  assert.equal(audited.existing, 14);
   assert.deepEqual(audited.downloaded, []);
   assert.deepEqual(audited.missing, []);
   assert.equal(audited.errors.length, 1);

@@ -6,21 +6,25 @@ import vm from "node:vm";
 import { adaptRoomListRefresh } from "../../hall/src/room-list-refresh";
 import { createApp } from "../../hall/src/create-app";
 
-const bundle = "434-da255fd00b51666b.js";
-const source = fs.readFileSync(
-  new URL("../../static/hall/_next/static/chunks/" + bundle, import.meta.url),
-  "utf8",
-);
+const hall = new URL("../../static/hall/", import.meta.url);
+const entry = fs.readFileSync(new URL("21/0/index.html", hall), "utf8");
+const bundle = entry.match(/src="\/_next\/static\/chunks\/(3599-[a-f0-9]+\.js)"/)![1];
+const bundleFile = new URL("_next/static/chunks/" + bundle, hall);
+const source = fs.readFileSync(bundleFile, "utf8");
+const appPath = entry.match(/src="\/(_next\/static\/chunks\/pages\/_app-[a-f0-9]+\.js)"/)![1];
+const appScript = new vm.Script(fs.readFileSync(new URL(appPath, hall), "utf8"));
+const listScript = new vm.Script(adaptRoomListRefresh(source));
 
 // Execute the supplied component and its real polling effect with controlled
 // React hooks/time/network. The original UI state must consume the response.
-function componentHarness(input = source) {
+function componentHarness() {
   const chunks = [],
     timers = new Map(),
     listeners = new Map(),
     states = [],
     refs = [],
-    effects = [];
+    effects = [],
+    pendingEffects = [];
   const requests = [];
   const document = {
     hidden: false,
@@ -31,10 +35,13 @@ function componentHarness(input = source) {
   };
   let stateIndex = 0,
     refIndex = 0,
+    effectIndex = 0,
     mounted = false,
     timerId = 0;
   let response = async () => ({ roomInfoData: [{ roomType: 19, carryMin: 500, totalPeople: 27 }] });
   const window = {
+    location: new URL("http://hall.test/21/0"),
+    URLSearchParams,
     setInterval(fn, delay) {
       const id = ++timerId;
       timers.set(id, { fn, delay });
@@ -44,7 +51,9 @@ function componentHarness(input = source) {
       timers.delete(id);
     },
   };
-  vm.runInNewContext(input, { self: { webpackChunk_N_E: chunks }, document, window });
+  const context = vm.createContext({ self: { webpackChunk_N_E: chunks }, document, window, URLSearchParams });
+  appScript.runInContext(context);
+  listScript.runInContext(context);
   const react = {
     memo: (fn) => fn,
     useState(initial) {
@@ -61,8 +70,13 @@ function componentHarness(input = source) {
       const index = refIndex++;
       return (refs[index] ??= { current: initial });
     },
-    useEffect(fn) {
-      if (!mounted) effects.push(fn);
+    useEffect(fn, deps) {
+      const index = effectIndex++;
+      if (effects[index] && deps.every((dep, i) => Object.is(dep, effects[index].deps[i]))) return;
+      pendingEffects.push(() => {
+        effects[index]?.cleanup?.();
+        effects[index] = { deps, cleanup: fn() };
+      });
     },
   };
   const jsx = (type, props) => ({ type, props });
@@ -74,32 +88,32 @@ function componentHarness(input = source) {
     5868: react,
     7876: { jsx, jsxs: jsx, Fragment: "fragment" },
     8847: () => () => null,
-    3596: { ir: () => false },
-    4988: {
-      Tx: (gameType, subTypeIndex) => ({
-        op: gameType === 19 && subTypeIndex === 1 ? 35 : 38,
-        gameType,
-        subTypeIndex,
-      }),
-      no: (gameType, subTypeIndex) => gameType === 19 && subTypeIndex === 1,
-      H9: () => null,
-    },
-    3313: {
-      async s6(params, options) {
+    9099: { useRouter: () => ({ pathname: window.location.pathname }) },
+    8208: {
+      async j6(params, options) {
         requests.push({ params, options });
-        return response();
+        return { msgCode: 200, data: [await response()] };
       },
     },
     5916: new Proxy({}, { get: (_target, name) => name }),
   };
-  const require = (id) => modules[id] ?? generic;
+  // Load the real menu, request builder, op=38 response processing and list cache from _app.
+  // Only transport and rendering dependencies are substituted.
+  const applicationModules = new Set([1163, 2627, 3226, 3313, 3596, 4988, 6606, 7654]);
+  const require = (id) => {
+    if (id in modules) return modules[id];
+    if (!applicationModules.has(id)) return generic;
+    const exports = (modules[id] = {});
+    chunks[0][1][id]({ exports }, exports, require);
+    return exports;
+  };
   require.d = (target, getters) => {
     for (const [key, get] of Object.entries<any>(getters))
       Object.defineProperty(target, key, { get });
   };
   require.n = (value) => () => value;
   const exports: { [key: string]: any } = {};
-  chunks[0][1][8057]({}, exports, require);
+  chunks[1][1][5408]({}, exports, require);
   const props = {
     roomInfoData: [{ roomType: 19, carryMin: 500, totalPeople: 9 }],
     gameType: 19,
@@ -107,11 +121,14 @@ function componentHarness(input = source) {
     maintenanceGameTypeList: [],
     maintenanceEndDate: "",
   };
-  const cleanups = [];
   function render() {
     stateIndex = 0;
     refIndex = 0;
-    return exports.A(props);
+    effectIndex = 0;
+    const tree = exports.A(props);
+    mounted = true;
+    for (const fn of pendingEffects.splice(0)) fn();
+    return tree;
   }
   return {
     document,
@@ -124,16 +141,9 @@ function componentHarness(input = source) {
       response = fn;
     },
     render,
-    mount() {
-      render();
-      mounted = true;
-      for (const fn of effects) {
-        const cleanup = fn();
-        if (cleanup) cleanups.push(cleanup);
-      }
-    },
+    mount: render,
     unmount() {
-      for (const cleanup of cleanups) cleanup();
+      for (const effect of effects) effect.cleanup?.();
     },
     tick() {
       assert.equal(timers.size, 1);
@@ -142,16 +152,7 @@ function componentHarness(input = source) {
   };
 }
 
-test("original ordinary list does not poll; adapted component updates actual displayed population", async () => {
-  const original = componentHarness();
-  original.mount();
-  assert.equal(original.timers.size, 0);
-  const adapted = componentHarness(adaptRoomListRefresh(source));
-  adapted.mount();
-  assert.equal([...adapted.timers.values()][0].delay, 5000);
-  await adapted.tick();
-  assert.equal(adapted.requests[0].params.op, 38);
-  assert.equal(adapted.requests[0].options.silent, true);
+function displayedPeople(tree) {
   const spans = [];
   const visit = (node) => {
     if (!node || typeof node !== "object") return;
@@ -163,44 +164,57 @@ test("original ordinary list does not poll; adapted component updates actual dis
       spans.push(node.props.children.at(-1));
     visit(node.props?.children);
   };
-  visit(adapted.render());
-  assert.deepEqual(spans, [27], "render consumes newly fetched totalPeople");
+  visit(tree);
+  return spans;
+}
+
+test("ordinary list renders the refreshed population from a silent op=38 response", async () => {
+  const adapted = componentHarness();
+  assert.deepEqual(displayedPeople(adapted.mount()), [9]);
+  assert.equal([...adapted.timers.values()][0].delay, 5000);
+  await adapted.tick();
+  assert.equal(adapted.requests[0].params.op, 38);
+  assert.equal(adapted.requests[0].options.silent, true);
+  assert.deepEqual(displayedPeople(adapted.render()), [27]);
   adapted.unmount();
   assert.equal(adapted.timers.size, 0);
   assert.equal(adapted.listeners.size, 0);
 });
 
-test("common refresh covers all room-list types and excludes tournament requests", async () => {
-  for (const gameType of [19, 21, 26, 28, 31, 1000, 1002, 1004, 54321]) {
-    const h = componentHarness(adaptRoomListRefresh(source));
-    h.props.gameType = gameType;
+test("refresh follows real menu request mappings and skips MTT or unknown lists", async () => {
+  for (const [gameType, subTypeIndex, requestTypes, delay] of [
+    [19, 0, [19], 5000], [21, 0, [21], 5000], [31, 0, [31, 311], 5000],
+    [1006, 2, [26], 5000], [201, 0, [200], 5000], [46, 0, [2000], 5000],
+    [1000, 0, [1000], 1000], [1001, 0, [1001], 1000], [1002, 0, [1002], 1000],
+    [1003, 0, [1003], 1000], [1004, 0, [1004], 5000],
+  ] as const) {
+    const h = componentHarness();
+    Object.assign(h.props, { gameType, subTypeIndex });
     h.mount();
+    assert.equal([...h.timers.values()][0].delay, delay);
     await h.tick();
-    assert.equal(h.requests[0].params.gameType, gameType);
-    assert.equal(h.requests.length, 1);
+    assert.deepEqual(h.requests.map(({ params }) => params.gameType), requestTypes);
+    assert.ok(h.requests.every(({ params, options }) => params.op === 38 && options.silent));
     h.unmount();
   }
-  const h = componentHarness(adaptRoomListRefresh(source));
-  h.props.subTypeIndex = 1;
-  h.mount();
-  assert.equal(h.timers.size, 0);
-  assert.equal(h.requests.length, 0);
+  for (const [gameType, subTypeIndex] of [[19, 1], [54321, 0]]) {
+    const h = componentHarness();
+    Object.assign(h.props, { gameType, subTypeIndex });
+    h.mount();
+    assert.equal(h.timers.size, 0);
+    assert.equal(h.requests.length, 0);
+  }
 });
 
 test("existing hidden-page, pending-request and unmount guards remain effective", async () => {
-  const h = componentHarness(adaptRoomListRefresh(source));
+  const h = componentHarness();
   h.mount();
   h.document.hidden = true;
   await h.tick();
   assert.equal(h.requests.length, 0);
   h.document.hidden = false;
-  let resolve;
-  h.setResponse(
-    () =>
-      new Promise<any>((done: (value?: any) => void) => {
-        resolve = done;
-      }),
-  );
+  const { promise, resolve } = Promise.withResolvers<unknown>();
+  h.setResponse(() => promise);
   const pending = h.tick();
   await h.tick();
   assert.equal(h.requests.length, 1);
@@ -209,6 +223,29 @@ test("existing hidden-page, pending-request and unmount guards remain effective"
   await pending;
   assert.equal(h.states[0], null, "late response cannot update an unmounted list");
 });
+
+for (const change of ["new room data", "leaving and returning to the tab"] as const) {
+  test(`an older in-flight response is discarded after ${change}`, async () => {
+    const h = componentHarness();
+    h.mount();
+    const { promise, resolve } = Promise.withResolvers<unknown>();
+    h.setResponse(() => promise);
+    const pending = h.tick();
+    if (change === "new room data") {
+      h.props.roomInfoData = [{ roomType: 19, carryMin: 500, totalPeople: 42 }];
+    } else {
+      h.props.subTypeIndex = 1;
+      h.render();
+      assert.equal(h.timers.size, 0, "switching to MTT stops the room timer");
+      h.props.subTypeIndex = 0;
+    }
+    h.render();
+    resolve({ roomInfoData: [{ roomType: 19, totalPeople: 88 }] });
+    await pending;
+    assert.deepEqual(displayedPeople(h.render()), [h.props.roomInfoData[0].totalPeople]);
+    h.unmount();
+  });
+}
 
 test("hall serves the adapted bundle without changing the static source file", async (t) => {
   const app = await createApp({
@@ -245,12 +282,6 @@ test("hall serves the adapted bundle without changing the static source file", a
   assert.equal(response.status, 200);
   assert.equal(response.headers["cache-control"], "no-store");
   assert.equal(response.body, adaptRoomListRefresh(source));
-  assert.equal(
-    fs.readFileSync(
-      new URL("../../static/hall/_next/static/chunks/" + bundle, import.meta.url),
-      "utf8",
-    ),
-    source,
-  );
+  assert.equal(fs.readFileSync(bundleFile, "utf8"), source);
   assert.throws(() => adaptRoomListRefresh("unrelated client"), /layout changed/);
 });
