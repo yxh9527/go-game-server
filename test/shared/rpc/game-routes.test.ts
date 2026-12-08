@@ -30,23 +30,51 @@ test("room configs resolve financial routes by gp_game.number", () => {
   }, TypeError);
 });
 
-test("development room catalog keeps distinct gp_game numbers for each play mode", () => {
+test("development room catalog keeps distinct gp_game numbers for every financial game variant", () => {
   const rooms = seedRooms(),
     zjh = new Map(
       rooms
         .filter((room) => room.game_type === 21 && room.room_type === 25)
         .map((room) => [room.play_mode, room.game_number]),
     ),
-    variants = new Map<string, number>();
+    variants = new Map<string, number>(),
+    holdem = new Map<string, number>();
   for (const room of rooms)
-    variants.set(`${room.game_type}:${room.room_type}:${room.play_mode}`, room.game_number);
-  assert.equal(variants.size, 53);
+    variants.set(
+      `${room.game_type}:${room.room_type}:${room.play_mode}:${room.force_show_card}:${room.game_type === 20 && room.play_mode === 3 ? room.see_card_no : ""}`,
+      room.game_number,
+    );
+  for (const room of rooms.filter((row) => row.game_type === 19 && row.room_type === 19))
+    holdem.set(`${room.play_mode}:${room.force_show_card}`, room.game_number);
+  assert.equal(variants.size, 56);
+  assert.deepEqual([...holdem], [
+    ["0:1", 91019],
+    ["2:1", 93001],
+    ["8:1", 93002],
+    ["0:0", 93032],
+    ["2:0", 93031],
+  ]);
+  assert.deepEqual(
+    rooms
+      .filter((room) => room.game_type === 20 && room.play_mode === 3)
+      .map((room) => [room.see_card_no, room.game_number]),
+    [
+      [3, 91024],
+      [4, 93033],
+      [4, 93033],
+      [3, 91024],
+      [4, 93033],
+      [4, 93033],
+      [3, 91024],
+      [3, 91024],
+    ],
+  );
   assert.deepEqual([...zjh], [
     [3, 91025],
     [2, 93022],
     [5, 93023],
   ]);
-  assert.equal(new Set(variants.values()).size, 53);
+  assert.equal(new Set(variants.values()).size, 56);
 });
 
 test("duplicate numbers and malformed mappings fail while repeated categories and symbols are allowed", () => {
