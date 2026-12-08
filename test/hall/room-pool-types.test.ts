@@ -111,6 +111,19 @@ test("room-pool action contracts preserve provider projections and leave unvalid
   assert.equal(server.requests[0].token, "original-token");
 });
 
+test("room-pool transport waits for an authoritative game-server response past three seconds", async (t) => {
+  const server = await node(t, "slow", 0, (request, socket) => {
+    setTimeout(() => send(socket, request.action === "list" ? [room] : room), 3200);
+  });
+  const runtime: HallPoolRuntime = { config: { game_servers: [server.config] } };
+  const startedAt = Date.now();
+  const rows = await requestRoomPool(runtime, account, "list");
+
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].roomId, room.roomId);
+  assert.ok(Date.now() - startedAt >= 3000);
+});
+
 test("room-pool transport rejects malformed, wrong-instance and remote failures without changing error codes or retrying", async (t) => {
   let wire = "not json";
   const server = await node(t, "guarded", 0, (_request, socket) => socket.send(wire));

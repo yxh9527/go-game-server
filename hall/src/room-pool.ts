@@ -18,6 +18,8 @@ import {
   isHundredRoomType,
 } from "../../shared/game-server-routing";
 
+const ROOM_POOL_TIMEOUT_MS = 20_000;
+
 function requestNode<A extends HallPoolAction>(
   node: Readonly<GameServerNode>,
   params: HallPoolCredentials,
@@ -37,9 +39,9 @@ function requestNode<A extends HallPoolAction>(
       error ? reject(error) : resolve(data as HallPoolResults[A]);
     };
     const timer = setTimeout(() => {
-      finish(Object.assign(new Error("房间服务暂不可用"), { code: 503 }));
+      finish(Object.assign(new Error("游戏服房间请求超时"), { code: 503 }));
       socket.terminate();
-    }, 3000);
+    }, ROOM_POOL_TIMEOUT_MS);
     socket.on("error", () => finish(Object.assign(new Error("房间服务暂不可用"), { code: 503 })));
     socket.on("close", () => {
       if (!settled) finish(Object.assign(new Error("房间服务暂不可用"), { code: 503 }));

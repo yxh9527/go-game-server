@@ -77,12 +77,12 @@ const matchControlSecret = "bf168675df81c7e1d03c3c5257484e545eb9b72d8e8dc47e87cf
 // 浏览器使用的对外地址：最外层 nginx 的地址，不是 Node 内部监听端口。
 const publicProduction: PublicEndpoints = {
   // 不带 /21/0 和查询参数。
-  hall_url: "https://game.example.com",
+  hall_url: "http://8.217.56.130:10030",
   // 不带版本目录，大厅自动拼接；nginx 转发到 client-web:4000。
-  client_url: "https://game.example.com:8444",
+  client_url: "http://8.217.56.130:10032",
   // 第一个 game-server 实例的公开入口；其余实例顺序使用相邻端口。
-  game_ws_url: "wss://game.example.com:8445",
-  hundred_ws_url: "wss://game.example.com:8445/hundred",
+  game_ws_url: "ws://8.217.56.130:10033",
+  hundred_ws_url: "ws://8.217.56.130:10033/hundred",
 };
 // npm run dev / PM2 --env development 使用；生产不要使用开发凭证。
 const publicDevelopment: PublicEndpoints = {

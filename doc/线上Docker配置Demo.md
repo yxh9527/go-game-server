@@ -8,7 +8,7 @@
 | 生产包和挂载配置 | `/opt/gogame/production` |
 | 独立静态资源 | `/opt/gogame/static`，仅挂给 client-web |
 | Docker 镜像 | `gogame-node:production` |
-| 对外域名示例 | `game.example.com` |
+| Nginx 公网 IP | `8.217.56.130` |
 
 容器由 PM2 读取生产包的 `ecosystem.config.cjs`，按 `shared/cjs-manifest.json` 运行 JSC 字节码或纯 JS。源码用于构建镜像。部署时编辑导出的 `/opt/gogame/production/ecosystem.config.cjs`，Compose 将它作为 `/Server/ecosystem.config.cjs` 挂载给 PM2。gogame 的业务配置集中在这份文件，Docker 无需另外创建 `.env`。
 
@@ -61,13 +61,92 @@
 
 `gogame-tool` 使用镜像内 `/usr/local/lib/gogame/` 的工具，工具的执行格式与挂载包的 JS 或 JSC 格式无关。Docker 工具和镜像依赖不会导出到宿主机。
 
+### 更新已部署的 JSC 生产包
+
+维护窗口内结清牌局和资金责任后执行。以下命令适用于钱包进房修复。构建后先在无网络容器里验证玩家尚未连接游戏服时的带入查询，探针通过后再导出和切换生产包。
+
+```bash
+(
+  set -e
+  cd /root/games/go/game-server
+  prod=/opt/gogame/production
+  image=gogame-node:production
+  wallet=game-server/src/wallet/authoritative
+  test -s "$prod/ecosystem.config.cjs"
+  grep -qF 'const loadedAccounts = new Set<string>()' "$wallet.ts" || {
+    echo "源码缺少钱包进房修复，先同步新版源码" >&2
+    exit 1
+  }
+
+  docker compose build --build-arg GOGAME_SERVER_FORMAT=jsc hall
+  docker run --rm -i --network none --workdir /Server --entrypoint node "$image" - <<'NODE'
+require("bytenode");
+const { join } = require("node:path");
+const root = process.cwd();
+const { load } = require(join(root, "shared/cjs-runtime.jsc"));
+
+(async () => {
+  const { createAuthoritativeWallet } = await load(
+    join(root, "game-server/src/wallet/authoritative.jsc")
+  );
+  let reads = 0;
+  const wallet = createAuthoritativeWallet({
+    common: {
+      async cashRead() {
+        reads++;
+        return { balance: 1000, carry: null, revision: 0, ttlMs: 0 };
+      },
+      async cashApply() { throw new Error("unexpected cash write"); }
+    }
+  });
+  const account = { userId: 42, agentId: 1, currency: "CNY" };
+  const registry = { sessions: new Map(), tables: new Map() };
+  const carry = await wallet.run(() => wallet.refreshCarry(account), { registry });
+  if (carry !== null || reads !== 1) throw new Error("unexpected carry probe result");
+  console.log("CARRY_PROBE_OK");
+})().catch(error => {
+  console.error("CARRY_PROBE_FAILED:", error.message);
+  process.exitCode = 1;
+});
+NODE
+
+  stage=$(mktemp -d /opt/gogame/production.next.XXXXXX)
+  docker run --rm --user 0 --entrypoint /usr/local/bin/gogame-tool \
+    --mount "type=bind,source=$stage,target=/export" \
+    "$image" export-production
+  test -s "$stage/$wallet.jsc"
+  cp -p "$prod/ecosystem.config.cjs" "$stage/ecosystem.config.cjs"
+  chown -R 10001:10001 "$stage"
+
+  previous="$stage.previous"
+  docker compose stop
+  mv -T "$prod" "$previous"
+  mv -T "$stage" "$prod"
+  printf '旧生产包保存在 %s\n' "$previous"
+  docker compose up -d --no-build --force-recreate --wait --wait-timeout 180
+  docker compose ps
+)
+```
+
+检查镜像、宿主机和容器中钱包模块的 SHA-256。完成上面的更新后，六次输出的第一列应一致。
+
+```bash
+cd /root/games/go/game-server
+wallet=game-server/src/wallet/authoritative.jsc
+docker run --rm --entrypoint sha256sum gogame-node:production "/Server/$wallet"
+sha256sum "/opt/gogame/production/$wallet"
+for service in game-server-{1..4}; do
+  docker compose exec -T "$service" sha256sum "/Server/$wallet"
+done
+```
+
 ## 3. 修改生产配置
 
 ```bash
 vi /opt/gogame/production/ecosystem.config.cjs
 ```
 
-找到下面三个配置块并修改值，保留文件里的 PM2 入口、服务配置和实例生成逻辑。把域名和凭证占位符换成实际值。
+找到下面三个配置块并修改值，保留文件里的 PM2 入口、服务配置和实例生成逻辑。填入实际凭证。以下公开地址对应本机的 HTTP/WS 网关。
 
 ```js
 const common = {
@@ -87,10 +166,10 @@ const common = {
 const matchControlSecret = "<比赛服与游戏服共用的随机签名密钥>";
 
 const publicProduction = {
-  hall_url: "https://game.example.com:10031",
-  client_url: "https://game.example.com:10032",
-  game_ws_url: "wss://game.example.com:10033",
-  hundred_ws_url: "wss://game.example.com:10033/hundred",
+  hall_url: "http://8.217.56.130:10030",
+  client_url: "http://8.217.56.130:10032",
+  game_ws_url: "ws://8.217.56.130:10033",
+  hundred_ws_url: "ws://8.217.56.130:10033/hundred",
 };
 ```
 
@@ -105,16 +184,16 @@ chmod 640 /opt/gogame/production/ecosystem.config.cjs
 
 ## 4. 配置网关和比赛后台
 
-把表中的公网域名换成你的实际域名。游戏服 2～4 的公开 WS 端口由第一个公开端口依次加 1。
+按 [Nginx 配置](deploy/gogame-10030-10036.conf) 发布以下端口。后台使用 `10031`。游戏服 2～4 的公开 WS 端口由第一个公开端口依次加 1。
 
 | 平台公开入口 | 普通 HTTP 上游 | WS 上游 |
 | --- | --- | --- |
-| https://game.example.com:10031 | 172.21.211.219:11042 大厅 | — |
-| https://game.example.com:10032 | 172.21.211.219:4000 游戏资源 | — |
-| game.example.com:10033 | 172.21.211.219:11041 | 172.21.211.219:11045 游戏服 1 |
-| game.example.com:10034 | 172.21.211.219:11142 | 172.21.211.219:11046 游戏服 2 |
-| game.example.com:10035 | 172.21.211.219:11143 | 172.21.211.219:11047 游戏服 3 |
-| game.example.com:10036 | 172.21.211.219:11144 | 172.21.211.219:11048 游戏服 4 |
+| http://8.217.56.130:10030 | 172.21.211.219:11042 大厅 | — |
+| http://8.217.56.130:10032 | 172.21.211.219:4000 游戏资源 | — |
+| 8.217.56.130:10033 | 172.21.211.219:11041 | 172.21.211.219:11045 游戏服 1 |
+| 8.217.56.130:10034 | 172.21.211.219:11142 | 172.21.211.219:11046 游戏服 2 |
+| 8.217.56.130:10035 | 172.21.211.219:11143 | 172.21.211.219:11047 游戏服 3 |
+| 8.217.56.130:10036 | 172.21.211.219:11144 | 172.21.211.219:11048 游戏服 4 |
 
 每个公开游戏入口的 / 和 /hundred 都固定转到对应游戏服。带 WebSocket Upgrade 的请求走 WS 上游，保留 Upgrade、Connection 和原路径。如果资源域收到 /internal/v1/do 或 /api/internal/v1/do，将这两个路径转到大厅 11042。
 
@@ -171,7 +250,15 @@ NODE
     test -s "$assets/$file" || { echo "Missing asset: $assets/$file" >&2; exit 1; }
   done
   test -d "$assets/avator" || { echo "Missing avatar directory: $assets/avator" >&2; exit 1; }
-  for entry in logServer/src/boot hall/src/boot match/src/boot client-web/src/boot game-server/src/boot shared/cjs-runtime; do
+  entries=(
+    logServer/src/boot
+    hall/src/boot
+    match/src/boot
+    client-web/src/boot
+    game-server/src/boot
+    shared/cjs-runtime
+  )
+  for entry in "${entries[@]}"; do
     test -s "$prod/$entry.jsc" || test -s "$prod/$entry.js" || {
       echo "生产包缺少：$prod/$entry.jsc 或 $prod/$entry.js" >&2
       exit 1

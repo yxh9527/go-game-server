@@ -276,15 +276,15 @@ test("central ecosystem resolves container DNS and ignores old business environm
     const server = configs["gogame-" + node.id];
     assert.equal(server.game_server_instance_slot, slot);
     assert.equal(server.game_server_instance_count, 4);
-    assert.equal(new URL(node.public_ws_url).port, String(8445 + slot));
-    assert.equal(node.public_hundred_ws_url, `wss://game.example.com:${8445 + slot}/hundred`);
+    assert.equal(new URL(node.public_ws_url).port, String(10033 + slot));
+    assert.equal(node.public_hundred_ws_url, `ws://8.217.56.130:${10033 + slot}/hundred`);
   }
   assert.equal(hall.game_server_legacy_index_count, 2);
   assert.equal(client.client_web_workers, "auto");
   assert.deepEqual(hall.public, client.public);
-  assert.equal(client.public.hall_url, "https://game.example.com");
-  assert.equal(client.public.client_url, "https://game.example.com:8444");
-  assert.equal(client.public.game_ws_url, "wss://game.example.com:8445");
+  assert.equal(client.public.hall_url, "http://8.217.56.130:10030");
+  assert.equal(client.public.client_url, "http://8.217.56.130:10032");
+  assert.equal(client.public.game_ws_url, "ws://8.217.56.130:10033");
   assert.equal(match.admin_token, "");
   for (const config of Object.values<any>(configs)) {
     assert.equal(config.data_center_service, "go-datacenter");
