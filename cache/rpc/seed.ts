@@ -14,6 +14,69 @@ function payload(obj: DevelopmentRoomPayload) {
   return JSON.stringify(obj);
 }
 
+const financeGameNumbers: Readonly<Record<string, number>> = {
+  "19:19:0": 91019,
+  "19:19:2": 93001,
+  "19:19:8": 93002,
+  "1002:58:0": 92058,
+  "1002:58:1": 93003,
+  "1002:58:2": 93004,
+  "1002:58:3": 93005,
+  "1002:58:4": 93006,
+  "1003:59:0": 92059,
+  "1003:59:1": 93007,
+  "1003:59:3": 93008,
+  "1003:59:4": 93009,
+  "1000:50:1": 92050,
+  "1000:50:2": 93010,
+  "1000:50:3": 93011,
+  "1000:50:4": 93012,
+  "1000:50:5": 93013,
+  "1004:61:0": 91061,
+  "1004:63:0": 91063,
+  "1000:51:1": 92051,
+  "1000:51:2": 93014,
+  "1000:51:3": 93015,
+  "1000:51:4": 93016,
+  "1000:51:5": 93017,
+  "1000:52:1": 92052,
+  "1000:52:2": 93018,
+  "1000:52:3": 93019,
+  "1000:52:4": 93020,
+  "1000:52:5": 93021,
+  "1000:60:0": 92060,
+  "1000:62:0": 92062,
+  "1001:53:0": 92053,
+  "1001:54:0": 92054,
+  "1001:55:0": 92055,
+  "1001:56:0": 92056,
+  "1001:57:0": 92057,
+  "21:25:3": 91025,
+  "21:25:2": 93022,
+  "21:25:5": 93023,
+  "20:24:3": 91024,
+  "20:24:7": 93024,
+  "20:24:0": 93025,
+  "27:27:0": 91027,
+  "27:27:1": 93026,
+  "31:31:0": 91031,
+  "31:31:1": 93027,
+  "32:32:0": 91032,
+  "26:26:0": 91026,
+  "26:26:1": 93028,
+  "28:28:2": 91028,
+  "28:28:4": 93029,
+  "30:30:0": 91030,
+  "30:30:1": 93030,
+};
+
+function financeGameNumber(row: DevelopmentRoomInput): number {
+  const key = `${row.game_type}:${row.room_type}:${row.play_mode || 0}`,
+    number = financeGameNumbers[key];
+  if (!number) throw new Error("Missing gp_game.number mapping for room play mode " + key);
+  return number;
+}
+
 export function seedRooms(): DevelopmentRoom[] {
   return [
     // Captured op=38 catalogs: 13 forced-show and 6 no-show configurations.
@@ -662,6 +725,7 @@ function room(row: DevelopmentRoomInput): DevelopmentRoom {
       payloadObj.maxPeople = roomType === 28 ? row.play_mode : row.play_mode === 1 ? 2 : 4;
   }
   return {
+    game_number: financeGameNumber(row),
     id: row.game_room_config_id,
     state: 1,
     sort_index: row.game_room_config_id,

@@ -91,6 +91,7 @@ try {
     game_room_config_id: type * 100 + 1,
     room_index: 26,
     play_mode: 0,
+    game_number: type === 61 ? 91061 : 91063,
     state: 1,
     finance_level: 1,
     hundred_max_bet: 10000,
@@ -103,7 +104,7 @@ try {
         return configs.map((c) => ({
           gameType: 1004,
           roomType: c.room_type,
-          number: 91000 + c.room_type,
+          number: c.game_number,
           symbol: c.room_type === 61 ? "fixture-mj" : "fixture-queen",
           state: 1,
           isFrozen: 0,

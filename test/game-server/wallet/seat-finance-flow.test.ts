@@ -65,7 +65,7 @@ async function fixture<Type extends keyof SeatTables>(type: Type, count?: number
         {
           gameType: row.game_type,
           roomType: type,
-          number: 92000 + type,
+          number: row.game_number,
           symbol: "test-seat-" + type,
           state: 1,
           isFrozen: 0,

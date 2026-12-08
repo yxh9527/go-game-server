@@ -141,6 +141,75 @@ test("a stale balance response cannot overwrite another user, agent or currency 
   }
 });
 
+test("local Lottery configuration failures do not mark a cash account unconfirmed", async () => {
+  const f = await fixture(),
+    diagnostics: Record<string, any>[] = [],
+    error = Object.assign(new Error("Explicit financial pool level required"), {
+      code: "FINANCE_LEVEL_MISSING",
+      status: 503,
+    });
+  await f.wallet.run(() => f.wallet.reserveCarry(f.session, f.member, f.table, 500), f.runtime);
+  Object.assign(f.table, { cfg: { game_type: 19, room_type: 19 } });
+  Object.assign(f.runtime, {
+    log: {
+      error(value: string) {
+        diagnostics.push(JSON.parse(value));
+      },
+    },
+  });
+  f.wallet.configureLottery(
+    {
+      ...unusedRoundFinance,
+      async reserve() {
+        throw error;
+      },
+    },
+    [19],
+  );
+
+  await assert.rejects(
+    f.wallet.run(
+      () =>
+        f.wallet.reserveLottery(
+          f.table,
+          {},
+          [{ session: f.session, payout: 0 }],
+          {},
+        ),
+      f.runtime,
+    ),
+    (actual: unknown) => actual === error,
+  );
+  await f.wallet.run(() => f.wallet.guardCashTable(f.table), f.runtime);
+  assert.equal(f.requests.length, 1, "preflight failure must not commit additional cash");
+  assert.equal(diagnostics.length, 1);
+  assert.match(diagnostics[0].transactionId, /^tx-/);
+  assert.deepEqual(
+    {
+      event: diagnostics[0].event,
+      operation: diagnostics[0].operation,
+      externalWriteAttempted: diagnostics[0].externalWriteAttempted,
+      transactionId: typeof diagnostics[0].transactionId,
+      roomId: diagnostics[0].room.roomId,
+      roomType: diagnostics[0].room.roomType,
+      gameRoomConfigId: diagnostics[0].room.gameRoomConfigId,
+      financeLevel: diagnostics[0].room.financeLevel,
+      errorCode: diagnostics[0].error.code,
+    },
+    {
+      event: "cash-transaction-preflight-failed",
+      operation: "reserve",
+      externalWriteAttempted: false,
+      transactionId: "string",
+      roomId: 1,
+      roomType: 19,
+      gameRoomConfigId: null,
+      financeLevel: null,
+      errorCode: "FINANCE_LEVEL_MISSING",
+    },
+  );
+});
+
 test("an older cash read cannot restore a higher pre-debit balance after the confirmed commit", async () => {
   const f = await fixture(),
     invoke = f.common.cashRead;

@@ -75,7 +75,7 @@ test("finance RPC receives the mapped number over real gRPC, preserving decimal 
   const index = createGameRouteIndex([
     { gameType: 19, roomType: 19, number: 91001, symbol: "test_holdem", state: 1, isFrozen: 0 },
   ]);
-  const round = bindRoundGameRoute({}, index, { game_type: 19, room_type: 19 });
+  const round = bindRoundGameRoute({}, index, { game_type: 19, room_type: 19, game_number: 91001 });
   const response = await common.finance("bet", {
     requestId: "req-1",
     roundId: "test-round",

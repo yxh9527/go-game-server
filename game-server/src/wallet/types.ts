@@ -503,9 +503,19 @@ export interface CashReport {
   [field: string]: unknown;
 }
 export type FinanceAction = () => unknown | PromiseLike<unknown>;
+export interface CashOperationContext {
+  operation: string;
+  table: AuthorityTable;
+  round?: AuthorityRound;
+}
 export type CashOrder =
   | { step: CashStep; action?: never; wager?: never }
-  | { action: FinanceAction; step?: never; wager?: { table: AuthorityTable; round: AuthorityRound } };
+  | {
+      action: FinanceAction;
+      step?: never;
+      wager?: { table: AuthorityTable; round: AuthorityRound };
+      context?: CashOperationContext;
+    };
 export interface CashTransaction {
   accounts: Map<string, CachedCashAccount>;
   loadedAccounts: Set<string>;

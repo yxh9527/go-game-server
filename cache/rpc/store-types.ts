@@ -29,6 +29,7 @@ export interface DevelopmentTicketHold {
   create_time: number;
 }
 export interface DevelopmentRoomInput extends Record<string, unknown> {
+  game_number?: number;
   game_type: number;
   room_type: number;
   game_room_config_id: number;
@@ -53,6 +54,7 @@ export interface DevelopmentRoomInput extends Record<string, unknown> {
   tax_percent?: number;
 }
 export interface DevelopmentRoom extends DevelopmentRoomInput {
+  game_number: number;
   id: number;
   state: number;
   sort_index: number;

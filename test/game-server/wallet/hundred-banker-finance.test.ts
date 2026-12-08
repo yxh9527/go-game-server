@@ -43,7 +43,7 @@ for (const type of [58, 59])
             {
               gameType: cfg.game_type,
               roomType: type,
-              number: 92000 + type,
+              number: cfg.game_number,
               symbol: "bank-" + type,
               state: 1,
               isFrozen: 0,

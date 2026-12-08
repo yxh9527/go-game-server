@@ -127,7 +127,7 @@ async function fixture(game) {
         {
           gameType: cfg.game_type,
           roomType: cfg.room_type,
-          number: 91000 + cfg.room_type,
+          number: cfg.game_number,
           symbol: "test-" + game.id,
           state: 1,
           isFrozen: 0,
@@ -212,7 +212,7 @@ for (const game of games.list.filter((game) => game.kind === "hundred"))
     assert.equal(f.balances.get(42), f.session.wallet);
     assert.equal(f.calls.length, 1);
     assert.equal(f.calls[0].method, "bet");
-    assert.equal(f.calls[0].request.gameId, 91000 + f.table.roomType);
+    assert.equal(f.calls[0].request.gameId, f.table.cfg.game_number);
     assert.equal(
       f.messages.filter((m) => m.payload?.code === 0 && m.payload?.myBets?.length).length,
       1,

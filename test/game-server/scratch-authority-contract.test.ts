@@ -67,6 +67,7 @@ function fixture(game: typeof config | typeof queen = config, ticketRules = game
       roomType,
       cfg: {
         game_type: 1004,
+        game_number: roomType === 61 ? 91061 : 91063,
         finance_level: 1,
         state: 1,
         game_room_config_id: game.defaultConfigId,

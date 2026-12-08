@@ -125,7 +125,7 @@ export function createRpcScratchTickets(
   });
   function scope(ctx: ScratchRpcContext): ScratchRpcScope {
     const { table, session } = ctx,
-      route = routes.resolve(table.cfg.game_type, table.roomType),
+      route = routes.resolve(table.cfg.game_number),
       level = table.cfg.finance_level;
     if (
       !table.config.roomTypes.includes(table.roomType) ||

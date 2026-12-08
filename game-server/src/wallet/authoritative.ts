@@ -20,6 +20,7 @@ import type {
   CashReport,
   FinanceAction,
   CashTransaction,
+  CashOperationContext,
   AuthorityState,
   AuthorityRuntime,
   StageOptions,
@@ -140,11 +141,15 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
     if (!t.keys.has(key)) t.keys.set(key, t.keys.size + 1);
     return key;
   }
-  function queueFinance(action: FinanceAction, wager?: { table: AuthorityTable; round: AuthorityRound }): void {
+  function queueFinance(
+    action: FinanceAction,
+    wager?: { table: AuthorityTable; round: AuthorityRound },
+    context?: CashOperationContext,
+  ): void {
     if (wager) assertWagersConfirmed(wager.table);
     const t = requireTransaction();
     t.financeActions.push(action);
-    t.ordered.push({ action, wager });
+    t.ordered.push({ action, wager, context });
   }
   function withFinalReports<T extends { session: WalletSession; record?: unknown }>(
     table: AuthorityTable,
@@ -402,15 +407,18 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
                 revision: l.carry.revision,
               },
               operation = {};
-            queueFinance(() =>
-              financeController().bet(
-                table,
-                hand,
-                session,
-                [{ areaId: "seat", amount: -delta }],
-                operation,
-                carry,
-              ),
+            queueFinance(
+              () =>
+                financeController().bet(
+                  table,
+                  hand,
+                  session,
+                  [{ areaId: "seat", amount: -delta }],
+                  operation,
+                  carry,
+                ),
+              undefined,
+              { operation: "bet", table, round: hand },
             );
             book.bet -= delta;
             l.carry.revision++;
@@ -484,15 +492,18 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
             },
             operation = {};
           markAccount(requireTransaction(), binding.session);
-          queueFinance(() =>
-            financeController().bet(
-              table,
-              hand,
-              binding.session,
-              [{ areaId: "seat-participant", amount: 0 }],
-              operation,
-              carry,
-            ),
+          queueFinance(
+            () =>
+              financeController().bet(
+                table,
+                hand,
+                binding.session,
+                [{ areaId: "seat-participant", amount: 0 }],
+                operation,
+                carry,
+              ),
+            undefined,
+            { operation: "bet", table, round: hand },
           );
         }
       }
@@ -543,8 +554,10 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
           inning: table.currentInning,
           results: JSON.parse(JSON.stringify(results)),
         };
-        queueFinance(() =>
-          state.finance!.settleNet(table, hand, withFinalReports(table, netFinancial), outcome),
+        queueFinance(
+          () => state.finance!.settleNet(table, hand, withFinalReports(table, netFinancial), outcome),
+          undefined,
+          { operation: "settleNet", table, round: hand },
         );
         return;
       }
@@ -677,36 +690,42 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
         );
       let wrote = false,
         cashWritten = false,
-        attempted = 0;
+        cashMutationAttempted = false,
+        attempted = 0,
+        currentOperation: CashTransaction["ordered"][number] | undefined;
       try {
         for (const operation of t.ordered) {
-          attempted++;
+          currentOperation = operation;
           if (operation.step) {
             const step = operation.step,
               original = t.request!.accounts[step.account - 1],
               actual = await rpc.common.cashRead(original);
-            wrote = true;
-            cashWritten = true;
+            cashMutationAttempted = true;
             const result = await rpc.common.cashApply({
               id: "carry-" + randomUUID(),
               accounts: [{ ...accountOf(original), revision: actual.revision }],
               steps: [{ ...step, account: 1 }],
             });
+            wrote = true;
+            cashWritten = true;
             if (!Array.isArray(result?.accounts) || result.accounts.length !== 1)
               throw Object.assign(new Error("Carry mutation response is incomplete"), {
                 status: 503,
               });
+            attempted++;
+            currentOperation = undefined;
             continue;
           }
-          wrote = true;
           const receipt = await operation.action();
           if (receipt && typeof receipt === "object" && "ok" in receipt && receipt.ok === false) {
-            attempted--; // This operation was definitively rejected; earlier ones may have committed.
             throw Object.assign(new Error("Lottery rejected wager"), {
               code: "FINANCE_WAGER_REJECTED",
               status: 409,
             });
           }
+          wrote = true;
+          attempted++;
+          currentOperation = undefined;
         }
         const accounts: CachedCashAccount[] = [];
         for (const [key, draft] of t.accounts) {
@@ -734,15 +753,82 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
         return;
       } catch (error) {
         const info = errorInfo(error);
-        if (wrote && (cashWritten || info.code !== "FINANCE_WAGER_REJECTED")) info.uncertain = true;
+        if (
+          info.uncertain ||
+          wrote ||
+          cashWritten ||
+          (cashMutationAttempted && uncertainCommit(error))
+        )
+          info.uncertain = true;
         // Game rollback can erase both the first bettor and the first lotteryRound.
         // Keep the backend round ID on the wallet, keyed by the live table instead.
-        for (let i = 0; i < attempted; i++) {
-          const wager = t.ordered[i].wager;
-          if (!wager) continue;
+        const wagers = new Set(
+          t.ordered.slice(0, attempted).flatMap((operation) => operation.wager || []),
+        );
+        if (info.uncertain && currentOperation?.wager) wagers.add(currentOperation.wager);
+        for (const wager of wagers) {
           const { roundId } = financeController().identity(wager.table, wager.round);
           state.unconfirmedWagers.set(wager.table, roundId);
           info.uncertain = true;
+        }
+        const operationContext =
+            currentOperation && "context" in currentOperation ? currentOperation.context : undefined,
+          table = operationContext?.table || currentOperation?.wager?.table,
+          cause = error instanceof Error ? error.cause : undefined;
+        try {
+          t.log?.error?.(
+            JSON.stringify({
+              event: info.uncertain
+                ? "cash-commit-confirmation-lost"
+                : "cash-transaction-preflight-failed",
+              at: new Date().toISOString(),
+              transactionId: t.request?.id || "",
+              operation: operationContext?.operation || currentOperation?.step?.kind || "unknown",
+              operationIndex: attempted,
+              externalWriteAttempted: Boolean(
+                wrote || cashWritten || info.uncertain || (cashMutationAttempted && uncertainCommit(error)),
+              ),
+              room: table
+                ? {
+                    agentId: table.agentId,
+                    roomId: table.roomId,
+                    roomType: table.roomType,
+                    inning: table.inning ?? table.currentInning,
+                    gameRoomConfigId: table.cfg?.game_room_config_id ?? null,
+                    financeLevel: table.cfg?.finance_level ?? null,
+                  }
+                : null,
+              accounts: (t.request?.accounts || []).map(({ agentId, userId, currency }) => ({
+                agentId,
+                userId,
+                currency,
+              })),
+              error: {
+                name: error instanceof Error ? error.name : "Error",
+                code: info.code || "",
+                status: info.status || 0,
+                message: String(info.message || error).slice(0, 1000),
+                uncertain: Boolean(info.uncertain),
+                ...(cause
+                  ? {
+                      cause: {
+                        name: cause instanceof Error ? cause.name : "Error",
+                        code:
+                          cause !== null && typeof cause === "object" && "code" in cause
+                            ? String(cause.code)
+                            : "",
+                        message: String(
+                          cause instanceof Error ? cause.message : cause,
+                        ).slice(0, 1000),
+                      },
+                    }
+                  : {}),
+              },
+              cashSteps: t.steps.map(({ kind, account, amount }) => ({ kind, account, amount })),
+            }),
+          );
+        } catch {
+          // Logging must not replace the original transaction failure.
         }
         throw error;
       }
@@ -838,13 +924,19 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
           t.closed = true;
           restore();
           const info = errorInfo(error);
-          if (info.uncertain || uncertainCommit(error)) {
+          const uncertain =
+            Boolean(info.uncertain) || (!t.financeActions.length && uncertainCommit(error));
+          if (uncertain) {
             for (const key of t.keys.keys()) state.unconfirmedAccounts.add(key);
             info.cashTransactionId = t.request.id;
-            runtime.log?.error?.(
-              "cash commit confirmation lost; affected accounts paused",
-              t.request.id,
-            );
+            try {
+              runtime.log?.error?.(
+                "cash commit confirmation lost; affected accounts paused",
+                t.request.id,
+              );
+            } catch {
+              // Logging must not replace the original transaction failure.
+            }
           }
           throw error;
         }
@@ -945,8 +1037,10 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
         view(item.session);
         markAccount(t, item.session);
       }
-      queueFinance(() =>
-        controller.settle(table, round, withFinalReports(table, results), outcome),
+      queueFinance(
+        () => controller.settle(table, round, withFinalReports(table, results), outcome),
+        undefined,
+        { operation: "settle", table, round },
       );
     },
     stageFinalReports(table: AuthorityTable, reports: readonly CashReport[]): boolean {
@@ -988,16 +1082,18 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
         revision: value.carry.revision,
       };
       round.bankerAccounts.set(session.userId!, { cap });
-      queueFinance(() =>
-        financeController().bet(
-          table,
-          round,
-          session,
-          [{ areaId: "banker:" + cap, amount: 0 }],
-          {},
-          carry,
-        ),
+      queueFinance(
+        () =>
+          financeController().bet(
+            table,
+            round,
+            session,
+            [{ areaId: "banker:" + cap, amount: 0 }],
+            {},
+            carry,
+          ),
         { table, round },
+        { operation: "bankerBet", table, round },
       );
     },
     bankerResult(table: AuthorityTable, item: BankerTransfer, apply: boolean): BankerFinanceResult {
@@ -1051,7 +1147,11 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
         view(item.session);
         markAccount(t, item.session);
       }
-      queueFinance(() => financeController().reserve(table, round, results, outcome));
+      queueFinance(
+        () => financeController().reserve(table, round, results, outcome),
+        undefined,
+        { operation: "reserve", table, round },
+      );
     },
     renewLottery(table: AuthorityTable): void {
       const controller = this.lotteryFor(table),
@@ -1066,7 +1166,11 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
           markAccount(t, session);
         }
       }
-      queueFinance(() => controller.renew(table, round));
+      queueFinance(
+        () => controller.renew(table, round),
+        undefined,
+        { operation: "renew", table, round },
+      );
     },
     managed(): boolean {
       return Boolean(tx());
@@ -1230,7 +1334,11 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
           throw new Error("Financial wager amount mismatch");
         markAccount(t, session);
         const operation = {};
-        queueFinance(() => financeController().bet(table, round, session, bets!, operation), meta.finance);
+        queueFinance(
+          () => financeController().bet(table, round, session, bets!, operation),
+          meta.finance,
+          { operation: "bet", table, round },
+        );
       } else stage(session, "debit", amount, { meta, financeTable: meta?.table });
       v.balance -= amount;
       return { ok: true, balance: v.balance };
@@ -1247,14 +1355,18 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
         markAccount(t, session);
         if (kind === "cancel") {
           const operation = {};
-          queueFinance(async () => {
-            const receipt = await financeController().cancel(table, round, session, operation);
-            if (receipt.refund !== amount)
-              throw Object.assign(new Error("Financial cancellation refund mismatch"), {
-                status: 503,
-              });
-            return receipt;
-          });
+          queueFinance(
+            async () => {
+              const receipt = await financeController().cancel(table, round, session, operation);
+              if (receipt.refund !== amount)
+                throw Object.assign(new Error("Financial cancellation refund mismatch"), {
+                  status: 503,
+                });
+              return receipt;
+            },
+            undefined,
+            { operation: "cancel", table, round },
+          );
         } else if (kind === "payout") t.financeCredits = true;
         else throw new Error("Unknown financial credit");
       } else stage(session, "credit", amount, { meta, financeTable: meta?.table });

@@ -24,13 +24,15 @@ export function adaptRoomListRefresh(source: string): string {
 }
 
 export function adaptClientOrigin(source: string, origin: string): string {
-  const original =
-    'let l=new URL("localhost"===window.location.hostname?"https://lobby-h5.yezoc.xyz":window.location.origin),a=l.hostname.split(".");a[0]="www",l.hostname=a.join(".");let o=l.origin';
-  return replaceAnchor(
-    source,
-    original,
-    `let o=new URL(${JSON.stringify(origin).replaceAll("<", "\\u003c")}).origin`,
-    "Hall iframe URL adapter does not match the current _app bundle",
+  const layout =
+    /let ([\w$]+)=new URL\("localhost"===window\.location\.hostname\?"https:\/\/lobby-h5\.yezoc\.xyz":window\.location\.origin\),([\w$]+)=\1\.hostname\.split\("\."\);\2\[0\]="www",\1\.hostname=\2\.join\("\."\);let ([\w$]+)=\1\.origin/g;
+  const matches = [...source.matchAll(layout)];
+  if (matches.length !== 1)
+    throw new Error("Hall iframe URL adapter does not match the current _app bundle");
+  const originVariable = matches[0][3];
+  return source.replace(
+    layout,
+    `let ${originVariable}=new URL(${JSON.stringify(origin).replaceAll("<", "\\u003c")}).origin`,
   );
 }
 

@@ -83,7 +83,7 @@ export interface ScratchReportOptions {
   };
 }
 export interface ScratchEngineTable extends Omit<ScratchTable, "cfg"> {
-  cfg: Pick<RoomConfig, "state" | "game_room_config_id" | "room_index" | "game_type"> & {
+  cfg: Pick<RoomConfig, "state" | "game_room_config_id" | "room_index" | "game_type" | "game_number"> & {
     hundred_max_bet?: unknown;
     finance_game_id?: unknown;
   };

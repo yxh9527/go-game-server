@@ -8,16 +8,18 @@ export interface FinanceGameRoute {
   isFrozen: number;
 }
 export interface FinanceRouteIndex {
-  resolve(gameType: unknown, roomType: unknown): Readonly<FinanceGameRoute>;
+  resolve(number: unknown): Readonly<FinanceGameRoute>;
   list(): Readonly<FinanceGameRoute>[];
 }
 export interface FinanceRoomConfig {
+  game_number?: unknown;
   game_type?: unknown;
   room_type?: unknown;
+  game_room_config_id?: unknown;
   finance_level?: unknown;
 }
-// Only consume the trusted data-center projection. gp_game.gameType remains the
-// legacy catalogue classification; projection.gameType is clientGameType.
+// Room configurations carry the gp_game.number selected by trusted data-center
+// configuration. Client game categories and room types are descriptive metadata.
 const fail = (message: string) =>
   Object.assign(new Error(message), { code: "GAME_ROUTE_INVALID", status: 503 });
 function positive(value: unknown, name: string): number {
@@ -30,22 +32,16 @@ function positive(value: unknown, name: string): number {
 }
 export function createGameRouteIndex(rows: unknown): Readonly<FinanceRouteIndex> {
   if (!Array.isArray(rows)) throw fail("Game routes must be an array");
-  const byPair = new Map<string, Readonly<FinanceGameRoute>>(),
-    byNumber = new Map<number, Readonly<FinanceGameRoute>>(),
-    symbols = new Set<string>();
+  const byNumber = new Map<number, Readonly<FinanceGameRoute>>();
   for (const entry of rows) {
     if (!entry || typeof entry !== "object" || Array.isArray(entry))
       throw fail("Invalid game route");
     const row = entry as Record<string, unknown>;
     const gameType = positive(row.gameType, "client gameType"),
-      roomType = positive(row.roomType, "roomType");
-    const number = positive(row.number, "gp_game.number"),
-      key = gameType + ":" + roomType;
+      roomType = positive(row.roomType, "roomType"),
+      number = positive(row.number, "gp_game.number");
     const symbol = typeof row.symbol === "string" ? row.symbol.trim() : "";
     if (!symbol) throw fail("Game route has no pool symbol");
-    if (symbols.has(symbol))
-      throw fail("Pool symbol is shared by multiple client routes: " + symbol);
-    if (byPair.has(key)) throw fail("Duplicate client gameType/roomType: " + key);
     if (byNumber.has(number))
       throw fail("Game number is shared by multiple client routes: " + number);
     const state = Number(row.state);
@@ -59,16 +55,14 @@ export function createGameRouteIndex(rows: unknown): Readonly<FinanceRouteIndex>
       state,
       isFrozen: Number(row.isFrozen),
     });
-    byPair.set(key, route);
     byNumber.set(number, route);
-    symbols.add(symbol);
   }
   return Object.freeze({
-    resolve(gameType: unknown, roomType: unknown): Readonly<FinanceGameRoute> {
-      const key = positive(gameType, "client gameType") + ":" + positive(roomType, "roomType"),
-        route = byPair.get(key);
+    resolve(number: unknown): Readonly<FinanceGameRoute> {
+      const gameNumber = positive(number, "gg_room_config.game_number"),
+        route = byNumber.get(gameNumber);
       if (!route)
-        throw Object.assign(new Error("Game route is not configured: " + key), {
+        throw Object.assign(new Error("Game route is not configured: " + gameNumber), {
           code: "GAME_ROUTE_MISSING",
           status: 503,
         });
@@ -80,7 +74,7 @@ export function createGameRouteIndex(rows: unknown): Readonly<FinanceRouteIndex>
       return route;
     },
     list() {
-      return [...byPair.values()];
+      return [...byNumber.values()];
     },
   });
 }
@@ -92,7 +86,7 @@ export function resolveRoomGameRoute(
 ): Readonly<FinanceGameRoute> | null {
   if (!index) return null;
   if (!config) throw fail("Trusted room configuration is missing");
-  return index.resolve(config.game_type, config.room_type);
+  return index.resolve(config.game_number);
 }
 
 export function bindRoundGameRoute(
@@ -104,7 +98,7 @@ export function bindRoundGameRoute(
   const existing = (round as { financeGame?: Readonly<FinanceGameRoute> }).financeGame;
   if (existing) {
     if (
-      existing.gameType !== Number(config?.game_type) ||
+      existing.number !== Number(config?.game_number) ||
       existing.roomType !== Number(config?.room_type)
     )
       throw fail("Existing round belongs to a different game");

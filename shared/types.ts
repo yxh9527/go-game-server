@@ -110,6 +110,7 @@ export interface ServiceConfig extends Record<string, unknown> {
   finance?: { provider: "lottery"; room_types: number[]; banker_net?: boolean };
 }
 export interface RoomConfig extends Record<string, unknown> {
+  game_number?: number;
   game_room_config_id?: number;
   room_type?: number;
   game_type?: number;

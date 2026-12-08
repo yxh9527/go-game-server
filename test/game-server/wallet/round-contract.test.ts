@@ -50,7 +50,7 @@ test("a queued financial wager keeps the amount and area captured before its ori
   ]);
   const table: FinanceTable = {
     agentId: 7,
-    cfg: { game_type: 1000, room_type: 50, finance_level: 1 },
+    cfg: { game_type: 1000, room_type: 50, game_number: 91002, finance_level: 1 },
   };
   const session: WalletSession = { userId: 42, agentId: 7, currency: "CNY" };
   const controller = createRoundFinance(common, { routes });

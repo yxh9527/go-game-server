@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createGameRouteIndex, bindRoundGameRoute, loadGameRoutes } from "../../../shared/rpc/game-routes";
+import { seedRooms } from "../../../cache/rpc/seed";
 const row = (gameType, roomType, number, symbol) => ({
   gameType,
   roomType,
@@ -10,29 +11,47 @@ const row = (gameType, roomType, number, symbol) => ({
   isFrozen: 0,
 });
 
-test("client pairs map to financial numbers independently from catalogue IDs and room modes", () => {
+test("room configs resolve financial routes by gp_game.number", () => {
   const index = createGameRouteIndex([
     row(19, 19, 91001, "test_holdem"),
     row(1000, 50, 91002, "test_hundred_holdem"),
     row(1004, 61, 91003, "test_scratch_mj"),
     row(1004, 63, 91004, "test_scratch_queen"),
   ]);
-  assert.equal(index.resolve(19, 19).number, 91001);
-  assert.equal(index.resolve(1004, 61).number, 91003);
-  assert.equal(index.resolve(1004, 63).number, 91004);
+  assert.equal(index.resolve(91001).number, 91001);
+  assert.equal(index.resolve(91003).number, 91003);
+  assert.equal(index.resolve(91004).number, 91004);
   assert.throws(
-    () => index.resolve(1000, 19),
+    () => index.resolve(91999),
     (error: any) => error.code === "GAME_ROUTE_MISSING",
   );
   assert.throws(() => {
-    Object.assign(index.resolve(19, 19), { number: 19 });
+    Object.assign(index.resolve(91001), { number: 19 });
   }, TypeError);
 });
 
-test("ambiguous numbers, duplicate pairs and malformed mappings fail before any financial call", () => {
+test("development room catalog keeps distinct gp_game numbers for each play mode", () => {
+  const rooms = seedRooms(),
+    zjh = new Map(
+      rooms
+        .filter((room) => room.game_type === 21 && room.room_type === 25)
+        .map((room) => [room.play_mode, room.game_number]),
+    ),
+    variants = new Map<string, number>();
+  for (const room of rooms)
+    variants.set(`${room.game_type}:${room.room_type}:${room.play_mode}`, room.game_number);
+  assert.equal(variants.size, 53);
+  assert.deepEqual([...zjh], [
+    [3, 91025],
+    [2, 93022],
+    [5, 93023],
+  ]);
+  assert.equal(new Set(variants.values()).size, 53);
+});
+
+test("duplicate numbers and malformed mappings fail while repeated categories and symbols are allowed", () => {
   const first = row(19, 19, 91001, "test_holdem");
   for (const records of [
-    [first, { ...first, number: 91002 }],
     [first, row(1000, 50, 91001, "test_other")],
     [{ ...first, roomType: 0 }],
     [{ ...first, number: NaN }],
@@ -40,30 +59,35 @@ test("ambiguous numbers, duplicate pairs and malformed mappings fail before any 
     [{ ...first, state: undefined }],
     [{ ...first, roomType: true }],
     [{ ...first, number: "9e4" }],
-    [first, row(1000, 50, 91002, "test_holdem")],
   ]) {
     assert.throws(
       () => createGameRouteIndex(records),
       (error: any) => error.code === "GAME_ROUTE_INVALID",
     );
   }
+  const variants = createGameRouteIndex([
+    row(21, 25, 91025, "ctjh"),
+    row(21, 25, 93022, "ctjh"),
+    row(21, 25, 93023, "ctjh"),
+  ]);
+  assert.equal(variants.resolve(93022).number, 93022);
   const frozen = createGameRouteIndex([{ ...first, isFrozen: 1 }]);
   assert.throws(
-    () => frozen.resolve(19, 19),
+    () => frozen.resolve(91001),
     (error: any) => error.code === "GAME_FROZEN",
   );
 });
 
 test("replacing the route snapshot cannot mutate an already-bound round route", () => {
-  const config = { game_type: 19, room_type: 19 },
+  const config = { game_type: 19, room_type: 19, game_number: 91001 },
     round = {};
   const old = createGameRouteIndex([row(19, 19, 91001, "test_old")]);
-  const next = createGameRouteIndex([row(19, 19, 91002, "test_new")]);
+  const next = createGameRouteIndex([row(19, 19, 91001, "test_new")]);
   assert.equal(bindRoundGameRoute(round, old, config).number, 91001);
   assert.equal(bindRoundGameRoute(round, next, config).number, 91001);
-  assert.equal(bindRoundGameRoute({}, next, config).number, 91002);
+  assert.equal(bindRoundGameRoute({}, next, config).number, 91001);
   assert.throws(
-    () => bindRoundGameRoute(round, next, { ...config, room_type: 50 }),
+    () => bindRoundGameRoute(round, next, { ...config, game_number: 91002 }),
     /different game/,
   );
 });
@@ -81,8 +105,8 @@ test("production loads the trusted catalogue once and dev performs no external l
   assert.equal(await loadGameRoutes({ env: "dev", rpc }), null);
   assert.equal(calls, 0);
   const index = await loadGameRoutes({ env: "prod", rpc });
-  assert.equal(index.resolve(19, 19).number, 91001);
-  assert.equal(index.resolve(19, 19).number, 91001);
+  assert.equal(index.resolve(91001).number, 91001);
+  assert.equal(index.resolve(91001).number, 91001);
   assert.equal(calls, 1);
   await assert.rejects(() => loadGameRoutes({ env: "prod", rpc: { lobby: {} } }), /unavailable/);
 });

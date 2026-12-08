@@ -92,6 +92,7 @@ test("room access contracts preserve registered owner objects and reject invalid
     { gameType: 19, roomType: 19, number: 1, symbol: "holdem", state: 1, isFrozen: 1 },
   ]);
   table.cfg.game_type = 19;
+  table.cfg.game_number = 1;
   assert.throws(() => createRoomAccess(f.context).ensureTable(700000, 19, 7), /maintenance/);
   assert.equal(f.registry.getTable(700000, 7, "holdem"), table);
   const verify = () => {

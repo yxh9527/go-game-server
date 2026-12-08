@@ -24,6 +24,7 @@ for (const withBanker of [false, true])
         carry_min: 0,
         finance_level: 1,
         game_room_config_id: 3101,
+        game_number: 92031,
       });
     table.agentId = 7;
     const authority = seatFinanceAuthority(),
@@ -45,7 +46,7 @@ for (const withBanker of [false, true])
     wallet.configureLottery(
       createRoundFinance(authority.common, {
         routes: createGameRouteIndex([
-          { gameType: 31, roomType: 31, number: 92031, symbol: "casino-bj", state: 1, isFrozen: 0 },
+          { gameType: 31, roomType: 31, number: table.cfg.game_number, symbol: "casino-bj", state: 1, isFrozen: 0 },
         ]),
       }),
       [31],
