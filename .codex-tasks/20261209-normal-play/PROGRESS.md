@@ -10,4 +10,6 @@ User-facing flow doc: doc/??????????-2026-12-09.md (use filesystem listing for U
 
 Completed: 219/219 related tests; typecheck passed; Lottery dao/unified tests passed. Full suite: 2047 passed, 41 failed; unmodified HEAD baseline: 2047 passed, identical 41 failure names. No new full-suite failures. Task changes restored after baseline comparison. No production deployment.
 
-Gogame-only package script added at scripts/package-game-server-update.ts and exposed as npm run package:game-server-update. Verified a generated CommonJS package at dist/game-server-update-20261209T045848Z; includes only game-server, paired shared, manifests and temporary-pool notice. Typecheck passes. Script does not upload or restart.
+The user clarified updates run in Docker and supplied the production deployment shape. The Node-based packager was removed because the host libc cannot start Node 24. `scripts/update-docker-production.sh` is the sole update entry: it fast-forwards the source checkout, builds the JSC image, exports into a fresh staging directory, preserves live ecosystem.config.cjs, validates required JSC files, backs up and swaps the package, recreates the Compose services, checks health, and restores the backup on failure. It does not involve Lottery.
+
+Validation: `bash -n scripts/update-docker-production.sh` passed. Docker is unavailable in this workspace, so no image build, export, service restart or rollback integration run was possible.

@@ -3,4 +3,4 @@ id,task,status,acceptance_criteria,validation_command,completed_at,retry_count,n
 2,Remove local rollback and permanent account locks,DONE,Retain atomic money and confirmed-only success,219 related tests,2026-12-09,0,
 3,Assume pool sufficient while retaining atomic reservation ledger,DONE,Low pool purchase/reservation works and remains idempotent,go test ./dao ./unified,2026-12-09,0,
 4,Validate and document final online flow,DONE,Typecheck related tests Go tests and full suite reviewed,npm test,2026-12-09,0,41 failures identical to baseline
-5,Add gogame-only production update packager,DONE,Build JS and stage paired game-server/shared with temporary pool warning,node --import tsx scripts/package-game-server-update.ts,2026-12-09,0,generated dist/game-server-update-20261209T045848Z
+5,Add gogame-only Docker deployment updater,DONE,Build/export package and rollback-safe production directory switch,bash -n scripts/update-docker-production.sh,2026-12-09,0,Docker executable unavailable here so image build/export not run
