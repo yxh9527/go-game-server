@@ -10,6 +10,7 @@ dist/
 static/
 .playwright-cli
 logs/
+downloads/
 
 # Keep local Node development sources; ignore generated cache artifacts.
 /cache/*

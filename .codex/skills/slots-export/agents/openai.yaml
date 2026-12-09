@@ -1,0 +1,7 @@
+interface:
+  display_name: "Slots Resource Export"
+  short_description: "Export slot game assets from a live browser tab"
+  default_prompt: "Use $slots-export to export every resource the current slot game tab can resolve, including PG shell payloads and Cocos Creator bundles."
+
+policy:
+  allow_implicit_invocation: true
