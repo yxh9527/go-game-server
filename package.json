@@ -19,6 +19,7 @@
     "test": "node --import tsx test/run.ts",
     "build:prod": "npm run typecheck && node --import tsx scripts/build-prod.ts",
     "build:prodJs": "npm run typecheck && node --import tsx scripts/build-prod.ts --js",
+    "package:game-server-update": "node --import tsx scripts/package-game-server-update.ts",
     "release:impact": "node --import tsx scripts/game-release-impact.ts",
     "prod:hall": "node --import tsx scripts/prod.ts hall",
     "prod:game-server": "node --import tsx scripts/prod.ts game-server",

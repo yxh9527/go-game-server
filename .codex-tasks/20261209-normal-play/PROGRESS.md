@@ -9,3 +9,5 @@ Sibling Lottery changed: dao/unified_redis.go, dao/pool_policy.go (new), dao/scr
 User-facing flow doc: doc/??????????-2026-12-09.md (use filesystem listing for Unicode filename). No deployment performed.
 
 Completed: 219/219 related tests; typecheck passed; Lottery dao/unified tests passed. Full suite: 2047 passed, 41 failed; unmodified HEAD baseline: 2047 passed, identical 41 failure names. No new full-suite failures. Task changes restored after baseline comparison. No production deployment.
+
+Gogame-only package script added at scripts/package-game-server-update.ts and exposed as npm run package:game-server-update. Verified a generated CommonJS package at dist/game-server-update-20261209T045848Z; includes only game-server, paired shared, manifests and temporary-pool notice. Typecheck passes. Script does not upload or restart.
