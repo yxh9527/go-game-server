@@ -372,7 +372,6 @@ export interface RoundState {
   reservation: { id: string; expiresAt: number; outcomeHash: string; signature: string } | null;
   settlement: RoundSettlement | null;
   lastOperation?: FinanceOperation;
-  blocked?: boolean;
 }
 export interface RoundFinanceOptions {
   routes?: FinanceRouteIndex | null;
@@ -538,8 +537,6 @@ export interface AuthorityState<M extends AuthorityMember = AuthorityMember> {
   accounts: Map<string, CachedCashAccount>;
   members: Set<M>;
   tail: Promise<unknown>;
-  unconfirmedAccounts: Set<string>;
-  unconfirmedWagers: WeakMap<AuthorityTable, string>;
   readSerial: number;
   finance?: FinanceController | null;
   financeTypes?: Set<number>;

@@ -316,7 +316,7 @@ test("reveal and payout wait for both wager receipts, including the last delayed
   assert.equal(f.calls.at(-1).request.betDigest, "digest-2");
 });
 
-test("unknown first wager pauses its table after rollback, retaining the remote round ID", async () => {
+test("unknown first wager reports failure without locking the player account", async () => {
   const f = await fixture(games.list.find((game) => game.id === "arcade-bcbm"));
   const invoke = f.common.finance;
   f.common.finance = async (...args) => {
@@ -324,10 +324,9 @@ test("unknown first wager pauses its table after rollback, retaining the remote 
     throw Object.assign(new Error("unreachable"), { code: 14 });
   };
   await assert.rejects(f.bet(), { code: "FINANCE_CONFIRMATION_REQUIRED" });
-  assert.equal(f.table.playerBets.size, 0);
-  const pause = { code: "CASH_CONFIRMATION_REQUIRED", roundId: f.calls[0].request.roundId };
-  await assert.rejects(f.wallet.run(() => f.wallet.guardCashTable(f.table), f.runtime), pause);
-  await assert.rejects(f.bet(), pause);
+  assert.equal(f.table.playerBets.size, 1);
+  f.common.finance = invoke;
+  await f.wallet.run(() => f.wallet.guardCashTable(f.table), f.runtime);
   assert.deepEqual(f.calls.map((c) => c.method), ["bet"]);
 });
 
@@ -356,10 +355,8 @@ test("a later rejection cannot erase an earlier committed wager in the same wall
     await f.bet();
     await f.bet();
   }, f.runtime), { code: "FINANCE_WAGER_REJECTED" });
-  assert.equal(f.table.playerBets.size, 0);
-  await assert.rejects(f.wallet.run(() => f.wallet.guardCashTable(f.table), f.runtime), {
-    code: "CASH_CONFIRMATION_REQUIRED", roundId: f.calls[0].request.roundId,
-  });
+  assert.equal(f.table.playerBets.size, 1);
+  await f.wallet.run(() => f.wallet.guardCashTable(f.table), f.runtime);
 });
 
 test("insufficient pool cannot publish a prepared final result or issue a payout", async () => {
@@ -442,7 +439,7 @@ test("cash and Lottery cannot mutate money in one action; no external write happ
   );
   assert.equal(f.calls.length, 0);
   assert.equal(f.session.wallet, before);
-  assert.equal(f.table.playerBets.size, 0);
+  assert.equal(f.table.playerBets.size, 1);
 });
 
 test("missing pool levels and financial provider changes cannot silently route writes", async () => {
@@ -464,7 +461,7 @@ test("missing pool levels and financial provider changes cannot silently route w
   );
 });
 
-test("Lottery balance corruption pauses the affected user and cannot be cleared by a new balance read", async () => {
+test("Lottery balance corruption is reported without locking a later independent operation", async () => {
   const f = await fixture(games.list.find((game) => game.id === "arcade-bcbm"));
   const invoke = f.common.finance;
   f.common.finance = async (...args) => {
@@ -476,10 +473,8 @@ test("Lottery balance corruption pauses the affected user and cannot be cleared 
     () => f.bet(),
     (e: any) => e.code === "FINANCE_BALANCE_MISMATCH",
   );
-  await assert.rejects(
-    () => f.bet(),
-    (e: any) => e.code === "CASH_CONFIRMATION_REQUIRED",
-  );
-  assert.equal(f.calls.filter((call) => call.method === "bet").length, 1);
+  f.common.finance = invoke;
+  await f.wallet.run(() => f.wallet.guardCashTable(f.table), f.runtime);
+  assert.equal(await f.bet(), true);
+  assert.equal(f.calls.filter((call) => call.method === "bet").length, 2);
 });
-

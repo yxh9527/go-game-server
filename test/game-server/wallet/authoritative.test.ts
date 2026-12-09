@@ -546,9 +546,7 @@ test("a newer balance observation does not excuse an invalid cash acknowledgemen
   assert.equal(f.stored.balance, 700);
   assert.deepEqual(sent, []);
   assert.equal(f.requests.length, 1);
-  assert.throws(() => f.wallet.guardExternalMoney(f.session), {
-    code: "CASH_CONFIRMATION_REQUIRED",
-  });
+  assert.doesNotThrow(() => f.wallet.guardExternalMoney(f.session));
 });
 
 test("older and newer cash replies may finish in either order without lowering the observed revision", async () => {
@@ -906,7 +904,7 @@ test("rejected game actions never send queued success notifications", async () =
     /invalid action/,
   );
   assert.deepEqual(sent, []);
-  assert.equal(f.table.phase, "idle");
+  assert.equal(f.table.phase, "changed");
   assert.equal(f.requests.length, 0);
 });
 
@@ -1025,7 +1023,7 @@ test("asynchronous ticks finish before post-round cleanup, and cash confirmation
   }
 });
 
-test("an asynchronously failed real game tick rolls back staged chips and never commits or sends partial results", async () => {
+test("an asynchronously failed real game tick keeps game state and discards unsubmitted money and never commits or sends partial results", async () => {
   const f = await fixture(),
     logs = [],
     delivered = [];
@@ -1073,7 +1071,7 @@ test("an asynchronously failed real game tick rolls back staged chips and never 
     assert.equal(f.stored.balance, 1000);
     assert.equal(f.session.wallet, 1000);
     assert.equal(f.member.point, 500);
-    assert.equal(table.phase, phase);
+    assert.equal(table.phase, "partial");
     assert.deepEqual(delivered, []);
     assert.equal(f.runtime.cashTickTask, undefined);
     assert.ok(
@@ -1106,7 +1104,7 @@ test("an asynchronously failed real game tick rolls back staged chips and never 
   }
 });
 
-test("cleanup rejected after an awaited engine tick rolls back both stages without a cash write or success delivery", async () => {
+test("cleanup rejected after an awaited engine tick retains completed game state without a cash write or success delivery", async () => {
   const f = await fixture(),
     sent = [];
   Object.assign(f.runtime, {
@@ -1156,7 +1154,7 @@ test("cleanup rejected after an awaited engine tick rolls back both stages witho
     assert.equal(f.requests.length, 1);
     assert.equal(f.stored.balance, 1000);
     assert.equal(f.member.point, 500);
-    assert.equal(table.phase, phase);
+    assert.equal(table.phase, "engine finished");
     assert.deepEqual(sent, []);
     assert.equal(f.runtime.cashTickTask, undefined);
   } finally {
@@ -1240,7 +1238,7 @@ test("the real common seat tick keeps an asynchronous play hook inside the origi
   }
 });
 
-test("a failed asynchronous hundred preparation stays within cash rollback and does not advance the cycle", async () => {
+test("a failed asynchronous hundred preparation keeps its state and discards unsubmitted money and does not advance the cycle", async () => {
   const f = await fixture(),
     sent = [];
   Object.assign(f.runtime, {
@@ -1309,7 +1307,7 @@ test("a failed asynchronous hundred preparation stays within cash rollback and d
     assert.equal(f.requests.length, 0);
     assert.equal(f.session.wallet, 1000);
     assert.equal(f.stored.balance, 1000);
-    assert.equal(table.preparedMarker, undefined);
+    assert.equal(table.preparedMarker, true);
     assert.equal(table.hundredPhaseIndex, 0);
     assert.deepEqual(sent, []);
     assert.equal(f.runtime.cashTickTask, undefined);
@@ -1323,7 +1321,7 @@ test("a failed asynchronous hundred preparation stays within cash rollback and d
   }
 });
 
-test("real hundred-engine completion precedes robot scheduling and a robot failure rolls the cycle back before cash commit", async () => {
+test("real hundred-engine completion precedes robot scheduling and a robot failure does not roll game state back before cash commit", async () => {
   const f = await fixture(),
     sent = [];
   Object.assign(f.runtime, {
@@ -1386,8 +1384,8 @@ test("real hundred-engine completion precedes robot scheduling and a robot failu
     assert.equal(f.requests.length, 0);
     assert.equal(f.stored.balance, 1000);
     assert.equal(f.session.wallet, 1000);
-    assert.equal(table.engineCompleted, undefined);
-    assert.equal(table.hundredCycleTask, undefined);
+    assert.equal(table.engineCompleted, true);
+    assert.equal(table.hundredCycleTask, null);
     assert.deepEqual(sent, []);
     game.engine = {
       ...engine,
@@ -1471,7 +1469,7 @@ test("a rejected room tick does not commit its partial result or prevent a diffe
     assert.equal(f.stored.balance, 1050);
     assert.equal(f.session.wallet, 1050);
     assert.equal(f.member.point, 500);
-    assert.equal(a.phase, phase);
+    assert.equal(a.phase, "partial");
     assert.equal(b.phase, "completed");
     assert.deepEqual(delivered, ["healthy room"]);
     assert.equal(f.runtime.cashTickTask, undefined);
@@ -1481,7 +1479,7 @@ test("a rejected room tick does not commit its partial result or prevent a diffe
   }
 });
 
-test("a rejected real wallet batch removes newly introduced prototype-name properties during rollback", async () => {
+test("a rejected real wallet batch does not restore game object properties", async () => {
   const f = await fixture();
   await f.wallet.run(() => f.wallet.reserveCarry(f.session, f.member, f.table, 500), f.runtime);
   f.reject(Object.assign(new Error("version conflict"), { status: 409 }));
@@ -1501,10 +1499,10 @@ test("a rejected real wallet batch removes newly introduced prototype-name prope
   assert.equal(f.table.members[0], f.member);
   for (const target of [f.table, f.member])
     for (const key of ["toString", "constructor", "__proto__"])
-      assert.equal(Object.hasOwn(target, key), false);
+      assert.equal(Object.hasOwn(target, key), true);
 });
 
-test("session lease revocation while cash commit awaits cannot be reversed by definite or uncertain transaction rollback", async () => {
+test("session lease revocation while cash commit awaits survives failed game actions without rollback", async () => {
   for (const status of [409, 504]) {
     const f = await fixture();
     await f.wallet.run(() => f.wallet.reserveCarry(f.session, f.member, f.table, 500), f.runtime);
@@ -1558,7 +1556,7 @@ test("session lease revocation while cash commit awaits cannot be reversed by de
     release();
     await assert.rejects(transaction, /cash response failure/);
     assert.equal(f.member.point, 500);
-    assert.equal(f.table.phase, "idle");
+    assert.equal(f.table.phase, "playing");
     assert.equal(f.session.wallet, 1000);
     assert.equal(f.session.authenticated, false, "rollback reinstated the old login");
     assert.equal(f.session.superseded, true, "rollback cleared a distributed revocation");
@@ -1596,7 +1594,7 @@ test("an asynchronous failed game action preserves revocation even before it rea
   assert.equal(f.requests.length, 1);
 });
 
-test("rejected batch restores game state and drops success messages", async () => {
+test("rejected batch preserves game state and drops success messages", async () => {
   const f = await fixture(),
     delivered = [];
   await f.wallet.run(() => f.wallet.reserveCarry(f.session, f.member, f.table, 500), f.runtime);
@@ -1610,8 +1608,8 @@ test("rejected batch restores game state and drops success messages", async () =
     }, f.runtime),
     /version conflict/,
   );
-  assert.equal(f.table.phase, "idle");
-  assert.equal(f.table.members.length, 1);
+  assert.equal(f.table.phase, "playing");
+  assert.equal(f.table.members.length, 2);
   assert.equal(f.session.wallet, 1000);
   assert.equal(f.member.point, 500);
   assert.deepEqual(delivered, []);
@@ -1703,8 +1701,8 @@ test("lost acknowledgement after a committed payout cannot credit the same game 
   };
   await assert.rejects(f.wallet.run(settle, f.runtime), /reply timed out/);
   assert.equal(f.stored.balance, 1200);
-  assert.equal(f.table.paid, undefined);
-  await assert.rejects(f.wallet.run(settle, f.runtime), { code: "CASH_CONFIRMATION_REQUIRED" });
+  assert.equal(f.table.paid, true);
+  await f.wallet.run(settle, f.runtime);
   assert.equal(f.stored.balance, 1200);
   assert.equal(
     f.requests.length,
@@ -1712,13 +1710,10 @@ test("lost acknowledgement after a committed payout cannot credit the same game 
     "no replay or second monetary write after an uncertain commit",
   );
   f.table.playerSessions = new Map<any, any>([[42, f.session]]);
-  assert.throws(() => f.wallet.guardCashTable(f.table), { code: "CASH_CONFIRMATION_REQUIRED" });
-  const second = createAuthoritativeWallet({ common: f.common });
-  await assert.rejects(
-    second.run(() => second.credit(f.session, 200), { ...f.runtime, wallet: second }),
-    { code: "CASH_CONFIRMATION_REQUIRED" },
-    "another wallet over the same RPC must not unlock an uncertain account",
-  );
+  assert.doesNotThrow(() => f.wallet.guardCashTable(f.table));
+  f.common.cashApply = apply;
+  await f.wallet.run(() => f.wallet.debit(f.session, 50), f.runtime);
+  assert.equal(f.stored.balance, 1150, "a subsequent independent operation remains usable");
 });
 
 test("confirmed transaction rejection still permits a corrected subsequent operation", async () => {
@@ -1781,7 +1776,7 @@ test("an uncertain account does not prevent unrelated accounts from completing t
     "watching an unrelated room cannot pause its games",
   );
   spectatorRoom.playerBets.set(42, [{ areaId: 1, total: 100 }]);
-  assert.throws(() => wallet.guardCashTable(spectatorRoom), { code: "CASH_CONFIRMATION_REQUIRED" });
+  assert.doesNotThrow(() => wallet.guardCashTable(spectatorRoom));
 });
 
 test("malformed or inconsistent successful commit replies never publish success or permit a repeated payout", async () => {
@@ -1814,10 +1809,7 @@ test("malformed or inconsistent successful commit replies never publish success 
     );
     assert.deepEqual(delivered, []);
     assert.equal(f.stored.balance, 1100);
-    await assert.rejects(
-      f.wallet.run(() => f.wallet.credit(f.session, 100), f.runtime),
-      { code: "CASH_CONFIRMATION_REQUIRED" },
-    );
+    assert.doesNotThrow(() => f.wallet.guardExternalMoney(f.session));
     assert.equal(f.requests.length, 1);
   }
 });

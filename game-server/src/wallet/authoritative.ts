@@ -33,7 +33,6 @@ import type {
 } from "./types";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
-import { captureGameState } from "./transaction-state";
 import { MAX_CASH_ACCOUNTS, MAX_CASH_STEPS } from "../../../shared/cash-limits";
 import { authorizedSeatFundingMode, seatFundingOf, type SeatFundingMode } from "../core/seat/funding-policy";
 
@@ -95,27 +94,9 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
     accounts: new Map<string, CachedCashAccount>(),
     members: new Set<BoundMember>(),
     tail: Promise.resolve(),
-    unconfirmedAccounts: new Set<string>(),
-    unconfirmedWagers: new WeakMap<AuthorityTable, string>(),
     readSerial: 0,
   });
-  // Safety state only, not a journal or a pending-payment/replay mechanism.
-  // A successful balance read cannot prove which timed-out command committed.
-  state.unconfirmedAccounts ||= new Set();
   state.readSerial ??= 0;
-  const assertConfirmed = (session: WalletSession) => {
-    if (state.unconfirmedAccounts.has(identity(session)))
-      throw Object.assign(new Error("资金提交结果待核验，已暂停该账户资金操作，请联系管理员"), {
-        code: "CASH_CONFIRMATION_REQUIRED",
-        status: 503,
-      });
-  };
-  function assertWagersConfirmed(table: AuthorityTable): void {
-    const roundId = state.unconfirmedWagers.get(table);
-    if (roundId) throw Object.assign(new Error(`下注结果待核验，已暂停该桌：${roundId}`), {
-      code: "CASH_CONFIRMATION_REQUIRED", status: 503, roundId,
-    });
-  }
   function retainedSessions(table: AuthorityTable): WalletSession[] {
     const list: (WalletSession | undefined)[] = [...(table.playerSessions?.values() || [])];
     const participants: BoundMember[] = [
@@ -146,7 +127,6 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
     wager?: { table: AuthorityTable; round: AuthorityRound },
     context?: CashOperationContext,
   ): void {
-    if (wager) assertWagersConfirmed(wager.table);
     const t = requireTransaction();
     t.financeActions.push(action);
     t.ordered.push({ action, wager, context });
@@ -290,7 +270,6 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
     amount: number,
     options: StageOptions = {},
   ) {
-    assertConfirmed(session);
     const t = tx();
     if (!t)
       throw Object.assign(new Error("Authoritative money requires a managed game transaction"), {
@@ -342,7 +321,6 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
     return { token: binding.token, tableKey: binding.tableKey, revision: carry.revision };
   }
   function activeLottery(table: AuthorityTable): FinanceController | null {
-    assertWagersConfirmed(table);
     return state.finance && state.financeTypes!.has(Number(table?.roomType)) ? state.finance : null;
   }
   function seatLotteryFunding(table: AuthorityTable): SeatFundingMode | undefined {
@@ -386,7 +364,6 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
         if (funding === "carry-net") {
           if (!shadow?.netActive)
             throw fail("A registered seat hand is required for net transfers");
-          assertConfirmed(session);
           shadow.point = value;
           return;
         }
@@ -397,7 +374,6 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
           if (!hand) throw fail("A live financial hand is required for seat chip changes");
           const book = seatBook(hand, member, session),
             t = requireTransaction();
-          assertConfirmed(session);
           markAccount(t, session);
           if (delta < 0) {
             if (book.payout) throw fail("Seat payouts cannot be wagered before settlement");
@@ -539,7 +515,6 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
           l.carry.revision++;
           l.value.expiresAt = Date.now() + TTL;
           book.netActive = false;
-          assertConfirmed(book.session);
           markAccount(t, book.session);
           netFinancial.push({
             session: book.session,
@@ -760,17 +735,6 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
           (cashMutationAttempted && uncertainCommit(error))
         )
           info.uncertain = true;
-        // Game rollback can erase both the first bettor and the first lotteryRound.
-        // Keep the backend round ID on the wallet, keyed by the live table instead.
-        const wagers = new Set(
-          t.ordered.slice(0, attempted).flatMap((operation) => operation.wager || []),
-        );
-        if (info.uncertain && currentOperation?.wager) wagers.add(currentOperation.wager);
-        for (const wager of wagers) {
-          const { roundId } = financeController().identity(wager.table, wager.round);
-          state.unconfirmedWagers.set(wager.table, roundId);
-          info.uncertain = true;
-        }
         const operationContext =
             currentOperation && "context" in currentOperation ? currentOperation.context : undefined,
           table = operationContext?.table || currentOperation?.wager?.table,
@@ -853,18 +817,10 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
     const loadedAccounts = new Set<string>();
     await Promise.all(
       [...attached].map(async ([key, session]) => {
-        if (state.unconfirmedAccounts.has(key)) return;
         await read(session);
         loadedAccounts.add(key);
       }),
     );
-    const boundBefore = [...state.members],
-      restoreEngine = captureGameState(runtime, [state, ...state.accounts.values()]);
-    const restore = () => {
-      restoreEngine();
-      state.members.clear();
-      for (const m of boundBefore) state.members.add(m);
-    };
     const t: CashTransaction = {
       accounts: new Map(),
       loadedAccounts,
@@ -885,12 +841,10 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
           result = await action();
         } catch (error) {
           t.closed = true;
-          restore();
           throw error;
         }
         if (t.financeCredits && !t.financeSettlement) {
           t.closed = true;
-          restore();
           throw Object.assign(new Error("Lottery payout has no complete settlement"), {
             code: "FINANCE_SETTLEMENT_MISSING",
             status: 409,
@@ -902,7 +856,6 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
         }
         if (t.unsupportedFinance) {
           t.closed = true;
-          restore();
           throw Object.assign(new Error("This monetary action has no Lottery adapter"), {
             code: "FINANCE_ACTION_UNSUPPORTED",
             status: 503,
@@ -918,33 +871,10 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
           })),
           steps: t.steps,
         };
-        try {
-          await commit(t);
-        } catch (error) {
-          t.closed = true;
-          restore();
-          const info = errorInfo(error);
-          const uncertain =
-            Boolean(info.uncertain) || (!t.financeActions.length && uncertainCommit(error));
-          if (uncertain) {
-            for (const key of t.keys.keys()) state.unconfirmedAccounts.add(key);
-            info.cashTransactionId = t.request.id;
-            try {
-              runtime.log?.error?.(
-                "cash commit confirmation lost; affected accounts paused",
-                t.request.id,
-              );
-            } catch {
-              // Logging must not replace the original transaction failure.
-            }
-          }
-          throw error;
-        }
+        await commit(t);
         return result;
       } finally {
         t.closed = true;
-        restoreEngine.discard?.();
-        boundBefore.length = 0;
         attached.clear();
       }
     });
@@ -954,7 +884,6 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
     carryEnabled: true,
     authoritative: true,
     guardExternalMoney(session: WalletSession): void {
-      assertConfirmed(session);
       if (tx())
         throw new Error("External ticket authority cannot run inside a staged cash transaction");
     },
@@ -1027,13 +956,11 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
       outcome: unknown,
     ): void {
       requireTransaction();
-      assertWagersConfirmed(table);
       const t = tx()!,
         controller = state.finance;
       if (!controller) throw new Error("Lottery controller is unavailable");
       t.financeSettlement = true;
       for (const item of results) {
-        assertConfirmed(item.session);
         view(item.session);
         markAccount(t, item.session);
       }
@@ -1070,7 +997,6 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
       requireTransaction();
       validMoney(cap);
       const value = view(session);
-      assertConfirmed(session);
       markAccount(tx()!, session);
       if (!member || !value.carry || cap > value.carry.amount)
         throw fail("Banker collateral is not funded");
@@ -1100,7 +1026,6 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
       const { session, score, member, cap } = item,
         value = view(session);
       validMoney(Math.abs(score));
-      assertConfirmed(session);
       const carry = value.carry;
       if (
         !member ||
@@ -1140,10 +1065,8 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
       outcome: unknown,
     ): void {
       requireTransaction();
-      assertWagersConfirmed(table);
       const t = tx()!;
       for (const item of results) {
-        assertConfirmed(item.session);
         view(item.session);
         markAccount(t, item.session);
       }
@@ -1291,22 +1214,6 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
     },
     guardCashTable(table: AuthorityTable) {
       this.renewLottery(table);
-      const responsible = new Set(
-        [
-          ...(table.members || []),
-          ...(table.hand?.participants || []),
-          ...(table.hand?.statsPlayers || []),
-        ].map((p) => Number(p.uid ?? p.member?.uid)),
-      );
-      for (const [uid, bets] of table.playerBets || [])
-        if (bets.length) responsible.add(Number(uid));
-      for (const bankers of [table.hundredBankers, table.casinoBankers]) {
-        for (const e of bankers?.entries || []) responsible.add(Number(e.uid));
-        for (const r of bankers?.refunds || [])
-          responsible.add(Number((r.session || r.e?.session)?.userId));
-      }
-      for (const s of retainedSessions(table))
-        if (responsible.has(Number(s.userId))) assertConfirmed(s);
       const members = new Set<BoundMember>([
         ...(table.members || []),
         ...(table.hand?.participants || []),
@@ -1327,7 +1234,6 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
       const v = view(session);
       if (amount > this.available(session)) return { ok: false, balance: v.balance };
       if (state.finance && meta?.finance?.kind === "bet") {
-        assertConfirmed(session);
         const t = tx()!,
           { table, round, bets } = meta.finance;
         if (bets!.reduce((sum, b) => sum + b.amount, 0) !== amount)
@@ -1349,7 +1255,6 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
       const v = view(session);
       if (!Number.isSafeInteger(v.balance + amount)) throw new Error("Invalid wallet balance");
       if (state.finance && meta?.finance) {
-        assertConfirmed(session);
         const t = tx()!,
           { kind, table, round } = meta.finance;
         markAccount(t, session);

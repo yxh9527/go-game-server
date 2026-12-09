@@ -272,20 +272,23 @@ test("incomplete account coverage, changed outcomes and mismatched identities ne
   );
   assert.equal(f.calls.filter((c) => c.method === "settlement").length, 1);
 });
-test("failed confirmation pauses the round and cannot invent another bet ID", async () => {
+test("failed confirmation preserves the command receipt without locking later operations", async () => {
   const f = fixture();
+  const operation = {};
   f.timeout("bet");
   f.failQuery();
   await assert.rejects(
-    () => f.controller.bet(f.table, f.round, f.session, [{ amount: 100 }]),
+    () => f.controller.bet(f.table, f.round, f.session, [{ amount: 100 }], operation),
     (e: any) => e.code === "FINANCE_CONFIRMATION_REQUIRED",
   );
   await assert.rejects(
-    () => f.controller.bet(f.table, f.round, f.session, [{ amount: 100 }]),
+    () => f.controller.bet(f.table, f.round, f.session, [{ amount: 100 }], operation),
     (e: any) => e.code === "FINANCE_CONFIRMATION_REQUIRED",
   );
   assert.equal(f.calls.filter((c) => c.method === "bet").length, 1);
   assert.equal(f.balances.get(42), 9900);
+  await f.controller.bet(f.table, f.round, f.session, [{ amount: 50 }]);
+  assert.equal(f.balances.get(42), 9850);
 });
 test("score conversions never use floating point for currency serialization", () => {
   assert.equal(scoreToMoney(Number.MAX_SAFE_INTEGER), "90071992547409.91");

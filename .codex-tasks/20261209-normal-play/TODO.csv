@@ -1,0 +1,5 @@
+id,task,status,acceptance_criteria,validation_command,completed_at,retry_count,notes
+1,Align final scope and remove temporary holdem control,DONE,No forced deck or robot changes,git diff,2026-12-09,0,
+2,Remove local rollback and permanent account locks,DONE,Retain atomic money and confirmed-only success,219 related tests,2026-12-09,0,
+3,Assume pool sufficient while retaining atomic reservation ledger,DONE,Low pool purchase/reservation works and remains idempotent,go test ./dao ./unified,2026-12-09,0,
+4,Validate and document final online flow,DONE,Typecheck related tests Go tests and full suite reviewed,npm test,2026-12-09,0,41 failures identical to baseline

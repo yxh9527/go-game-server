@@ -182,21 +182,8 @@ export function createRoundFinance(
     return response;
   }
   function enqueue<T>(s: RoundState, work: () => T | PromiseLike<T>): Promise<T> {
-    const task = s.tail
-      .catch(() => {})
-      .then(() => {
-        if (s.blocked)
-          throw fail(
-            "Round financial state requires confirmation",
-            "FINANCE_CONFIRMATION_REQUIRED",
-          );
-        return work();
-      });
+    const task = s.tail.catch(() => {}).then(work);
     s.tail = task;
-    task.catch((error: unknown) => {
-      const e = errorFields(error);
-      if (e.uncertain || e.code === "FINANCE_RESPONSE_INVALID") s.blocked = true;
-    });
     return task;
   }
   function validPlayer(s: RoundState, session: WalletSession): FinanceAccount {
