@@ -19,6 +19,7 @@ import * as routing from "../../../shared/game-server-routing";
 import * as fair from "../../../game-server/src/core/fair/fair-code";
 import { resolveRoomGameRoute } from "../../../shared/rpc/game-routes";
 import * as roomPoolModule from "../../../game-server/src/core/room/pool";
+import { bindRoomGame } from "../../../game-server/src/game-release";
 
 const room: PoolRoomSummary = {
   roomId: 700000,
@@ -31,9 +32,13 @@ const room: PoolRoomSummary = {
   gameId: "holdem",
   leftTime: 100,
 };
-function fixture(gameOf: RoomQueryContext["gameOf"] = () => ({
-  id: "holdem", kind: "normal", seatFundingMode: () => "carry-wager",
-})) {
+function fixture(
+  gameOf: RoomQueryContext["gameOf"] = () => ({
+    id: "holdem",
+    kind: "normal",
+    seatFundingMode: () => "carry-wager",
+  }),
+) {
   const responses: (RoomQueryResponse & { type: string; instanceId?: string })[] = [],
     errors: unknown[][] = [],
     calls: { name: string; values: unknown[] }[] = [];
@@ -203,9 +208,20 @@ test("an existing carry blocks allocation of regular blackjack but not the walle
     { room_type: 31, play_mode: 0, game_room_config_id: 3100 },
     { room_type: 31, play_mode: 1, game_room_config_id: 3101 },
   ];
-  f.setCarry({ tableKey: "7:holdem:700000", amount: 100, token: "held", expiresAt: Date.now() + 1000 });
-  assert.equal((await f.request({ action: "allocate", roomType: 31, gameRoomConfigId: 3100 })).code, 503);
-  assert.equal((await f.request({ action: "allocate", roomType: 31, gameRoomConfigId: 3101 })).code, 200);
+  f.setCarry({
+    tableKey: "7:holdem:700000",
+    amount: 100,
+    token: "held",
+    expiresAt: Date.now() + 1000,
+  });
+  assert.equal(
+    (await f.request({ action: "allocate", roomType: 31, gameRoomConfigId: 3100 })).code,
+    503,
+  );
+  assert.equal(
+    (await f.request({ action: "allocate", roomType: 31, gameRoomConfigId: 3101 })).code,
+    200,
+  );
   assert.equal(f.calls.filter((call) => call.name === "carry").length, 1);
 });
 
@@ -281,6 +297,64 @@ test("internal query contracts retain unknown input and reject unauthenticated o
     void index;
   };
   void verify;
+});
+
+test("room-history detail is read from the authenticated current holdem room", async () => {
+  const game = (await loadGames()).byRoomType.get(19)!;
+  const f = fixture((type) => (Number(type) === 19 ? game : null));
+  const viewer: RoomQuerySession = {
+    userId: 42,
+    agentId: 7,
+    roomId: 700000,
+    gameId: "holdem",
+    inRoom: true,
+    authenticated: true,
+  };
+  const table = {
+    roomId: 700000,
+    roomType: 19,
+    agentId: 7,
+    gameId: "holdem",
+    members: [],
+    observers: [],
+    createdAt: Date.now(),
+    smallBlind: 10,
+    bigBlind: 20,
+    initialBet: 20,
+    history: [
+      {
+        innerEndTime: Date.now(),
+        gameRoomId: 700000,
+        currentInningNum: 3,
+        firstGameList: [],
+        secondGameList: [],
+        roundEvents: [],
+      },
+    ],
+  };
+  bindRoomGame(table, game);
+  f.sessions.set({}, viewer);
+  f.tables.push(table);
+
+  assert.equal(
+    (await f.request({ action: "room-history-detail", roomId: 700000, roomType: 19, inningNum: 3 }))
+      .code,
+    200,
+  );
+  const result = f.responses.at(-1)!.data as { exploitsInfoMsgs: unknown[] };
+  assert.equal(result.exploitsInfoMsgs.length, 1);
+
+  assert.equal(
+    (await f.request({ action: "room-history-detail", roomId: 700001, roomType: 19, inningNum: 3 }))
+      .code,
+    403,
+  );
+  viewer.loginRole = "hundred";
+  assert.equal(
+    (await f.request({ action: "room-history-detail", roomId: 700000, roomType: 19, inningNum: 3 }))
+      .code,
+    403,
+  );
 });
 
 test("allocation and carry lookup reuse the original owned room and preserve config, draining and provider error boundaries", async () => {
@@ -460,7 +534,7 @@ test("in-flight allocation retains its provider while a separate query uses its 
         },
       },
     };
-    const old = (roomPoolModule) as typeof import("../../../game-server/src/core/room/pool"),
+    const old = roomPoolModule as typeof import("../../../game-server/src/core/room/pool"),
       before = old.createRoomQuery(oldContext);
     const pending = before.internalRoomPool(f.socket, {
       userId: 42,

@@ -111,6 +111,7 @@ export interface HallPoolSelection {
   gameServerId?: unknown;
   roomId?: unknown;
   gameRoomId?: unknown;
+  inningNum?: unknown;
   agentId?: unknown;
   request?: { roomId?: unknown; roomType?: unknown; [field: string]: unknown } | null;
 }
@@ -166,6 +167,7 @@ export interface HallPoolResults {
   "smart-bet": unknown;
   "player-profile": unknown;
   "player-records": unknown;
+  "room-history-detail": unknown;
   "user-center": unknown;
   "fair-code": unknown;
 }

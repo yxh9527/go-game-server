@@ -394,9 +394,15 @@ for (const type of [61, 63]) {
 }
 const engine = await fromBundle("game-server/src/games/holdem/engine.ts");
 const table = engine.createTexasTable(1, 19, { small_blind: 10, big_blind: 20 });
-table.history.push({ currentInningNum: 1, firstGameList: [], secondGameList: [] });
-assert.equal(engine.texasHistoryDetail(table, 1), null);
-assert.equal(engine.texasHistoryPayload(table).totalNum, 0);
+table.history.push({
+  innerEndTime: Date.now(),
+  gameRoomId: table.roomId,
+  currentInningNum: 1,
+  firstGameList: [],
+  secondGameList: [],
+});
+assert.ok(engine.texasHistoryDetail(table, 1));
+assert.equal(engine.texasHistoryPayload(table).totalNum, 1);
 const web = await fromBundle("hall/src/web.ts");
 assert.equal(web.HALL_DEV_PATCH, "");
 const { createMatchStore, createRoomStore } = await fromBundle("hall/src/store.ts");
@@ -411,84 +417,86 @@ const upstream = http.createServer(client);
 upstream.listen(0, "127.0.0.1");
 await once(upstream, "listening");
 try {
-const hall = await createApp({
-  env: "prod",
-  config: { client_web: "127.0.0.1:" + (upstream.address() as AddressInfo).port },
-  matchStore: createMatchStore(),
-  roomStore,
-  log: console,
-});
-const match = await fromBundle("match/src/create-app.ts");
-await match.createApp({
-  env: "prod",
-  config: {},
-  store: {},
-  bus: {},
-});
-const scriptUrl = "/2.0.1279/assets/main/index.smoke.js";
-for (const [app, url] of [
-  [hall, "/21/0?userId=1&userToken=smoke&openId=1&v=2.0.1279"],
-  [hall, "/api/internal/v1/do?op=38&gameType=1004"],
-  [hall, "/l01/asset.txt"],
-  [hall, "/avator/90024.png"],
-  [client, "/2.0.1279/"],
-  [client, scriptUrl],
-]) {
-  const server = http.createServer(app);
-  await new Promise<any>((resolve: (value?: any) => void) =>
-    server.listen(0, "127.0.0.1", resolve),
-  );
-  try {
-    const response = await new Promise<any>((resolve: (value?: any) => void, reject) => {
-      http
-        .get(
-          {
-            hostname: "127.0.0.1",
-            port: (server.address() as import("node:net").AddressInfo).port,
-            path: url,
-            headers: { Host: "lobby.example.com" },
-          },
-          (res) => {
-            let body = "";
-            res.setEncoding("utf8");
-            res.on("data", (chunk) => {
-              body += chunk;
-            });
-            res.on("end", () => resolve({ status: res.statusCode, body }));
-          },
-        )
-        .on("error", reject);
-    });
-    assert.equal(
-      response.status,
-      200,
-      "isolated smoke request must not redirect to a running dev service",
+  const hall = await createApp({
+    env: "prod",
+    config: { client_web: "127.0.0.1:" + (upstream.address() as AddressInfo).port },
+    matchStore: createMatchStore(),
+    roomStore,
+    log: console,
+  });
+  const match = await fromBundle("match/src/create-app.ts");
+  await match.createApp({
+    env: "prod",
+    config: {},
+    store: {},
+    bus: {},
+  });
+  const scriptUrl = "/2.0.1279/assets/main/index.smoke.js";
+  for (const [app, url] of [
+    [hall, "/21/0?userId=1&userToken=smoke&openId=1&v=2.0.1279"],
+    [hall, "/api/internal/v1/do?op=38&gameType=1004"],
+    [hall, "/l01/asset.txt"],
+    [hall, "/avator/90024.png"],
+    [client, "/2.0.1279/"],
+    [client, scriptUrl],
+  ]) {
+    const server = http.createServer(app);
+    await new Promise<any>((resolve: (value?: any) => void) =>
+      server.listen(0, "127.0.0.1", resolve),
     );
-    assert.doesNotMatch(response.body, /GOGAME-DEV|GOGAME-HALL|skip hundred cleanup/);
-    if (url.includes("op=38")) {
-      const body = JSON.parse(response.body);
-      assert.equal(body.msgCode, 200);
-      const count = body.data[0].roomInfoData[0].totalPeople;
-      assert.ok(
-        Number.isSafeInteger(count) && count > 0,
-        "shared population is available without dev cache",
+    try {
+      const response = await new Promise<any>((resolve: (value?: any) => void, reject) => {
+        http
+          .get(
+            {
+              hostname: "127.0.0.1",
+              port: (server.address() as import("node:net").AddressInfo).port,
+              path: url,
+              headers: { Host: "lobby.example.com" },
+            },
+            (res) => {
+              let body = "";
+              res.setEncoding("utf8");
+              res.on("data", (chunk) => {
+                body += chunk;
+              });
+              res.on("end", () => resolve({ status: res.statusCode, body }));
+            },
+          )
+          .on("error", reject);
+      });
+      assert.equal(
+        response.status,
+        200,
+        "isolated smoke request must not redirect to a running dev service",
       );
-    } else if (url === "/l01/asset.txt") {
-      assert.equal(response.body, "hall resource from client-web");
-    } else if (url === "/avator/90024.png") {
-      assert.equal(response.body, "avatar fixture");
-    } else if (url === scriptUrl) {
-      assert.match(response.body, /\bfunction preventSeatedRoomExit\(/);
-      assert.match(response.body, /\bfunction selectHundredRoomSocket\s*\(/);
-      assert.match(response.body, /\bfunction canonicalPanelProfile\s*\(/);
-      new Script(response.body);
+      assert.doesNotMatch(response.body, /GOGAME-DEV|GOGAME-HALL|skip hundred cleanup/);
+      if (url.includes("op=38")) {
+        const body = JSON.parse(response.body);
+        assert.equal(body.msgCode, 200);
+        const count = body.data[0].roomInfoData[0].totalPeople;
+        assert.ok(
+          Number.isSafeInteger(count) && count > 0,
+          "shared population is available without dev cache",
+        );
+      } else if (url === "/l01/asset.txt") {
+        assert.equal(response.body, "hall resource from client-web");
+      } else if (url === "/avator/90024.png") {
+        assert.equal(response.body, "avatar fixture");
+      } else if (url === scriptUrl) {
+        assert.match(response.body, /\bfunction preventSeatedRoomExit\(/);
+        assert.match(response.body, /\bfunction selectHundredRoomSocket\s*\(/);
+        assert.match(response.body, /\bfunction canonicalPanelProfile\s*\(/);
+        new Script(response.body);
+      }
+    } finally {
+      await new Promise<any>((resolve: (value?: any) => void) => server.close(resolve));
     }
-  } finally {
-    await new Promise<any>((resolve: (value?: any) => void) => server.close(resolve));
   }
-}
 } finally {
   upstream.closeAllConnections();
-  await new Promise<void>((resolve, reject) => upstream.close((err) => err ? reject(err) : resolve()));
+  await new Promise<void>((resolve, reject) =>
+    upstream.close((err) => (err ? reject(err) : resolve())),
+  );
 }
 console.log("production modules and HTTP apps work with separate client-web assets");

@@ -63,6 +63,9 @@ async function fixture() {
 
 test("empty room remains reusable until its eight-hour deadline", async () => {
   const { registry, table, handler, connect } = await fixture();
+  table.history = [
+    { innerEndTime: Date.now(), gameRoomId: table.roomId, currentInningNum: 1 } as any,
+  ];
   const observer = connect(1);
   const expiresAt = table.expiresAt;
   await handler.onClose(observer.ws);
@@ -73,6 +76,7 @@ test("empty room remains reusable until its eight-hour deadline", async () => {
   await handler.tick();
   assert.equal(registry.getTable(table.roomId, 1, "holdem"), null);
   assert.deepEqual(registry.listAgentGameRooms(1, "holdem"), []);
+  assert.deepEqual(table.history, [], "room replay is released with the expired room");
 });
 
 test("expiry waits for the active hand, rejects new seats, then cashes out exactly once", async () => {
@@ -151,7 +155,6 @@ test("expired starting room does not deal, and refund persistence retries withou
     1,
   );
 });
-
 
 test("a stale direct join cannot resurrect a destroyed room", async () => {
   const { registry, table, handler, connect } = await fixture();

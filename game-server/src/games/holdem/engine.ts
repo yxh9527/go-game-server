@@ -1,4 +1,10 @@
-import type { RoomConfig } from "../../../../shared/types";
+import type {
+  RoomConfig,
+  ReplayDetail,
+  ReplayFormatTable,
+  ReplayList,
+  ReplayListRequest,
+} from "../../../../shared/types";
 import type {
   HoldemTable,
   PlayingHoldemTable,
@@ -10,7 +16,6 @@ import type {
   HoldemSend,
   HoldemActionRequest,
   HoldemShowRequest,
-  HoldemHistoryAdapter,
   HoldemResult,
 } from "./types";
 import { debit, walletSucceeded } from "../../wallet/index";
@@ -18,9 +23,11 @@ import { OP } from "./op";
 import { cardName, makeDeck, shuffle } from "../../core/cards/deck";
 import { compareRank, evaluate7 } from "./cards";
 import gameConfig from "./config";
-import { env } from "../../../../shared/rpc/env";
 import { REPLAY_GAME_STATE } from "./replay-state";
-import { emptyHistoryPayload } from "./history-response";
+import {
+  formatHoldemReplayDetail,
+  formatHoldemReplayList,
+} from "../../../../shared/holdem-replay-format";
 
 import { scoreAmount, validWager, beforeWagerDeadline } from "../../core/wager";
 import { memberListSeats, publicObserver, publicSeat } from "../../core/room/member";
@@ -33,11 +40,18 @@ import { bindSeatFunding } from "../../core/seat/funding-policy";
 import { holdemRoomSettings, assertHoldemPlayable } from "../../../../shared/holdem-room";
 import { buildPots, awardPots } from "./pots";
 import { initializeCritical, nextHandRules } from "./critical";
-const localHistory = env.isDev
-  ? ((await import("../../../../cache/holdem/history")) as unknown as HoldemHistoryAdapter)
-  : null;
-export const texasHistoryPayload = localHistory?.texasHistoryPayload || emptyHistoryPayload;
-export const texasHistoryDetail = localHistory?.texasHistoryDetail || ((): null => null);
+import { pruneRoomHistory, recordRoomHistory } from "./history";
+export function texasHistoryPayload(
+  table: ReplayFormatTable,
+  request: ReplayListRequest = {},
+): ReplayList {
+  pruneRoomHistory(table);
+  return formatHoldemReplayList(table, request);
+}
+export function texasHistoryDetail(table: ReplayFormatTable, inning: unknown): ReplayDetail | null {
+  pruneRoomHistory(table);
+  return formatHoldemReplayDetail(table, inning);
+}
 // Compatibility for existing callers; all robot behavior lives in robot.js.
 export const { BOT_UID, ensureBots, ensureBot, botChoose } = robot;
 
@@ -1115,8 +1129,7 @@ function settle(io: HoldemIO, table: PlayingHoldemTable, contenders: HoldemPlaye
       pos: m.pos,
     };
   });
-  if (localHistory && io.env !== "prod" && !table.mtt && Number(table.roomType) !== 101)
-    localHistory.recordHand(table, hand, results);
+  if (!table.mtt && Number(table.roomType) !== 101) recordRoomHistory(table, hand, results);
   const revealed = results.filter((result) => result.showCards.length === 2);
   if (revealed.length) {
     if (table.forceShowCard && !hand.aof) {

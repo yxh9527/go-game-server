@@ -10,7 +10,12 @@ import type {
   RoomState,
   PlayerNote,
 } from "../../../../shared/types";
-import type { PartialSeatPayout, RoundSeatPayout, SeatGameSettings, SeatTickTable } from "../seat/types";
+import type {
+  PartialSeatPayout,
+  RoundSeatPayout,
+  SeatGameSettings,
+  SeatTickTable,
+} from "../seat/types";
 import type { GameTableSeed, TableIO } from "../game-types";
 import type { HundredSubscriptionSession } from "../hundred/types";
 import type { FinanceRouteIndex } from "../../../../shared/rpc/game-routes";
@@ -203,7 +208,10 @@ export type PoolGame = {
   | { kind: "hundred"; matchesRoomMode(configured: unknown, requested: unknown): boolean }
   | { kind: Exclude<GameKind, "hundred"> }
 );
-export type PoolGameLookup = (roomType: number | undefined, table?: object) => PoolGame | null | undefined;
+export type PoolGameLookup = (
+  roomType: number | undefined,
+  table?: object,
+) => PoolGame | null | undefined;
 export interface PoolRange {
   start: number;
   end: number;
@@ -297,6 +305,7 @@ export interface RoomQueryRequest {
   action?: unknown;
   request?: unknown;
   roomId?: unknown;
+  inningNum?: unknown;
   targetUid?: unknown;
   pageNum?: unknown;
   pageSize?: unknown;
@@ -373,7 +382,9 @@ export interface RoomQueryContext extends Pick<
   "financeRoutes" | "gameServerSlot" | "assertHundredAgentOwner" | "resolveRoomGameRoute"
 > {
   runtime: GameRuntime;
-  gameOf(type: number | undefined):
+  gameOf(
+    type: number | undefined,
+  ):
     | Pick<CatalogSeatGame, "id" | "kind" | "seatFundingMode">
     | { id: string; kind: "hundred" | "slots" }
     | null
@@ -494,7 +505,10 @@ export interface RoomTickContext {
     "tick"
   >;
   userCenter: Pick<ReturnType<typeof import("../history/user-center").installUserCenter>, "flush">;
-  smartBet: Pick<ReturnType<typeof import("../hundred/smart-bet").createSmartBet>, "flush" | "tick">;
+  smartBet: Pick<
+    ReturnType<typeof import("../hundred/smart-bet").createSmartBet>,
+    "flush" | "tick"
+  >;
   sessions: Pick<
     ReturnType<typeof import("../../session-control").createSessionControl>,
     "renewAll"

@@ -22,7 +22,7 @@ import type { RoomState } from "../../../../shared/types";
 import type { GameRuntime, RoomConfig } from "../../../../shared/types";
 
 import * as lifecycle from "./lifecycle";
-import { bindRoomGame } from "../../game-release";
+import { bindRoomGame, boundRoomGame } from "../../game-release";
 
 export function createRoomPool(rawRuntime: GameRuntime, gameOf: PoolGameLookup) {
   const runtime = rawRuntime as unknown as PoolRuntime;
@@ -388,7 +388,10 @@ export function createRoomAccess({
     }
     if (pool.wasAllocated(roomId, roomType || cfg?.room_type, agentId, cfg as RoomConfig))
       return null;
-    table = bindRoomGame(game.createTable(roomId, (roomType || cfg?.room_type) as number, cfg as RoomConfig), game);
+    table = bindRoomGame(
+      game.createTable(roomId, (roomType || cfg?.room_type) as number, cfg as RoomConfig),
+      game,
+    );
     table.agentId = Number(agentId) || 0;
     runtime.registry.setTable(roomId, table, agentId, game.id);
     pool.track(table);
@@ -575,6 +578,45 @@ export function createRoomQuery({
             error: (error as RoomQueryError).message,
           });
         }
+        return;
+      }
+      if (body.action === "room-history-detail") {
+        const roomId = Number(body.roomId),
+          inningNum = Number(body.inningNum),
+          roomType = Number(body.roomType);
+        if (
+          !Number.isSafeInteger(roomId) ||
+          roomId <= 0 ||
+          !Number.isSafeInteger(inningNum) ||
+          inningNum <= 0 ||
+          roomType !== 19
+        ) {
+          respond({ code: 400, error: "无效房间或牌局编号" });
+          return;
+        }
+        const viewer = [...runtime.registry.sessions.values()].find(
+          (session) =>
+            Number(session.userId) === uid &&
+            Number(session.agentId) === agentId &&
+            session.inRoom === true &&
+            !session.superseded &&
+            session.authenticated !== false &&
+            Number(session.roomId) === roomId &&
+            session.loginRole !== "hundred",
+        );
+        const table = viewer && runtime.registry.getTable(roomId, agentId, viewer.gameId);
+        if (!table || table.closing || Number(table.roomType) !== roomType) {
+          respond({ code: 403, error: "只能查看当前房间的牌局回顾" });
+          return;
+        }
+        const historyTable = table as unknown as RoomState;
+        const game = boundRoomGame(historyTable),
+          provider = game?.kind === "normal" ? game.developmentHistory : undefined;
+        if (!provider || (provider.accepts && !provider.accepts(historyTable))) {
+          respond({ code: 404, error: "没有找到这局牌的回顾" });
+          return;
+        }
+        respond({ code: 200, data: provider.read(historyTable, inningNum, uid) });
         return;
       }
       if (body.action === "fair-code") {

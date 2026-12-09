@@ -10,6 +10,7 @@ import { queryHundredHistory } from "../../game-server/src/core/history/game-his
 import { nativeHistory as niuniuHistory } from "../../game-server/src/games/niuniu/history";
 import { queryGameHistoryDetail } from "../../shared/game-history-detail";
 import { queryHoldemReplay } from "../../shared/holdem-replay-store";
+import { recordRoomHistory, pruneRoomHistory } from "../../game-server/src/games/holdem/history";
 import { SEND as COMMON_SEND } from "../../game-server/src/messages";
 import { PROTOCOL as MAHJONG } from "../../game-server/src/games/mahjong/messages";
 import { SEND as NN } from "../../game-server/src/games/niuniu/messages";
@@ -50,8 +51,13 @@ function fixture(game, roomType) {
   const results = members.map((p, i) => ({
     uid: p.uid,
     pos: p.pos,
+    isWin: i === 0,
     score: i ? -100 : 100,
+    point: i ? 900 : 1100,
     xiaZhuData: 100,
+    cardTypeId: 0,
+    insuranceBet: 0,
+    insuranceProfit: 0,
     handPais: p.hole.slice(),
     showCards: i ? [] : p.hole.slice(),
     handCards: [0, 1],
@@ -250,6 +256,26 @@ test("production holdem replay preserves own holes and masks folded opponent car
       .handPais,
     [-1, -1],
   );
+});
+
+test("holdem room review stores all players' hands with hidden cards masked and an eight-hour bound", () => {
+  const f = fixture(games.byRoomType.get(19), 19);
+  recordRoomHistory(f.table, f.table.hand, f.results, 10 * 60 * 60 * 1000);
+  assert.equal(f.table.history.length, 1);
+  const [hand] = f.table.history;
+  assert.deepEqual(
+    hand.firstGameList.map((player) => player.uid),
+    [42, 43],
+  );
+  assert.deepEqual(hand.firstGameList[0].showCards, [0, 1]);
+  assert.deepEqual(hand.firstGameList[1].showCards, [-1, -1]);
+  assert.equal(hand.gameRoomId, f.table.roomId);
+
+  recordRoomHistory(f.table, f.table.hand, f.results, 20 * 60 * 60 * 1000);
+  assert.equal(f.table.history.length, 1, "hands older than eight hours are pruned");
+  assert.equal(f.table.history[0].innerEndTime, 20 * 60 * 60 * 1000);
+  pruneRoomHistory(f.table, 29 * 60 * 60 * 1000);
+  assert.deepEqual(f.table.history, [], "an expired replay is removed when the room is queried");
 });
 
 test("a native request for an older inning fetches its own ES range and preserves the latest inning header", async () => {

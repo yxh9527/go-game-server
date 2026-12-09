@@ -16,7 +16,6 @@ import * as engine from "./engine";
 import { holdemRoomSettings, assertHoldemPlayable } from "../../../../shared/holdem-room";
 import { initializeCritical } from "./critical";
 import * as tournamentBlinds from "../../../../shared/tournament-blinds";
-import { queryHoldemReplay } from "../../../../shared/holdem-replay-store";
 import { captureReport } from "./history";
 
 const { blindAt, tournamentRestSeconds } = tournamentBlinds as unknown as HoldemBlindExports;
@@ -151,31 +150,13 @@ export class HoldemGame extends SeatGame<HoldemEntryTable> {
       return true;
     }
     if (msgid === SEND.DZPK_SEND_GAME_BACK_REQ) {
-      if (ctx.runtime?.env === "prod")
-        return queryHoldemReplay(
-          ctx.runtime,
-          {
-            userId: ctx.session.userId,
-            agentId: ctx.session.agentId,
-            currency: ctx.session.currency,
-          },
-          {
-            ...payload,
-            roomId: ctx.table.roomId,
-            roomType: ctx.table.roomType,
-            roomCreatedAt: ctx.table.createdAt,
-            beginNum: payload?.beginNum ?? -1,
-            endNum: payload?.endNum ?? -1,
-          },
-        ).then((data) => {
-          ctx.send(PUSH.DZPK_PUSH_GAME_BACK_MSG, data);
-          return true;
-        });
-      // Only development has room-local in-memory history. Production replay
-      // must be served through data-center/Redis once its replay query contract
-      // is available; never expose a process-local partial history there.
-      const table = ctx.runtime?.env === "dev" ? ctx.table : { ...ctx.table, history: [] };
-      ctx.send(PUSH.DZPK_PUSH_GAME_BACK_MSG, engine.texasHistoryPayload(table, payload || {}));
+      ctx.send(
+        PUSH.DZPK_PUSH_GAME_BACK_MSG,
+        engine.texasHistoryPayload(ctx.table, {
+          ...payload,
+          roomId: ctx.table.roomId,
+        }),
+      );
       return true;
     }
     return false;

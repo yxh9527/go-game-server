@@ -38,37 +38,39 @@ import express from "express";
 // The electronic menu is 46 in the UI, but both list and entry requests use 2000.
 const electronicGameType = 2000;
 // Keep the published catalog order. A missing rank excludes the game from that tab.
-const electronicCatalog = [{
-  gameType: electronicGameType,
-  slotList: [
-    { platGameId: 135, hotSeq: 1 },
-    { platGameId: 74, hotSeq: 2 },
-    { platGameId: 65, hotSeq: 3 },
-    { platGameId: 84, hotSeq: 4 },
-    { platGameId: 87, hotSeq: 5 },
-    { platGameId: 104, hotSeq: 6, newSeq: 2 },
-    { platGameId: 67, hotSeq: 8, newSeq: 10 },
-    { platGameId: 106, hotSeq: 7 },
-    { platGameId: 89, hotSeq: 10 },
-    { platGameId: 54, hotSeq: 12 },
-    { platGameId: 1312883, hotSeq: 9 },
-    { platGameId: 117, hotSeq: 11, newSeq: 1 },
-    { platGameId: 1508783, hotSeq: 14 },
-    { platGameId: 98, hotSeq: 13, newSeq: 5 },
-    { platGameId: 1695365, newSeq: 4 },
-    { platGameId: 1623475, hotSeq: 16 },
-    { platGameId: 75, hotSeq: 15, newSeq: 7 },
-    { platGameId: 48, newSeq: 3 },
-    { platGameId: 127 },
-    { platGameId: 1543462, newSeq: 6 },
-    { platGameId: 1451122 },
-    { platGameId: 68 },
-    { platGameId: 85, newSeq: 9 },
-    { platGameId: 60 },
-    { platGameId: 24 },
-    { platGameId: 1879752, newSeq: 8 },
-  ],
-}];
+const electronicCatalog = [
+  {
+    gameType: electronicGameType,
+    slotList: [
+      { platGameId: 135, hotSeq: 1 },
+      { platGameId: 74, hotSeq: 2 },
+      { platGameId: 65, hotSeq: 3 },
+      { platGameId: 84, hotSeq: 4 },
+      { platGameId: 87, hotSeq: 5 },
+      { platGameId: 104, hotSeq: 6, newSeq: 2 },
+      { platGameId: 67, hotSeq: 8, newSeq: 10 },
+      { platGameId: 106, hotSeq: 7 },
+      { platGameId: 89, hotSeq: 10 },
+      { platGameId: 54, hotSeq: 12 },
+      { platGameId: 1312883, hotSeq: 9 },
+      { platGameId: 117, hotSeq: 11, newSeq: 1 },
+      { platGameId: 1508783, hotSeq: 14 },
+      { platGameId: 98, hotSeq: 13, newSeq: 5 },
+      { platGameId: 1695365, newSeq: 4 },
+      { platGameId: 1623475, hotSeq: 16 },
+      { platGameId: 75, hotSeq: 15, newSeq: 7 },
+      { platGameId: 48, newSeq: 3 },
+      { platGameId: 127 },
+      { platGameId: 1543462, newSeq: 6 },
+      { platGameId: 1451122 },
+      { platGameId: 68 },
+      { platGameId: 85, newSeq: 9 },
+      { platGameId: 60 },
+      { platGameId: 24 },
+      { platGameId: 1879752, newSeq: 8 },
+    ],
+  },
+];
 
 export async function createHttpHandlers(
   runtime: HallHttpRuntime,
@@ -78,9 +80,7 @@ export async function createHttpHandlers(
   const rooms = roomMod.createRoomLogic(decode);
   // This source-only adapter does not exist in the production bundle.
   const localRecords =
-    runtime.env === "dev"
-      ? await import("../../cache/hall/record-detail")
-      : null;
+    runtime.env === "dev" ? await import("../../cache/hall/record-detail") : null;
 
   const app = express.Router();
   app.get("/smart-bet", (_req: HallHttpRequest, res: HallHttpResponse) =>
@@ -287,23 +287,61 @@ export async function createHttpHandlers(
       try {
         const gateway = runtime.gateway || runtime.rpc?.gateway,
           userId = Number(params.userId),
-          token = params.token || params.userToken;
+          token = params.token || params.userToken,
+          roomType = Number(params.roomType);
         if (!token || !Number.isSafeInteger(userId) || userId <= 0)
           throw Object.assign(new Error("缺少登录凭证"), { status: 401 });
         const auth = await gateway!.authenticate!(token, userId);
         if (!auth.success || Number(auth.userId) !== userId)
           throw Object.assign(new Error("登录凭证无效"), { status: 401 });
-        const profile = await gateway!.getLoginData!(userId);
-        const { queryGameHistoryDetail } = await import("../../shared/game-history-detail");
-        const data = await queryGameHistoryDetail(
-          runtime,
-          {
-            userId,
-            agentId: Number(profile.agentId),
-            currency: (profile.currency as { symbol?: string } | undefined)?.symbol || "CNY",
-          },
-          params,
-        );
+        let data;
+        const roomId = Number(params.gameRoomId || params.roomId),
+          inningNum = Number(params.inningNum),
+          roomTypeProvided = params.roomType != null && params.roomType !== "";
+        let roomHistoryFound = false;
+        if (
+          (roomType === 19 || (!roomTypeProvided && roomId > 0)) &&
+          Number.isSafeInteger(roomId) &&
+          roomId > 0 &&
+          Number.isSafeInteger(inningNum) &&
+          inningNum > 0
+        ) {
+          try {
+            data = await roomPool.requestRoomPool(
+              runtime,
+              { userId, token },
+              "room-history-detail",
+              { roomId, roomType: 19, inningNum },
+            );
+            roomHistoryFound = Boolean(data);
+          } catch (error) {
+            const code = Number((error as HallHttpError).code || (error as HallHttpError).status);
+            if (roomTypeProvided || ![403, 404, 409].includes(code)) throw error;
+          }
+        }
+        if (roomType === 19 && !roomHistoryFound) {
+          if (
+            !Number.isSafeInteger(roomId) ||
+            roomId <= 0 ||
+            !Number.isSafeInteger(inningNum) ||
+            inningNum <= 0
+          )
+            throw Object.assign(new Error("无效房间或牌局编号"), { status: 400 });
+          throw Object.assign(new Error("没有找到当前房间的牌局回顾"), { status: 404 });
+        }
+        if (!roomHistoryFound) {
+          const profile = await gateway!.getLoginData!(userId);
+          const { queryGameHistoryDetail } = await import("../../shared/game-history-detail");
+          data = await queryGameHistoryDetail(
+            runtime,
+            {
+              userId,
+              agentId: Number(profile.agentId),
+              currency: (profile.currency as { symbol?: string } | undefined)?.symbol || "CNY",
+            },
+            params,
+          );
+        }
         res
           .set("Cache-Control", "no-store")
           .json(

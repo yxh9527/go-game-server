@@ -10,7 +10,7 @@ import type {
 import { fixtureGameContext } from "../../../fixtures/game-context";
 import { SEND, PUSH } from "../../../../game-server/src/messages";
 
-test("production replay entry queries the current authenticated table and sends only the private reply", async () => {
+test("production replay entry reads all room hands without querying player-scoped records", async () => {
   const game = new HoldemGame(),
     table = createTexasTable(700000, 19, {}),
     queries: Record<string, unknown>[] = [],
@@ -32,6 +32,13 @@ test("production replay entry queries the current authenticated table and sends 
       sent.push({ id, payload });
     },
   });
+  table.history.push({
+    innerEndTime: Date.now(),
+    gameRoomId: table.roomId,
+    currentInningNum: 2,
+    firstGameList: [],
+    secondGameList: [],
+  });
   const members = table.members;
   const handled = await game.onMessage(ctx, SEND.DZPK_SEND_GAME_BACK_REQ, {
     roomId: 999999,
@@ -39,18 +46,15 @@ test("production replay entry queries the current authenticated table and sends 
     endNum: 1,
   });
   assert.equal(handled, true);
-  assert.ok(queries.length > 0);
-  assert.ok(
-    queries.every(
-      (query) =>
-        query.roomId === 700000 &&
-        query.userId === 42 &&
-        query.agentId === 7 &&
-        query.currency === "CNY",
-    ),
-  );
+  assert.deepEqual(queries, []);
   assert.equal(sent.length, 1);
   assert.equal(sent[0].id, PUSH.DZPK_PUSH_GAME_BACK_MSG);
+  assert.equal((sent[0].payload as { totalNum: number }).totalNum, 2);
+  assert.equal(
+    (sent[0].payload as { playBackList: { currentInningNum: number }[] }).playBackList[0]
+      .currentInningNum,
+    2,
+  );
   assert.equal(table.members, members);
   assert.equal(table.hand, null);
 });

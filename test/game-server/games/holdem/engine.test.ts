@@ -898,14 +898,22 @@ test("legacy holdem detail reconstructs public-card street rows", () => {
   );
 });
 
-test("game back request uses room memory in dev and scoped persistent records in prod", async () => {
+test("game back request reads the complete room-local history in dev and prod", async () => {
   const { HoldemGame } = HoldemGameModule;
   const { SEND } = messagesModule;
   const game = new HoldemGame();
   const table = createTexasTable(700010, 19, { small_blind: 10, big_blind: 20 });
   table.history.push({
+    innerEndTime: Date.now(),
     gameRoomId: table.roomId,
     currentInningNum: 1,
+    firstGameList: [],
+    secondGameList: [],
+  });
+  table.history.push({
+    innerEndTime: Date.now() - 9 * 60 * 60 * 1000,
+    gameRoomId: table.roomId,
+    currentInningNum: 0,
     firstGameList: [],
     secondGameList: [],
   });
@@ -922,18 +930,16 @@ test("game back request uses room memory in dev and scoped persistent records in
   assert.equal(replies[0].data.totalNum, 1);
 
   ctx.runtime.env = "prod";
-  ctx.session = { userId: 10001, agentId: 1, currency: "CNY" };
   ctx.runtime.gateway = {
-    getUserCenter: async (query) => {
-      assert.equal(query.userId, 10001);
-      assert.equal(query.roomId, table.roomId);
-      return { records: [] };
+    getUserCenter: async () => {
+      assert.fail("room back history must not be filtered through a player's ES records");
     },
   };
   await game.onMessage(fixtureGameContext(ctx), SEND.DZPK_SEND_GAME_BACK_REQ, {
     roomId: table.roomId,
   });
-  assert.equal(replies[1].data.totalNum, 0);
+  assert.equal(replies[1].data.totalNum, 1);
+  assert.equal(replies[1].data.playBackList[0].currentInningNum, 1);
 });
 
 test("ensureBots seats three to six bots and leaves a chair", () => {

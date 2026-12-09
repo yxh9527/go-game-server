@@ -170,7 +170,7 @@ function historyPlayerForClient(
   };
 }
 
-// Format immutable settled records supplied by the persistence or local adapter.
+// Format immutable settled hands supplied by the room-local history or replay archive.
 export function formatHoldemReplayList(
   table: ReplayFormatTable,
   request: ReplayListRequest = {},
@@ -245,9 +245,8 @@ export function formatHoldemReplayList(
   };
 }
 
-// Adapt the volatile development replay into the same detail envelope the
-// Holdem history panel reads from hall op=46. Production detail remains owned
-// by data-center and is intentionally not served from this room memory.
+// Adapt one room-retained hand into the detail envelope used by the Holdem
+// history panel. Unrevealed cards remain masked for every room viewer.
 export function formatHoldemReplayDetail(
   table: ReplayFormatTable,
   inningNum: unknown,
