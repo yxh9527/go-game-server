@@ -15,12 +15,24 @@ function replaceAnchor(source: string, anchor: string, replacement: string, erro
 export function adaptRoomListRefresh(source: string): string {
   const error = "Hall room-list refresh layout changed; verify the new client before adapting it";
   // Use the export's menu/request builder: the same gameType can contain both cash and MTT tabs.
-  source = replaceAnchor(source, "if((n<1e3||n>1004)&&!(0,c.ir)(n))return;",
-    "if((0,d.Tx)(n,a)?.op!==38)return;", error);
-  source = replaceAnchor(source, "let l=(0,d.Tx)(n,a);if(!l)return;",
-    "let l=(0,d.Tx)(n,a);if(l?.op!==38)return;", error);
-  return replaceAnchor(source, "(0,m.s6)(l,{gameType:n,subTypeIndex:a})",
-    "(0,m.s6)(l,{gameType:n,subTypeIndex:a,silent:!0})", error);
+  source = replaceAnchor(
+    source,
+    "if((n<1e3||n>1004)&&!(0,c.ir)(n))return;",
+    "if((0,d.Tx)(n,a)?.op!==38)return;",
+    error,
+  );
+  source = replaceAnchor(
+    source,
+    "let l=(0,d.Tx)(n,a);if(!l)return;",
+    "let l=(0,d.Tx)(n,a);if(l?.op!==38)return;",
+    error,
+  );
+  return replaceAnchor(
+    source,
+    "(0,m.s6)(l,{gameType:n,subTypeIndex:a})",
+    "(0,m.s6)(l,{gameType:n,subTypeIndex:a,silent:!0})",
+    error,
+  );
 }
 
 export function adaptClientOrigin(source: string, origin: string): string {
@@ -48,15 +60,42 @@ export function adaptHallBootstrap(source: string): string {
 
 export function adaptHallGameSelection(source: string): string {
   const error = "Hall game selection changed; verify direct room type resolution";
-  source = replaceAnchor(source, "{initialGameType:t,initialSubGameType:a}=e",
-    "{initialGameType:t,initialSubGameType:a,launchRoomType}=e", error);
-  return replaceAnchor(source, "(0,m.Pj)(t,a)",
-    '("number"==typeof launchRoomType?(0,m.Pj)(launchRoomType,a):null)??(0,m.Pj)(t,a)', error);
+  source = replaceAnchor(
+    source,
+    "{initialGameType:t,initialSubGameType:a}=e",
+    "{initialGameType:t,initialSubGameType:a,launchRoomType}=e",
+    error,
+  );
+  return replaceAnchor(
+    source,
+    "(0,m.Pj)(t,a)",
+    '("number"==typeof launchRoomType?(0,m.Pj)(launchRoomType,a):null)??(0,m.Pj)(t,a)',
+    error,
+  );
 }
 
-export function mountHallAssets(app: IRouter, staticRoot: string, clientOrigin?: string): void {
+export function adaptLocalElectronicGameUrl(source: string): string {
+  const original =
+    'function d(e){if(!e||"object"!=typeof e)return"";if(e.gameUrl)return e.gameUrl;if(Array.isArray(e)){let n=e[0];return(null==n?void 0:n.gameUrl)||""}return""}';
+  const local =
+    'function d(e){if(!e||"object"!=typeof e)return"";let t=e=>{let n=new URL(e,location.href);n.protocol=location.protocol;n.host=location.host;n.searchParams.set("or","//"+location.host);return n.href};if(e.gameUrl)return t(e.gameUrl);if(Array.isArray(e)){let n=e[0];return(null==n?void 0:n.gameUrl)?t(n.gameUrl):""}return""}';
+  return replaceAnchor(
+    source,
+    original,
+    local,
+    "Hall electronic game URL selector changed; verify local launch mapping",
+  );
+}
+
+export function mountHallAssets(
+  app: IRouter,
+  staticRoot: string,
+  clientOrigin?: string,
+  localElectronicGames = false,
+): void {
   const chunks = path.join(staticRoot, "hall/_next/static/chunks");
   const pages = path.join(chunks, "pages");
+  const electronicRoot = path.join(staticRoot, "client/elec");
   function mountScripts(
     directory: string,
     pattern: RegExp,
@@ -78,13 +117,22 @@ export function mountHallAssets(app: IRouter, staticRoot: string, clientOrigin?:
       });
     }
   }
-  if (clientOrigin)
-    mountScripts(pages, /^_app[-.].*\.js$/, "/_next/static/chunks/pages/", (source) =>
-      adaptClientOrigin(source, clientOrigin),
-    );
+  if (clientOrigin || (localElectronicGames && fs.existsSync(electronicRoot))) {
+    mountScripts(pages, /^_app[-.].*\.js$/, "/_next/static/chunks/pages/", (source) => {
+      if (clientOrigin) source = adaptClientOrigin(source, clientOrigin);
+      return localElectronicGames ? adaptLocalElectronicGameUrl(source) : source;
+    });
+  }
   mountScripts(chunks, /^main-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptHallBootstrap);
   mountScripts(chunks, /^6912-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptHallGameSelection);
   mountScripts(chunks, /^3599-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptRoomListRefresh);
+  app.use("/elec", express.static(electronicRoot));
   app.use("/_next", express.static(path.join(staticRoot, "hall/_next")));
   app.use("/l01", express.static(path.join(staticRoot, "hall/l01")));
+  if (localElectronicGames && fs.existsSync(electronicRoot)) {
+    for (const name of fs.readdirSync(electronicRoot).filter((entry) => /^\d+$/.test(entry)))
+      app.use(`/${name}`, express.static(path.join(electronicRoot, name)));
+    for (const name of ["common", "shared"])
+      app.use(`/${name}`, express.static(path.join(electronicRoot, name)));
+  }
 }

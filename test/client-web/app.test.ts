@@ -35,7 +35,10 @@ test("asset errors reach the injected logger without replacing the default HTTP 
   assert.equal(response.status, 416);
   assert.match(response.headers.get("content-range") ?? "", /^bytes \*\/\d+$/);
   assert.match(await response.text(), /<pre>Range Not Satisfiable<\/pre>/);
-  assert.deepEqual(errors.map((error) => error.status), [416]);
+  assert.deepEqual(
+    errors.map((error) => error.status),
+    [416],
+  );
 });
 
 test("main script serves the spectator replay fix at both routes without rewriting original static assets", async () => {
@@ -176,6 +179,47 @@ test("the Holdem preload alias serves the original shared card texture", async (
     assert.equal(response.headers.get("content-type"), "image/png");
     assert.deepEqual(Buffer.from(await response.arrayBuffer()), original);
   }
+});
+
+test("local electronic entry and shared assets serve the captured game shell", async (t) => {
+  const server = http.createServer(createClientApp());
+  t.after(() => server.close());
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const { port } = server.address() as AddressInfo;
+  const origin = `http://127.0.0.1:${port}`;
+  const shell = await fetch(`${origin}/135/index.html?or=127.0.0.1%3A${port}&gid=135`);
+  assert.equal(shell.status, 200);
+  const html = await shell.text();
+  assert.match(html, /<title>Wild Bounty Showdown<\/title>/);
+  assert.match(html, /id="main-script"/);
+  assert.doesNotMatch(html, /staticskg1\.buzhaoji\.top|sk\.buzhaoji\.top/);
+  const loader = await fetch(`${origin}/common/zsg-load-scripts-740-1.js?v=14`);
+  assert.equal(loader.status, 200);
+  assert.match(await loader.text(), /HEAD_STYLES/);
+  const shared = await fetch(`${origin}/shared/984721902a/996b5422dd.27a51.js`);
+  assert.equal(shared.status, 200);
+  assert.match(await shared.text(), /^\(function\(\)/);
+});
+test("client app serves the unmodified Next.js and lobby assets", async (t) => {
+  const server = http.createServer(createClientApp());
+  t.after(() => server.close());
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const { port } = server.address() as AddressInfo;
+  const origin = `http://127.0.0.1:${port}`;
+  const chunks = new URL("../../static/hall/_next/static/chunks/", import.meta.url);
+  const webpack = fs.readdirSync(chunks).find((name) => /^webpack-.*\.js$/.test(name));
+  assert.ok(webpack);
+  const chunk = await fetch(`${origin}/_next/static/chunks/${webpack}`);
+  assert.equal(chunk.status, 200);
+  assert.match(chunk.headers.get("content-type") || "", /javascript/);
+  const css = await fetch(`${origin}/_next/static/css/4452923a3e9de074.css`);
+  assert.equal(css.status, 200);
+  assert.match(css.headers.get("content-type") || "", /text\/css/);
+  const lobbyIcon = await fetch(`${origin}/l01/img/refresh.svg`);
+  assert.equal(lobbyIcon.status, 200);
+  assert.match(await lobbyIcon.text(), /<svg/i);
 });
 
 test("local overrides serve scripts, assets and cache validations with CORS", async () => {

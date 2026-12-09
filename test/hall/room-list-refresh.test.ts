@@ -5,6 +5,8 @@ import type { AddressInfo } from "node:net";
 import test from "node:test";
 import vm from "node:vm";
 import { adaptRoomListRefresh } from "../../hall/src/room-list-refresh";
+import { adaptLocalElectronicGameUrl } from "../../shared/hall-assets";
+
 import { createApp } from "../../hall/src/create-app";
 
 const hall = new URL("../../static/hall/", import.meta.url);
@@ -52,7 +54,12 @@ function componentHarness() {
       timers.delete(id);
     },
   };
-  const context = vm.createContext({ self: { webpackChunk_N_E: chunks }, document, window, URLSearchParams });
+  const context = vm.createContext({
+    self: { webpackChunk_N_E: chunks },
+    document,
+    window,
+    URLSearchParams,
+  });
   appScript.runInContext(context);
   listScript.runInContext(context);
   const react = {
@@ -144,7 +151,9 @@ function componentHarness() {
       const page: { A?: (props) => any } = {};
       chunks[2][1][6912]({}, page, require);
       const tree = page.A!(pageProps);
-      const selector = tree.props.children.find(child => child?.props?.categoryCode !== undefined);
+      const selector = tree.props.children.find(
+        (child) => child?.props?.categoryCode !== undefined,
+      );
       const { categoryCode, gameType, subTypeIndex } = selector.props;
       return [categoryCode, gameType, subTypeIndex];
     },
@@ -194,21 +203,34 @@ test("ordinary list renders the refreshed population from a silent op=38 respons
 
 test("refresh follows real menu request mappings and skips MTT or unknown lists", async () => {
   for (const [gameType, subTypeIndex, requestTypes, delay] of [
-    [19, 0, [19], 5000], [21, 0, [21], 5000], [31, 0, [31, 311], 5000],
-    [1006, 2, [26], 5000], [201, 0, [200], 5000], [46, 0, [2000], 5000],
-    [1000, 0, [1000], 1000], [1001, 0, [1001], 1000], [1002, 0, [1002], 1000],
-    [1003, 0, [1003], 1000], [1004, 0, [1004], 5000],
+    [19, 0, [19], 5000],
+    [21, 0, [21], 5000],
+    [31, 0, [31, 311], 5000],
+    [1006, 2, [26], 5000],
+    [201, 0, [200], 5000],
+    [46, 0, [2000], 5000],
+    [1000, 0, [1000], 1000],
+    [1001, 0, [1001], 1000],
+    [1002, 0, [1002], 1000],
+    [1003, 0, [1003], 1000],
+    [1004, 0, [1004], 5000],
   ] as const) {
     const h = componentHarness();
     Object.assign(h.props, { gameType, subTypeIndex });
     h.mount();
     assert.equal([...h.timers.values()][0].delay, delay);
     await h.tick();
-    assert.deepEqual(h.requests.map(({ params }) => params.gameType), requestTypes);
+    assert.deepEqual(
+      h.requests.map(({ params }) => params.gameType),
+      requestTypes,
+    );
     assert.ok(h.requests.every(({ params, options }) => params.op === 38 && options.silent));
     h.unmount();
   }
-  for (const [gameType, subTypeIndex] of [[19, 1], [54321, 0]]) {
+  for (const [gameType, subTypeIndex] of [
+    [19, 1],
+    [54321, 0],
+  ]) {
     const h = componentHarness();
     Object.assign(h.props, { gameType, subTypeIndex });
     h.mount();
@@ -285,12 +307,54 @@ test("served hall components refresh lists and resolve direct room or electronic
   const pagePath = entry.match(/src="(\/_next\/static\/chunks\/6912-[a-f0-9]+\.js)"/)![1];
   const page = new vm.Script(await get(pagePath));
   for (const [path, selected] of [
-    ["/26/30", [1, 1006, 0]], ["/19/101", [1, 19, 1]], ["/1002/51", [2, 1000, 2]],
-    ["/2000/99", [4, 46, 0]], ["/2000/2", [4, 46, 2]],
+    ["/26/30", [1, 1006, 0]],
+    ["/19/101", [1, 19, 1]],
+    ["/1002/51", [2, 1000, 2]],
+    ["/2000/99", [4, 46, 0]],
+    ["/2000/2", [4, 46, 2]],
   ] as const) {
     const html = await get(path + "?userId=42&userToken=dev&openId=42&v=2.0.1279");
     const data = JSON.parse(html.match(/<script id="__NEXT_DATA__"[^>]*>([^<]+)<\/script>/)![1]);
-    assert.deepEqual(componentHarness().initialSelection(page, data.props.pageProps), selected, path);
+    assert.deepEqual(
+      componentHarness().initialSelection(page, data.props.pageProps),
+      selected,
+      path,
+    );
   }
+  const fish = await get("/fish?userId=42&userToken=dev&openId=42&v=2.0.1279");
+  const fishData = JSON.parse(fish.match(/<script id="__NEXT_DATA__"[^>]*>([^<]+)<\/script>/)![1]);
+  assert.equal(fishData.page, "/fish");
+  assert.deepEqual(fishData.query, {});
+  assert.deepEqual(fishData.props.pageProps, {});
   assert.throws(() => adaptRoomListRefresh("unrelated client"), /layout changed/);
+});
+
+test("electronic gameUrl localization preserves the native op45 launch and signed query", () => {
+  const original = fs.readFileSync(new URL(appPath, hall), "utf8");
+  const adapted = adaptLocalElectronicGameUrl(original);
+  new vm.Script(adapted);
+  assert.ok(adapted.includes("op:45,gameType:l.YS,roomType:l.YS,playMode:n"));
+  const start = adapted.indexOf('function d(e){if(!e||"object"!=typeof e)return"";let t=e=>{');
+  const end = adapted.indexOf("function c(e)", start);
+  assert.ok(start >= 0 && end > start);
+  const selectGameUrl = vm.runInNewContext(`(${adapted.slice(start, end)})`, {
+    URL,
+    location: {
+      href: "http://127.0.0.1:11042/_next/static/chunks/pages/_app.js",
+      protocol: "http:",
+      host: "127.0.0.1:11042",
+    },
+  });
+  const gameUrl = selectGameUrl({
+    gameUrl:
+      "https://sk.xghostx.top/135/index.html?l=zh&ot=issued-ot&ops=issued-ops&btt=1&or=staticskg1.buzhaoji.top&merchant=issued-merchant",
+  });
+  const local = new URL(gameUrl);
+  assert.equal(local.origin, "http://127.0.0.1:11042");
+  assert.equal(local.pathname, "/135/index.html");
+  assert.equal(local.searchParams.get("or"), "//127.0.0.1:11042");
+  assert.equal(local.searchParams.get("ot"), "issued-ot");
+  assert.equal(local.searchParams.get("ops"), "issued-ops");
+  assert.equal(local.searchParams.get("merchant"), "issued-merchant");
+  assert.throws(() => adaptLocalElectronicGameUrl("unrelated client"), /URL selector changed/);
 });

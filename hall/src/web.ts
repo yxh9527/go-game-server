@@ -127,8 +127,55 @@ function directHallTemplate(template: string, gameType: string, subGameType: str
     });
 }
 
+function fishHallTemplate(template: string): string {
+  const root = /<div id="__next">[\s\S]*?<\/div>(?=<script id="__NEXT_DATA__")/;
+  const nextData = /(<script id="__NEXT_DATA__"[^>]*>)([^<]+)(<\/script>)/;
+  if (!root.test(template) || !nextData.test(template))
+    throw new Error("Hall template changed; verify fish page rendering");
+  const chunks = path.join(staticRoot, "hall/_next/static/chunks/pages");
+  const fishBundle = fs.readdirSync(chunks).find((name) => /^fish-[a-f0-9]+\.js$/.test(name));
+  const fishStyles = fs
+    .readdirSync(path.join(staticRoot, "hall/_next/static/css"))
+    .filter((name) => name.endsWith(".css"))
+    .filter((name) =>
+      fs
+        .readFileSync(path.join(staticRoot, "hall/_next/static/css", name), "utf8")
+        .includes("fish_layer__"),
+    );
+  if (!fishBundle || fishStyles.length !== 1)
+    throw new Error("Fish page bundle or stylesheet is missing or ambiguous");
+  let html = template.replace(root, '<div id="__next"></div>');
+  html = html.replace(
+    /<script[^>]+src="\/_next\/static\/chunks\/pages\/%5BgameType%5D\/%5BsubGameType%5D-[a-f0-9]+\.js"[^>]*><\/script>/,
+    `<script src="/_next/static/chunks/pages/${fishBundle}"></script>`,
+  );
+  if (html === template || !html.includes(`pages/${fishBundle}`))
+    throw new Error("Hall template changed; fish page script tag was not replaced");
+  html = html.replace(
+    "</head>",
+    `<link rel="stylesheet" href="/_next/static/css/${fishStyles[0]}"></head>`,
+  );
+  return html.replace(nextData, (_match, start: string, contents: string, end: string) => {
+    const data = JSON.parse(contents) as {
+      page: string;
+      query: Record<string, unknown>;
+      gsp?: boolean;
+      props: { pageProps: Record<string, unknown>; [key: string]: unknown };
+    };
+    data.page = "/fish";
+    data.query = {};
+    delete data.gsp;
+    data.props.pageProps = {};
+    delete data.props.__N_SSG;
+    delete data.props.__N_SSP;
+    return start + JSON.stringify(data).replaceAll("<", "\\u003c") + end;
+  });
+}
+
 function isHallPath(gameType: unknown, subGameType: unknown): boolean {
-  return /^\d{1,10}$/.test(String(gameType || "")) && /^-?\d{1,10}$/.test(String(subGameType || ""));
+  return (
+    /^\d{1,10}$/.test(String(gameType || "")) && /^-?\d{1,10}$/.test(String(subGameType || ""))
+  );
 }
 
 export function withLoginQuery(url: string, version: string): string {
@@ -219,6 +266,19 @@ function mountHall(app: IRouter, runtime: HallWebRuntime, template: string, vers
     },
   );
 
+  app.get("/fish", (req: HallWebRequest, res: HallWebResponse) => {
+    if (
+      !req.query.userToken ||
+      !req.query.v ||
+      !req.query.openId ||
+      (req.query.token && req.query.userToken !== req.query.token)
+    ) {
+      res.redirect(302, withLoginQuery(req.originalUrl, version));
+      return;
+    }
+    renderHall(res, fishHallTemplate(template));
+  });
+
   app.get("/_next/data/:buildId/game.json", (_req: HallWebRequest, res: HallWebResponse) => {
     res.json({ pageProps: {}, __N_SSG: true });
   });
@@ -273,11 +333,14 @@ function mountHall(app: IRouter, runtime: HallWebRuntime, template: string, vers
 
   const upstream = runtime.config.client_web;
   if (upstream) {
-    app.get(/^\/(?:_next|l01|avator)(?:\/|$)/, (req, res) => {
+    const localGameAssets = env.isDev
+      ? /^\/(?:_next|l01|avator|elec|common|shared|\d+)(?:\/|$)/
+      : /^\/(?:_next|l01|avator|elec)(?:\/|$)/;
+    app.get(localGameAssets, (req, res) => {
       proxyToClientWeb(req, res, upstream, undefined, { assetOnly: true });
     });
   } else {
-    mountHallAssets(app, staticRoot, endpoints.client_url);
+    mountHallAssets(app, staticRoot, endpoints.client_url, env.isDev);
     app.use("/avator", express.static(path.join(staticRoot, "avator")));
   }
 }

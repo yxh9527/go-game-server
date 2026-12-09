@@ -566,8 +566,41 @@ export async function createHttpHandlers(
   }
 
   async function enterRoom(params: HallHttpParams, req: HallHttpRequest) {
-    if (Number(params.gameType) === electronicGameType)
-      throw Object.assign(new Error("电子目录仅供浏览，暂不支持进入游戏"), { code: 503 });
+    if (Number(params.gameType) === electronicGameType) {
+      if (runtime.env !== "dev")
+        throw Object.assign(
+          new Error("Electronic games require the upstream op=45 launch service"),
+          {
+            code: 503,
+          },
+        );
+      const id = Number(params.playMode);
+      if (!electronicCatalog[0].slotList.some((game) => game.platGameId === id))
+        throw Object.assign(new Error("Electronic game shell is not in the local catalog"), {
+          code: 404,
+        });
+      const host = req.get("host") || "127.0.0.1:11042";
+      const url = new URL(`/${id}/index.html`, `${req.protocol}://${host}`);
+      for (const [key, value] of Object.entries({
+        l: "zh",
+        ot: "dev",
+        ops: "dev",
+        btt: "1",
+        or: host,
+        gdid: "2196",
+        ogid: String(id),
+        gid: String(id),
+        tid: "1",
+        uid: String(params.userId || params.uid || "10001"),
+        vv: "45e883",
+        vh: "verify.pgsoft3.com",
+        __hv: "dev",
+        pop: "0",
+        merchant: "dev",
+      }))
+        url.searchParams.set(key, value);
+      return { gameUrl: url.href };
+    }
     const selected = rooms.findRoom(runtime.roomStore.list(), params);
     if (!selected) {
       return [];

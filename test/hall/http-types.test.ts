@@ -133,19 +133,63 @@ test("electronic op 38 publishes the catalog and independent hot and new ranking
   const ids = slotList.map((game) => game.platGameId);
   assert.deepEqual(ids.slice(0, 4), [135, 74, 65, 84]);
   const covers = await readdir(new URL("../../static/hall/l01/img/room/dianzi/", import.meta.url));
-  assert.deepEqual(ids.map((id) => `${id}.webp`).sort(), covers.filter((name) => name.endsWith(".webp")).sort());
+  assert.deepEqual(
+    ids.map((id) => `${id}.webp`).sort(),
+    covers.filter((name) => name.endsWith(".webp")).sort(),
+  );
   for (const [field, expected] of [
     ["hotSeq", [135, 74, 65, 84, 87, 104, 106, 67, 1312883, 89, 117, 54, 98, 1508783, 75, 1623475]],
     ["newSeq", [117, 104, 48, 1695365, 98, 1543462, 75, 1879752, 85, 67]],
   ] as const) {
-    const ranked = slotList.filter((game) => game[field] != null).sort((a, b) => a[field]! - b[field]!);
-    assert.deepEqual(ranked.map((game) => game.platGameId), expected, field);
+    const ranked = slotList
+      .filter((game) => game[field] != null)
+      .sort((a, b) => a[field]! - b[field]!);
+    assert.deepEqual(
+      ranked.map((game) => game.platGameId),
+      expected,
+      field,
+    );
   }
   assert.ok(slotList.every((game) => !("playedSeq" in game) && !("gameUrl" in game)));
 
-  const entry = await server.query({ op: "45", gameType: "2000", roomType: "2000", playMode: "135" });
+  const entry = await server.query({
+    op: "45",
+    gameType: "2000",
+    roomType: "2000",
+    playMode: "135",
+  });
   assert.notEqual(entry.body.msgCode, 200);
   assert.equal(entry.body.data, null);
+});
+
+test("development electronic op45 returns a local captured-shell gameUrl", async (t) => {
+  const f = fixture();
+  f.runtime.env = "dev";
+  const app = await createApp(f.runtime as GameRuntime);
+  const server = await listen(t, () => app);
+  const entry = await server.query({
+    op: "45",
+    gameType: "2000",
+    roomType: "2000",
+    playMode: "135",
+    userId: "42",
+    clubId: "7",
+  });
+  assert.equal(entry.body.msgCode, 200, JSON.stringify(entry.body));
+  const data = entry.body.data;
+  assert.ok(
+    data && typeof data === "object" && "gameUrl" in data && typeof data.gameUrl === "string",
+  );
+  const gameUrl = new URL(data.gameUrl);
+  assert.equal(gameUrl.origin, server.origin);
+  assert.equal(gameUrl.pathname, "/135/index.html");
+  assert.equal(gameUrl.searchParams.get("or"), new URL(server.origin).host);
+  assert.equal(gameUrl.searchParams.get("uid"), "42");
+  assert.equal(
+    (await server.query({ op: "45", gameType: "2000", roomType: "2000", playMode: "999" })).body
+      .msgCode,
+    404,
+  );
 });
 
 test("typed login and wallet routes preserve independent query failures, original denial and credential fields", async (t) => {
