@@ -145,7 +145,7 @@ export function installUserCenter(host: GameRuntime) {
           return {
             ...publicResult,
             userName: r.userName || r.name || owner.member?.name || String(r.uid),
-            userIcon: r.userIcon || r.icon || owner.member?.icon || "",
+            userIcon: String(r.userIcon || r.icon || owner.member?.icon || ""),
             ...(Number(r.uid) === uid && Array.isArray(owner.p?.hole || owner.member?.hole)
               ? { handPais: (owner.p?.hole || owner.member!.hole)!.slice() }
               : {}),
@@ -153,7 +153,7 @@ export function installUserCenter(host: GameRuntime) {
             userInfo: {
               uid: Number(r.uid),
               name: r.userName || r.name || owner.member?.name || String(r.uid),
-              icon: r.userIcon || r.icon || owner.member?.icon || "",
+              icon: String(r.userIcon || r.icon || owner.member?.icon || ""),
             },
           };
         });

@@ -239,8 +239,12 @@ for (const game of games.list.filter((g) => g.kind === "hundred"))
 
 test("production holdem replay preserves own holes and masks folded opponent cards after original report persistence", async () => {
   const f = fixture(games.byRoomType.get(19), 19);
+  f.table.members[0].icon = 15;
   f.table.recordUserCenter(f.results);
   await f.runtime.userCenterState.writeTask;
+  const ownerReport = f.persisted.find((r) => r.userId === 42)!;
+  const ownerReplay = ownerReport.detail.replay.firstGameList.find((p) => p.uid === 42)!;
+  assert.equal(ownerReplay.userIcon, "15", "numeric native avatar ids must use the existing ES text mapping");
   f.table.hand = null;
   const payload = await queryHoldemReplay(f.runtime, f.session, {
     roomId: f.table.roomId,
@@ -252,8 +256,7 @@ test("production holdem replay preserves own holes and masks folded opponent car
   assert.deepEqual(players.find((p) => p.uid === 42).handPais, [0, 1]);
   assert.ok(players.find((p) => p.uid === 43).handPais.every((card) => card === -1));
   assert.deepEqual(
-    f.persisted.find((r) => r.userId === 42).detail.replay.firstGameList.find((p) => p.uid === 43)
-      .handPais,
+    ownerReport.detail.replay.firstGameList.find((p) => p.uid === 43).handPais,
     [-1, -1],
   );
 });

@@ -46,7 +46,7 @@ export function captureHoldemReplay(
       return {
         uid: m.uid,
         userName: m.name,
-        userIcon: m.icon,
+        userIcon: String(m.icon ?? ""),
         pos: m.pos,
         posName: m.posName,
         openingPoint: m.openingPoint || 0,
