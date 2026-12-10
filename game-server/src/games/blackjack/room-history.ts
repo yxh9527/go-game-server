@@ -1,4 +1,4 @@
-import { userInfoOf } from "../../game-server/src/core/room/member";
+import { userInfoOf } from "../../core/room/member";
 import type {
   BlackjackTable,
   BlackjackRound,
@@ -6,8 +6,8 @@ import type {
   BlackjackHistoryPlayer,
   BlackjackHistoryRequest,
   BlackjackHistoryPayload,
-} from "../../game-server/src/games/blackjack/types";
-const { displaySeat, isCasino } = await import("../../game-server/src/games/blackjack/casino");
+} from "./types";
+import { displaySeat, isCasino } from "./casino";
 export function record(
   table: BlackjackTable,
   hand: BlackjackRound,

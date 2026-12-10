@@ -9,7 +9,7 @@ import type {
   MahjongRobotTableView,
 } from "../../../../game-server/src/games/mahjong/types";
 import * as robotModule from "../../../../game-server/src/games/mahjong/robot";
-import * as mahjongHistoryModule from "../../../../cache/game-server/mahjong-history";
+import * as mahjongHistoryModule from "../../../../game-server/src/games/mahjong/room-history";
 
 test("mahjong robot decisions never read another bot or the undealt wall", () => {
   const actor: MahjongRobotPlayerView = { uid: 1, bot: true, groupCards: [] };
@@ -83,7 +83,7 @@ test("replacement development history keeps saved snapshots and original TTL wit
   const result = table.lastMahjongResult!;
   delete table.mahjongHistory;
   {
-    const old = (mahjongHistoryModule) as typeof import("../../../../cache/game-server/mahjong-history");
+    const old = (mahjongHistoryModule) as typeof import("../../../../game-server/src/games/mahjong/room-history");
     old.record(table, hand, result);
     const records = table.mahjongHistory!,
       record = records[0],

@@ -65,6 +65,8 @@ export function createRegistry(): GameRegistry {
     removeTable(roomId: number, agentId?: number, gameId?: string): RoomState | null {
       const table = resolveTable(roomId, agentId, gameId);
       if (!table) return null;
+      for (const rows of [table.history, table.mahjongHistory, table.hundredHistory])
+        if (Array.isArray(rows)) rows.length = 0;
       tables.delete(keyOf(table.agentId, table.gameId, roomId));
       removeFromRoomManager(table);
       return table;

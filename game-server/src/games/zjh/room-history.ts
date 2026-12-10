@@ -1,4 +1,4 @@
-import { userInfoOf } from "../../game-server/src/core/room/member";
+import { userInfoOf } from "../../core/room/member";
 import type {
   ZjhTable,
   ZjhHand,
@@ -9,7 +9,12 @@ import type {
   ZjhHistoryRequest,
   ZjhHistoryPayload,
   ZjhHistoryDetail,
-} from "../../game-server/src/games/zjh/types";
+} from "./types";
+
+function prune(table: ZjhTable) {
+  const cutoff = Date.now() - 8 * 3600000;
+  return (table.history = (table.history || []).filter(row => row.innerEndTime > cutoff));
+}
 
 export function recordHand(
   table: ZjhTable,
@@ -17,9 +22,9 @@ export function recordHand(
   results: readonly ZjhSettlement[],
   conf: ZjhConfiguration,
 ): void {
-  table.history ||= [];
-  if (table.history.some((r) => r.currentInningNum === table.currentInning)) return;
-  table.history.push({
+  const history = prune(table);
+  if (history.some((r) => r.currentInningNum === table.currentInning)) return;
+  history.push({
     currentInningNum: table.currentInning,
     gameRoomId: table.roomId,
     innerEndTime: Date.now(),
@@ -66,13 +71,14 @@ export function historyPayload(
   request: ZjhHistoryRequest = {},
   uid: number | undefined,
 ): ZjhHistoryPayload {
-  const allowed = (table.history || []).filter(
+  const allowed = prune(table).filter(
     (r) =>
       r.viewers.includes(Number(uid)) &&
-      (!request.roomId || Number(request.roomId) === Number(table.roomId)),
+      Number(request.roomId ?? request.gameRoomId ?? table.roomId) === Number(table.roomId),
   );
   const available = allowed.filter(
-    (r) => !request.excellentGame || r.events.some((e) => e.operationType === 6),
+    (r) => (request.inningNum == null || Number(request.inningNum) === r.currentInningNum) &&
+      (!request.excellentGame || r.events.some((e) => e.operationType === 6)),
   );
   const begin = Number(request.beginNum),
     end = Number(request.endNum);
@@ -106,7 +112,7 @@ export function historyPayload(
       innerEndTime: r.innerEndTime,
       insurance: 0,
       collect: false,
-      excellentGame: false,
+      excellentGame: r.events.some((e) => e.operationType === 6),
       currentInningJoin: r.players.some((p) => p.uid === Number(uid)),
       reportMsg: { reportFree: 0, bigBlind: 0, innerReport: false, playerList: [] },
       firstGameList: r.players.map((p) => {
@@ -138,7 +144,7 @@ export function historyDetail(
   inning: number,
   uid: number | undefined,
 ): ZjhHistoryDetail | null {
-  const record = (table.history || []).find(
+  const record = prune(table).find(
     (r) => r.currentInningNum === Number(inning) && r.viewers.includes(Number(uid)),
   );
   if (!record) return null;

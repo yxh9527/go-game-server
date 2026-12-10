@@ -4,8 +4,8 @@ import type {
   MahjongResult,
   MahjongHistoryRequest,
   MahjongHistoryDetail,
-} from "../../game-server/src/games/mahjong/types";
-import { userInfoOf } from "../../game-server/src/core/room/member";
+} from "./types";
+import { userInfoOf } from "../../core/room/member";
 const TTL = 8 * 3600000;
 export function record(table: MahjongTable, hand: MahjongHand, result: MahjongResult): void {
   table.mahjongHistory ||= [];

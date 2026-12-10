@@ -401,7 +401,7 @@ for (const mode of [1, 2, 3, 4, 5]) {
   );
 }
 
-test("spectator history shows cards without inventing bets, expires after eight hours", async (t) => {
+test("spectator history shows cards without inventing bets and remains available the next day", async (t) => {
   let now = 100000;
   t.mock.method(Date, "now", () => now);
   const f = fixture();
@@ -413,9 +413,9 @@ test("spectator history shows cards without inventing bets, expires after eight 
   assert.ok(hot.historyDetail(f.table, 11, 1));
   for (const inning of [0, -1, NaN, Infinity, 1.5, 2])
     assert.equal(hot.historyDetail(f.table, 11, inning), null);
-  now += 8 * 3600000;
-  assert.deepEqual(hot.historyList(f.table, 11).list, []);
-  assert.equal(f.table.hundredHistory.length, 0);
+  now += 24 * 3600000;
+  assert.deepEqual(hot.historyList(f.table, 11).list, [1]);
+  assert.deepEqual(hot.historyDetail(f.table, 11, 1).betDetailTableMap, {});
 });
 
 test("native hundred history requests stay on the hundred channel and isolate agent, room and user", async () => {

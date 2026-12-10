@@ -1,20 +1,12 @@
-// Development history only; records are kept on the room.
+import type { CardShoeHistoryDetail } from "./card-shoe/types";
 import type {
   HundredHistoryTable,
   HundredHistoryPublicResult,
   HundredHistoryPayment,
   HundredHistoryExtra,
   HundredHistoryBetDetail,
-} from "../../game-server/src/core/hundred/types";
+} from "./types";
 const MAX_RECORDS = 100;
-const TTL_MS = 8 * 3600000;
-
-function records(table: HundredHistoryTable, now = Date.now()) {
-  table.hundredHistory = (table.hundredHistory || [])
-    .filter((row) => now - row.createdAt < TTL_MS)
-    .slice(-MAX_RECORDS);
-  return table.hundredHistory;
-}
 
 export function record(
   table: HundredHistoryTable,
@@ -23,7 +15,7 @@ export function record(
   settlements: ReadonlyMap<number, HundredHistoryPayment>,
   extras: ReadonlyMap<number, HundredHistoryExtra> = new Map(),
 ) {
-  const history = records(table);
+  const history = (table.hundredHistory ||= []);
   if (history.some((row) => row.inning === table.inning)) return;
   const personal: Record<number, Record<number, HundredHistoryBetDetail>> = {};
   for (const [uid, bets] of table.playerBets) {
@@ -56,22 +48,26 @@ export function record(
     personal,
     extras: structuredClone(Object.fromEntries(extras)),
   });
-  records(table);
+  history.sort((a, b) => a.inning - b.inning);
+  if (history.length > MAX_RECORDS) history.splice(0, history.length - MAX_RECORDS);
 }
 
 export function list(table: HundredHistoryTable, uid: unknown) {
   return {
     gameRoomId: table.roomId,
-    list: records(table)
+    list: (table.hundredHistory || [])
       .filter((row) => row.viewers.includes(Number(uid)))
-      .map((row) => row.inning)
-      .sort((a, b) => a - b),
+      .map((row) => row.inning),
   };
 }
 
-export function detail(table: HundredHistoryTable, uid: unknown, inning: number) {
+export function detail(
+  table: HundredHistoryTable,
+  uid: unknown,
+  inning: number,
+): CardShoeHistoryDetail | null {
   if (!Number.isSafeInteger(inning) || inning <= 0) return null;
-  const row = records(table).find(
+  const row = table.hundredHistory?.find(
     (row) => row.inning === inning && row.viewers.includes(Number(uid)),
   );
   return row

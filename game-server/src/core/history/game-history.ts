@@ -7,31 +7,8 @@ import type {
   DevelopmentRecordResult,
   DevelopmentHistoryProvider,
 } from "./handler-display-types";
-import type { RoomState, NativeHistoryContext } from "../../../../shared/types";
+import type { RoomState } from "../../../../shared/types";
 import { boundRoomGame } from "../../game-release";
-import { gameHistoryRecords } from "./records";
-
-export async function queryHundredHistory(ctx: NativeHistoryContext, inning?: unknown) {
-  if (
-    inning != null &&
-    (typeof inning !== "number" || !Number.isSafeInteger(inning) || inning <= 0)
-  )
-    return null;
-  const records = await gameHistoryRecords(ctx, inning == null ? {} : { inningNum: inning }),
-    table = ctx.table;
-  if (inning == null) return { gameRoomId: table.roomId, list: records.map((r) => r.inning) };
-  const row = records.find((r) => r.inning === inning);
-  if (!row) return null;
-  const detail = structuredClone(row.detail);
-  // Existing finance logs may contain public result fields directly in detail.
-  return {
-    ...detail,
-    gameRoomId: table.roomId,
-    currInning: inning,
-    winAreaIds: detail.winAreaIds || detail.winningAreas || [],
-    betDetailTableMap: detail.betDetailTableMap || {},
-  };
-}
 
 export function createHandlerDisplay({
   runtime: rawRuntime,

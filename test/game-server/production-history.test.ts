@@ -6,7 +6,7 @@ import { loadGames } from "../../game-server/src/games/catalog";
 import { seedRooms } from "../../cache/rpc/seed";
 import { createRegistry } from "../../game-server/src/registry";
 import { installUserCenter } from "../../game-server/src/core/history/user-center";
-import { queryHundredHistory } from "../../game-server/src/core/history/game-history";
+import * as hundredHistory from "../../game-server/src/core/hundred/room-history";
 import { nativeHistory as niuniuHistory } from "../../game-server/src/games/niuniu/history";
 import { queryGameHistoryDetail } from "../../shared/game-history-detail";
 import { queryHoldemReplay } from "../../shared/holdem-replay-store";
@@ -60,6 +60,7 @@ function fixture(game, roomType) {
     insuranceProfit: 0,
     handPais: p.hole.slice(),
     showCards: i ? [] : p.hole.slice(),
+    handCardListWithLaiZi: [],
     handCards: [0, 1],
     groupCards: [],
     handResults: [{ handCards: [0, 1], xiaZhuData: 100, score: i ? -100 : 100 }],
@@ -99,7 +100,8 @@ function fixture(game, roomType) {
   table.hand = {
     participants: members,
     statsPlayers: members,
-    players: members,
+    players: members.map(p => ({ ...p, member: p })),
+    viewers: new Set([42, 43, 77]),
     board: [5, 6, 7],
     pot: 200,
     rules: table.roomRules,
@@ -146,8 +148,11 @@ for (const game of games.list.filter((g) => g.kind === "normal" && g.id !== "hol
         game.id +
         " " +
         roomType +
-        " captures original native history in the final report and serves it after hand removal",
-      async () => {
+        " keeps the room review available after settlement independently of the player report",
+      async (t) => {
+        let now = Date.now();
+        t.mock.method(Date, "now", () => now);
+        assert.ok(game.kind === "normal");
         const f = fixture(game, roomType);
         f.table.recordUserCenter(f.results, { publicResult: f.publicResult });
         await f.runtime.userCenterState.writeTask;
@@ -155,9 +160,16 @@ for (const game of games.list.filter((g) => g.kind === "normal" && g.id !== "hol
         assert.ok(
           f.persisted.every((r) => r.detail.nativeHistory?.row && r.detail.nativeHistory?.events),
         );
+        const hand = f.table.hand;
+        const room = await import("../../game-server/src/games/" + game.id + "/room-history");
+        if (game.id === "zjh") {
+          room.recordHand(f.table, hand, f.results, { ctjhParams: {} });
+        } else {
+          room.record(f.table, hand, f.publicResult || f.results);
+        }
+        const getUserCenter = f.runtime.gateway.getUserCenter;
+        f.runtime.gateway.getUserCenter = () => assert.fail("room menu queried player records");
         f.table.hand = null;
-        f.table.history = [];
-        f.table.mahjongHistory = [];
         f.table.members = [];
         assert.equal(
           await game.onMessage(fixtureGameContext(f.ctx), historyRequest[roomType], {}),
@@ -176,6 +188,16 @@ for (const game of games.list.filter((g) => g.kind === "normal" && g.id !== "hol
             assert.equal(player.posType, player.banker ? 1 : 0);
             assert.deepEqual(player.cardTypePokers, player.handPais);
           }
+        if (game.developmentHistory) {
+          assert.ok(game.developmentHistory.read(f.table, 3, 77), "spectator present at settlement");
+          assert.equal(game.developmentHistory.read(f.table, 3, 99), null);
+        }
+        now += 8 * 3600000;
+        await game.onMessage(fixtureGameContext(f.ctx), historyRequest[roomType], {});
+        const expired = f.messages.at(-1).payload;
+        assert.equal(expired.totalNum ?? expired.total, 0);
+        if (game.developmentHistory) assert.equal(game.developmentHistory.read(f.table, 3, 42), null);
+        f.runtime.gateway.getUserCenter = getUserCenter;
         const http = await queryGameHistoryDetail(f.runtime, f.session, {
           gameRoomId: f.table.roomId,
           inningNum: 3,
@@ -198,44 +220,37 @@ for (const game of games.list.filter((g) => g.kind === "normal" && g.id !== "hol
     );
 
 for (const game of games.list.filter((g) => g.kind === "hundred"))
-  test(
-    "production " +
-      game.id +
-      " reviews use the common original settlement query without a room-local history copy",
-    async () => {
-      const roomType = game.roomTypes[0],
-        f = fixture(game, roomType);
-      const detail = {
-        gameRoomId: f.table.roomId,
-        currInning: 3,
-        showdownPokers: { other: [1, 2], banker: [3, 4] },
-        showdownTypes: { other: 5, banker: 9 },
-        winAreaIds: [1],
-        betDetailTableMap: { 1: { betScore: 100, realScore: 100 } },
-      };
-      f.persisted.push({
-        userId: 42,
-        agentId: 7,
-        currency: "CNY",
-        gameId: game.id,
-        roomType,
-        roomId: f.table.roomId,
-        inning: 3,
-        detail,
-      });
-      await game.onMessage(fixtureGameContext(f.ctx), COMMON_SEND.REQUEST_100_RECORD, {});
-      assert.deepEqual(f.messages.at(-1).payload.list, [3]);
-      await game.onMessage(fixtureGameContext(f.ctx), COMMON_SEND.REQUEST_ONE_RECORD, {
-        currInning: 3,
-      });
-      assert.equal(f.messages.at(-1).payload.currInning, 3);
-      assert.equal(
-        await queryHundredHistory({ ...f.ctx, session: { ...f.session, userId: 99 } }, 3),
-        null,
-      );
-      assert.equal(f.table.hundredHistory, undefined);
-    },
-  );
+  test(game.id + " room menu only serves the latest 100 settled innings from memory", async (t) => {
+    const f = fixture(game, game.roomTypes[0]);
+    let now = Date.now();
+    t.mock.method(Date, "now", () => now);
+    f.runtime.gateway.getUserCenter = () => assert.fail("room menu queried player records");
+    const visible = new Map([[42, {}]]);
+    for (let inning = 1; inning <= 101; inning++) {
+      f.table.inning = inning;
+      hundredHistory.record(f.table, { winAreaIds: [1] }, visible, new Map());
+    }
+    const request = async (id, body = {}) => {
+      await game.onMessage(fixtureGameContext(f.ctx), id, body);
+      return f.messages.at(-1).payload;
+    };
+    const expected = Array.from({ length: 100 }, (_, i) => i + 2);
+    assert.deepEqual((await request(COMMON_SEND.REQUEST_100_RECORD)).list, expected);
+    assert.deepEqual((await request(COMMON_SEND.REQUEST_ONE_RECORD, { currInning: 1 })).list, expected);
+    assert.equal((await request(COMMON_SEND.REQUEST_ONE_RECORD, { currInning: 2 })).currInning, 2);
+    f.session.userId = 99;
+    assert.deepEqual((await request(COMMON_SEND.REQUEST_100_RECORD)).list, []);
+    f.session.userId = 42;
+    now += 24 * 3600000;
+    assert.deepEqual((await request(COMMON_SEND.REQUEST_100_RECORD)).list, expected);
+    assert.equal((await request(COMMON_SEND.REQUEST_ONE_RECORD, { currInning: 2 })).currInning, 2);
+    f.table.inning++;
+    hundredHistory.record(f.table, { winAreaIds: [1] }, visible, new Map());
+    assert.deepEqual((await request(COMMON_SEND.REQUEST_ONE_RECORD, { currInning: 2 })).list,
+      Array.from({ length: 100 }, (_, i) => i + 3));
+    f.registry.removeTable(f.table.roomId, 7, game.id);
+    assert.deepEqual(f.table.hundredHistory, []);
+  });
 
 test("production holdem replay preserves own holes and masks folded opponent cards after original report persistence", async () => {
   const f = fixture(games.byRoomType.get(19), 19);
@@ -310,135 +325,4 @@ test("a native request for an older inning fetches its own ES range and preserve
   assert.equal(result.totalNum, 3);
   assert.equal(queries.length, 2);
   assert.equal(queries[1].inning, 1);
-});
-
-for (const game of games.list.filter((game) => game.kind === "hundred"))
-  test(
-    "older " +
-      game.id +
-      " production detail reaches ES beyond the latest 100 rows and keeps account/room scope",
-    async () => {
-      const f = fixture(game, game.roomTypes[0]),
-        queries = [],
-        cache = new Map(),
-        ttls = [];
-      const original = {
-        userId: 42,
-        agentId: 7,
-        currency: "CNY",
-        roomType: f.table.roomType,
-        roomId: f.table.roomId,
-        inning: 1,
-        detail: {
-          gameRoomId: f.table.roomId,
-          currInning: 1,
-          showdownPokers: { other: [1, 2], banker: [3, 4] },
-          showdownTypes: { other: 5, banker: 9 },
-          winAreaIds: [1],
-          betDetailTableMap: { 1: { betScore: 100, realScore: 100, score: 200, tax: 0, odds: 1 } },
-        },
-      };
-      const recent = Array.from({ length: 100 }, (_, i) => ({
-        ...original,
-        inning: 102 + i,
-        detail: { ...original.detail, currInning: 102 + i },
-      })).reverse();
-      f.runtime.gateway.getUserCenter = async (query) => {
-        queries.push(query);
-        await new Promise<any>((resolve: (value?: any) => void) => setImmediate(resolve));
-        return { records: structuredClone(query.inning === 1 ? [original] : recent) };
-      };
-      f.runtime.bus = {
-        getCache: async (key) => cache.get(key),
-        setCache: async (key, value, ttl) => {
-          cache.set(key, value);
-          ttls.push(ttl);
-        },
-      };
-      const detail = await Promise.all(
-        Array.from({ length: 20 }, () => queryHundredHistory(f.ctx, 1)),
-      );
-      assert.equal(queries.length, 2, "parallel reviews should share the latest and exact queries");
-      assert.ok(detail.every((row) => row && "currInning" in row && row.currInning === 1));
-      assert.ok(detail[0] && "betDetailTableMap" in detail[0]);
-      assert.deepEqual(detail[0].betDetailTableMap, original.detail.betDetailTableMap);
-      assert.equal(queries[1].inning, 1);
-      assert.equal(queries[1].roomType, f.table.roomType);
-      assert.equal(queries[1].roomId, f.table.roomId);
-      assert.equal(queries[1].userId, 42);
-      assert.equal(queries[1].agentId, 7);
-      assert.equal(queries[1].currency, "CNY");
-      assert.deepEqual(ttls, [180, 180]);
-      const list = await queryHundredHistory(f.ctx);
-      assert.equal(list.list.length, 100);
-      assert.equal(list.list[0], 102);
-      assert.equal(list.list.at(-1), 201);
-      await queryHundredHistory(f.ctx, 1);
-      assert.equal(queries.length, 2, "detail must reuse its own fixed-lifetime query cache");
-      await game.onMessage(fixtureGameContext(f.ctx), COMMON_SEND.REQUEST_ONE_RECORD, {
-        currInning: 1,
-      });
-      assert.equal(f.messages.at(-1).payload.currInning, 1);
-    },
-  );
-
-test("an empty cached latest page does not hide an original exact detail that ES can now return", async () => {
-  const f = fixture(games.byRoomType.get(58), 58),
-    queries = [],
-    cache = new Map();
-  const source = {
-    userId: 42,
-    agentId: 7,
-    currency: "CNY",
-    roomType: 58,
-    roomId: f.table.roomId,
-    inning: 8,
-    detail: { currInning: 8, gameRoomId: f.table.roomId, winAreaIds: [1], betDetailTableMap: {} },
-  };
-  f.runtime.gateway.getUserCenter = async (query) => {
-    queries.push(query);
-    return { records: query.inning === 8 ? [source] : [] };
-  };
-  f.runtime.bus = {
-    getCache: async (key) => cache.get(key),
-    setCache: async (key, value) => cache.set(key, value),
-  };
-  assert.deepEqual((await queryHundredHistory(f.ctx)).list, []);
-  const found = await queryHundredHistory(f.ctx, 8);
-  assert.ok(found && "currInning" in found);
-  assert.equal(found.currInning, 8);
-  assert.equal(queries.length, 2);
-  assert.equal(queries[1].inning, 8);
-});
-
-test("exact detail failures and unauthorized source rows never become a successful old-room review", async () => {
-  const f = fixture(games.byRoomType.get(53), 53);
-  let reads = 0;
-  f.runtime.gateway.getUserCenter = async (query) => {
-    reads++;
-    if (query.inning) throw Error("original detail source offline");
-    return { records: [] };
-  };
-  await assert.rejects(() => queryHundredHistory(f.ctx, 1), /source offline/);
-  assert.equal(reads, 2);
-  f.runtime.gateway.getUserCenter = async (query) => ({
-    records: query.inning
-      ? [
-          {
-            userId: 99,
-            agentId: 7,
-            currency: "CNY",
-            roomType: 53,
-            roomId: f.table.roomId,
-            inning: 1,
-            detail: { currInning: 1 },
-          },
-        ]
-      : [],
-  });
-  assert.equal(await queryHundredHistory(f.ctx, 1), null);
-  f.runtime.gateway.getUserCenter = () =>
-    assert.fail("invalid inning must be rejected before cache or RPC");
-  for (const inning of [-1, 0, 1.5, NaN, Infinity])
-    assert.equal(await queryHundredHistory(f.ctx, inning), null);
 });

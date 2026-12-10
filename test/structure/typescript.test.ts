@@ -77,20 +77,20 @@ import type {
   SgayPlayer,
   SgayHistoryAdapter,
 } from "../../game-server/src/games/sgay/types";
-import * as sgayDevelopmentHistory from "../../cache/game-server/sgay-history";
+import * as sgayDevelopmentHistory from "../../game-server/src/games/sgay/room-history";
 import type {
   NiuniuTable,
   NiuniuPlayer,
   NiuniuAutoRequest,
   NiuniuHistoryAdapter,
 } from "../../game-server/src/games/niuniu/types";
-import * as niuniuDevelopmentHistory from "../../cache/game-server/niuniu-history";
+import * as niuniuDevelopmentHistory from "../../game-server/src/games/niuniu/room-history";
 import type {
   ZjhTable,
   ZjhPlayer,
   ZjhHistoryAdapter,
 } from "../../game-server/src/games/zjh/types";
-import * as zjhDevelopmentHistory from "../../cache/zjh/history";
+import * as zjhDevelopmentHistory from "../../game-server/src/games/zjh/room-history";
 import { buildPots } from "../../game-server/src/games/holdem/pots";
 import type {
   SssTable,
@@ -98,7 +98,7 @@ import type {
   SssComparison,
   SssHistoryAdapter,
 } from "../../game-server/src/games/sss/types";
-import * as sssDevelopmentHistory from "../../cache/game-server/sss-history";
+import * as sssDevelopmentHistory from "../../game-server/src/games/sss/room-history";
 import type {
   BlackjackTable,
   BlackjackBetHand,
@@ -111,7 +111,7 @@ import type {
   BlackjackCreatedTable,
   BlackjackEntryRoomInfo,
 } from "../../game-server/src/games/blackjack/types";
-import * as blackjackDevelopmentHistory from "../../cache/game-server/blackjack-history";
+import * as blackjackDevelopmentHistory from "../../game-server/src/games/blackjack/room-history";
 import * as blackjackCasino from "../../game-server/src/games/blackjack/casino";
 import * as sharedWalletFacade from "../../game-server/src/wallet/index";
 import type {
@@ -218,7 +218,7 @@ import type {
   MahjongHistoryRow,
 } from "../../game-server/src/games/mahjong/types";
 import * as legacyMahjongEngine from "../../game-server/src/games/mahjong/engine";
-import * as developmentMahjongHistory from "../../cache/game-server/mahjong-history";
+import * as developmentMahjongHistory from "../../game-server/src/games/mahjong/room-history";
 import * as mahjongStrategy from "../../game-server/src/games/mahjong/robot";
 import { gameOf as typedCatalogGameOf } from "../../game-server/src/games/catalog";
 import type { GameCatalog, CatalogEntry } from "../../game-server/src/games/catalog-types";
@@ -279,7 +279,7 @@ import * as dragonTigerRules from "../../game-server/src/games/dragon-tiger/rule
 import * as dragonTigerPrices from "../../game-server/src/games/dragon-tiger/odds";
 import baccaratWrappedGame from "../../game-server/src/games/baccarat/index";
 import dragonTigerWrappedGame from "../../game-server/src/games/dragon-tiger/index";
-import * as developmentHundredHistory from "../../cache/game-server/hundred-history";
+import * as developmentHundredHistory from "../../game-server/src/core/hundred/room-history";
 import type {
   BairenTable,
   BairenRules,

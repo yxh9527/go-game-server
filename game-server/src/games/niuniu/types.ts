@@ -156,6 +156,7 @@ export interface NiuniuHistoryPayload {
   blind: string;
   totalNum: number;
   dataInfo: {
+    seeCardNo?: number;
     currentInningNum: number;
     firstGameList: NiuniuHistoryPlayer[];
     playMode?: number;

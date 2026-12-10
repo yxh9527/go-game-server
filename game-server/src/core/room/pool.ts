@@ -589,7 +589,7 @@ export function createRoomQuery({
           roomId <= 0 ||
           !Number.isSafeInteger(inningNum) ||
           inningNum <= 0 ||
-          roomType !== 19
+          (body.roomType != null && (!Number.isSafeInteger(roomType) || roomType <= 0))
         ) {
           respond({ code: 400, error: "无效房间或牌局编号" });
           return;
@@ -605,7 +605,7 @@ export function createRoomQuery({
             session.loginRole !== "hundred",
         );
         const table = viewer && runtime.registry.getTable(roomId, agentId, viewer.gameId);
-        if (!table || table.closing || Number(table.roomType) !== roomType) {
+        if (!table || table.closing || (body.roomType != null && Number(table.roomType) !== roomType)) {
           respond({ code: 403, error: "只能查看当前房间的牌局回顾" });
           return;
         }

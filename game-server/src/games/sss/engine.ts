@@ -10,7 +10,6 @@ import type {
   SssComparison,
   SssPlayerStats,
   SssSettlement,
-  SssHistoryAdapter,
   SssHistoryRequest,
   SssHistoryPayload,
 } from "./types";
@@ -18,7 +17,7 @@ import type { GameSend } from "../../core/game-types";
 import type { HandResult } from "./hand";
 import type { SssPair } from "./scoring";
 import { shuffle } from "../../core/cards/deck";
-import { env } from "../../../../shared/rpc/env";
+import * as history from "./room-history";
 import { PUSH } from "./messages";
 import * as handLogic from "./hand";
 import * as robot from "./robot";
@@ -26,9 +25,6 @@ import { pair } from "./scoring";
 import * as features from "../../core/room/features";
 import * as fair from "../../core/fair/fair-code";
 import { publicSeat } from "../../core/room/member";
-const history = env.isDev
-  ? ((await import("../../../../cache/game-server/sss-history")) as unknown as SssHistoryAdapter)
-  : null;
 const rules = (table: SssTable) => table.hand?.rules || table.roomRules;
 const owner = (table: SssTable, uid: number | undefined) =>
   table.hand?.players.find((p) => p.uid === Number(uid));
@@ -407,7 +403,7 @@ export function settle(io: SssIO, table: SssTable, now = Date.now()): boolean {
   hand.pot = results.reduce((sum, p) => sum + Math.max(0, p.score), 0);
   features.finishHandStats(table, results);
   fair.finishFairHand(table, results);
-  history?.record(table, hand, results);
+  history.record(table, hand, results);
   io.broadcast(PUSH.STATE, "COMPARE_HANDS");
   io.broadcast(PUSH.SETTLE, results);
   io.broadcast(PUSH.COMPARE, {
@@ -450,14 +446,5 @@ export function historyPayload(
   body: SssHistoryRequest,
   uid: number | undefined,
 ): SssHistoryPayload {
-  return (
-    history?.query(table, body, uid) || {
-      gameRoomId: table.roomId,
-      roomTypeName: "sss",
-      ante: table.ante,
-      blind: JSON.stringify({ ante: table.ante }),
-      totalNum: 0,
-      dataInfo: null,
-    }
-  );
+  return history.query(table, body, uid);
 }

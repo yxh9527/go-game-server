@@ -363,96 +363,16 @@ test("Baccarat VIP early deal never discards bets; repeated peek completion cann
   assert.equal(f.table.hundredRobots, undefined);
 });
 
-test("Baccarat production history reads unified settlement details with scoped three-minute query caching", async () => {
-  const f = fixture(),
-    cache = new Map(),
-    calls = [];
-  f.ctx.session = { ...f.ctx.session, agentId: 7, currency: "CNY" };
-  f.table.agentId = 7;
-  const payload = {
-    gameRoomId: f.table.roomId,
-    currInning: 5,
-    showdownPokers: { other: [1, 2], banker: [3, 4] },
-    showdownTypes: { other: 5, banker: 9 },
-    winAreaIds: [2, 9],
-    betDetailTableMap: {},
-  };
-  const row = {
-    userId: 71,
-    agentId: 7,
-    currency: "CNY",
-    roomType: 58,
-    roomId: f.table.roomId,
-    inning: 5,
-    detail: payload,
-  };
-  f.ctx.runtime = {
-    env: "prod",
-    rpc: {
-      gateway: {
-        getUserCenter: async (q) => {
-          calls.push(q);
-          return { records: [row, { ...row, userId: 72, inning: 6 }] };
-        },
-        getRecords: () => assert.fail("old financial ID query"),
-        getRecordDetail: () => assert.fail("old detail parser"),
-      },
-      bus: {
-        getCache: async (k) => cache.get(k),
-        setCache: async (k, v, ttl) => {
-          assert.equal(ttl, 180);
-          cache.set(k, v);
-        },
-      },
-    },
-  } as any;
-  assert.deepEqual((await history.list(f.ctx)).list, [5]);
-  assert.deepEqual(await history.detail(f.ctx, 5), payload);
-  assert.equal(await history.detail(f.ctx, 6), null);
-  assert.equal(await history.detail(f.ctx, -1), null);
-  assert.equal(calls.length, 2);
-  assert.equal(calls[1].inning, 6, "an omitted latest-page inning needs an exact original query");
-  assert.equal(calls[0].roomType, 58);
-  assert.equal(calls[0].userId, 71);
-  assert.equal(calls[0].agentId, 7);
-  assert.equal(
-    await history.detail({ ...f.ctx, session: { ...f.ctx.session, userId: 99 } }, 5),
-    null,
-  );
-});
-
-test("Baccarat concurrent reviews coalesce and cannot expose a different account payload", async () => {
+test("Baccarat production review reads the room snapshot and only the viewer's own detail", async () => {
   const f = fixture();
-  f.ctx.session = { ...f.ctx.session, agentId: 7, currency: "CNY" };
-  f.table.agentId = 7;
-  let reads = 0;
-  f.ctx.runtime = {
-    env: "prod",
-    rpc: {
-      gateway: {
-        getUserCenter: async () => {
-          reads++;
-          await new Promise<any>((r: (value?: any) => void) => setTimeout(r, 5));
-          return {
-            records: [
-              {
-                userId: 72,
-                agentId: 7,
-                currency: "CNY",
-                roomType: 58,
-                roomId: f.table.roomId,
-                inning: 9,
-                detail: { currInning: 9 },
-              },
-            ],
-          };
-        },
-      },
-      bus: { getCache: async () => null, setCache: async () => {} },
-    },
-  } as any;
-  const result = await Promise.all(Array.from({ length: 20 }, () => history.detail(f.ctx, 9)));
-  assert.equal(reads, 2, "latest and exact lookups each coalesce across concurrent requests");
-  assert.ok(result.every((r) => r === null));
-  assert.equal((f.ctx.runtime as any).historyQueries.pending.size, 0);
+  f.ctx.runtime.env = "prod";
+  f.ctx.runtime.gateway = { getUserCenter: () => assert.fail("unexpected player-center query") };
+  f.table.inning = 5;
+  history.record(f.table, { areas: [2], settlements: new Map(), showdownPokers: { other: [1], banker: [3] } }, new Map([[71, f.session]]), { env: "prod" });
+  assert.deepEqual((await history.list(f.ctx)).list, [5]);
+  assert.deepEqual((await history.detail(f.ctx, 5)).winAreaIds, [2]);
+  assert.equal(await history.detail(f.ctx, 6), null);
+  const other = { ...f.ctx, session: { ...f.session, userId: 72 } };
+  assert.deepEqual((await history.list(other)).list, []);
+  assert.equal(await history.detail(other, 5), null);
 });

@@ -5,13 +5,12 @@ import type {
   SgayIO,
   SgayShowRequest,
   SgayHistoryRequest,
-  SgayHistoryAdapter,
   SgayHistoryPayload,
   SgayHistoryDetail,
 } from "./types";
 import type { GameSend } from "../../core/game-types";
 import { shuffle } from "../../core/cards/deck";
-import { env } from "../../../../shared/rpc/env";
+import * as history from "./room-history";
 import { validWager, beforeWagerDeadline } from "../../core/wager";
 import { PUSH as MSG } from "./messages";
 import { evaluate, cardTypeInfo } from "./hand";
@@ -20,9 +19,6 @@ import * as robot from "./robot";
 import * as features from "../../core/room/features";
 import * as fair from "../../core/fair/fair-code";
 import { publicSeat, userInfoOf } from "../../core/room/member";
-const history = env.isDev
-  ? ((await import("../../../../cache/game-server/sgay-history")) as unknown as SgayHistoryAdapter)
-  : null;
 const rules = (table: SgayTable) => table.hand?.rules || table.roomRules;
 const players = (table: SgayTable) => table.hand?.players || [];
 const owner = (table: SgayTable, uid: number | undefined) =>
@@ -356,7 +352,7 @@ export function settle(io: SgayIO, table: SgayTable, now = Date.now()): boolean 
   io.broadcast(MSG.SETTLE, results);
   features.finishHandStats(table, results);
   fair.finishFairHand(table, results);
-  history?.record(table, h, results);
+  history.record(table, h, results);
   table.hand = null;
   table.phase = "starting";
   table.startAt = now + r.settleTimeMs;
@@ -414,19 +410,10 @@ export function historyPayload(
   body: SgayHistoryRequest,
   uid: number | undefined,
 ): SgayHistoryPayload {
-  return (
-    history?.query(table, body, uid) || {
-      gameRoomId: table.roomId,
-      roomTypeName: "sgya",
-      blind: JSON.stringify({ ante: table.ante }),
-      totalNum: 0,
-      playBackList: [],
-      isOfflineData: false,
-    }
-  );
+  return history.query(table, body, uid);
 }
 export const historyDetail = (
   table: SgayTable,
   inning: number,
   uid: number | undefined,
-): SgayHistoryDetail | null => history?.historyDetail(table, inning, uid) || null;
+): SgayHistoryDetail | null => history.historyDetail(table, inning, uid);

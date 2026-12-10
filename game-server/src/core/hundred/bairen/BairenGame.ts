@@ -3,7 +3,6 @@ import type {
   RoomState,
   PlayerSession,
   RoomConfig,
-  NativeHistoryContext,
 } from "../../../../../shared/types";
 import type { HundredBet } from "../types";
 import type {
@@ -21,7 +20,6 @@ import type {
 import { HundredGame } from "../HundredGame";
 import { SEND, PUSH } from "../../../messages";
 import { configuredHundredRooms } from "../subscriptions";
-import { queryHundredHistory } from "../../history/game-history";
 import { boundRoomGame } from "../../../game-release";
 
 export class BairenGame<
@@ -122,7 +120,7 @@ export class BairenGame<
   onMessage(rawCtx: GameContext, id: number, request: unknown = {}) {
     const ctx = rawCtx as unknown as BairenContext;
     const body = request as BairenRequest;
-    const { runtime, table, session } = ctx;
+    const { table, session } = ctx;
     if (id === SEND.GR_GET_ALL_ROOMS_REQ) {
       ctx.send(
         PUSH.GR_GET_ALL_ROOMS_RES,
@@ -134,24 +132,6 @@ export class BairenGame<
       return true;
     }
     if (id === SEND.REQUEST_100_RECORD || id === SEND.REQUEST_ONE_RECORD) {
-      if (runtime!.env === "prod")
-        return (async () => {
-          if (id === SEND.REQUEST_ONE_RECORD) {
-            const detail = await queryHundredHistory(
-              ctx as unknown as NativeHistoryContext,
-              Number(body.currInning),
-            );
-            if (detail) {
-              ctx.send(PUSH.RETURN_ONE_RECORD, detail);
-              return true;
-            }
-          }
-          ctx.send(
-            PUSH.RETURN_100_RECORD,
-            await queryHundredHistory(ctx as unknown as NativeHistoryContext),
-          );
-          return true;
-        })();
       if (id === SEND.REQUEST_ONE_RECORD) {
         const detail = this.engine.historyDetail(table, session.userId, Number(body.currInning));
         if (detail) {

@@ -120,11 +120,6 @@ export class SgayGame extends SeatGame<SgayTable> {
       return true;
     }
     if (id === SEND.HISTORY) {
-      if (ctx.runtime?.env === "prod")
-        return this.nativeHistory.query(ctx, body).then((data) => {
-          ctx.send(PUSH.HISTORY, data);
-          return true;
-        });
       ctx.send(PUSH.HISTORY, engine.historyPayload(ctx.table, body, ctx.session.userId));
       return true;
     }

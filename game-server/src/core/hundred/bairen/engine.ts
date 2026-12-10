@@ -1,7 +1,6 @@
 import type { RoomState, PlayerSession } from "../../../../../shared/types";
 import type {
   HundredBet,
-  DevelopmentHundredHistoryExports,
   HundredHistoryTable,
 } from "../types";
 import type {
@@ -20,7 +19,7 @@ import type {
   BairenSettlement,
 } from "./types";
 import type { AuthorityTable, FinanceSettlementInput } from "../../../wallet/types";
-import { env } from "../../../../../shared/rpc/env";
+import * as history from "../room-history";
 import { credit, debit, walletOf, walletSucceeded, walletRejected } from "../../../wallet/index";
 import { scoreAmount, validWager, checkedTotal, beforeWagerDeadline } from "../../wager";
 import { openWagerWindow, predatesWagerWindow } from "../wager-window";
@@ -28,10 +27,6 @@ import { PUSH } from "../../../messages";
 import { hundredWalletContext } from "../../robot/robot";
 import { canAddHundredBettor } from "../../../../../shared/cash-limits";
 import { wagerFinance, creditFinance, financeRound, usesLottery } from "../finance";
-
-const history = env.isDev
-  ? ((await import("../../../../../cache/game-server/hundred-history")) as unknown as DevelopmentHundredHistoryExports)
-  : null;
 
 export const PHASE = Object.freeze({
   IDLE: 0,
@@ -46,16 +41,11 @@ const defaultPhases = PHASE;
 export function createBairenEngine(adapter: BairenAdapter) {
   const PHASE: BairenPhases = adapter.phases || defaultPhases;
   function historyList(table: RoomState, uid: number | undefined) {
-    return (
-      history?.list(table as unknown as HundredHistoryTable, uid) || {
-        gameRoomId: table.roomId,
-        list: [] as number[],
-      }
-    );
+    return history.list(table as unknown as HundredHistoryTable, uid);
   }
 
   function historyDetail(table: RoomState, uid: number | undefined, inning: number) {
-    return history?.detail(table as unknown as HundredHistoryTable, uid, inning) || null;
+    return history.detail(table as unknown as HundredHistoryTable, uid, inning);
   }
 
   const { areaIds, createHand, visibleCards, resultCards, roadSnapshot, outcome } = adapter;
@@ -572,7 +562,7 @@ export function createBairenEngine(adapter: BairenAdapter) {
       const viewers = new Map<number, BairenSession>();
       io.forEachPlayer?.((session: BairenSession) => viewers.set(Number(session.userId), session));
       for (const [uid, session] of table.playerSessions) viewers.set(Number(uid), session);
-      history?.record(
+      history.record(
         table,
         {
           showdownPokers: cards,

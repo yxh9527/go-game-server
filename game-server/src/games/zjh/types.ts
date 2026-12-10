@@ -194,6 +194,8 @@ export interface ZjhHistoryRow {
   players: ZjhArchivedPlayer[];
 }
 export interface ZjhHistoryRequest {
+  gameRoomId?: unknown;
+  inningNum?: unknown;
   roomId?: unknown;
   beginNum?: unknown;
   endNum?: unknown;

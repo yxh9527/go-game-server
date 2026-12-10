@@ -1,4 +1,4 @@
-import { userInfoOf } from "../../game-server/src/core/room/member";
+import { userInfoOf } from "../../core/room/member";
 import type {
   SgayTable,
   SgayHand,
@@ -7,7 +7,7 @@ import type {
   SgayHistoryRequest,
   SgayHistoryPayload,
   SgayHistoryDetail,
-} from "../../game-server/src/games/sgay/types";
+} from "./types";
 
 export function record(table: SgayTable, hand: SgayHand, results: readonly SgaySettlement[]): void {
   table.history ||= [];

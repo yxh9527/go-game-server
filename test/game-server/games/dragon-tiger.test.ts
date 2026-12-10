@@ -453,56 +453,18 @@ test("Dragon Tiger leaving retains unsettled bettors and history previous/next i
   assert.equal(await history.detail({ ...f.ctx, session: { userId: 999 } }, 1), null);
 });
 
-test("Dragon Tiger production review shares original settlement queries and scopes type59 account records", async () => {
-  const f = fixture(),
-    cache = new Map(),
-    calls = [];
-  f.ctx.session = { ...f.ctx.session, agentId: 7, currency: "CNY" };
-  f.table.agentId = 7;
-  const payload = {
-    gameRoomId: f.table.roomId,
-    currInning: 5,
-    showdownPokers: { dragon: [0], tiger: [12] },
-    showdownTypes: { dragon: 1, tiger: 13 },
-    winAreaIds: [2, 4, 6],
-    betDetailTableMap: {},
-  };
-  const row = {
-    userId: 71,
-    agentId: 7,
-    currency: "CNY",
-    roomType: 59,
-    roomId: f.table.roomId,
-    inning: 5,
-    detail: payload,
-  };
-  f.ctx.runtime = {
-    env: "prod",
-    rpc: {
-      gateway: {
-        getUserCenter: async (q) => {
-          calls.push(q);
-          return { records: [row] };
-        },
-      },
-      bus: {
-        getCache: async (k) => cache.get(k),
-        setCache: async (k, v, ttl) => {
-          assert.equal(ttl, 180);
-          cache.set(k, v);
-        },
-      },
-    },
-  } as any;
+test("Dragon Tiger production review reads the room snapshot and only the viewer's own detail", async () => {
+  const f = fixture();
+  f.ctx.runtime.env = "prod";
+  f.ctx.runtime.gateway = { getUserCenter: () => assert.fail("unexpected player-center query") };
+  f.table.inning = 5;
+  history.record(f.table, { areas: [2], settlements: new Map(), showdownPokers: { other: [1], banker: [3] } }, new Map([[71, f.session]]), { env: "prod" });
   assert.deepEqual((await history.list(f.ctx)).list, [5]);
-  const details = await Promise.all(Array.from({ length: 20 }, () => history.detail(f.ctx, 5)));
-  assert.ok(details.every((d) => d.currInning === 5));
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].roomType, 59);
-  assert.equal(
-    await history.detail({ ...f.ctx, session: { ...f.ctx.session, userId: 72 } }, 5),
-    null,
-  );
+  assert.deepEqual((await history.detail(f.ctx, 5)).winAreaIds, [2]);
+  assert.equal(await history.detail(f.ctx, 6), null);
+  const other = { ...f.ctx, session: { ...f.session, userId: 72 } };
+  assert.deepEqual((await history.list(other)).list, []);
+  assert.equal(await history.detail(other, 5), null);
 });
 test("Dragon Tiger public robot bets and payouts use independent bankrolls without inspecting hidden cards", async () => {
   const f = fixture();

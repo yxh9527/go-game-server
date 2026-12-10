@@ -8,14 +8,13 @@ import type {
   ZjhActionRequest,
   ZjhShowRequest,
   ZjhSettlement,
-  ZjhHistoryAdapter,
   ZjhHistoryRequest,
   ZjhHistoryPayload,
   ZjhHistoryDetail,
 } from "./types";
 import type { GameSend } from "../../core/game-types";
 import { makeDeck, shuffle } from "../../core/cards/deck";
-import { env } from "../../../../shared/rpc/env";
+import * as history from "./room-history";
 
 import { scoreAmount, validWager, beforeWagerDeadline } from "../../core/wager";
 import gameConfig, { roomRules } from "./config";
@@ -28,9 +27,6 @@ import * as features from "../../core/room/features";
 import * as fair from "../../core/fair/fair-code";
 import * as lifecycle from "../../core/room/lifecycle";
 import { awardPots } from "../holdem/pots";
-const history = env.isDev
-  ? ((await import("../../../../cache/zjh/history")) as unknown as ZjhHistoryAdapter)
-  : null;
 export const { botChoose } = robot;
 const hidden = () => [-1, -1, -1];
 
@@ -593,7 +589,7 @@ function settle(io: ZjhIO, table: ZjhTable): void {
   });
   features.finishHandStats(table, results);
   fair.finishFairHand(table, results);
-  if (io.env !== "prod") history?.recordHand(table, hand, results, zjhConf(table));
+  history.recordHand(table, hand, results, zjhConf(table));
   io.broadcast(MSG.INNING_RESULT, results);
   features.pushRanking({ table, io });
   table.hand = null;
@@ -713,21 +709,10 @@ export function historyPayload(
   request: ZjhHistoryRequest = {},
   uid: number | undefined,
 ): ZjhHistoryPayload {
-  return (
-    history?.historyPayload(table, request, uid) || {
-      gameRoomId: table.roomId,
-      roomTypeName: "ctjh",
-      blind: JSON.stringify({ ante: table.ante }),
-      totalNum: 0,
-      beginNum: 0,
-      endNum: 0,
-      playBackList: [],
-      isOfflineData: false,
-    }
-  );
+  return history.historyPayload(table, request, uid);
 }
 export const historyDetail = (
   table: ZjhTable,
   inning: number,
   uid: number | undefined,
-): ZjhHistoryDetail | null => history?.historyDetail(table, inning, uid) || null;
+): ZjhHistoryDetail | null => history.historyDetail(table, inning, uid);

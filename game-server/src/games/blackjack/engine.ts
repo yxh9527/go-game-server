@@ -16,13 +16,12 @@ import type {
   BlackjackBetError,
   BlackjackBankerResult,
   BlackjackSettlement,
-  BlackjackHistoryAdapter,
   BlackjackHistoryRequest,
   BlackjackHistoryPayload,
 } from "./types";
 import type { GameSend } from "../../core/game-types";
 import { shuffle } from "../../core/cards/deck";
-import { env } from "../../../../shared/rpc/env";
+import * as history from "./room-history";
 import { beforeWagerDeadline } from "../../core/wager";
 import { SEND, PUSH, STATE, ACTION } from "./messages";
 import * as cards from "./hand";
@@ -31,9 +30,6 @@ import * as casino from "./casino";
 import * as banker from "./banker";
 import * as features from "../../core/room/features";
 import * as fair from "../../core/fair/fair-code";
-const history = env.isDev
-  ? ((await import("../../../../cache/game-server/blackjack-history")) as unknown as BlackjackHistoryAdapter)
-  : null;
 export const gameState = (table: BlackjackTable): BlackjackState => table.hand?.state || STATE.NONE;
 const player = (table: BlackjackTable, uid: number | undefined) =>
   table.hand?.players.find((p) => p.uid === Number(uid));
@@ -627,7 +623,7 @@ export function settle(io: BlackjackIO, table: BlackjackTable, now = Date.now())
   if (bankerResults.length) h.statsPlayers!.push(...bankerResults);
   features.finishHandStats(table, [...results, ...bankerResults]);
   fair.finishFairHand(table, results);
-  history?.record(table, h, results);
+  history.record(table, h, results);
   // State 8 starts the original chip-collection/award animation; keep it alive
   // through the configured interval before resetting any seat or card model.
   broadcast(io, table);
@@ -736,18 +732,5 @@ export function historyPayload(
   body: BlackjackHistoryRequest,
   uid: number | undefined,
 ): BlackjackHistoryPayload {
-  return (
-    history?.query(table, body, uid) || {
-      currentInning: 0,
-      total: 0,
-      gameBackInfo: {
-        gameRoomId: table.roomId,
-        gameId: table.roomId,
-        roomTypeName: "bj21",
-        ante: table.ante,
-        playMode: table.playMode || 0,
-        inningInfo: [[]],
-      },
-    }
-  );
+  return history.query(table, body, uid);
 }

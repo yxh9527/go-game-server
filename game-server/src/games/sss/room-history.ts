@@ -1,11 +1,11 @@
-import { userInfoOf } from "../../game-server/src/core/room/member";
+import { userInfoOf } from "../../core/room/member";
 import type {
   SssTable,
   SssHand,
   SssSettlement,
   SssHistoryRequest,
   SssHistoryPayload,
-} from "../../game-server/src/games/sss/types";
+} from "./types";
 
 export function record(table: SssTable, hand: SssHand, results: readonly SssSettlement[]): void {
   table.history ||= [];
@@ -31,7 +31,7 @@ export function query(
 ): SssHistoryPayload {
   const room = Number(body.roomId ?? body.gameRoomId ?? table.roomId);
   const records = (table.history || []).filter(
-    (r) => r.viewers.includes(Number(uid)) && room === table.roomId,
+    (r) => Date.now() - r.createdAt < 8 * 3600000 && r.viewers.includes(Number(uid)) && room === table.roomId,
   );
   const begin = Number(body.beginNum),
     inning = body.inningNum !== undefined ? Number(body.inningNum) : begin >= 0 ? begin + 1 : 0;

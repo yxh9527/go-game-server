@@ -298,9 +298,9 @@ export async function createHttpHandlers(
         const roomId = Number(params.gameRoomId || params.roomId),
           inningNum = Number(params.inningNum),
           roomTypeProvided = params.roomType != null && params.roomType !== "";
-        let roomHistoryFound = false;
+        let roomHistoryRead = false;
         if (
-          (roomType === 19 || (!roomTypeProvided && roomId > 0)) &&
+          (!roomTypeProvided || [19, 25, 26, 28, 30, 32].includes(roomType)) &&
           Number.isSafeInteger(roomId) &&
           roomId > 0 &&
           Number.isSafeInteger(inningNum) &&
@@ -311,15 +311,15 @@ export async function createHttpHandlers(
               runtime,
               { userId, token },
               "room-history-detail",
-              { roomId, roomType: 19, inningNum },
+              { roomId, ...(roomTypeProvided ? { roomType } : {}), inningNum },
             );
-            roomHistoryFound = Boolean(data);
+            roomHistoryRead = true;
           } catch (error) {
             const code = Number((error as HallHttpError).code || (error as HallHttpError).status);
-            if (roomTypeProvided || ![403, 404, 409].includes(code)) throw error;
+            if (roomType === 19 || ![403, 404, 409].includes(code)) throw error;
           }
         }
-        if (roomType === 19 && !roomHistoryFound) {
+        if (roomType === 19 && !roomHistoryRead) {
           if (
             !Number.isSafeInteger(roomId) ||
             roomId <= 0 ||
@@ -329,7 +329,7 @@ export async function createHttpHandlers(
             throw Object.assign(new Error("无效房间或牌局编号"), { status: 400 });
           throw Object.assign(new Error("没有找到当前房间的牌局回顾"), { status: 404 });
         }
-        if (!roomHistoryFound) {
+        if (!roomHistoryRead) {
           const profile = await gateway!.getLoginData!(userId);
           const { queryGameHistoryDetail } = await import("../../shared/game-history-detail");
           data = await queryGameHistoryDetail(
@@ -351,7 +351,7 @@ export async function createHttpHandlers(
           );
       } catch (error) {
         res.set("Cache-Control", "no-store").json({
-          msgCode: (error as HallHttpError).status || 503,
+          msgCode: (error as HallHttpError).status || (error as HallHttpError).code || 503,
           errMsg: (error as HallHttpError).message,
           data: null,
         });

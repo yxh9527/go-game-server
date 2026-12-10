@@ -9,7 +9,7 @@ import type {
 } from "../../../game-server/src/core/hundred/types";
 import * as hundredCardHistoryModule from "../../../game-server/src/core/hundred/card-shoe/history";
 import * as historyModule from "../../../game-server/src/games/baccarat/history";
-import * as hundredHistoryModule from "../../../cache/game-server/hundred-history";
+import * as hundredHistoryModule from "../../../game-server/src/core/hundred/room-history";
 
 
 test("typed hundred history retains original time, own bets and banker detail without rereading live results", async (t) => {
@@ -85,8 +85,8 @@ test("typed hundred history retains original time, own bets and banker detail wi
     now = createdAt + 8 * 3600000 - 1;
     assert.ok(await next.detail(ctx, 1));
     now++;
-    assert.equal(await next.detail(ctx, 1), null);
-    assert.equal(table.hundredHistory!.length, 0);
+    assert.ok(await next.detail(ctx, 1));
+    assert.equal(table.hundredHistory!.length, 1);
   }
 });
 
@@ -103,7 +103,7 @@ test("typed development hundred history bounds records and retains numeric fallb
   const settlements = new Map([[42, { areaWinningScores: { 1: 95 } }]]),
     viewers = new Map([[42, {}]]);
   {
-    const old = (hundredHistoryModule) as typeof import("../../../cache/game-server/hundred-history");
+    const old = (hundredHistoryModule) as typeof import("../../../game-server/src/core/hundred/room-history");
     old.record(table, { winAreaIds: [1] }, viewers, settlements);
     const first = old.detail(table, 42, 1)!;
     assert.equal(first.betDetailTableMap[1].score, 295);
@@ -128,12 +128,12 @@ test("typed development hundred history bounds records and retains numeric fallb
   }
 });
 
-test("typed shared history does not create room-local records in production calls", async () => {
+test("typed shared history records a settled production hand for its room", async () => {
   const game = new BaccaratGame(),
     table = game.createTable(700000, 58, {});
   {
     const history = (hundredCardHistoryModule) as typeof import("../../../game-server/src/core/hundred/card-shoe/history");
     history.record(table, { areas: [1], settlements: new Map() }, new Map(), { env: "prod" });
-    assert.equal(Object.hasOwn(table, "hundredHistory"), false);
+    assert.equal((table as HundredHistoryTable).hundredHistory?.length, 1);
   }
 });

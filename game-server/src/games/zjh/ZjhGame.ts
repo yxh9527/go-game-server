@@ -128,18 +128,9 @@ export class ZjhGame extends SeatGame<ZjhTable> {
       return true;
     }
     if (msgid === ZJH_SEND.GAME_BACK) {
-      if (ctx.runtime?.env === "prod")
-        return this.nativeHistory.query(ctx, payload || {}).then((data) => {
-          ctx.send(3746, data);
-          return true;
-        });
       ctx.send(
         3746,
-        engine.historyPayload(
-          ctx.runtime?.env === "dev" ? ctx.table : { ...ctx.table, history: [] },
-          payload || {},
-          ctx.session.userId,
-        ),
+        engine.historyPayload(ctx.table, payload || {}, ctx.session.userId),
       );
       return true;
     }

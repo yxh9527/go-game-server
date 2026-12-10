@@ -20,7 +20,7 @@ import type { HuContext, HuResult } from "./hand";
 import type { MahjongClaim } from "./scoring";
 import type { GameSend } from "../../core/game-types";
 import { randomInt } from "node:crypto";
-import { env } from "../../../../shared/rpc/env";
+import * as history from "./room-history";
 import * as tiles from "./tiles";
 import { evaluate, smallHu } from "./hand";
 import { OP, PROTOCOL } from "./messages";
@@ -28,9 +28,6 @@ import { transfer } from "./scoring";
 import * as robot from "./robot";
 import * as features from "../../core/room/features";
 import * as fair from "../../core/fair/fair-code";
-const history = env.isDev
-  ? ((await import("../../../../cache/game-server/mahjong-history")) as unknown as MahjongHistoryExports)
-  : null;
 const rule = (table: MahjongTable) => table.hand?.rules || table.roomRules;
 const proto = (table: MahjongTable) => PROTOCOL[rule(table).family];
 const player = (table: MahjongTable, uid: unknown) =>
@@ -1590,7 +1587,7 @@ export function settle(io: MahjongIO, table: MahjongTable, now = Date.now()) {
   table.taxCollected = (table.taxCollected || 0) + results.reduce((n, p) => n + p.take, 0);
   features.finishHandStats(table, results, payload);
   fair.finishFairHand(table, results);
-  history?.record(table, h, payload);
+  history.record(table, h, payload);
   features.pushRanking({ table, io });
   table.lastMahjongResult = payload;
   table.dealerPos = h.lastWinUid
@@ -1691,17 +1688,10 @@ export function historyPayload(
   body: import("./types").MahjongHistoryRequest,
   uid: number | undefined,
 ) {
-  return (
-    history?.query(table, body, uid) || {
-      gameRoomId: table.roomId,
-      totalNum: 0,
-      playBackList: [],
-      isOfflineData: false,
-    }
-  );
+  return history.query(table, body, uid);
 }
 export const historyDetail = (...args: Parameters<MahjongHistoryExports["historyDetail"]>) =>
-  history?.historyDetail(...args) || null;
+  history.historyDetail(...args);
 export function recorder(table: MahjongTable, uid: number | string | undefined) {
   const p = player(table, uid)!,
     r = rule(table),

@@ -113,11 +113,6 @@ export class MahjongGame extends SeatGame<MahjongTable> {
       return true;
     }
     if (id === msg.history) {
-      if (ctx.runtime?.env === "prod")
-        return this.nativeHistory.query(ctx, body).then((data) => {
-          ctx.send(msg.historyPush, data);
-          return true;
-        });
       ctx.send(msg.historyPush, engine.historyPayload(ctx.table, body, ctx.session.userId));
       return true;
     }

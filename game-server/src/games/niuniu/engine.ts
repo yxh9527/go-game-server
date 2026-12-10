@@ -6,12 +6,11 @@ import type {
   NiuniuInfo,
   NiuniuSettlement,
   NiuniuHistoryRequest,
-  NiuniuHistoryAdapter,
   NiuniuHistoryPayload,
 } from "./types";
 import type { GameSend } from "../../core/game-types";
 import { shuffle } from "../../core/cards/deck";
-import { env } from "../../../../shared/rpc/env";
+import * as history from "./room-history";
 import { beforeWagerDeadline } from "../../core/wager";
 import { PUSH as MSG } from "./messages";
 import { PUSH } from "../../messages";
@@ -20,9 +19,6 @@ import * as robot from "./robot";
 import * as features from "../../core/room/features";
 import * as fair from "../../core/fair/fair-code";
 import { userInfoOf, publicSeat } from "../../core/room/member";
-const history = env.isDev
-  ? ((await import("../../../../cache/game-server/niuniu-history")) as unknown as NiuniuHistoryAdapter)
-  : null;
 
 const rules = (table: NiuniuTable) => table.hand?.rules || table.roomRules;
 
@@ -457,7 +453,7 @@ export function settle(io: NiuniuIO, table: NiuniuTable, now = Date.now()): void
   io.broadcast(MSG.SETTLE, results);
   features.finishHandStats(table, results);
   fair.finishFairHand(table, results);
-  history?.record(table, hand, results);
+  history.record(table, hand, results);
   for (const p of hand.players) {
     const auto = p.member.niuniuAuto;
     if (!auto?.status) continue;
@@ -556,14 +552,5 @@ export function historyPayload(
   body: NiuniuHistoryRequest,
   uid: number | undefined,
 ): NiuniuHistoryPayload {
-  return (
-    history?.query(table, body, uid) || {
-      gameRoomId: table.roomId,
-      roomTypeName: "qznn",
-      ante: table.ante,
-      blind: JSON.stringify({ ante: table.ante }),
-      totalNum: 0,
-      dataInfo: { currentInningNum: Number(body.inningNum) || 0, firstGameList: [] },
-    }
-  );
+  return history.query(table, body, uid);
 }

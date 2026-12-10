@@ -1,4 +1,4 @@
-import { userInfoOf } from "../../game-server/src/core/room/member";
+import { userInfoOf } from "../../core/room/member";
 import type {
   NiuniuTable,
   NiuniuHand,
@@ -6,7 +6,7 @@ import type {
   NiuniuHistoryPlayer,
   NiuniuHistoryRequest,
   NiuniuHistoryPayload,
-} from "../../game-server/src/games/niuniu/types";
+} from "./types";
 
 export function record(
   table: NiuniuTable,
@@ -48,7 +48,7 @@ export function query(
 ): NiuniuHistoryPayload {
   const room = Number(body.roomId ?? body.gameRoomId ?? table.roomId);
   const records = (table.history || []).filter(
-    (r) => r.viewers.includes(Number(uid)) && room === table.roomId,
+    (r) => Date.now() - r.createdAt < 8 * 3600000 && r.viewers.includes(Number(uid)) && room === table.roomId,
   );
   const page = Number(body.beginNum);
   const inning = body.inningNum !== undefined ? Number(body.inningNum) : page >= 0 ? page + 1 : 0;
@@ -74,6 +74,7 @@ export function query(
     blind: JSON.stringify({ ante: table.ante, seeCardNo: table.roomRules.seeCardNo }),
     totalNum: records.at(-1)?.inning || 0,
     dataInfo: {
+      seeCardNo: row?.seeCardNo ?? table.roomRules.seeCardNo,
       currentInningNum: row?.inning || inning || 0,
       firstGameList: players,
       playMode: table.playMode,
