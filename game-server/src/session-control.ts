@@ -33,6 +33,7 @@ import type { RoomState, SessionClaimResult, SessionFlag, GameRuntime } from "..
 import { createHash, randomUUID } from "node:crypto";
 import { seatFundingOf } from "./core/seat/funding-policy";
 import { currentWagerWindow, markReceivedWager } from "./core/hundred/wager-window";
+import { rememberSessionAuthToken } from "./core/session-renewal";
 
 export function createSessionControl(
   rawRuntime: GameRuntime,
@@ -735,6 +736,8 @@ export function createRoomLogin({
           }
           session.authenticated = true;
           if (!(await sessions.accept(ws, session, order, body))) return;
+          rememberSessionAuthToken(session, body.userToken || body.token);
+          void runtime.sessionRenewal?.tick();
         } catch (err) {
           runtime.log.error("login wallet query failed", (err as { message?: unknown }).message);
           send(ws, PUSH.ROOM_LOGIN, {

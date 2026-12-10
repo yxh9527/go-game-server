@@ -9,6 +9,7 @@ import { createRegistry, findConfig } from "./registry";
 import { createRpcWallet } from "./wallet/rpcWallet";
 import { listenGameWebSockets } from "./websocket-server";
 import { runResidentTick } from "../../shared/resident-tick";
+import { createSessionRenewal } from "./core/session-renewal";
 import { validateProductionFinance } from "../../shared/finance-policy";
 import {
   acquireGameServerLease,
@@ -71,6 +72,8 @@ async function main() {
     gateway: rpc.gateway,
     env: env.isDev ? "dev" : "prod",
   };
+  const sessionRenewal = createSessionRenewal(runtime);
+  runtime.sessionRenewal = sessionRenewal;
   function metrics() {
     return {
       ready: handlerReady,
@@ -184,6 +187,11 @@ async function main() {
         }),
     );
   }, 1000);
+  const sessionRenewalTimer = setInterval(() => {
+    if (lease && !lease.isValid()) return;
+    void sessionRenewal.tick();
+  }, 60_000);
+  sessionRenewalTimer.unref();
 
   const port = config.server_port || 11041;
   server.listen(port, host);
@@ -200,6 +208,7 @@ async function main() {
     if (!handlerReady) return;
     handlerReady = false;
     clearInterval(tickTimer);
+    clearInterval(sessionRenewalTimer);
     sockets.close();
     server.close();
     // Drain while we still own the lease, not after another process can acquire it.

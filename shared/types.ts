@@ -2223,6 +2223,7 @@ export interface BusRedisSet {
 }
 export interface SessionRedis {
   eval?(script: string, keyCount: number, ...args: (string | number)[]): Promise<unknown>;
+  expire?(key: string, seconds: number): Promise<number>;
   set?: BusRedisSet;
   incr?(key: string): Promise<unknown>;
   publish?(channel: string, message: string): unknown;

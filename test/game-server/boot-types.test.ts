@@ -119,6 +119,7 @@ async function boot(
     createRegistry,
     findConfig,
     runResidentTick,
+    createSessionRenewal: () => ({ tick: async () => {} }),
     validateProductionFinance,
     gameServerSlot: () => ({ id: "test-node" }),
     acquireGameServerLease: async () => lease,

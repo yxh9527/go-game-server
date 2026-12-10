@@ -14,6 +14,7 @@ import { findConfig } from "../../game-server/src/registry";
 import { PUSH } from "../../game-server/src/messages";
 import * as routing from "../../shared/game-server-routing";
 import * as sessionControlModule from "../../game-server/src/session-control";
+import { sessionAuthToken } from "../../game-server/src/core/session-renewal";
 
 function deferred() {
   let resolve!: () => void;
@@ -48,6 +49,12 @@ function fixture() {
         session.wallet = 1000;
       },
       deliver: (work) => work(),
+    },
+    sessionRenewal: {
+      tick() {
+        events.push({ name: "session-renewal" });
+        return Promise.resolve();
+      },
     },
     registry: {
       sessions: peers,
@@ -124,6 +131,7 @@ test("login contracts retain unknown request fields and project original profile
   assert.equal(session.name, "123");
   assert.equal(session.icon, 0);
   assert.equal(session.currency, "USD");
+  assert.equal(session[sessionAuthToken], "SESSION@credential");
   assert.equal(session.wallet, 1000);
   assert.equal(session.roomType, 19);
   assert.equal(session.authenticated, true);
@@ -133,6 +141,7 @@ test("login contracts retain unknown request fields and project original profile
   assert.match(session.loginId, /^[0-9a-f-]{36}$/);
   assert.equal(lastReply(f)!.opType, 0);
   assert.equal(lastReply(f)!.openHundredGame, true);
+  assert.equal(f.events.filter((event) => event.name === "session-renewal").length, 1);
   const reads = f.events.length,
     frames = f.frames.length;
   assert.equal(f.login.login(socket, { ...request, userId: 99 }, session), undefined);

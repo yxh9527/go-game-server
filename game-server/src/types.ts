@@ -51,6 +51,7 @@ export interface GameBootRuntime extends GameRuntime {
   gateway: RpcAdapter["gateway"];
   tournamentRooms?: { matches: ReadonlyMap<unknown, unknown> };
   residentTick?: ResidentTickState;
+  sessionRenewal?: Pick<ReturnType<typeof import("./core/session-renewal").createSessionRenewal>, "tick">;
   gameServerDraining?: boolean;
   getDevHoldemRecordDetail?: GameBootHandler["getDevHoldemRecordDetail"];
 }
@@ -198,6 +199,10 @@ export interface RoomLoginRuntime {
     ): RoomLoginProfile | null | undefined | PromiseLike<RoomLoginProfile | null | undefined>;
   };
   wallet: { load(session: RoomLoginSession): unknown | PromiseLike<unknown> };
+  sessionRenewal?: Pick<
+    ReturnType<typeof import("./core/session-renewal").createSessionRenewal>,
+    "tick"
+  >;
   registry: { getTable(roomId: number, agentId: number): { roomType?: number } | null };
   findConfig: typeof import("./registry").findConfig;
   log: { error(...values: unknown[]): void; info?(...values: unknown[]): void };
