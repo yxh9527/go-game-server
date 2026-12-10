@@ -21,10 +21,12 @@ function loadConfig(): ClientServiceConfig {
 function workerCount(config: ClientServiceConfig): number {
   const value = config.client_web_workers ?? "auto";
   if (value === "auto") return Math.min(4, availableParallelism());
-  if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > 64) {
+  const count =
+    typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
+  if (typeof count !== "number" || !Number.isInteger(count) || count < 1 || count > 64) {
     throw new Error("client_web_workers must be auto or an integer from 1 to 64");
   }
-  return value as number;
+  return count;
 }
 
 function startCluster(count: number) {

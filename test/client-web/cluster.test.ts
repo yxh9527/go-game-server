@@ -43,7 +43,7 @@ async function captureLogs(t: TestContext) {
   return { records, drain, url: `ws://127.0.0.1:${(server.address() as AddressInfo).port}` };
 }
 
-async function launch(t: TestContext, workers: number) {
+async function launch(t: TestContext, workers: number | string) {
   const logs = await captureLogs(t);
   const directory = await fs.mkdtemp(path.join(root, ".tmp-client-cluster-"));
   const port = await freePort();
@@ -153,6 +153,17 @@ test("client-web supports explicit single-process mode", { timeout: 30000 }, asy
   await response.text();
   assert.equal(await service.stop(), 0);
 });
+
+test(
+  "client-web accepts a numeric-string worker count from production configuration",
+  { timeout: 30000 },
+  async (t) => {
+    const service = await launch(t, "2");
+    await service.waitFor((output) => (output.match(/worker ready slot=\d+ pid=\d+/g) || []).length === 2);
+    assert.match(service.output(), /primary pid=\d+ workers=2/);
+    assert.equal(await service.stop(), 0);
+  },
+);
 
 test(
   "client-web rejects invalid worker counts before spawning or listening",
