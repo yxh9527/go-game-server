@@ -141,7 +141,7 @@ const services: Record<BusinessService, ServiceConfig> = {
     // 多个 worker 共用该端口；nginx 只需一个 upstream。
     client_web_port: 4000,
     // auto 按 CPU 数选择，最多 4 个；也可填 1～64，1 为单进程。
-    client_web_workers: "auto",
+    client_web_workers: 4,
   },
   "game-server": {
     server_ip: "0.0.0.0",
