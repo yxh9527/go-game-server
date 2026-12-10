@@ -1,0 +1,5 @@
+id,task,status,acceptance_criteria,validation_command,completed_at,retry_count,notes
+1,Trace carry conflict and stale remote carry,DONE,Confirmed SEAT_NET pool rejection and surviving same-table carry,production log plus code inspection,2026-12-09,0,
+2,Restore same-table authoritative carry on seat recovery,DONE,No duplicate debit and no cross-table carry takeover,authoritative wallet test,2026-12-09,0,
+3,Restore temporary pool bypass for SEAT_NET,DONE,SEAT_NET is gated by AssumePoolSufficient,go test ./dao ./unified,2026-12-09,0,
+4,Verify native histories and regression coverage,DONE,Settlement reports stage through shared finishHandStats,focused tests plus typecheck,2026-12-09,0,

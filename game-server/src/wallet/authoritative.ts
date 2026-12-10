@@ -1155,16 +1155,31 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
       const value = view(session);
       this.assertCashEntry(session, table);
       const old = member[memberKey];
-      if (value.carry && (!old || old.token !== value.carry.token))
-        throw fail("已有带入，请恢复原座位");
+      const carry = value.carry;
+      if (carry) {
+        if (carry.tableKey !== tableKey(table)) throw fail("已有带入，请恢复原座位");
+        if (old && old.token !== carry.token) throw fail("已有带入，请恢复原座位");
+        if (!old) {
+          const existing = [...state.members].find(
+            (candidate) =>
+              candidate !== member &&
+              candidate[memberKey]?.table === table &&
+              identity(candidate[memberKey]!.session) === identity(session) &&
+              !candidate[memberKey]!.released,
+          );
+          if (existing) throw fail("已有带入，请恢复原座位");
+          bind(session, member, table, carry.token);
+        }
+      }
       if (amount > this.available(session)) return { ok: false, balance: value.balance };
-      const token = value.carry?.token || randomUUID();
+      const token = carry?.token || randomUUID();
       stage(session, "reserve", amount, { fields: { token, tableKey: tableKey(table) } });
-      if (!value.carry) value.carry = { token, tableKey: tableKey(table), amount: 0, revision: 0 };
-      value.carry.amount += amount;
-      value.carry.revision++;
+      const nextCarry = carry || { token, tableKey: tableKey(table), amount: 0, revision: 0 };
+      value.carry = nextCarry;
+      nextCarry.amount += amount;
+      nextCarry.revision++;
       value.expiresAt = Date.now() + TTL;
-      const shadow = old?.netHand?.lotterySeatBooks?.get(Number(member.uid));
+      const shadow = member[memberKey]?.netHand?.lotterySeatBooks?.get(Number(member.uid));
       if (shadow?.netActive) {
         shadow.opening += amount;
         shadow.point += amount;

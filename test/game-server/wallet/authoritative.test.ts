@@ -1641,6 +1641,24 @@ test("all other wagers use wallet minus carry and cannot issue unscoped money wr
   assert.equal(f.session.carryAmount, 800);
 });
 
+test("a same-table carry restored from the authoritative account can be rebound to the recovered seat", async () => {
+  const f = await fixture();
+  await f.wallet.run(() => f.wallet.reserveCarry(f.session, f.member, f.table, 500), f.runtime);
+  const state = f.common[Symbol.for("gogame.authoritative.cash")];
+  state.members.delete(f.member);
+  delete f.member[Symbol.for("gogame.cash.carry.member")];
+  f.table.members = [];
+  const restored = { uid: 42, point: 0 };
+  f.table.members.push(restored);
+  await f.wallet.run(() => {
+    assert.equal(f.wallet.reserveCarry(f.session, restored, f.table, 100).ok, true);
+  }, f.runtime);
+  assert.equal(restored.point, 600);
+  assert.equal(f.stored.carry.amount, 600);
+  assert.equal(f.stored.balance, 1000, "restoring an existing carry must not debit the wallet twice");
+  assert.equal(f.requests.length, 2);
+});
+
 test("departed bettors and bankers refresh authoritative revisions before deferred payouts", async () => {
   for (const retained of ["playerSessions", "hundredBankers", "casinoBankers"]) {
     const f = await fixture();
