@@ -393,7 +393,23 @@ export function createRequestDispatcher({
       raw.length >= 8 &&
       raw[0] === 0xc0 &&
       [3701, 3702, 3703, 3704, 6127, 6121, 6221].includes(raw.readInt16BE(2));
-    const cashRequest = runtime.wallet.authoritative && !heartbeat && !scratchAuthority;
+    // Hall's room-pool list is an authenticated read-only control request. It
+    // must remain available while player cash work is saturated, otherwise
+    // room discovery can be rejected as a game message before its handler runs.
+    let roomPoolList = false;
+    if (raw.length <= 8192 && raw[0] === 0x7b) {
+      try {
+        const control = JSON.parse(raw.toString("utf8")) as {
+          type?: unknown;
+          action?: unknown;
+        };
+        roomPoolList = control.type === "room-pool" && control.action === "list";
+      } catch {
+        // The original message processor owns malformed JSON handling.
+      }
+    }
+    const cashRequest =
+      runtime.wallet.authoritative && !heartbeat && !scratchAuthority && !roomPoolList;
     const admission = cashRequest ? (runtime.cashRequestAdmission ||= { pending: 0 }) : null;
     // Bound client closures across sockets before they reach lease/wallet
     // queues. Already accepted work, ticks and close cleanup are not dropped.

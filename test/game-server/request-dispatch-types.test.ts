@@ -148,6 +148,48 @@ test("real dispatcher replacement shares full instance admission and older reque
   }
 });
 
+test("authenticated room-pool list controls remain available when the player cash queue is full", async () => {
+  const f = fixture(),
+    gate = deferred();
+  let queued = 0;
+  f.runtime.wallet.run = async (work) => {
+    queued++;
+    await gate.promise;
+    return work();
+  };
+  try {
+    const dispatch = createRequestDispatcher(f.context),
+      sockets = Array.from({ length: 5 }, socket),
+      pending: Promise<unknown>[] = [];
+    for (const ws of sockets.slice(0, 4))
+      for (let count = 0; count < 64; count++)
+        pending.push(dispatch.onMessage(ws, encodeFrame(SEND.SEARCH_MY_POINT)));
+    assert.equal(f.runtime.cashRequestAdmission!.pending, 256);
+    assert.equal(queued, 256);
+
+    const control = Buffer.from(
+      JSON.stringify({
+        type: "room-pool",
+        action: "list",
+        userId: 42,
+        token: "valid-token",
+      }),
+    );
+    await dispatch.onMessage(sockets[4], control);
+    assert.equal(f.processed.length, 1);
+    assert.equal(f.processed[0], control);
+    assert.equal(queued, 256);
+    assert.equal(f.runtime.cashRequestAdmission!.pending, 256);
+    assert.equal(f.states.get(sockets[4])!.pendingMessages, 0);
+
+    gate.resolve();
+    await Promise.all(pending);
+    assert.equal(f.runtime.cashRequestAdmission!.pending, 0);
+  } finally {
+    gate.resolve();
+  }
+});
+
 test("replacement close wrappers return the original close task and wait for accepted local actions before the original cleanup", async () => {
   const f = fixture(false),
     gate = deferred(),
