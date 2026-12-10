@@ -241,7 +241,7 @@ test("a later login attempt fences a slower authenticated attempt before it can 
   );
 });
 
-test("replacement waits for an already admitted game action and fences the old owner afterward", async () => {
+test("replacement does not wait on an admitted game action holding a session account lock", async () => {
   const backend = createInMemoryGameSessionBackend(),
     a = createGameSessionStore({ backend, instanceId: "a" }),
     b = createGameSessionStore({ backend, instanceId: "b" });
@@ -265,19 +265,13 @@ test("replacement waits for an already admitted game action and fences the old o
     startedReplacement?.();
     return value;
   });
-  await delay(10);
-  assert.equal(
-    await a.verify(old),
-    true,
-    "lease identity remains stable while the old action owns the account lock",
-  );
   let replaced = false;
   startedReplacement = () => {
     replaced = true;
   };
-  assert.equal(replaced, false);
+  assert.equal((await claiming).ok, true);
+  assert.equal(replaced, true);
+  assert.equal(await a.verify(old), false);
   releaseAction();
   assert.equal(await running, "committed");
-  assert.equal((await claiming).ok, true);
-  assert.equal(await a.verify(old), false);
 });

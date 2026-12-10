@@ -439,11 +439,9 @@ export function createRequestDispatcher({
     if (socket.closeTask) return socket.closeTask;
     const task = Promise.resolve().then(async () => {
       if (!runtime.wallet.authoritative) await Promise.allSettled([...(socket.actions || [])]);
-      return sessions.serialize(ws, () =>
-        runtime.wallet.authoritative
-          ? runtime.wallet.run(() => closeSession(ws), runtime)
-          : closeSession(ws),
-      );
+      return runtime.wallet.authoritative
+        ? runtime.wallet.run(() => closeSession(ws), runtime)
+        : closeSession(ws);
     });
     socket.closeTask = task;
     const clear = () => {

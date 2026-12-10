@@ -78,7 +78,7 @@ test("real Redis bus routes original subscriptions and cache hits preserve the e
 });
 
 test(
-  "real Redis carry reads preserve lease expiry and session replacement waits for the original admitted action",
+  "real Redis carry reads preserve lease expiry and session replacement does not wait for the game action",
   { timeout: 20000 },
   async (t) => {
     const previous = prodDeps.redis;
@@ -151,12 +151,11 @@ test(
         replaced = true;
         return result;
       });
-    assert.equal(await first.gameSessions.verify(owner), 1);
-    assert.equal(replaced, false);
+    assert.equal((await replacement).ok, true);
+    assert.equal(replaced, true);
+    assert.equal(await first.gameSessions.verify(owner), 0);
     release();
     assert.equal(await action, "original-completed");
-    assert.equal((await replacement).ok, true);
-    assert.equal(await first.gameSessions.verify(owner), 0);
     assert.equal(await second.gameSessions.verify(next), 1);
     assert.equal(await redis.get("gogame:game-session-operation:7:42"), null);
     await second.cashCarry.release(account, { token: "original-lease" });

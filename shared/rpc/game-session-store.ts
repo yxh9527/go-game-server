@@ -376,10 +376,12 @@ export function createGameSessionStore({
     verify: (session: LeaseSession) => apply("verify", session),
     renew: (session: LeaseSession) => apply("renew", session),
     async withSession<T>(session: LeaseSession, action: () => T | PromiseLike<T>) {
-      return withAccountLock(session, async () => {
-        if (!(await apply("verify", session))) return false;
-        return action();
-      });
+      // Protect only the lease check. Holding the distributed account lock
+      // across game logic or finance RPCs can block login, carry-in and close
+      // cleanup until later operations time out.
+      const valid = await withAccountLock(session, () => apply("verify", session));
+      if (!valid) return false;
+      return action();
     },
     serialize<T>(session: LeaseSession, action: () => T | PromiseLike<T>) {
       return withAccountLock(session, action);
