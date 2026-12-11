@@ -20,7 +20,7 @@ export default {
     { state: 2, cycle: 0, seconds: 25 },
     { state: 3, cycle: 3, seconds: 1 },
     { state: 4, cycle: 4, seconds: 6 },
-    { state: 6, cycle: 6, seconds: 3 },
+    { state: 6, cycle: 6, seconds: 2 },
     { state: 7, cycle: 7, seconds: 1 },
     { state: 0, cycle: 8, seconds: 1 },
   ],
@@ -48,7 +48,7 @@ export default {
   peekSeconds: 16,
   brightPeekSeconds: 10,
   supplyPeekSeconds: 8,
-  settleSeconds: 10,
+  settleSeconds: 2,
   // Original shuffle spine plus reveal/burn (up to ten cards) takes >14s.
   shuffleSeconds: 16,
   bankerAreas: [

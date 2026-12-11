@@ -24,7 +24,7 @@ export default {
   },
   peekSeconds: 10,
   brightPeekSeconds: 10,
-  settleSeconds: 10,
+  settleSeconds: 2,
   shuffleSeconds: 16,
   odds: {
     1: 1,
