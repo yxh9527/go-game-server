@@ -263,6 +263,7 @@ test("central ecosystem resolves container DNS and ignores old business environm
   assert.equal(hall.match_server, "match:11040");
   assert.equal(hall.client_web, "client-web:4000");
   assert.equal(match.game_server, hall.game_server);
+  assert.equal(match.server_port, 11040);
   assert.deepEqual(
     hall.game_servers.map((node) => [node.id, node.slot, node.address]),
     [
