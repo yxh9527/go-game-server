@@ -12,6 +12,13 @@ export interface FairPokerInfo {
   flop: boolean;
   turn: boolean;
   river: boolean;
+  cutPos?: number;
+  playerId?: number;
+  seatPos?: number;
+}
+export interface FairDealtCard {
+  playerId: number;
+  seatPos: number;
 }
 export interface FairPokerCard {
   pokerInfo: string;
@@ -34,6 +41,8 @@ export interface FairProof {
   boardCount: number;
   pokerList: FairPokerCard[];
   notarizationCode: string;
+  cutPos?: number;
+  dealtCards?: Record<number, FairDealtCard>;
   proofId?: string;
   agentId?: number;
   gameId?: string;
@@ -73,6 +82,9 @@ export interface FairIO {
   broadcast(messageId: number, payload?: unknown): void;
   wallet?: unknown;
   writeFairProof?: (record: StoredFairProof) => unknown;
+}
+export interface FairHandOptions {
+  cutPos?: number;
 }
 export interface FairResult {
   uid?: number;

@@ -11,10 +11,7 @@ import type {
   DevelopmentRecordResult,
   DevelopmentHttpRuntime,
 } from "../../../game-server/src/core/history/handler-display-types";
-import type {
-  MessageSession,
-  MessageSocket,
-} from "../../../game-server/src/types";
+import type { MessageSession, MessageSocket } from "../../../game-server/src/types";
 import type { GameRuntime, RoomState } from "../../../shared/types";
 import type { FairProof } from "../../../game-server/src/core/fair/types";
 import * as fair from "../../../game-server/src/core/fair/fair-code";
@@ -142,6 +139,86 @@ test("proof display retains agent scope, ambiguous room rejection and original h
   assert.equal(f.calls.length, 0);
 });
 
+test("casino blackjack verification requests return its authorized room proof over the native messages", async () => {
+  const f = fixture(),
+    currentInning = 4,
+    roomId = 31100000,
+    record: FairProof = {
+      gameRoomId: roomId,
+      roomType: 31,
+      currentInning,
+      createdAt: Date.now(),
+      finishedAt: Date.now(),
+      holeCount: 0,
+      playerIds: [42, 43],
+      viewers: new Set([42, 43]),
+      revealed: new Set(),
+      revealedCards: new Set([0, 1, 2]),
+      boardCount: 0,
+      notarizationCode: "casino-shoe-commitment",
+      pokerList: Array.from({ length: 4 }, (_, deckIndex) => ({
+        deckIndex,
+        secretKey: "secret-" + deckIndex,
+        encryptedStr: "encrypted-" + deckIndex,
+        pokerInfo: JSON.stringify({
+          index: 10 + deckIndex,
+          position: -1,
+          action: "",
+          currentInning,
+          gameRoomId: roomId,
+          flop: false,
+          turn: false,
+          river: false,
+        }),
+      })),
+    };
+  f.session.roomId = roomId;
+  f.session.gameId = "blackjack";
+  f.tables.set("7/blackjack/31100000", {
+    roomId,
+    roomType: 31,
+    gameId: "blackjack",
+    agentId: 7,
+    currentInning,
+    fairCodes: new Map([[currentInning, record]]),
+  } as unknown as RoomState);
+
+  await f.request(SEND.SEND_BLOCKCHAIN_VERIFY, { roomId, roomType: 31 });
+  assert.deepEqual(f.sent.at(-1)!.payload, [
+    {
+      gameRoomId: roomId,
+      roomType: 31,
+      currentInning,
+      status: 10,
+      endTime: new Date(record.finishedAt).toISOString(),
+      handPais: [],
+      notarizationCode: "",
+    },
+  ]);
+
+  await f.request(SEND.SEND_BLOCKCHAIN_INFO, { roomId, roomType: 31, currentInning });
+  const detail = f.sent.at(-1)!.payload as {
+    roomType: number;
+    notarizationCode: string;
+    pokerList: { secretKey: string; pokerInfo: string }[];
+  };
+  assert.equal(detail.roomType, 31);
+  assert.equal(detail.notarizationCode, "casino-shoe-commitment");
+  assert.deepEqual(
+    detail.pokerList.map((card) => card.secretKey),
+    ["secret-0", "secret-1", "secret-2", ""],
+  );
+
+  f.session.userId = 99;
+  await f.request(SEND.SEND_BLOCKCHAIN_INFO, { roomId, roomType: 31, currentInning });
+  assert.deepEqual(f.sent.at(-1)!.payload, {
+    currentInning,
+    notarizationCode: "",
+    pokerList: [],
+    roomConfig: "{}",
+  });
+});
+
 test("development history keeps provider priority, original table references and the legacy holdem fallback without production access", () => {
   const f = fixture(),
     zjh: RoomState = { roomId: 700000, roomType: 25, gameId: "zjh", agentId: 7 },
@@ -149,10 +226,17 @@ test("development history keeps provider priority, original table references and
     mahjong = { ...zjh, roomType: 26, gameId: "mahjong" },
     holdem = { ...zjh, roomType: 19, gameId: "holdem" };
   for (const [priority, table] of [...[zjh, sgay, mahjong, holdem].entries()].reverse()) {
-    const game = { kind: "normal", developmentHistory: {
-      priority, unscoped: table === holdem,
-      read(...args: unknown[]) { f.calls.push({ name: table.gameId!, args }); return null; },
-    } };
+    const game = {
+      kind: "normal",
+      developmentHistory: {
+        priority,
+        unscoped: table === holdem,
+        read(...args: unknown[]) {
+          f.calls.push({ name: table.gameId!, args });
+          return null;
+        },
+      },
+    };
     f.tables.set(`7/${table.gameId}/700000`, bindRoomGame(table, game));
   }
   assert.equal(f.display.getDevHoldemRecordDetail(700000, 1, 42, 7), null);
@@ -168,7 +252,11 @@ test("development history keeps provider priority, original table references and
   assert.deepEqual(f.calls.at(-1), { name: "holdem", args: [holdem, 4, undefined] });
   const before = f.calls.length;
   assert.equal(f.display.getDevHoldemRecordDetail(700000, 4, 42, 99), null);
-  assert.equal(f.calls.length, before, "a scoped request cannot fall back to another agent's holdem room");
+  assert.equal(
+    f.calls.length,
+    before,
+    "a scoped request cannot fall back to another agent's holdem room",
+  );
   f.runtime.env = "prod";
   const count = f.calls.length;
   assert.equal(f.display.getDevHoldemRecordDetail(700000, 1, 42, 7), null);
@@ -243,7 +331,8 @@ test("actual display replacement retains original downstream and HTTP providers 
     providers: string[] = [];
   const payload = { uninterpreted: ["value"] };
   try {
-    const old = (gameHistoryModule) as typeof import("../../../game-server/src/core/history/game-history"),
+    const old =
+        gameHistoryModule as typeof import("../../../game-server/src/core/history/game-history"),
       first = old.createHandlerDisplay({
         ...f.context,
         roomEntry: {

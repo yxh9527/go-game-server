@@ -34,7 +34,7 @@ for (const withBanker of [false, true])
         env: "prod",
         registry,
         wallet,
-        config: { finance: { banker_net: true } } as any,
+        config: { finance: { banker_net_room_types: [31] } } as any,
         log: { error() {} },
       };
     registry.setTable(
@@ -46,12 +46,21 @@ for (const withBanker of [false, true])
     wallet.configureLottery(
       createRoundFinance(authority.common, {
         routes: createGameRouteIndex([
-          { gameType: 31, roomType: 31, number: table.cfg.game_number, symbol: "casino-bj", state: 1, isFrozen: 0 },
+          {
+            gameType: 31,
+            roomType: 31,
+            number: table.cfg.game_number,
+            symbol: "casino-bj",
+            state: 1,
+            isFrozen: 0,
+          },
         ]),
       }),
       [31],
       runtime,
     );
+    assert.equal(wallet.bankerNetEnabledFor(table), true);
+    assert.equal(wallet.bankerNetEnabledFor({ ...table, roomType: 58 } as any), false);
     installUserCenter(runtime);
     const sessions = new Map();
     for (const uid of [42, 43]) {

@@ -276,6 +276,7 @@ test("central ecosystem resolves container DNS and ignores old business environm
     const server = configs["gogame-" + node.id];
     assert.equal(server.game_server_instance_slot, slot);
     assert.equal(server.game_server_instance_count, 4);
+    assert.deepEqual(server.finance.banker_net_room_types, [31, 58, 59]);
     assert.equal(new URL(node.public_ws_url).port, String(10033 + slot));
     assert.equal(node.public_hundred_ws_url, `ws://8.217.56.130:${10033 + slot}/hundred`);
   }

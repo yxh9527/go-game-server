@@ -58,15 +58,29 @@ test("production filter excludes development files but retains runtime caches an
 async function buildReleaseFixtures(releases: string, bytecode: boolean) {
   const project = await fs.mkdtemp(path.join(root, "dist", "release-input-"));
   try {
-    for (const file of ["ecosystem.config.ts", "package.json", "scripts/production-package-lock.json", ".npmrc", "shared", "logServer",
-      ...["build-prod", "compile-cjs", "cjs-runtime", "cjs-types", "game-release-graph"].map((s) => `scripts/${s}.ts`),
-      ...["hall", "client-web", "game-server", "match"].flatMap((s) => [`${s}/src`, `${s}/package.json`])]) {
+    for (const file of [
+      "ecosystem.config.ts",
+      "package.json",
+      "scripts/production-package-lock.json",
+      ".npmrc",
+      "shared",
+      "logServer",
+      ...["build-prod", "compile-cjs", "cjs-runtime", "cjs-types", "game-release-graph"].map(
+        (s) => `scripts/${s}.ts`,
+      ),
+      ...["hall", "client-web", "game-server", "match"].flatMap((s) => [
+        `${s}/src`,
+        `${s}/package.json`,
+      ]),
+    ]) {
       await fs.cp(path.join(root, file), path.join(project, file), {
         recursive: true,
         filter: (source) => isProductionPath(path.relative(root, source)),
       });
     }
-    const builder: { buildProduction: typeof buildProduction } = await import(pathToFileURL(path.join(project, "scripts/build-prod.ts")).href);
+    const builder: { buildProduction: typeof buildProduction } = await import(
+      pathToFileURL(path.join(project, "scripts/build-prod.ts")).href
+    );
     await fs.mkdir(releases, { recursive: true });
     async function publish(id: string) {
       const outputDir = path.join(project, "dist", id);
@@ -74,30 +88,51 @@ async function buildReleaseFixtures(releases: string, bytecode: boolean) {
       await fs.rename(outputDir, path.join(releases, id));
     }
     const games = path.join(project, "game-server/src/games");
-    for (const [game, override] of [["holdem", "betTime: 73"], ["ggl-mjhl", "title: 'candidate scratch'"]]) {
+    for (const [game, override] of [
+      ["holdem", "betTime: 73"],
+      ["ggl-mjhl", "title: 'candidate scratch'"],
+    ]) {
       const config = path.join(games, game, "config.ts");
       await fs.rename(config, path.join(games, game, "original-config.ts"));
-      await fs.writeFile(config, `import original from './original-config'; export * from './original-config'; export default { ...original, ${override} };`);
+      await fs.writeFile(
+        config,
+        `import original from './original-config'; export * from './original-config'; export default { ...original, ${override} };`,
+      );
     }
     for (const game of ["ggl-mjhl", "ggl-queen"]) {
-      await fs.writeFile(path.join(games, game, "reel-config.ts"),
-        `export default { rows: 4, strips: Array.from({ length: 5 }, () => [1,1,1,1,10,10,10,10]) };`);
+      await fs.writeFile(
+        path.join(games, game, "reel-config.ts"),
+        `export default { rows: 4, strips: Array.from({ length: 5 }, () => [1,1,1,1,10,10,10,10]) };`,
+      );
     }
     for (const [name, original, next] of [
       ["hall/src/http-handlers.ts", 'service: "hall",', 'service: "hall-candidate",'],
-      ["client-web/src/http-handlers.ts", '<head>${CLIENT_DEV_PATCH}', '<head><!--client-candidate-->${CLIENT_DEV_PATCH}'],
+      [
+        "client-web/src/http-handlers.ts",
+        "<head>${CLIENT_DEV_PATCH}",
+        "<head><!--client-candidate-->${CLIENT_DEV_PATCH}",
+      ],
       ["match/src/tournaments.ts", '"缺少登录凭证"', '"match-v2 missing credentials"'],
-      ["shared/tournament-snapshot.ts", "sequence: state.seq || 0,", "sequence: state.seq || 0, presentation: 'tournament-v2',"],
-      ...["hall", "client-web"].map(service => [`${service}/src/http-handlers.ts`, "const app = express.Router();", `
+      [
+        "shared/tournament-snapshot.ts",
+        "sequence: state.seq || 0,",
+        "sequence: state.seq || 0, presentation: 'tournament-v2',",
+      ],
+      ...["hall", "client-web"].map((service) => [
+        `${service}/src/http-handlers.ts`,
+        "const app = express.Router();",
+        `
         const app = express.Router();
         app.post('/release-test/hold', (req, res) => {
           res.write('accepted-v2:');
           req.resume();
           req.once('end', () => res.end('completed-v2'));
         });
-      `]),
+      `,
+      ]),
     ]) {
-      const file = path.join(project, name), text = await fs.readFile(file, "utf8");
+      const file = path.join(project, name),
+        text = await fs.readFile(file, "utf8");
       assert.ok(text.includes(original), name);
       await fs.writeFile(file, text.replace(original, next));
     }
@@ -105,8 +140,11 @@ async function buildReleaseFixtures(releases: string, bytecode: boolean) {
     // This evaluator is imported both by the ordinary game and by hundred-niuniu.
     const hand = path.join(games, "niuniu/hand.ts");
     await fs.rename(hand, path.join(games, "niuniu/original-hand.ts"));
-    await fs.writeFile(hand, `export * from './original-hand'; import { evaluate as rank } from './original-hand';
-      export function evaluate(...args: Parameters<typeof rank>) { return { ...rank(...args), cardType: 'release rank' }; }`);
+    await fs.writeFile(
+      hand,
+      `export * from './original-hand'; import { evaluate as rank } from './original-hand';
+      export function evaluate(...args: Parameters<typeof rank>) { return { ...rank(...args), cardType: 'release rank' }; }`,
+    );
     await publish("v3");
   } finally {
     await fs.rm(project, { recursive: true, force: true });
@@ -158,7 +196,11 @@ async function checkProductionBundle(bytecode: boolean) {
       await assert.rejects(fs.stat(path.join(outputDir, directory)), { code: "ENOENT" });
     }
     assert.ok(manifest.files.every(isProductionPath));
-    assert.equal(new Set(manifest.files).size, manifest.files.length, "each artifact is packaged only once");
+    assert.equal(
+      new Set(manifest.files).size,
+      manifest.files.length,
+      "each artifact is packaged only once",
+    );
     assert.equal(
       manifest.files.some((file) => file.startsWith("cache/") || file.startsWith("test/")),
       false,
@@ -177,15 +219,19 @@ async function checkProductionBundle(bytecode: boolean) {
     }
     const names = ecosystem.apps.map((app) => app.name);
     assert.equal(names[0], "gogame-logServer", "the collector must start before business services");
-    assert.deepEqual(names.filter((name) => name.startsWith("gogame-game-server-")), [
-      "gogame-game-server-1",
-      "gogame-game-server-2",
-      "gogame-game-server-3",
-      "gogame-game-server-4",
-    ]);
-    assert.deepEqual(names.filter((name) => !name.startsWith("gogame-game-server-")), [
-      "gogame-logServer", "gogame-match", "gogame-client-web", "gogame-hall",
-    ]);
+    assert.deepEqual(
+      names.filter((name) => name.startsWith("gogame-game-server-")),
+      [
+        "gogame-game-server-1",
+        "gogame-game-server-2",
+        "gogame-game-server-3",
+        "gogame-game-server-4",
+      ],
+    );
+    assert.deepEqual(
+      names.filter((name) => !name.startsWith("gogame-game-server-")),
+      ["gogame-logServer", "gogame-match", "gogame-client-web", "gogame-hall"],
+    );
     for (const app of ecosystem.apps) {
       assert.equal(app.cwd, outputDir, "PM2 must run the deployed bundle, not the source checkout");
       const service = app.name.startsWith("gogame-game-server-")
@@ -222,6 +268,7 @@ async function checkProductionBundle(bytecode: boolean) {
       assert.equal(config.env, "prod");
       if (service === "game-server") {
         assert.equal(config.finance.provider, "lottery");
+        assert.deepEqual(config.finance.banker_net_room_types, [31, 58, 59]);
         assert.deepEqual(
           config.finance.room_types,
           [19, 24, 25, 26, 27, 28, 30, 31, 32, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 62],
@@ -256,7 +303,9 @@ async function checkProductionBundle(bytecode: boolean) {
         assert.equal(app.script, path.join(workspaceDir, "src", `boot.${suffix}`));
       }
       // Exercise the configured service entry without contacting production backends.
-      const app = ecosystem.apps.find((entry) => entry.script === path.join(workspaceDir, "src", `boot.${suffix}`));
+      const app = ecosystem.apps.find(
+        (entry) => entry.script === path.join(workspaceDir, "src", `boot.${suffix}`),
+      );
       if (service === "logServer") {
         const child = fork(app.script, {
           cwd: app.cwd,
@@ -269,18 +318,25 @@ async function checkProductionBundle(bytecode: boolean) {
           const exited = once(child, "exit", { signal });
           child.kill("SIGTERM");
           // Windows terminates a child directly rather than delivering SIGTERM to Node.
-          assert.deepEqual(await exited, process.platform === "win32" ? [null, "SIGTERM"] : [0, null]);
+          assert.deepEqual(
+            await exited,
+            process.platform === "win32" ? [null, "SIGTERM"] : [0, null],
+          );
         } finally {
           child.kill("SIGKILL");
         }
         continue;
       }
-      const launch = spawnSync(process.execPath, [...(app.node_args ?? []), app.script, "--config"], {
-        cwd: app.cwd,
-        encoding: "utf8",
-        timeout: 5000,
-        windowsHide: true,
-      });
+      const launch = spawnSync(
+        process.execPath,
+        [...(app.node_args ?? []), app.script, "--config"],
+        {
+          cwd: app.cwd,
+          encoding: "utf8",
+          timeout: 5000,
+          windowsHide: true,
+        },
+      );
       assert.equal(launch.status, 1, launch.stderr || launch.error?.message);
       assert.match(launch.stderr, /--config requires a file path/);
       assert.ok(launch.stderr.includes(app.script));
@@ -293,7 +349,10 @@ async function checkProductionBundle(bytecode: boolean) {
     assert.equal(lock.packages["node_modules/pm2"].version, pkg.dependencies.pm2);
     assert.deepEqual(lock.packages[""].dependencies, pkg.dependencies);
     for (const dependency of ["pino", "pino-pretty", "pino-roll", "uWebSockets.js"]) {
-      assert.ok(pkg.dependencies[dependency] && lock.packages[`node_modules/${dependency}`], dependency);
+      assert.ok(
+        pkg.dependencies[dependency] && lock.packages[`node_modules/${dependency}`],
+        dependency,
+      );
     }
     assert.equal(lock.packages["node_modules/gogame-logserver"].resolved, "logServer");
     for (const service of pkg.workspaces) assert.ok(lock.packages[service]);

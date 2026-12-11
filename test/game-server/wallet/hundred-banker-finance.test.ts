@@ -33,7 +33,7 @@ for (const type of [58, 59])
         env: "prod",
         registry,
         wallet,
-        config: { finance: { banker_net: true } } as any,
+        config: { finance: { banker_net_room_types: [type] } } as any,
         log: { error() {} },
       };
       registry.setTable(table.roomId, table, 7, game.id);

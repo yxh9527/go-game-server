@@ -506,6 +506,33 @@ test("fair proof reads retain production authority and caller scope while dev-on
   assert.deepEqual(f.calls.at(-1)!.values, [
     { agentId: 7, userId: 42, roomId: 700000, inning: 1, roomType: 19 },
   ]);
+  const casinoRecord = { ...record, gameRoomId: 31100000, roomType: 31 };
+  f.tables.push({
+    roomId: 31100000,
+    roomType: 31,
+    agentId: 7,
+    gameId: "blackjack",
+    playMode: 1,
+    members: [],
+    observers: [],
+    fairCodes: new Map([[1, fair.restoreFairProof(casinoRecord)]]),
+  } as RoomQueryTable);
+  f.setProof(casinoRecord);
+  assert.equal(
+    (
+      await f.request({
+        action: "fair-code",
+        gameRoomId: 31100000,
+        currentInning: 1,
+        roomType: 31,
+      })
+    ).code,
+    200,
+    "production casino blackjack proofs use the original viewer/room-scoped persistence path",
+  );
+  assert.deepEqual(f.calls.at(-1)!.values, [
+    { agentId: 7, userId: 42, roomId: 31100000, inning: 1, roomType: 31 },
+  ]);
   f.setProof({ ...record, viewers: [43] });
   assert.equal(
     (await f.request({ action: "fair-code", gameRoomId: 700000, currentInning: 1 })).code,

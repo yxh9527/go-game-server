@@ -151,6 +151,7 @@ const services: Record<BusinessService, ServiceConfig> = {
     match_control_secret: matchControlSecret,
     finance: {
       provider: "lottery",
+      banker_net_room_types: [31, 58, 59],
       // 全部现金玩法必须覆盖，刮刮乐使用原票务接口。
       room_types: [
         19, 24, 25, 26, 27, 28, 30, 31, 32, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 62,

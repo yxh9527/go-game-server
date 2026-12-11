@@ -6,21 +6,20 @@ import { BlackjackGame } from "../../../../game-server/src/games/blackjack/Black
 import * as engine from "../../../../game-server/src/games/blackjack/engine";
 import { makeShoe } from "../../../../game-server/src/games/blackjack/hand";
 import { DISPLAY_SEATS } from "../../../../game-server/src/games/blackjack/casino";
-import {
-  fundWager,
-  flushWalletFunding,
-} from "../../../../game-server/src/games/blackjack/casino";
+import { fundWager, flushWalletFunding } from "../../../../game-server/src/games/blackjack/casino";
 import type {
   BlackjackSession,
   BlackjackMember,
 } from "../../../../game-server/src/games/blackjack/types";
-import {
-  projectSeatMessage,
-  restoreSeatRequest,
-} from "../../../../game-server/src/core/seat/view";
+import { projectSeatMessage, restoreSeatRequest } from "../../../../game-server/src/core/seat/view";
 import { createRegistry } from "../../../../game-server/src/registry";
 import { createRoomPool } from "../../../../game-server/src/core/room/pool";
 import { SEND, STATE } from "../../../../game-server/src/games/blackjack/messages";
+import {
+  fairCodeDetail,
+  fairCodeList,
+  finishFairHand,
+} from "../../../../game-server/src/core/fair/fair-code";
 
 function fixture() {
   const game = new BlackjackGame();
@@ -498,6 +497,63 @@ test("native casino seat joining during betting can bet and top up the same hand
     f.session.wallet + f.table.members.reduce((sum, m) => sum + m.point, 0) + f.table.houseNetScore,
     25000,
   );
+});
+
+test("casino round broadcasts its verification commitment and exposes only the current viewer's proof", () => {
+  const f = fixture();
+  f.game.watch(f.table, f.session);
+  f.table.members = [{ uid: 2, pos: 1, point: 5000 }];
+  assert.equal(engine.begin(f.io, f.table), true);
+  const proof = f.table.fairCodes!.get(f.table.currentInning)!,
+    notification = f.messages.find((message) => message.id === 3456)?.data;
+  assert.ok(notification);
+  assert.equal(notification.roomType, 31);
+  assert.equal(notification.currentInning, f.table.currentInning);
+  assert.equal(notification.notarizationCode, proof.notarizationCode);
+  assert.equal(fairCodeList(f.table, 1)[0].status, 20);
+  assert.equal(fairCodeList(f.table, 2)[0].status, 20);
+  assert.deepEqual(fairCodeList(f.table, 99), []);
+
+  const detail = fairCodeDetail(f.table, 1, f.table.currentInning)!;
+  assert.equal(detail.roomType, 31);
+  assert.equal(detail.pokerList.length, proof.pokerList.length);
+  assert.ok(detail.pokerList.every((card) => card.secretKey === ""));
+  assert.equal(fairCodeDetail(f.table, 99, f.table.currentInning), null);
+});
+
+test("casino verification details map committed shoe cards to dealer and casino seats", () => {
+  const f = fixture();
+  f.game.watch(f.table, f.session);
+  f.table.members = [{ uid: 2, pos: 1, point: 5000, totalBet: 0 }];
+  assert.equal(engine.begin(f.io, f.table, 1000), true);
+  assert.equal(engine.act(f.io, f.table, 2, SEND.BET, { betAmount: 100 }, 1001), true);
+  engine.tick(f.io, f.table, f.table.hand!.deadline);
+  const hand = f.table.hand!,
+    proof = f.table.fairCodes!.get(f.table.currentInning)!;
+  assert.equal(hand.state, STATE.DEAL);
+  assert.equal(Object.keys(proof.dealtCards || {}).length, 4);
+  finishFairHand(f.table, [{ uid: 2, publicDeckIndices: hand.dealtIndices }]);
+
+  const detail = fairCodeDetail(f.table, 1, f.table.currentInning)!;
+  assert.equal(detail.pokerList.length, 312);
+  assert.equal(JSON.parse(detail.pokerList[0].pokerInfo).cutPos, 262);
+  const cards = detail.pokerList
+    .map((entry) => ({ entry, info: JSON.parse(entry.pokerInfo) }))
+    .filter(({ info }) => info.playerId != null);
+  assert.equal(cards.length, 4);
+  assert.deepEqual(
+    cards.filter(({ info }) => info.playerId === 0).map(({ info }) => info.seatPos),
+    [-1, -1],
+  );
+  assert.deepEqual(
+    cards.filter(({ info }) => info.playerId === 2).map(({ info }) => info.seatPos),
+    [1, 1],
+  );
+  assert.deepEqual(
+    cards.map(({ entry }) => entry.position),
+    [1, 2, 3, 4],
+  );
+  assert.ok(cards.every(({ entry }) => entry.secretKey.length > 0));
 });
 
 test("casino bet errors distinguish balance, total limit, unsupported target and actual phase", () => {

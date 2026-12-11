@@ -22,7 +22,8 @@ import * as features from "../../core/room/features";
 import * as lifecycle from "../../core/room/lifecycle";
 import { userInfoOf } from "../../core/room/member";
 
-const { debit, credit, walletOf, walletSucceeded, walletBalance }: CasinoWalletFacade = walletModule;
+const { debit, credit, walletOf, walletSucceeded, walletBalance }: CasinoWalletFacade =
+  walletModule;
 
 // Authority: original LiveBlackJack layout/scripts/banker/readMe TextAsset.
 export const REQUEST = { APPLY: 4509, CANCEL: 4510, CHANGE: 4511 };
@@ -123,7 +124,7 @@ export function request(
     tip(ctx.io, uid, 0, "当前玩法不支持上庄");
     return true;
   }
-  if (walletOf(ctx).lotteryFor?.(table) && !walletOf(ctx).bankerNetEnabled) {
+  if (walletOf(ctx).lotteryFor?.(table) && !walletOf(ctx).bankerNetEnabledFor?.(table)) {
     ctx.send(id + 49, { code: 1, msg: "当前未启用真人上庄资金接口" });
     return true;
   }

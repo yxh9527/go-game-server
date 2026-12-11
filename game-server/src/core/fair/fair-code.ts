@@ -2,6 +2,7 @@ import type {
   FairTable,
   FairProof,
   FairPokerInfo,
+  FairHandOptions,
   FairPlayer,
   FairIO,
   FairResult,
@@ -43,6 +44,7 @@ export function beginFairHand(
   players: readonly FairPlayer[],
   holeCount: number,
   boardDeal?: readonly ("flop" | "turn" | "river" | null)[],
+  options: FairHandOptions = {},
 ): void {
   // Production must obtain commitments/keys from its authoritative lottery
   // provider. Local proofs are a development adapter, not an on-chain claim.
@@ -61,6 +63,7 @@ export function beginFairHand(
       action: owner ? String(owner.pos! + 1) : "",
       currentInning,
       gameRoomId: table.roomId,
+      ...(table.roomType === 31 && options.cutPos !== undefined ? { cutPos: options.cutPos } : {}),
       flop: street === "flop",
       turn: street === "turn",
       river: street === "river",
@@ -87,6 +90,8 @@ export function beginFairHand(
     boardCount: 0,
     pokerList,
     notarizationCode: pokerList.map((card) => card.encryptedStr).join(""),
+    ...(table.roomType === 31 && options.cutPos !== undefined ? { cutPos: options.cutPos } : {}),
+    ...(table.roomType === 31 ? { dealtCards: {} } : {}),
   };
   if (io.env === "prod") {
     const proof: FairPersistence = (table.fairPersistence ||= {
@@ -128,6 +133,20 @@ export function watchFairHand(table: FairTable, uid: unknown): void {
     record.viewers.add(Number(uid));
     queueFairProof(table, record);
   }
+}
+
+export function assignFairCard(
+  table: FairTable,
+  deckIndex: number,
+  assignment: { playerId: number; seatPos: number },
+): void {
+  const record = records(table).get(Number(table.currentInning));
+  if (!record || record.roomType !== 31 || record.finishedAt) return;
+  if (!Number.isSafeInteger(deckIndex) || deckIndex < 0 || deckIndex >= record.pokerList.length)
+    throw new Error("Blackjack fair-card assignment is outside the committed shoe");
+  record.dealtCards ||= {};
+  record.dealtCards[deckIndex] = { ...assignment };
+  queueFairProof(table, record);
 }
 
 export function currentFairCode(table: FairTable, uid: unknown) {
@@ -283,9 +302,12 @@ export function fairCodeDetail(table: FairTable, uid: unknown, inning: unknown) 
   let boardSeen = 0;
   for (const card of record.pokerList) {
     const info = JSON.parse(card.pokerInfo) as FairPokerInfo;
+    const blackjackAssignment = record.dealtCards?.[card.deckIndex];
     // Use the original commitment, never today's game rules, for a stored hand.
     const dealtBoard =
-      card.ownerUid == null && (info.flop || info.turn || info.river) && ++boardSeen <= record.boardCount;
+      card.ownerUid == null &&
+      (info.flop || info.turn || info.river) &&
+      ++boardSeen <= record.boardCount;
     const visible =
       record.finishedAt &&
       (card.ownerUid != null
@@ -309,10 +331,18 @@ export function fairCodeDetail(table: FairTable, uid: unknown, inning: unknown) 
         };
     pokerList.push({
       currentInning: record.currentInning,
-      position: info.position,
+      position: record.roomType === 31 ? card.deckIndex + 1 : info.position,
       encryptedStr: card.encryptedStr,
       secretKey: visible ? card.secretKey : "",
-      pokerInfo: JSON.stringify(publicInfo),
+      pokerInfo: JSON.stringify({
+        ...publicInfo,
+        ...(record.roomType === 31
+          ? {
+              cutPos: record.cutPos,
+              ...(blackjackAssignment || {}),
+            }
+          : {}),
+      }),
     });
   }
   return {

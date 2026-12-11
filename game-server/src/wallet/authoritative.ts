@@ -34,7 +34,11 @@ import type {
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { MAX_CASH_ACCOUNTS, MAX_CASH_STEPS } from "../../../shared/cash-limits";
-import { authorizedSeatFundingMode, seatFundingOf, type SeatFundingMode } from "../core/seat/funding-policy";
+import {
+  authorizedSeatFundingMode,
+  seatFundingOf,
+  type SeatFundingMode,
+} from "../core/seat/funding-policy";
 
 const ownerKey = Symbol.for("gogame.authoritative.cash");
 const memberKey = Symbol.for("gogame.cash.carry.member");
@@ -42,6 +46,7 @@ type BoundMember = AuthorityMember & { [memberKey]?: CashBinding };
 const TTL = 300000,
   RENEW = 60000;
 const hundredLotteryTypes = [50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 62];
+const bankerNetRoomTypes = [31, 58, 59];
 const identity = (s: WalletSession): string =>
   JSON.stringify([Number(s.agentId), Number(s.userId), s.currency || "CNY"]);
 const accountOf = (s: WalletSession): CashIdentity => ({
@@ -95,8 +100,10 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
     members: new Set<BoundMember>(),
     tail: Promise.resolve(),
     readSerial: 0,
+    bankerNetTypes: new Set<number>(),
   });
   state.readSerial ??= 0;
+  state.bankerNetTypes ||= new Set<number>(state.bankerNetEnabled ? bankerNetRoomTypes : []);
   function retainedSessions(table: AuthorityTable): WalletSession[] {
     const list: (WalletSession | undefined)[] = [...(table.playerSessions?.values() || [])];
     const participants: BoundMember[] = [
@@ -530,7 +537,8 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
           results: JSON.parse(JSON.stringify(results)),
         };
         queueFinance(
-          () => state.finance!.settleNet(table, hand, withFinalReports(table, netFinancial), outcome),
+          () =>
+            state.finance!.settleNet(table, hand, withFinalReports(table, netFinancial), outcome),
           undefined,
           { operation: "settleNet", table, round: hand },
         );
@@ -736,7 +744,9 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
         )
           info.uncertain = true;
         const operationContext =
-            currentOperation && "context" in currentOperation ? currentOperation.context : undefined,
+            currentOperation && "context" in currentOperation
+              ? currentOperation.context
+              : undefined,
           table = operationContext?.table || currentOperation?.wager?.table,
           cause = error instanceof Error ? error.cause : undefined;
         try {
@@ -750,7 +760,10 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
               operation: operationContext?.operation || currentOperation?.step?.kind || "unknown",
               operationIndex: attempted,
               externalWriteAttempted: Boolean(
-                wrote || cashWritten || info.uncertain || (cashMutationAttempted && uncertainCommit(error)),
+                wrote ||
+                cashWritten ||
+                info.uncertain ||
+                (cashMutationAttempted && uncertainCommit(error)),
               ),
               room: table
                 ? {
@@ -781,9 +794,10 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
                           cause !== null && typeof cause === "object" && "code" in cause
                             ? String(cause.code)
                             : "",
-                        message: String(
-                          cause instanceof Error ? cause.message : cause,
-                        ).slice(0, 1000),
+                        message: String(cause instanceof Error ? cause.message : cause).slice(
+                          0,
+                          1000,
+                        ),
                       },
                     }
                   : {}),
@@ -891,7 +905,10 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
       return state.finance;
     },
     get bankerNetEnabled() {
-      return state.bankerNetEnabled === true;
+      return state.bankerNetTypes!.size > 0;
+    },
+    bankerNetEnabledFor(table: AuthorityTable): boolean {
+      return state.bankerNetTypes!.has(Number(table.roomType));
     },
     lotteryFor(table: AuthorityTable): FinanceController | null | undefined {
       const provider = activeLottery(table);
@@ -903,12 +920,20 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
       roomTypes: readonly number[] = hundredLotteryTypes,
       runtime?: AuthorityRuntime,
     ): void {
-      if (runtime?.config?.finance?.banker_net === true) state.bankerNetEnabled = true;
+      if (runtime?.config?.finance?.banker_net === true)
+        for (const type of bankerNetRoomTypes) state.bankerNetTypes!.add(type);
+      for (const type of runtime?.config?.finance?.banker_net_room_types || []) {
+        if (!bankerNetRoomTypes.includes(Number(type)))
+          throw new Error("Lottery banker-net rollout contains an unsupported room type");
+        state.bankerNetTypes!.add(Number(type));
+      }
       if (state.finance && finance === null)
         throw new Error("Cannot remove active Lottery integration");
       if (
         !Array.isArray(roomTypes as unknown) ||
-        roomTypes.some((type) => !authorizedSeatFundingMode(type) && !hundredLotteryTypes.includes(type))
+        roomTypes.some(
+          (type) => !authorizedSeatFundingMode(type) && !hundredLotteryTypes.includes(type),
+        )
       )
         throw new Error("Lottery rollout contains an unsupported room type");
       if (
@@ -1070,11 +1095,11 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
         view(item.session);
         markAccount(t, item.session);
       }
-      queueFinance(
-        () => financeController().reserve(table, round, results, outcome),
-        undefined,
-        { operation: "reserve", table, round },
-      );
+      queueFinance(() => financeController().reserve(table, round, results, outcome), undefined, {
+        operation: "reserve",
+        table,
+        round,
+      });
     },
     renewLottery(table: AuthorityTable): void {
       const controller = this.lotteryFor(table),
@@ -1089,11 +1114,11 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
           markAccount(t, session);
         }
       }
-      queueFinance(
-        () => controller.renew(table, round),
-        undefined,
-        { operation: "renew", table, round },
-      );
+      queueFinance(() => controller.renew(table, round), undefined, {
+        operation: "renew",
+        table,
+        round,
+      });
     },
     managed(): boolean {
       return Boolean(tx());

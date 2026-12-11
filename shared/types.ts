@@ -107,7 +107,12 @@ export interface ServiceConfig extends Record<string, unknown> {
   public?: PublicEndpoints;
   redis?: RedisSettings;
   wallet?: { mode: "online" | "local"; local_balance?: Score };
-  finance?: { provider: "lottery"; room_types: number[]; banker_net?: boolean };
+  finance?: {
+    provider: "lottery";
+    room_types: number[];
+    banker_net?: boolean;
+    banker_net_room_types?: number[];
+  };
 }
 export interface RoomConfig extends Record<string, unknown> {
   game_number?: number;

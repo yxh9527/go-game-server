@@ -121,7 +121,7 @@ export function request(
     uid = Number(session.userId),
     s = state(table);
   const reply = (code: number, msg: string) => send(id + 107, { code, msg });
-  if (walletOf(ctx).lotteryFor?.(table) && !walletOf(ctx).bankerNetEnabled) {
+  if (walletOf(ctx).lotteryFor?.(table) && !walletOf(ctx).bankerNetEnabledFor?.(table)) {
     reply(1, "当前房间尚未启用真人上庄资金接口");
     return true;
   }

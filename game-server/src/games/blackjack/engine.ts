@@ -67,12 +67,13 @@ function spend(
   p.member.totalBet! += amount;
   return true;
 }
-function draw(table: BlackjackTable): number {
+function draw(table: BlackjackTable, assignment?: { playerId: number; seatPos: number }): number {
   const h = table.hand!,
     index = h.cursor++;
   if (index >= h.deck.length) throw new Error("Blackjack shoe exhausted");
   table.shoe!.cursor++;
   h.dealtIndices.push(index);
+  if (casino.isCasino(table) && assignment) fair.assignFairCard(table, index, assignment);
   return h.deck[index];
 }
 function newHand(list: number[], bet: number, splitHand = false): BlackjackBetHand {
@@ -327,7 +328,11 @@ export function begin(
   features.beginHandStats(table, table.hand.players);
   // Variable length hands commit the real remaining shoe, without assigning
   // undealt cards to any player. Only actually issued indices are disclosed.
-  fair.beginFairHand(io, table, table.hand.players, 0);
+  fair.beginFairHand(io, table, table.hand.players, 0, undefined, {
+    ...(casino.isCasino(table)
+      ? { cutPos: table.shoe!.cutIndex - (table.shoe!.cursor - table.hand.cursor) }
+      : {}),
+  });
   broadcast(io, table);
   return true;
 }
@@ -420,11 +425,21 @@ function deal(io: BlackjackIO, table: BlackjackTable, now: number): void {
   for (const p of h.players)
     if (!p.mainBet) act(io, table, p.uid, SEND.BET, { betAmount: h.rules.ante }, now, true);
   banker.lock(io, table);
-  h.dealer = [draw(table), draw(table)];
+  h.dealer = casino.isCasino(table)
+    ? [draw(table, { playerId: 0, seatPos: -1 }), draw(table, { playerId: 0, seatPos: -1 })]
+    : [draw(table), draw(table)];
   h.state = STATE.DEAL;
   h.stateStart = now;
   for (const p of h.players) {
-    p.hands[0] = newHand([draw(table), draw(table)], p.mainBet);
+    p.hands[0] = newHand(
+      casino.isCasino(table)
+        ? [
+            draw(table, { playerId: p.uid, seatPos: p.pos }),
+            draw(table, { playerId: p.uid, seatPos: p.pos }),
+          ]
+        : [draw(table), draw(table)],
+      p.mainBet,
+    );
     p.hole = p.hands[0].cards.slice();
     actionRow(table, p, ACTION.DEAL);
   }
@@ -564,7 +579,9 @@ export function act(
       active.betAmount += amount;
       active.doubled = true;
     }
-    active.cards.push(draw(table));
+    active.cards.push(
+      casino.isCasino(table) ? draw(table, { playerId: p.uid, seatPos: p.pos }) : draw(table),
+    );
     active.stood =
       name === "DOUBLE" ||
       cards.evaluate(active.cards, active.splitHand).pointValue >= 21 ||
@@ -574,7 +591,14 @@ export function act(
     amount = active.betAmount;
     if (!spend(io, table, p, amount)) return false;
     p.hands = active.cards.map((card, index) => ({
-      ...newHand([card, draw(table)], active.betAmount, true),
+      ...newHand(
+        [
+          card,
+          casino.isCasino(table) ? draw(table, { playerId: p.uid, seatPos: p.pos }) : draw(table),
+        ],
+        active.betAmount,
+        true,
+      ),
       handIndex: index,
     }));
   }
@@ -721,7 +745,9 @@ export function tick(io: BlackjackIO, table: BlackjackTable, now: number): void 
     }
   } else if (h.state === STATE.DEALER && now >= h.deadline) {
     if (cards.evaluate(h.dealer).pointValue <= 16 && h.dealer.length < 5) {
-      h.dealer.push(draw(table));
+      h.dealer.push(
+        casino.isCasino(table) ? draw(table, { playerId: 0, seatPos: -1 }) : draw(table),
+      );
       h.deadline = now + 1500;
       broadcast(io, table, PUSH.ACTION, actionRow(table, null, ACTION.HIT));
     } else settle(io, table, now);

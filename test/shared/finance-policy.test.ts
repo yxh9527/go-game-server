@@ -19,10 +19,14 @@ test("production finance configuration covers every registered cash game and pre
     [...actual].sort((a, b) => a - b),
     [...CASH_FINANCE_ROOM_TYPES],
   );
+  const defaults = productionFinanceConfig();
+  assert.deepEqual(defaults.banker_net_room_types, [31, 58, 59]);
+  validateProductionFinance({ finance: defaults });
   const prior = { provider: "legacy", room_types: [53], banker_net: true },
     config = productionFinanceConfig(prior);
   assert.equal(config.provider, "lottery");
   assert.equal(config.banker_net, true);
+  assert.deepEqual(config.banker_net_room_types, [31, 58, 59]);
   validateProductionFinance({ finance: config });
   assert.deepEqual(prior.room_types, [53]);
   assert.equal(config.room_types.includes(61), false);
@@ -38,5 +42,9 @@ test("production finance configuration covers every registered cash game and pre
         finance: { ...config, room_types: [...config.room_types, 101] },
       }),
     /生产现金游戏/,
+  );
+  assert.throws(
+    () => validateProductionFinance({ finance: { ...defaults, banker_net_room_types: [24] } }),
+    /banker_net_room_types/,
   );
 });

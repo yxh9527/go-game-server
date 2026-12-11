@@ -193,6 +193,7 @@ export type AuthorityCapabilities = Pick<
   | "authoritative"
   | "lottery"
   | "bankerNetEnabled"
+  | "bankerNetEnabledFor"
   | "lotteryFor"
   | "configureLottery"
   | "settleLottery"
@@ -541,6 +542,7 @@ export interface AuthorityState<M extends AuthorityMember = AuthorityMember> {
   finance?: FinanceController | null;
   financeTypes?: Set<number>;
   bankerNetEnabled?: boolean;
+  bankerNetTypes?: Set<number>;
 }
 export interface AuthorityRuntime {
   registry?: {
@@ -549,7 +551,9 @@ export interface AuthorityRuntime {
     roomManager?: unknown;
   };
   wallet?: unknown;
-  config?: { finance?: { banker_net?: boolean } };
+  config?: {
+    finance?: { banker_net?: boolean; banker_net_room_types?: readonly number[] };
+  };
   log?: WalletLog;
 }
 export interface StageOptions {
