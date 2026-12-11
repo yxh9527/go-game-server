@@ -161,12 +161,13 @@ const services: Record<BusinessService, ServiceConfig> = {
   match: {
     server_ip: "0.0.0.0",
     server_port: 11040,
+    registry_addr: docker ? "match" : "127.0.0.1",
     // 原 match 配置保留项；Node 业务不使用它直连 ES，查询仍经 data-center。
     elastic: { hosts: ["http://172.21.211.219:9530"], username: "elastic", password: "000000" },
     game_server: configuredGameServers[0]!.address,
     match_control_secret: matchControlSecret,
     // 独立的管理凭证，不是玩家 userToken。生产启用前必须填写。
-    admin_token: "",
+    admin_token: "e7f64ce602ae54a9b8deec51820206f0",
     // 可添加 { agent_id: 真实代理ID, token: '独立代理凭证' }，各凭证必须唯一。
     admin_agents: [],
     tournament_scheduler: true,
