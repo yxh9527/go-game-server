@@ -1,0 +1,5 @@
+id,task,status,acceptance_criteria,validation_command,completed_at,retry_count,notes
+1,Add deployment task truth files,DONE,Spec and leaf task list exist,Test-Path .codex-tasks/20261211-docker-deploy-script/TODO.csv,2026-12-11,0,
+2,Implement safe JSC build and staged Compose update script,DONE,Script validates artifacts preserves config and handles rollback,bash -n scripts/deploy-docker.sh,2026-12-11,0,Help and explicit maintenance gate also checked.
+3,Document server invocation and recovery behavior,DONE,Docker deployment guide links the script and flags,rg -n "deploy-docker.sh" doc/Docker部署.md,2026-12-11,0,
+4,Run static and targeted verification,DONE,Shell parsing help argument guards stale-name selector and diff check pass,bash -n scripts/deploy-docker.sh,2026-12-11,0,No Docker daemon is available in this workstation so full deployment was not executed.

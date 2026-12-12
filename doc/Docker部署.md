@@ -215,6 +215,20 @@ PM2 启动时从挂载文件读取业务配置和服务代码，不自动重读�
 
 新版本发布时，先构建匹配的镜像和完整生产包、保留线上配置，再在维护窗口替换宿主机上的包并重新创建受影响容器。各容器挂载同一份 `shared`；共享代码和生产包内的日志模块都应使用同一版本。只重建镜像不会替换宿主机挂载的代码。
 
+### 使用部署脚本更新完整 Docker 包
+
+源码已同步到 `/root/games/go/game-server` 后，在确认维护窗口并处理完正在进行的牌局、比赛和资金责任后运行：
+
+```sh
+bash scripts/deploy-docker.sh --confirm-maintenance --format jsc
+```
+
+脚本先 `git pull --ff-only`、构建并导出到 `/opt/gogame/production.next.*` 暂存目录，验证清单和 hall/game-server/match 入口，复制现有的线上 `ecosystem.config.cjs`，并将旧配置中的 Match 容器监听端口 `10040` 迁移为 Compose 使用的 `11040`。全部通过后才进入停服切换阶段。
+
+切换时运行 `docker compose down --remove-orphans` 清理本 Compose 项目容器，不删除命名卷；同时清理由检查过镜像和 Compose service 标签的已停止哈希前缀孤儿容器。随后替换生产目录并重建容器。Compose 的容器健康检查和本机 hall/Match HTTP health 通过后脚本成功结束。脚本不运行公网 WebSocket 验收器，避免外部探测等待触发错误回滚。
+
+切换后若重建或本地健康检查失败，脚本会把新包移到 `.failed.<时间戳>`，恢复旧生产目录并尝试启动旧包。成功更新后旧包保留在 `/opt/gogame/production.backup.<时间戳>`；不要删除它，直到新版本业务验证完成。若同名残留容器无法确认归属，脚本会停止并保留当前生产包供人工检查。更新后再单独运行 `gogame-tool validate-deployment /Server` 做公网路径与 WebSocket 验收。纯 JS 包可将格式参数改成 `js`。
+
 兼容的服务与游戏业务按[部署文档的版本切换流程](部署文档.md#兼容玩法按局发布)发布。首次启用时，在 `hall`、`client-web`、`match` 和所有 `game-server-*`（含扩容实例）的 Compose 配置中只读挂载同一个版本目录，如 `/opt/gogame/releases:/Server/releases:ro`，并设置 `environment.GOGAME_GAME_RELEASES: /Server/releases`。UID 10001 必须可读。首次更新容器后，上传完整新版本并在宿主机原子替换 `active` 即可；不覆盖容器中的启动包。
 
 ## 8. 常见问题
