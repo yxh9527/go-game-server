@@ -74,15 +74,20 @@ test("main script serves the spectator replay fix at both routes without rewriti
     assert.equal(earlyResponse.status, 200);
     assert.equal(earlyResponse.headers.get("cache-control"), "no-store");
     assert.ok(earlyBody.startsWith(originalEarly));
-    assert.match(earlyBody, /window\.parent\.postMessage\(\{type:"webHallReady"\}/);
+    assert.match(earlyBody, /type: "webHallReady"/);
+    assert.match(earlyBody, /type: "webHallClientReady"/);
     const readyMessages: { type: string; target: string }[] = [];
+    const earlyListeners: ((event: { data: unknown }) => void)[] = [];
     const earlyWindow = {
       location: { search: "?isWebHall=1" },
+      __webHallEarly: undefined as
+        { take: () => { openGame: unknown; changeType: unknown } | null } | undefined,
       parent: {
         postMessage: (message: { type: string }, target: string) =>
           readyMessages.push({ type: message.type, target }),
       },
-      addEventListener() {},
+      addEventListener: (_type: string, listener: (event: { data: unknown }) => void) =>
+        earlyListeners.push(listener),
       removeEventListener() {},
     };
     vm.runInNewContext(earlyBody, {
@@ -91,6 +96,16 @@ test("main script serves the spectator replay fix at both routes without rewriti
       console: { log() {}, error() {} },
     });
     assert.deepEqual(readyMessages, [{ type: "webHallReady", target: "*" }]);
+    earlyListeners[0]!({ data: { type: "openGame", value: { joinRoom: { roomId: 123 } } } });
+    const cached = earlyWindow.__webHallEarly?.take();
+    assert.equal(
+      (cached?.openGame as { value: { joinRoom: { roomId: number } } }).value.joinRoom.roomId,
+      123,
+    );
+    assert.deepEqual(readyMessages, [
+      { type: "webHallReady", target: "*" },
+      { type: "webHallClientReady", target: "*" },
+    ]);
     assert.equal(fs.readFileSync(file, "utf8"), original);
     assert.equal(fs.readFileSync(earlyFile, "utf8"), originalEarly);
   } finally {

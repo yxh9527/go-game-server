@@ -249,8 +249,10 @@ test("hall serves the early iframe handshake and separates bootstrap from game r
   const response = await get("/_next/static/chunks/pages/" + pageName);
   assert.equal(response.status, 200);
   assert.match(response.body, /"webHallReady"===a\.type/);
+  assert.match(response.body, /"webHallClientReady"===a\.type/);
   assert.match(response.body, /\(0,s\.i_\)\(6e4\)/);
   assert.match(response.body, /n\.origin!==b/);
+  assert.match(response.body, /window\.__gogameClientReady\?3e4:6e4/);
 });
 
 test("asset adapters preserve source text, escape embedded origins and reject changed client layouts", () => {
@@ -261,8 +263,14 @@ test("asset adapters preserve source text, escape embedded origins and reject ch
   const adapted: string = adaptClientOrigin(original, origin);
   const startupAdapted = adaptHallIframeStartup(original);
   assert.ok(adapted.includes(JSON.stringify(origin).replaceAll("<", "\\u003c")));
-  assert.match(startupAdapted, /if\(!y\)\{v=t,\(0,s\.i_\)\(6e4\);return\}/);
+  assert.match(
+    startupAdapted,
+    /if\(!y\)\{v=t,window\.__gogameOpenGamePending=!0,\(0,s\.i_\)\(6e4\);return\}/,
+  );
+  assert.match(startupAdapted, /window\.__gogameClientReady\?3e4:6e4/);
+  assert.match(startupAdapted, /window\.__gogameOpenGamePending=!1/);
   assert.match(startupAdapted, /"webHallReady"===a\.type/);
+  assert.match(startupAdapted, /"webHallClientReady"===a\.type/);
   assert.match(startupAdapted, /n\.origin!==b/);
   assert.match(startupAdapted, /function o\(e=3e4\)/);
   assert.equal(fs.readFileSync(new URL(name, pages), "utf8"), original);

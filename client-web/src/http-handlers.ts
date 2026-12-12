@@ -64,12 +64,24 @@ export function createHttpHandlers(
   app.get(`/${version}/js/webHallEarly.js`, (_req, res) => {
     const source = fs.readFileSync(path.join(clientDir, "js/webHallEarly.js"), "utf8");
     // Tell the hall as soon as the pre-Cocos bridge can receive the queued room entry.
+    const earlyBridge = `
+if (window.__webHallEarly) {
+  var bridge = window.__webHallEarly;
+  if (!bridge.__gogameReadyAck) {
+    var take = bridge.take;
+    bridge.take = function () {
+      var cached = take.apply(this, arguments);
+      if (cached) window.parent.postMessage({ type: "webHallClientReady" }, "*");
+      return cached;
+    };
+    bridge.__gogameReadyAck = true;
+  }
+  window.parent.postMessage({ type: "webHallReady" }, "*");
+}`;
     res
       .set("Cache-Control", "no-store")
       .type("application/javascript")
-      .send(
-        `${source}\nif(window.__webHallEarly)window.parent.postMessage({type:"webHallReady"},"*");\n`,
-      );
+      .send(`${source}\n${earlyBridge}\n`);
   });
 
   const mainDir = path.join(clientDir, "assets/main");

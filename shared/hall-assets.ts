@@ -59,13 +59,31 @@ export function adaptHallIframeStartup(source: string): string {
   source = replaceAnchor(
     source,
     "if(!y){v=t,(0,s.i_)();return}",
-    "if(!y){v=t,(0,s.i_)(6e4);return}",
+    "if(!y){v=t,window.__gogameOpenGamePending=!0,(0,s.i_)(6e4);return}",
+    error,
+  );
+  source = replaceAnchor(
+    source,
+    "T(t),y.postMessage(n,b),(0,s.i_)()",
+    "window.__gogameOpenGamePending=!0,T(t),y.postMessage(n,b),(0,s.i_)(window.__gogameClientReady?3e4:6e4)",
+    error,
+  );
+  source = replaceAnchor(
+    source,
+    "T(e.value),a.postMessage(e,b),v=null,(0,s.i_)()",
+    "window.__gogameOpenGamePending=!0,T(e.value),a.postMessage(e,b),v=null,(0,s.i_)(window.__gogameClientReady?3e4:6e4)",
+    error,
+  );
+  source = replaceAnchor(
+    source,
+    "if(12===Number(a.location))return void(0,m.N$)();",
+    'if("webHallClientReady"===a.type){if(n.source!==y||n.origin!==b)return;window.__gogameClientReady=!0;if(window.__gogameOpenGamePending)(0,s.i_)();return}if("webHallReady"===a.type){try{b=new URL(t.current.src,window.location.origin).origin}catch(e){return}if(n.origin!==b)return;y=n.source;if(v){let e={type:"openGame",value:x(v)};console.log("发送postmessage",e),T(e.value),window.__gogameOpenGamePending=!0,y.postMessage(e,b),v=null,(0,s.i_)(window.__gogameClientReady?3e4:6e4)}return}if(12===Number(a.location))return void(0,m.N$)();',
     error,
   );
   return replaceAnchor(
     source,
-    "if(12===Number(a.location))return void(0,m.N$)();",
-    'if("webHallReady"===a.type){try{b=new URL(t.current.src,window.location.origin).origin}catch(e){return}if(n.origin!==b)return;y=n.source;if(v){let e={type:"openGame",value:x(v)};console.log("发送postmessage",e),T(e.value),y.postMessage(e,b),v=null,(0,s.i_)()}return}if(12===Number(a.location))return void(0,m.N$)();',
+    'if("gameLoaded"===a.type){(0,s.hs)(),I(!0)',
+    'if("gameLoaded"===a.type){window.__gogameOpenGamePending=!1;(0,s.hs)(),I(!0)',
     error,
   );
 }

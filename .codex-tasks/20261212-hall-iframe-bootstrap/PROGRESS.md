@@ -4,7 +4,7 @@
 
 - Task: prevent iframe boot time from consuming the game response timeout and delaying `openGame` delivery.
 - Shape: single-full.
-- Progress: 4/4.
+- Progress: 5/5.
 - Current: complete.
 - Files: `.codex-tasks/20261212-hall-iframe-bootstrap/TODO.csv`.
 - Next: no further implementation steps.
@@ -40,12 +40,21 @@
 - Files changed: `shared/hall-assets.ts`, `client-web/src/http-handlers.ts`, `test/client-web/app.test.ts`, and `test/hall/web-types.test.ts`.
 - Next step: complete.
 
+## Milestone 5: Start response timeout after Cocos readiness
+
+- Status: DONE.
+- What was done: updated the browser bridge to acknowledge `webHallEarly.take()`. Hall now keeps the 60-second Cocos startup watchdog until that acknowledgement, then starts the regular 30-second `gameLoaded` timer. The regular timer starts immediately when Cocos was already ready before the player clicked.
+- Reason for follow-up: the new production log showed `openGame` was sent and cached immediately, but the Cocos runtime started 38 seconds later. The previous patch started the 30-second timer at the earlier transport-ready handshake.
+- Validation: focused client-web bridge test passed 1/1; focused Hall tests passed 2/2; typecheck and production build passed. Full suites remain at client-web 112/114 and Hall 136/143 with the same failures as before this follow-up.
+- Files changed: `client-web/src/http-handlers.ts`, `shared/hall-assets.ts`, `test/client-web/app.test.ts`, and `test/hall/web-types.test.ts`.
+- Next step: complete.
+
 ## Final Summary
 
-- Total milestones: 4.
-- Completed: 4.
+- Total milestones: 5.
+- Completed: 5.
 - Failed + recovered: 0.
 - External unblock events: 0.
 - Total retries: 0.
-- Key result: the hall receives iframe readiness before full document load, sends the queued `openGame`, and starts the normal game response timer only after the handoff. The iframe bootstrap phase has a 60-second watchdog.
+- Key result: the hall sends `openGame` on early iframe readiness, then starts the normal response timer only after the Cocos client consumes it. Cocos startup has a 60-second watchdog, while `gameLoaded` keeps the 30-second response limit.
 - Residual validation: typecheck, targeted tests, formatting, diff check, and production build pass. Broader client-web and Hall test runs retain the failures listed above.
