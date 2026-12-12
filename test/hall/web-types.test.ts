@@ -17,11 +17,8 @@ import {
   adaptClientOrigin,
 } from "../../hall/src/web";
 import { adaptRoomListRefresh } from "../../hall/src/room-list-refresh";
-import type {
-  HallWebRequest,
-  HallWebRuntime,
-  HallWebDevelopmentPatch,
-} from "../../hall/src/types";
+import { adaptHallIframeStartup, mountHallAssets } from "../../shared/hall-assets";
+import type { HallWebRequest, HallWebRuntime, HallWebDevelopmentPatch } from "../../hall/src/types";
 import * as developmentPatch from "../../cache/hall/dev-patch";
 import type { ServiceConfig } from "../../shared/types";
 
@@ -131,7 +128,12 @@ test("direct game links keep the catalogue path and supply the room selection to
     isOb: "false",
     v: "2.0.1279",
   });
-  for (const [gameType, roomType] of [[30, 30], [26, 30], [19, 101], [1002, 51]]) {
+  for (const [gameType, roomType] of [
+    [30, 30],
+    [26, 30],
+    [19, 101],
+    [1002, 51],
+  ]) {
     const direct = await get(`/${gameType}/${roomType}/?${query}`);
     assert.equal(direct.status, 200);
     assert.equal(direct.headers["cache-control"], "no-store");
@@ -164,18 +166,24 @@ test("independent hall apps adapt refreshed assets for their own iframe origins"
     chunkName = fs.readdirSync(chunks).find((name) => /^3599-[a-f0-9]+\.js$/.test(name))!;
   const pageFile = fileURLToPath(new URL(pageName, pages)),
     chunkFile = fileURLToPath(new URL(chunkName, chunks));
-  const read = fs.readFileSync, stat = fs.statSync;
+  const read = fs.readFileSync,
+    stat = fs.statSync;
   let changed = false;
   t.mock.method(fs, "readFileSync", (...args: Parameters<typeof read>) => {
     const original = read(...args);
     return changed && typeof original === "string"
-      ? (args[0] === pageFile ? "/* changed asset */\n" : args[0] === chunkFile ? "/* changed list */\n" : "") + original
+      ? (args[0] === pageFile
+          ? "/* changed asset */\n"
+          : args[0] === chunkFile
+            ? "/* changed list */\n"
+            : "") + original
       : original;
   });
   t.mock.method(fs, "statSync", (...args: Parameters<typeof stat>) => {
     const original = stat(...args);
     if (changed && original && (args[0] === pageFile || args[0] === chunkFile)) {
-      original.mtimeMs = typeof original.mtimeMs === "bigint" ? original.mtimeMs + 1n : original.mtimeMs + 1;
+      original.mtimeMs =
+        typeof original.mtimeMs === "bigint" ? original.mtimeMs + 1n : original.mtimeMs + 1;
     }
     return original;
   });
@@ -231,14 +239,34 @@ test("independent hall apps adapt refreshed assets for their own iframe origins"
   }
 });
 
+test("hall serves the early iframe handshake and separates bootstrap from game response timeout", async (t) => {
+  const app = express();
+  const staticRoot = fileURLToPath(new URL("../../static/", import.meta.url));
+  mountHallAssets(app, staticRoot, "http://client.example:4000");
+  const pages = new URL("../../static/hall/_next/static/chunks/pages/", import.meta.url);
+  const pageName = fs.readdirSync(pages).find((name) => /^_app[-.].*\.js$/.test(name))!;
+  const get = await listen(t, () => app);
+  const response = await get("/_next/static/chunks/pages/" + pageName);
+  assert.equal(response.status, 200);
+  assert.match(response.body, /"webHallReady"===a\.type/);
+  assert.match(response.body, /\(0,s\.i_\)\(6e4\)/);
+  assert.match(response.body, /n\.origin!==b/);
+});
+
 test("asset adapters preserve source text, escape embedded origins and reject changed client layouts", () => {
   const pages = new URL("../../static/hall/_next/static/chunks/pages/", import.meta.url),
     name = fs.readdirSync(pages).find((name) => /^_app[-.].*\.js$/.test(name))!;
   const original = fs.readFileSync(new URL(name, pages), "utf8"),
     origin = "http://client.example/</script>";
   const adapted: string = adaptClientOrigin(original, origin);
+  const startupAdapted = adaptHallIframeStartup(original);
   assert.ok(adapted.includes(JSON.stringify(origin).replaceAll("<", "\\u003c")));
+  assert.match(startupAdapted, /if\(!y\)\{v=t,\(0,s\.i_\)\(6e4\);return\}/);
+  assert.match(startupAdapted, /"webHallReady"===a\.type/);
+  assert.match(startupAdapted, /n\.origin!==b/);
+  assert.match(startupAdapted, /function o\(e=3e4\)/);
   assert.equal(fs.readFileSync(new URL(name, pages), "utf8"), original);
+  assert.throws(() => adaptHallIframeStartup("changed client"), /startup layout changed/);
   assert.throws(() => adaptClientOrigin("changed client", origin), /does not match/);
   assert.throws(() => adaptRoomListRefresh("changed room list"), /layout changed/);
   const normalized = withLoginQuery("/21/0?userId=42&token=issued", "2.0.1279");

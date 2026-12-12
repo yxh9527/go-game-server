@@ -43,7 +43,9 @@ test("asset errors reach the injected logger without replacing the default HTTP 
 
 test("main script serves the spectator replay fix at both routes without rewriting original static assets", async () => {
   const file = new URL("../../static/client/2.0.1279/assets/main/index.88f4e.js", import.meta.url);
+  const earlyFile = new URL("../../static/client/2.0.1279/js/webHallEarly.js", import.meta.url);
   const original = fs.readFileSync(file, "utf8"),
+    originalEarly = fs.readFileSync(earlyFile, "utf8"),
     expected = adaptHundredCleanupResponse(
       adaptRoomUiResponse(adaptPlayerPanelResponse(adaptHoldemReplayResponse(original))),
     );
@@ -63,7 +65,34 @@ test("main script serves the spectator replay fix at both routes without rewriti
       assert.equal(response.headers.get("cache-control"), "no-store");
       assert.equal(await response.text(), expected);
     }
+    const earlyResponse = await fetch(
+      "http://127.0.0.1:" +
+        (server.address() as import("node:net").AddressInfo).port +
+        "/2.0.1279/js/webHallEarly.js",
+    );
+    const earlyBody = await earlyResponse.text();
+    assert.equal(earlyResponse.status, 200);
+    assert.equal(earlyResponse.headers.get("cache-control"), "no-store");
+    assert.ok(earlyBody.startsWith(originalEarly));
+    assert.match(earlyBody, /window\.parent\.postMessage\(\{type:"webHallReady"\}/);
+    const readyMessages: { type: string; target: string }[] = [];
+    const earlyWindow = {
+      location: { search: "?isWebHall=1" },
+      parent: {
+        postMessage: (message: { type: string }, target: string) =>
+          readyMessages.push({ type: message.type, target }),
+      },
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    vm.runInNewContext(earlyBody, {
+      window: earlyWindow,
+      URLSearchParams,
+      console: { log() {}, error() {} },
+    });
+    assert.deepEqual(readyMessages, [{ type: "webHallReady", target: "*" }]);
     assert.equal(fs.readFileSync(file, "utf8"), original);
+    assert.equal(fs.readFileSync(earlyFile, "utf8"), originalEarly);
   } finally {
     await new Promise<any>((resolve: (value?: any) => void) => server.close(resolve));
   }

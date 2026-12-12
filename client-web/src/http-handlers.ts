@@ -62,10 +62,14 @@ export function createHttpHandlers(
     serveIndex(clientDir, res);
   });
   app.get(`/${version}/js/webHallEarly.js`, (_req, res) => {
+    const source = fs.readFileSync(path.join(clientDir, "js/webHallEarly.js"), "utf8");
+    // Tell the hall as soon as the pre-Cocos bridge can receive the queued room entry.
     res
       .set("Cache-Control", "no-store")
       .type("application/javascript")
-      .sendFile(path.join(clientDir, "js/webHallEarly.js"));
+      .send(
+        `${source}\nif(window.__webHallEarly)window.parent.postMessage({type:"webHallReady"},"*");\n`,
+      );
   });
 
   const mainDir = path.join(clientDir, "assets/main");

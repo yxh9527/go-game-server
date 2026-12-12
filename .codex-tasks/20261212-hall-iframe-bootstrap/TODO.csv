@@ -1,0 +1,5 @@
+id,task,status,acceptance_criteria,validation_command,completed_at,retry_count,notes
+1,Confirm timing from attachment and current bundles,DONE,op=45 is fast and iframe openGame is delayed until document load,read-only log and bundle inspection,2026-12-12,0,
+2,Add early iframe-ready handshake and phase-specific timeout,DONE,Pending openGame is dispatched on early bridge readiness and response timeout starts afterward,source review,2026-12-12,0,
+3,Add focused regression tests,DONE,HTTP-served bridge and Hall bundle adapter regressions pass,node --import tsx --test --test-name-pattern "hall serves the early iframe handshake|asset adapters preserve" test/hall/web-types.test.ts; node --import tsx --test --test-name-pattern "main script serves the spectator replay fix" test/client-web/app.test.ts,2026-12-12,0,
+4,Run typecheck tests and production build,DONE,Typecheck focused tests and production build pass with full-suite failures recorded,npm run typecheck; npm run build:prod,2026-12-12,0,Full client-web suite 112/114 and Hall suite 136/143. See PROGRESS.md.

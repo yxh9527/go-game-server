@@ -48,6 +48,28 @@ export function adaptClientOrigin(source: string, origin: string): string {
   );
 }
 
+export function adaptHallIframeStartup(source: string): string {
+  const error = "Hall iframe startup layout changed; verify the new client before adapting it";
+  source = replaceAnchor(
+    source,
+    'function o(){window.$loading(!0),a(),r=window.setTimeout(()=>{r=0,window.$loading(!1),window.$toast("游戏打开超时未回应")},3e4)}',
+    'function o(e=3e4){window.$loading(!0),a(),r=window.setTimeout(()=>{r=0,window.$loading(!1),window.$toast("游戏打开超时未回应")},e)}',
+    error,
+  );
+  source = replaceAnchor(
+    source,
+    "if(!y){v=t,(0,s.i_)();return}",
+    "if(!y){v=t,(0,s.i_)(6e4);return}",
+    error,
+  );
+  return replaceAnchor(
+    source,
+    "if(12===Number(a.location))return void(0,m.N$)();",
+    'if("webHallReady"===a.type){try{b=new URL(t.current.src,window.location.origin).origin}catch(e){return}if(n.origin!==b)return;y=n.source;if(v){let e={type:"openGame",value:x(v)};console.log("发送postmessage",e),T(e.value),y.postMessage(e,b),v=null,(0,s.i_)()}return}if(12===Number(a.location))return void(0,m.N$)();',
+    error,
+  );
+}
+
 export function adaptHallBootstrap(source: string): string {
   const hydration = "y.default.hydrateRoot(b,P,{onRecoverableError:B.onRecoverableError})";
   return replaceAnchor(
@@ -120,6 +142,7 @@ export function mountHallAssets(
   if (clientOrigin || (localElectronicGames && fs.existsSync(electronicRoot))) {
     mountScripts(pages, /^_app[-.].*\.js$/, "/_next/static/chunks/pages/", (source) => {
       if (clientOrigin) source = adaptClientOrigin(source, clientOrigin);
+      source = adaptHallIframeStartup(source);
       return localElectronicGames ? adaptLocalElectronicGameUrl(source) : source;
     });
   }
