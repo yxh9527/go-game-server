@@ -10,6 +10,7 @@
 - Start the normal 30-second game response timer after Cocos takes the cached `openGame` message, not while the iframe document is still booting.
 - Keep a 60-second watchdog for Cocos startup failures.
 - Cache content-fingerprinted client assets as immutable so repeat iframe starts can reuse them.
+- Revalidate the adapted large Holdem main bundle with ETag so unchanged code returns `304` instead of retransmitting the full script.
 
 ## Non-Goals
 

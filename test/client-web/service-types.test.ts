@@ -56,7 +56,7 @@ test("client serves versioned and flat assets with browser adaptations and devel
       ["/2.0.1279/assets/main/index.88f4e.js", "/assets/main/index.88f4e.js"].map(async (route) => {
         const response = await fetch(origin + route);
         assert.equal(response.status, 200);
-        assert.equal(response.headers.get("cache-control"), "no-store");
+        assert.equal(response.headers.get("cache-control"), "public, max-age=0, must-revalidate");
         return response.text();
       }),
     );

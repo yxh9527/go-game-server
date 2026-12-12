@@ -107,7 +107,7 @@ if (window.__webHallEarly) {
           );
           modified = current;
         }
-        res.set("Cache-Control", "no-store").type("js").send(adapted);
+        res.set("Cache-Control", "public, max-age=0, must-revalidate").type("js").send(adapted);
       });
     }
 

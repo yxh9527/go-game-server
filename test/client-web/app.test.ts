@@ -62,8 +62,22 @@ test("main script serves the spectator replay fix at both routes without rewriti
         "http://127.0.0.1:" + (server.address() as import("node:net").AddressInfo).port + route,
       );
       assert.equal(response.status, 200);
-      assert.equal(response.headers.get("cache-control"), "no-store");
+      assert.equal(response.headers.get("cache-control"), "public, max-age=0, must-revalidate");
+      assert.ok(response.headers.get("etag"));
       assert.equal(await response.text(), expected);
+      const unchanged = await new Promise<number>((resolve, reject) => {
+        http
+          .get(
+            "http://127.0.0.1:" + (server.address() as import("node:net").AddressInfo).port + route,
+            { headers: { "If-None-Match": response.headers.get("etag")! } },
+            (conditional) => {
+              conditional.resume();
+              conditional.on("end", () => resolve(conditional.statusCode!));
+            },
+          )
+          .on("error", reject);
+      });
+      assert.equal(unchanged, 304);
     }
     const earlyResponse = await fetch(
       "http://127.0.0.1:" +

@@ -4,7 +4,7 @@
 
 - Task: prevent iframe boot time from consuming the game response timeout and delaying `openGame` delivery.
 - Shape: single-full.
-- Progress: 6/6.
+- Progress: 7/7.
 - Current: complete.
 - Files: `.codex-tasks/20261212-hall-iframe-bootstrap/TODO.csv`.
 - Next: no further implementation steps.
@@ -58,12 +58,21 @@
 - Files changed: `client-web/src/http-handlers.ts` and `test/client-web/app.test.ts`.
 - Next step: complete.
 
+## Milestone 7: Revalidate adapted main bundle
+
+- Status: DONE.
+- What was done: changed the adapted `assets/main/index.88f4e.js` route from `no-store` to ETag-based revalidation while leaving the adapted response bytes unchanged.
+- Reason for follow-up: the user identified the 5.45MB main bundle URL. The route served it with `no-store`, which forced full retransmission on each iframe reload.
+- Validation: the client HTTP test confirms the initial response is adapted and a matching `If-None-Match` request receives `304`. The client workspace full suite is 113/115 with the same two existing static-resource failures. Typecheck, Prettier, `git diff --check`, and production build passed.
+- Files changed: `client-web/src/http-handlers.ts`, `test/client-web/app.test.ts`, and `test/client-web/service-types.test.ts`.
+- Next step: complete.
+
 ## Final Summary
 
-- Total milestones: 6.
-- Completed: 6.
+- Total milestones: 7.
+- Completed: 7.
 - Failed + recovered: 0.
 - External unblock events: 0.
 - Total retries: 0.
-- Key result: the hall sends `openGame` on early iframe readiness, then starts the normal response timer only after the Cocos client consumes it. Cocos startup has a 60-second watchdog, while `gameLoaded` keeps the 30-second response limit. Fingerprinted Cocos/game resources now use immutable browser caching for repeat starts.
+- Key result: the hall sends `openGame` on early iframe readiness, then starts the normal response timer only after the Cocos client consumes it. Cocos startup has a 60-second watchdog, while `gameLoaded` keeps the 30-second response limit. Fingerprinted Cocos/game resources use immutable caching, and the 5.45MB adapted Holdem main bundle uses ETag revalidation.
 - Residual validation: typecheck, targeted tests, formatting, diff check, and production build pass. The exact slow/retrying resource URL is not in the supplied console log. Client-web full suite retains the two failures listed above, and Hall retains the seven failures listed under Milestone 4.
