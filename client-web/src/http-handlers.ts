@@ -22,6 +22,13 @@ const CLIENT_DEV_PATCH = env.isDev
   : "";
 
 const LANG_MODULES = ["common", "login", "server", "web", "payment"];
+const FINGERPRINTED_ASSET = /(?:^|[._-])[a-f0-9]{5,}(?:[._-]|$)/i;
+
+function setClientAssetCacheHeaders(res: Response, filePath: string) {
+  if (FINGERPRINTED_ASSET.test(path.basename(filePath))) {
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+  }
+}
 
 export function langModuleFiles(clientDir: string, name: string): ClientLanguageModule | null {
   const dir = path.join(clientDir, "assets", `holdemGame_zh_cn_${name}`);
@@ -167,8 +174,8 @@ if (window.__webHallEarly) {
     app.use(`/${version}/assets/${name}`, express.static(files.dir));
   }
 
-  app.use(`/${version}`, express.static(clientDir));
-  app.use(express.static(clientDir));
+  app.use(`/${version}`, express.static(clientDir, { setHeaders: setClientAssetCacheHeaders }));
+  app.use(express.static(clientDir, { setHeaders: setClientAssetCacheHeaders }));
   if (version === "2.0.1279") {
     // Cocos can preload this shared texture under the Holdem bundle without
     // its hash. Dzjh and Dznn both declare the identical original texture.

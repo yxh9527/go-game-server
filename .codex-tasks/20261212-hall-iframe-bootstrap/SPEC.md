@@ -9,6 +9,7 @@
 - Let the hall deliver a pending `openGame` message as soon as the game iframe's early bridge is ready.
 - Start the normal 30-second game response timer after Cocos takes the cached `openGame` message, not while the iframe document is still booting.
 - Keep a 60-second watchdog for Cocos startup failures.
+- Cache content-fingerprinted client assets as immutable so repeat iframe starts can reuse them.
 
 ## Non-Goals
 
@@ -36,7 +37,7 @@
 
 ## Done-When
 
-- [ ] Tests prove early `openGame` delivery, Cocos-consumption acknowledgement, and the adjusted timeout boundary.
+- [ ] Tests prove early `openGame` delivery, Cocos-consumption acknowledgement, the adjusted timeout boundary, and immutable asset headers.
 - [ ] Type checking and targeted tests pass.
 - [ ] Production build succeeds without rewriting original client bundles.
 

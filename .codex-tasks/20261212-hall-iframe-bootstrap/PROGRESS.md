@@ -4,7 +4,7 @@
 
 - Task: prevent iframe boot time from consuming the game response timeout and delaying `openGame` delivery.
 - Shape: single-full.
-- Progress: 5/5.
+- Progress: 6/6.
 - Current: complete.
 - Files: `.codex-tasks/20261212-hall-iframe-bootstrap/TODO.csv`.
 - Next: no further implementation steps.
@@ -49,12 +49,21 @@
 - Files changed: `client-web/src/http-handlers.ts`, `shared/hall-assets.ts`, `test/client-web/app.test.ts`, and `test/hall/web-types.test.ts`.
 - Next step: complete.
 
+## Milestone 6: Cache fingerprinted game assets
+
+- Status: DONE.
+- What was done: client-web now sends one-year immutable cache headers for static client files with content fingerprints. Mutable bootstrap files such as `paths.js` keep the existing revalidation behavior. Adapted/no-store scripts keep their existing response policy.
+- Reason for follow-up: the latest browser trace shows fast room allocation and message delivery, followed by Cocos initialization and many asset retry frames. Cocos/browser subresource URLs and HTTP statuses were not present in the supplied console capture, so asset caching is a repeat-load improvement while the exact failing URL remains unverified.
+- Validation: the fingerprinted-asset response test passed; `npm run typecheck`, Prettier, `git diff --check`, and `npm run build:prod` passed. Client-web full suite is 113/115. Its two existing failures are `local electronic entry and shared assets serve the captured game shell` and `client app serves the unmodified Next.js and lobby assets`.
+- Files changed: `client-web/src/http-handlers.ts` and `test/client-web/app.test.ts`.
+- Next step: complete.
+
 ## Final Summary
 
-- Total milestones: 5.
-- Completed: 5.
+- Total milestones: 6.
+- Completed: 6.
 - Failed + recovered: 0.
 - External unblock events: 0.
 - Total retries: 0.
-- Key result: the hall sends `openGame` on early iframe readiness, then starts the normal response timer only after the Cocos client consumes it. Cocos startup has a 60-second watchdog, while `gameLoaded` keeps the 30-second response limit.
-- Residual validation: typecheck, targeted tests, formatting, diff check, and production build pass. Broader client-web and Hall test runs retain the failures listed above.
+- Key result: the hall sends `openGame` on early iframe readiness, then starts the normal response timer only after the Cocos client consumes it. Cocos startup has a 60-second watchdog, while `gameLoaded` keeps the 30-second response limit. Fingerprinted Cocos/game resources now use immutable browser caching for repeat starts.
+- Residual validation: typecheck, targeted tests, formatting, diff check, and production build pass. The exact slow/retrying resource URL is not in the supplied console log. Client-web full suite retains the two failures listed above, and Hall retains the seven failures listed under Milestone 4.

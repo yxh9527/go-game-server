@@ -266,6 +266,26 @@ test("client app serves the unmodified Next.js and lobby assets", async (t) => {
   assert.match(await lobbyIcon.text(), /<svg/i);
 });
 
+test("client app caches fingerprinted Cocos assets but keeps bootstrap files revalidatable", async (t) => {
+  const server = http.createServer(createClientApp());
+  t.after(() => server.close());
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const { port } = server.address() as AddressInfo;
+  const origin = `http://127.0.0.1:${port}`;
+  const engine = await fetch(`${origin}/2.0.1279/cocos2d-js-min.ff9f6.js`);
+  assert.equal(engine.status, 200);
+  assert.equal(engine.headers.get("cache-control"), "public, max-age=31536000, immutable");
+
+  const bundleConfig = await fetch(`${origin}/2.0.1279/assets/Holdem/config.55219.json`);
+  assert.equal(bundleConfig.status, 200);
+  assert.equal(bundleConfig.headers.get("cache-control"), "public, max-age=31536000, immutable");
+
+  const pathMap = await fetch(`${origin}/2.0.1279/paths.js`);
+  assert.equal(pathMap.status, 200);
+  assert.equal(pathMap.headers.get("cache-control"), "public, max-age=0");
+});
+
 test("local overrides serve scripts, assets and cache validations with CORS", async () => {
   const server = http.createServer(createClientApp());
   await new Promise<any>((resolve: (value?: any) => void) =>
