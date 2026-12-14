@@ -199,7 +199,7 @@ export async function createMatchService(rawRuntime: GameRuntime) {
         throw new AppError(400, "无效的批量发布编号");
       if (!Array.isArray(rawAgents) || rawAgents.some((id) => !Number.isSafeInteger(id) || id <= 0))
         throw new AppError(400, "代理列表无效");
-      if (!store.publishMatches) throw new AppError(503, "请先更新 data-center 的比赛批量发布接口");
+      if (!store.publishMatches) throw new AppError(503, "Match 未接入批量发布存储接口");
       const input = pick(body);
       for (const key of [
         "agent_id",

@@ -10,6 +10,8 @@ import { createRoomStore } from "../../hall/src/store";
 import { createApp as createHallApp } from "../../hall/src/create-app";
 import type { GameRuntime } from "../../shared/types";
 import { tournamentStore } from "../../shared/rpc/tournaments";
+import { createDataCenterStore } from "../../shared/rpc/implementations/prod/dataCenterStore";
+import { LobbyRpcProd } from "../../shared/rpc/implementations/prod/lobbyRpcProd";
 
 test("all-agent publication is platform-only, idempotent and retains independent agent matches", async (t) => {
   const store = createMemoryStore(),
@@ -151,4 +153,42 @@ test("publication retry republishes committed matches after a broadcast outage",
     retry.results.map((row) => row.matchId),
     first.results.map((row) => row.matchId),
   );
+});
+
+test("production Match sends batch publication through the lobby adapter to data-center", async () => {
+  const requestId = "publication-prod-0001";
+  const calls: { operation: string; payload: unknown }[] = [];
+  const lobby = new LobbyRpcProd();
+  lobby.store = createDataCenterStore(async () => ({
+    async call<T>(operation: string, payload: unknown) {
+      calls.push({ operation, payload });
+      return [{ id: 41, agent_id: 7 }, { id: 42, agent_id: 8 }] as T;
+    },
+    async withMatch() {
+      throw new Error("unexpected match transaction");
+    },
+  }));
+  const service = await createMatchService({
+    env: "prod",
+    store: lobby,
+    bus: { publish: async () => {} },
+  } as GameRuntime);
+
+  const result = await service.publishAll(
+    { start_time: Date.now() + 3600000, init_point: 100, min_player: 2 },
+    requestId,
+    [7, 8],
+  );
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]!.operation, "publishMatches");
+  const payload = calls[0]!.payload as {
+    requestId: string;
+    agents: number[];
+    row: { state: number };
+  };
+  assert.equal(payload.requestId, requestId);
+  assert.deepEqual(payload.agents, [7, 8]);
+  assert.equal(payload.row.state, 1);
+  assert.deepEqual(result.results.map((row) => row.matchId), [41, 42]);
 });

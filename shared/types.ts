@@ -2176,6 +2176,12 @@ export type StoreInsertOperation =
   "insertMatch" | "insertTicket" | "upsertRate" | "insertAward" | "insertBlinds";
 export type StoreUpdateOperation = "updateMatch" | "updateTicket" | "updateAward" | "updateBlinds";
 export type StoreRowInput = Readonly<Record<string, unknown>>;
+export interface MatchPublicationRequest {
+  requestId: string;
+  configHash: string;
+  agents: number[];
+  row: StoreRowInput;
+}
 export type DataCenterStore = {
   [K in StoreListOperation]: () => Promise<DataCenterStoreResults[K]>;
 } & { [K in StoreGetOperation]: (id: unknown) => Promise<DataCenterStoreResults[K]> } & {
@@ -2186,7 +2192,7 @@ export type DataCenterStore = {
     patch: StoreRowInput,
   ) => Promise<DataCenterStoreResults[K]>;
 } & {
-  publishMatches(request: StoreRowInput): Promise<DataCenterStoreResults["publishMatches"]>;
+  publishMatches(request: MatchPublicationRequest): Promise<DataCenterStoreResults["publishMatches"]>;
   issueTickets(request: StoreRowInput): Promise<DataCenterStoreResults["issueTickets"]>;
   saveSchedule(id: unknown, row: StoreRowInput): Promise<DataCenterStoreResults["saveSchedule"]>;
   ensureOccurrence(

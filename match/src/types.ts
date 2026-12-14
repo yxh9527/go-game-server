@@ -18,6 +18,7 @@ import type {
   TournamentAdminActor,
   UserCenterSource,
   RoutingRuntime,
+  MatchPublicationRequest,
 } from "../../shared/types";
 import type { FinanceGameRoute } from "../../shared/rpc/game-routes";
 import type { MatchSchedule, ScheduleSlot } from "./schedule";
@@ -104,12 +105,7 @@ export interface MatchServiceRow extends Record<string, unknown> {
   id: number;
 }
 export interface MatchTemplateStore {
-  publishMatches?(request: {
-    requestId: string;
-    configHash: string;
-    agents: number[];
-    row: MatchInput;
-  }): Promise<MatchServiceRow[]>;
+  publishMatches?(request: MatchPublicationRequest): Promise<MatchServiceRow[]>;
   listMatches(): Promise<MatchServiceRow[]>;
   getMatch(id: unknown): Promise<MatchServiceRow | null>;
   getAward(id: unknown): Promise<{ detail?: unknown } | null>;

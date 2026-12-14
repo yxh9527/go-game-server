@@ -1,6 +1,6 @@
 import { seedAwards, seedBlinds, seedMatches, seedRates, seedRooms, seedTickets } from "./seed";
 import type { WireObject } from "../../shared/wire-value";
-import type { StoreRowInput } from "../../shared/types";
+import type { MatchPublicationRequest, StoreRowInput } from "../../shared/types";
 import type {
   DevelopmentRoom,
   DevelopmentRow,
@@ -39,12 +39,7 @@ export function createMemoryStore() {
   const matchPublications = new Map<string, { hash: string; ids: number[] }>();
 
   return {
-    async publishMatches(request: {
-      requestId: string;
-      configHash: string;
-      agents: number[];
-      row: StoreRowInput;
-    }) {
+    async publishMatches(request: MatchPublicationRequest) {
       const previous = matchPublications.get(request.requestId);
       if (previous) {
         if (previous.hash !== request.configHash)

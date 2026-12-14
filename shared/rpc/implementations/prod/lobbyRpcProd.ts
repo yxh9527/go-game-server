@@ -1,5 +1,5 @@
 import { createDataCenterStore } from "./dataCenterStore";
-import type { LobbyRpcService, StoreRowInput } from "../../../types";
+import type { LobbyRpcService, MatchPublicationRequest, StoreRowInput } from "../../../types";
 
 export class LobbyRpcProd implements LobbyRpcService {
   declare store: ReturnType<typeof createDataCenterStore>;
@@ -35,6 +35,10 @@ export class LobbyRpcProd implements LobbyRpcService {
 
   insertMatch(row: StoreRowInput) {
     return this.store.insertMatch(row);
+  }
+
+  publishMatches(request: MatchPublicationRequest) {
+    return this.store.publishMatches(request);
   }
 
   updateMatch(id: unknown, patch: StoreRowInput) {

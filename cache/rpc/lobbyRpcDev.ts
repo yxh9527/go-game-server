@@ -1,5 +1,5 @@
 import { createMemoryStore } from "./store";
-import type { LobbyRpcService, StoreRowInput } from "../../shared/types";
+import type { LobbyRpcService, MatchPublicationRequest, StoreRowInput } from "../../shared/types";
 
 export class LobbyRpcDev implements LobbyRpcService {
   declare store: ReturnType<typeof createMemoryStore>;
@@ -31,6 +31,10 @@ export class LobbyRpcDev implements LobbyRpcService {
 
   insertMatch(row: StoreRowInput) {
     return this.store.insertMatch(row);
+  }
+
+  publishMatches(request: MatchPublicationRequest) {
+    return this.store.publishMatches(request);
   }
 
   updateMatch(id: unknown, patch: StoreRowInput) {
