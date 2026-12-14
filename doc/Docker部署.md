@@ -30,7 +30,7 @@ Docker 默认始终使用线上模式：NODE_ENV=production、GOGAME_ENV=prod、
 
 hall → game-server-1～4:11045（WS）、match:11040（HTTP）
 match → 全场协调，不同比赛桌分配到 game-server-1～4:11045（WS）
-web-api → Docker 主机内网:11040 → match:11040
+web-api → Docker 主机内网:10040 → match:11040
 Node → 既有 data-center、lottery、Redis
 业务进程 → ws://logServer:9703（仅 Compose 网络，不发布宿主机端口）
 ```
@@ -145,7 +145,7 @@ const publicProduction = {
 const matchControlSecret = '实际随机比赛签名密钥';
 ```
 
-它同时用于 game-server 和 match。services.match.admin_token 使用与 gogames/web-api 的 GOGAME_ADMIN_TOKEN 一致的服务间凭证。web-api 的 GOGAME_MATCH_INTERNAL_URL 指向内网 match:11040，然后通过 NewAdminclient 的平台登录进入比赛管理。
+它同时用于 game-server 和 match。`services.match.admin_token` 与 gogames 的 `web-api/config.yaml` 中 `match_admin_token` 一致。Match 在 Redis 注册 `services.match.registry_addr` 和 `services.match.registry_port`，供 web-api 发现。Docker 默认注册并映射宿主机 `10040` 到容器内 `11040`。`registry_addr` 应填写 web-api 实际可达的内网地址，例如 `172.21.211.219`。如有外层转发，需将注册的地址和端口转发到 Match。
 
 services['client-web'].client_web_workers 可直接填 4 或 'auto'（auto 最多 4 个），填 1 为单进程。PM2 只管理一个 fork 主进程，不再额外 scale。保留 game-server.finance 的完整现金玩法覆盖和 production 在线钱包配置。
 
@@ -195,7 +195,7 @@ docker compose port game-server-3 11045  # 宿主机 11047
 docker compose port game-server-4 11045  # 宿主机 11048
 
 curl -fsS http://127.0.0.1:11042/health
-curl -fsS http://127.0.0.1:11040/health
+curl -fsS http://127.0.0.1:10040/health
 curl -fsS http://127.0.0.1:11041/
 curl -fsS http://127.0.0.1:11142/
 curl -fsS http://127.0.0.1:11143/

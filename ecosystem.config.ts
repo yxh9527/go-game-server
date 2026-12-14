@@ -162,6 +162,7 @@ const services: Record<BusinessService, ServiceConfig> = {
     server_ip: "0.0.0.0",
     server_port: 11040,
     registry_addr: "172.21.211.219",
+    registry_port: 10040,
     // 原 match 配置保留项；Node 业务不使用它直连 ES，查询仍经 data-center。
     elastic: { hosts: ["http://172.21.211.219:9530"], username: "elastic", password: "000000" },
     game_server: configuredGameServers[0]!.address,

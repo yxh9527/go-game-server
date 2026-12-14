@@ -33,7 +33,8 @@
 | http://172.21.211.219:10034/ | http://172.21.211.216:11142/ | game-server-2 普通 HTTP（未升级） |
 | http://172.21.211.219:10035/ | http://172.21.211.216:11143/ | game-server-3 普通 HTTP（未升级） |
 | http://172.21.211.219:10036/ | http://172.21.211.216:11144/ | game-server-4 普通 HTTP（未升级） |
-| http://172.21.211.219:10039/health | http://172.21.211.216:11040/health | match 健康检查 |
+| http://172.21.211.219:10039/health | http://172.21.211.216:10040/health | match 健康检查 |
+| http://172.21.211.219:10040 | http://172.21.211.216:10040 | web-api 内网访问 Match，保留路径 |
 
 平台保持 WebSocket Upgrade、Connection 和长连接，公开端口 10033～10036 各自固定一个实例。四个端口的 /hundred 都转发到对应实例。match 的 `/internal/v1/tournament` 只供内网 hall 调用。
 
@@ -245,7 +246,7 @@ logServer 就绪后启动游戏服和 client-web。四个游戏服健康后启�
 
 ```bash
 curl -fsS http://127.0.0.1:11042/health
-curl -fsS http://127.0.0.1:11040/health
+curl -fsS http://127.0.0.1:10040/health
 curl -fsS http://127.0.0.1:11041/
 curl -fsS http://127.0.0.1:11142/
 curl -fsS http://127.0.0.1:11143/
@@ -278,7 +279,7 @@ docker compose exec hall /usr/local/bin/gogame-tool validate-deployment /Server
 
 - 大厅：`http://172.21.211.219:10031`，正式玩家使用既有 open-api 发放的真实登录链接。
 - 游戏资源：`http://172.21.211.219:10032/2.0.1279/`，这是资源页面，不是独立的生产登录接口。
-- 比赛管理：登录现有 NewAdminclient，打开「比赛管理」并选择代理。平台网关将 `/api/auth/v1/gogame-match/*` 转给 web-api。web-api 的 `GOGAME_MATCH_INTERNAL_URL` 指向 match 内网地址，`GOGAME_ADMIN_TOKEN` 与 match 配置一致。
+- 比赛管理：登录现有 NewAdminclient，打开「比赛管理」并选择代理。平台网关将 `/api/auth/v1/gogame-match/*` 转给 web-api。web-api 通过 Redis 发现 Match 注册的 `172.21.211.219:10040`，`web-api/config.yaml` 的 `match_admin_token` 与 Match 的 `admin_token` 一致。
 
 生产不能用 `token=dev` 或 `userToken=dev` 验收。真实登录后核对入房、主辅 WS、现金结算、刮刮乐票务及比赛原路退款；健康检查通过不等于资金业务已完成联调。
 
@@ -288,7 +289,7 @@ docker compose exec hall /usr/local/bin/gogame-tool validate-deployment /Server
 read -r -s -p 'Admin token: ' ADMIN_TOKEN
 printf '\n'
 curl -fsS -H "X-Admin-Token: $ADMIN_TOKEN" \
-  http://127.0.0.1:11040/internal/v1/management/game-servers
+  http://127.0.0.1:10040/internal/v1/management/game-servers
 unset ADMIN_TOKEN
 ```
 

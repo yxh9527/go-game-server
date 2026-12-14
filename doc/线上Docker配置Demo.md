@@ -199,12 +199,7 @@ chmod 640 /opt/gogame/production/ecosystem.config.cjs
 
 大厅页面和 API 转发到 hall。原版页面引用的 `/_next/`、`/l01/`、`/avator/` 默认由 hall 转发到 client-web，浏览器仍访问大厅域名。网关也可以把这些资源路径直接转发到 client-web，保留 `/_next/data/` 在 hall，以继续提供大厅的动态响应。Docker 中 hall 的内网资源地址默认是 `client-web:4000`。跨主机部署时，在生产 CJS 的 `services.hall.client_web` 填资源服的可达内网 `主机:端口`。
 
-比赛后台从现有 NewAdminclient 进入。平台网关把 /api/auth/v1/gogame-match/* 转发给 web-api，保留路径。给 **web-api 自己的进程**配置下面两项，比赛服 11040 和内部管理路由只在内网访问。
-
-```dotenv
-GOGAME_MATCH_INTERNAL_URL=http://172.21.211.219:11040
-GOGAME_ADMIN_TOKEN=<与 services.match.admin_token 一致>
-```
+比赛后台从现有 NewAdminclient 进入。平台网关把 `/api/auth/v1/gogame-match/*` 转发给 web-api，保留路径。`web-api/config.yaml` 中的 `match_admin_token` 与 `services.match.admin_token` 一致。Match 使用 `registry_addr: '172.21.211.219'` 和 `registry_port: 10040` 注册到 Redis。这个内网入口应能从 web-api 访问，并转发到 Match 容器的 `11040`。
 
 ## 5. 启动并验收
 
@@ -276,7 +271,7 @@ NODE
 cd /root/games/go/game-server
 
 curl -fsS http://127.0.0.1:11042/health
-curl -fsS http://127.0.0.1:11040/health
+curl -fsS http://127.0.0.1:10040/health
 for port in 11041 11142 11143 11144; do
   curl -fsS "http://127.0.0.1:$port/"
   printf '\n'

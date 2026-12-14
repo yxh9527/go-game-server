@@ -79,7 +79,7 @@ curl -fsS http://127.0.0.1:11145/
 启动后用平台管理凭证查看目录：
 
 ```sh
-curl -fsS -H "X-Admin-Token: $ADMIN_TOKEN" http://127.0.0.1:11040/internal/v1/management/game-servers
+curl -fsS -H "X-Admin-Token: $ADMIN_TOKEN" http://127.0.0.1:10040/internal/v1/management/game-servers
 ```
 
 `ADMIN_TOKEN` 是本次 shell 中的示例变量，也可直接换成真实独立管理凭证；不要使用玩家 token。原有管理认证和平台权限隔离继续有效。
@@ -92,7 +92,7 @@ curl -fsS -H "X-Admin-Token: $ADMIN_TOKEN" http://127.0.0.1:11040/internal/v1/ma
 curl -fsS -X POST -H "X-Admin-Token: $ADMIN_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"draining":true}' \
-  http://127.0.0.1:11040/internal/v1/management/game-servers/game-server-2/drain
+  http://127.0.0.1:10040/internal/v1/management/game-servers/game-server-2/drain
 ```
 
 排空命令存入 Redis，最多一个续租周期（默认 8 秒）被游戏进程读取；hall 读取目录后停止给它分配新桌。进程重启也不会自动清除排空标记。

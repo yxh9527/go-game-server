@@ -96,7 +96,7 @@ test("Compose publishes four independent game-server instances with the shared b
   ]);
   const ports = {
     hall: ["0.0.0.0:11042:11042"],
-    match: ["0.0.0.0:11040:11040"],
+    match: ["0.0.0.0:10040:11040"],
     "client-web": ["0.0.0.0:4000:4000"],
     "game-server-1": ["0.0.0.0:11041:11041", "0.0.0.0:11045:11045"],
     "game-server-2": ["0.0.0.0:11142:11041", "0.0.0.0:11046:11045"],
@@ -264,6 +264,7 @@ test("central ecosystem resolves container DNS and ignores old business environm
   assert.equal(hall.client_web, "client-web:4000");
   assert.equal(match.game_server, hall.game_server);
   assert.equal(match.server_port, 11040);
+  assert.equal(match.registry_port, 10040);
   assert.deepEqual(
     hall.game_servers.map((node) => [node.id, node.slot, node.address]),
     [

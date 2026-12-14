@@ -151,7 +151,7 @@ docker run --rm --user 0 --entrypoint /usr/local/bin/gogame-tool \
 # The export already contains a generated CJS config; force-copy avoids cp -i aliases.
 cp -fp "$production_dir/ecosystem.config.cjs" "$stage_dir/ecosystem.config.cjs"
 
-# Compose publishes and health-checks the Match container on port 11040.
+# Match listens on 11040 in the container; Compose publishes it on host port 10040.
 old_match_port=$(grep -Ec 'server_port:[[:space:]]*10040([,}]|$)' "$stage_dir/ecosystem.config.cjs" || true)
 new_match_port=$(grep -Ec 'server_port:[[:space:]]*11040([,}]|$)' "$stage_dir/ecosystem.config.cjs" || true)
 if [[ $old_match_port == 1 && $new_match_port == 0 ]]; then
@@ -198,7 +198,7 @@ stage_dir=
 
 docker compose -f "$compose_file" up -d --no-build --force-recreate --wait --wait-timeout 180
 curl --fail --silent --show-error http://127.0.0.1:11042/health
-curl --fail --silent --show-error http://127.0.0.1:11040/health
+curl --fail --silent --show-error http://127.0.0.1:10040/health
 docker compose -f "$compose_file" ps
 
 package_switched=0

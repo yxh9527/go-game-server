@@ -150,7 +150,7 @@ services:
     command: ["start", "ecosystem.config.cjs", "--only", "gogame-match"]
     expose: ["11040"]
     ports:
-      - "0.0.0.0:11040:11040"
+      - "0.0.0.0:10040:11040"
     depends_on:
       game-server-1:
         condition: service_healthy
