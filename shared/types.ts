@@ -2138,6 +2138,7 @@ export interface DataCenterStoreResults {
   readMatch: StorageMatchDocument | null;
   issueTickets: unknown;
   insertMatch: WireObject;
+  publishMatches: WireObject[];
   insertTicket: WireObject;
   upsertRate: WireObject;
   insertAward: WireObject;
@@ -2184,6 +2185,7 @@ export type DataCenterStore = {
     patch: StoreRowInput,
   ) => Promise<DataCenterStoreResults[K]>;
 } & {
+  publishMatches(request: StoreRowInput): Promise<DataCenterStoreResults["publishMatches"]>;
   issueTickets(request: StoreRowInput): Promise<DataCenterStoreResults["issueTickets"]>;
   saveSchedule(id: unknown, row: StoreRowInput): Promise<DataCenterStoreResults["saveSchedule"]>;
   ensureOccurrence(

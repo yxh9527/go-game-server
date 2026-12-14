@@ -104,6 +104,12 @@ export interface MatchServiceRow extends Record<string, unknown> {
   id: number;
 }
 export interface MatchTemplateStore {
+  publishMatches?(request: {
+    requestId: string;
+    configHash: string;
+    agents: number[];
+    row: MatchInput;
+  }): Promise<MatchServiceRow[]>;
   listMatches(): Promise<MatchServiceRow[]>;
   getMatch(id: unknown): Promise<MatchServiceRow | null>;
   getAward(id: unknown): Promise<{ detail?: unknown } | null>;

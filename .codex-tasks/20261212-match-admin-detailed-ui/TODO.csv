@@ -1,0 +1,5 @@
+id,task,status,acceptance_criteria,validation_command,completed_at,retry_count,notes
+1,Audit current page, API, and worktree state,DONE,Existing operations and runtime shape identified without touching config changes,read-only inspection,2026-12-12,0,
+2,Implement structured blind/award/schedule configuration editors,DONE,Blind levels awards tickets and schedules can be saved through controls,node --import tsx test/browser/check-match-management.ts,2026-12-14,0,Actual frontend modules validated in isolated Chromium with captured request payloads
+3,Implement overview filters list and runtime/finance detail views,DONE,Counts search status finance filters and structured details work,node --import tsx test/browser/check-match-management.ts,2026-12-14,0,Search runtime details and agent-switch clearing passed
+4,Polish responsive styling and build,DONE,Final NewAdminclient build browser regression formatting and root typecheck pass,npm run build; node --import tsx test/browser/check-match-management.ts; npm run typecheck,2026-12-14,0,Production build has bundle-size and Browserslist age warnings; live backend integration not exercised

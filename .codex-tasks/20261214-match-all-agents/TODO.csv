@@ -1,0 +1,6 @@
+id,task,status,acceptance_criteria,validation_command,completed_at,retry_count,notes
+1,Audit authorization agent listing and tournament creation,DONE,Existing platform-only API and authoritative agent table identified,source review,2026-12-14,0,
+2,Implement durable idempotent all-agent publication,DONE,Atomic independent rows and frozen target list survive retries,Go publication SQL tests and Node endpoint tests,2026-12-14,0,
+3,Add platform API and frontend publication selector,DONE,Single-agent flow and all-agent publish both work,Chromium isolated UI regression,2026-12-14,0,
+4,Run focused backend browser and build verification,DONE,Permission replay Hall isolation rollback payload tests Go builds frontend build and JSC build pass,Node focused tests; Go focused tests and builds; Chromium; npm run build; npm run build:prod,2026-12-14,1,Data-center build output retried on D drive after C temp space error; live services not contacted
+5,Document publication and deployment,DONE,New endpoint migration and current-agent semantics documented,doc/协议/比赛全代理发布.md,2026-12-14,0,

@@ -35,6 +35,7 @@ export function createDataCenterStore(
   store.readMatch = (id: unknown) => call("readMatch", { id: Number(id) });
   store.deleteTicket = (id: unknown) => call("deleteTicket", { id: Number(id) });
   store.issueTickets = (request: StoreRowInput) => call("issueTickets", request);
+  store.publishMatches = (request: StoreRowInput) => call("publishMatches", request);
   for (const operation of [
     "insertMatch",
     "insertTicket",

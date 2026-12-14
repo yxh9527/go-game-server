@@ -1,4 +1,5 @@
 import type { GameRuntime } from "../../../shared/types";
+import { createHash } from "node:crypto";
 import type {
   MatchInput,
   MatchPreparedTemplate,
@@ -72,6 +73,17 @@ function pick(row: MatchInput): Record<string, unknown> {
 
 function nowSec() {
   return Math.floor(Date.now() / 1000);
+}
+
+function stableConfig(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stableConfig);
+  if (value && typeof value === "object")
+    return Object.fromEntries(
+      Object.entries(value)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([key, item]) => [key, stableConfig(item)]),
+    );
+  return value;
 }
 
 export async function createMatchService(rawRuntime: GameRuntime) {
@@ -177,6 +189,67 @@ export async function createMatchService(rawRuntime: GameRuntime) {
 
   return {
     prepare,
+    async publishAll(
+      body: MatchInput,
+      requestId: unknown,
+      rawAgents: unknown,
+      snapshot?: (id: number) => Promise<unknown>,
+    ) {
+      if (typeof requestId !== "string" || !/^[A-Za-z0-9_-]{16,80}$/.test(requestId))
+        throw new AppError(400, "无效的批量发布编号");
+      if (!Array.isArray(rawAgents) || rawAgents.some((id) => !Number.isSafeInteger(id) || id <= 0))
+        throw new AppError(400, "代理列表无效");
+      if (!store.publishMatches) throw new AppError(503, "请先更新 data-center 的比赛批量发布接口");
+      const input = pick(body);
+      for (const key of [
+        "agent_id",
+        "state",
+        "create_time",
+        "update_time",
+        "current_player",
+        "current_live_player",
+        "end_time",
+      ])
+        delete input[key];
+      const configHash = createHash("sha256")
+        .update(JSON.stringify(stableConfig(input)))
+        .digest("hex");
+      const row = await prepare({ ...input, agent_id: 1, state: 1 });
+      if (!row.start_time) throw new AppError(400, "请设置开赛时间");
+      row.current_player = 0;
+      row.current_live_player = 0;
+      row.create_time = row.update_time = nowSec();
+      const rows = await store.publishMatches({
+        requestId,
+        configHash,
+        agents: [...new Set(rawAgents as number[])],
+        row,
+      });
+      const results = [];
+      for (const created of rows) {
+        try {
+          await publish(
+            snapshot ? "match_snapshot" : constants.EVENT_MATCH_UPSERT,
+            snapshot ? await snapshot(created.id) : created,
+          );
+          results.push({
+            agentId: Number(created.agent_id),
+            matchId: created.id,
+            status: "created",
+            synchronized: true,
+          });
+        } catch {
+          // Creation is durable. Retrying this publication only republishes existing rows.
+          results.push({
+            agentId: Number(created.agent_id),
+            matchId: created.id,
+            status: "created",
+            synchronized: false,
+          });
+        }
+      }
+      return { requestId, total: results.length, results };
+    },
     async list() {
       return store.listMatches();
     },

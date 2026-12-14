@@ -116,6 +116,14 @@ export async function createMatchDispatch(
     if (Number(row.state) === 1) await run(row.id, async () => row, selected);
     return row;
   };
+  matches.publishAll = async (body, requestId, agents, snapshot) => {
+    const selected = await releases.currentSelection();
+    const result = await selected.value.matches.publishAll(body, requestId, agents, snapshot);
+    for (const row of result.results) {
+      await run(row.matchId, async () => undefined, selected);
+    }
+    return result;
+  };
   const tournaments: Omit<Tournaments, "snapshotView" | "adminView" | "tickOne"> = {
     identify: latest((b) => b.tournaments.identify),
     async snapshot(user) {

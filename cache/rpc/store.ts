@@ -36,8 +36,31 @@ export function createMemoryStore() {
   const matchRooms: DevelopmentRow[] = [];
   const issuedTickets = new Map<string, DevelopmentIssuance>();
   const operatorTicketHolds = new Map<string, DevelopmentTicketHold>();
+  const matchPublications = new Map<string, { hash: string; ids: number[] }>();
 
   return {
+    async publishMatches(request: {
+      requestId: string;
+      configHash: string;
+      agents: number[];
+      row: StoreRowInput;
+    }) {
+      const previous = matchPublications.get(request.requestId);
+      if (previous) {
+        if (previous.hash !== request.configHash)
+          throw Object.assign(new Error("发布配置已改变"), { status: 409 });
+        return previous.ids.map((id) => clone(matches.get(id)!));
+      }
+      if (!request.agents.length) throw Object.assign(new Error("暂无代理"), { status: 409 });
+      const ids: number[] = [];
+      for (const agent_id of request.agents) {
+        const id = nextId(matches);
+        matches.set(id, { ...request.row, agent_id, id } as DevelopmentMatch);
+        ids.push(id);
+      }
+      matchPublications.set(request.requestId, { hash: request.configHash, ids });
+      return ids.map((id) => clone(matches.get(id)!));
+    },
     async listRooms() {
       return [...rooms.values()].filter((row) => Number(row.state) === 1).map(clone);
     },

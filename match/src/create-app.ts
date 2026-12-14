@@ -10,6 +10,7 @@ import type {
 import express from "express";
 import { ensureTournamentScheduler } from "./scheduler-loop";
 import { createMatchDispatch } from "./match-release";
+import { tournamentSnapshot } from "../../shared/tournament-snapshot";
 
 export async function createApp(rawRuntime: GameRuntime): Promise<Application> {
   const runtime = rawRuntime as unknown as MatchHttpRuntime;
@@ -37,6 +38,24 @@ export async function createApp(rawRuntime: GameRuntime): Promise<Application> {
       (runtime.bus?.redis || runtime.rpc?.bus?.redis)!,
       (rawRuntime as unknown as MatchRoutingRuntime).config,
     );
+  admin.post(
+    "/publications/all-agents",
+    wrap(async (req, res) => {
+      res.json({
+        code: 0,
+        msg: "ok",
+        data: await matches.publishAll(
+          req.body?.match || {},
+          req.body?.requestId,
+          req.body?.agents,
+          async (id) => {
+            const doc = await tournaments.inspect(id);
+            return tournamentSnapshot(doc.row, doc.state);
+          },
+        ),
+      });
+    }),
+  );
   admin.get(
     "/game-servers",
     wrap(async (_req, res) => {
