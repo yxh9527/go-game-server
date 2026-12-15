@@ -127,6 +127,17 @@ export function adaptLocalElectronicGameUrl(source: string): string {
   );
 }
 
+export function adaptHallReplayRoundId(source: string): string {
+  // The selected review row already carries its inning, including casino 21.
+  // Reports and verification still receive the original room and inning.
+  const anchor = 'ew=(null==ep?void 0:ep.gameRoomId)||i.gameRoomId||""';
+  return source.replace(
+    anchor,
+    'ew=(function(room,inning){let n=Number(inning);return room&&Number.isSafeInteger(n)&&n>0?String(room)+n:room})' +
+      '((null==ep?void 0:ep.gameRoomId)||i.gameRoomId||"",ep&&(ep.currInning||ep.currentInningNum||ep.currentInning))',
+  );
+}
+
 export function mountHallAssets(
   app: IRouter,
   staticRoot: string,
@@ -157,13 +168,13 @@ export function mountHallAssets(
       });
     }
   }
-  if (clientOrigin || (localElectronicGames && fs.existsSync(electronicRoot))) {
-    mountScripts(pages, /^_app[-.].*\.js$/, "/_next/static/chunks/pages/", (source) => {
-      if (clientOrigin) source = adaptClientOrigin(source, clientOrigin);
-      source = adaptHallIframeStartup(source);
-      return localElectronicGames ? adaptLocalElectronicGameUrl(source) : source;
-    });
-  }
+  mountScripts(pages, /^_app[-.].*\.js$/, "/_next/static/chunks/pages/", (source) => {
+    source = adaptHallReplayRoundId(source);
+    if (!clientOrigin && !(localElectronicGames && fs.existsSync(electronicRoot))) return source;
+    if (clientOrigin) source = adaptClientOrigin(source, clientOrigin);
+    source = adaptHallIframeStartup(source);
+    return localElectronicGames ? adaptLocalElectronicGameUrl(source) : source;
+  });
   mountScripts(chunks, /^main-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptHallBootstrap);
   mountScripts(chunks, /^6912-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptHallGameSelection);
   mountScripts(chunks, /^3599-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptRoomListRefresh);

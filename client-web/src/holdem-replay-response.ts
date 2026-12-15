@@ -31,12 +31,18 @@ export function adaptHoldemReplayResponse(source: string): string {
     (_match, prefix: string, model: string) =>
       prefix + "(" + model + "['getReplayRoundId']?" + model + "['getReplayRoundId']():" +
       model + "['getGameId']())",
+  ).replace(
+    /((?:this\['_data'\]|this\['data'\]|this\['_gameInfoReport'\]|U)\['gameRoomId'\])\+'-'\+((?:a5|this\['data'\]|this\['_gameInfoReport'\]|U)\['(?:currentInning|currInning)'\])/g,
+    "String($1)+$2",
+  ).replaceAll(
+    "this['getGameRoomId']()+'-'+this['getCurrInning']()",
+    "String(this['getGameRoomId']())+this['getCurrInning']()",
   );
 }
 
 function roundIdExpression(room: string, inning: string) {
   return "(function(room,inning){var n=Number(inning);return " +
-    "room&&Number.isSafeInteger(n)&&n>0?room+'-'+n:room;})(" + room + "," + inning + ")";
+    "room&&Number.isSafeInteger(n)&&n>0?String(room)+n:room;})(" + room + "," + inning + ")";
 }
 
 function adaptModule(source: string, module: string, adapt: (code: string) => string) {

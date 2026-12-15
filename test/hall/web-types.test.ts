@@ -17,7 +17,8 @@ import {
   adaptClientOrigin,
 } from "../../hall/src/web";
 import { adaptRoomListRefresh } from "../../hall/src/room-list-refresh";
-import { adaptHallIframeStartup, mountHallAssets } from "../../shared/hall-assets";
+import { adaptHallIframeStartup, adaptHallReplayRoundId, mountHallAssets } from "../../shared/hall-assets";
+import { runInNewContext } from "node:vm";
 import type { HallWebRequest, HallWebRuntime, HallWebDevelopmentPatch } from "../../hall/src/types";
 import * as developmentPatch from "../../cache/hall/dev-patch";
 import type { ServiceConfig } from "../../shared/types";
@@ -253,6 +254,27 @@ test("hall serves the early iframe handshake and separates bootstrap from game r
   assert.match(response.body, /\(0,s\.i_\)\(6e4\)/);
   assert.match(response.body, /n\.origin!==b/);
   assert.match(response.body, /window\.__gogameClientReady\?3e4:6e4/);
+});
+
+test("the served hall review uses the selected casino blackjack hand for display and copy", async (t) => {
+  const app = express();
+  const staticRoot = fileURLToPath(new URL("../../static/", import.meta.url));
+  mountHallAssets(app, staticRoot);
+  const name = "_app-9d788248a22e346a.js";
+  const original = fs.readFileSync(new URL("../../static/hall/_next/static/chunks/pages/" + name, import.meta.url), "utf8");
+  const get = await listen(t, () => app);
+  const { body, status } = await get("/_next/static/chunks/pages/" + name);
+  assert.equal(status, 200);
+  assert.equal(body, adaptHallReplayRoundId(original));
+  const start = body.indexOf("ew=(function(room,inning)");
+  const end = body.indexOf(",eT=Number", start);
+  assert.ok(start >= 0 && end > start);
+  const render = runInNewContext("(function(ep,i){let " + body.slice(start, end) + ";return ew})");
+  const room = { gameRoomId: 704864 };
+  assert.equal(render({ ...room, currInning: 4, playMode: 1 }, room), "7048644");
+  assert.equal(render({ ...room, currInning: 12, playMode: 1 }, room), "70486412");
+  assert.match(body, /\(0,eB\.lW\)\(String\(ew\)\)/);
+  assert.equal(adaptHallReplayRoundId(body), body);
 });
 
 test("asset adapters preserve source text, escape embedded origins and reject changed client layouts", () => {

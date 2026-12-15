@@ -163,7 +163,7 @@ test("Holdem history displays and copies the selected room and inning as one ID"
       selected = hand;
       render.call(context);
       copy.call(context);
-      const expected = `700016-${hand.currentInningNum}`;
+      const expected = `700016${hand.currentInningNum}`;
       assert.equal(displayed, expected);
       assert.equal(copied, expected);
       assert.equal(model.getGameId(), 700016);
@@ -191,7 +191,7 @@ test("dedicated replay panels display the selected hand ID instead of the room I
     const view = { replayRoomId: 704864, roundIdLb: label() };
     for (const inning of [5, 12]) {
       run.call(view, { currentInningNum: inning });
-      assert.ok(view.roundIdLb.string.endsWith("704864-" + inning), folder);
+      assert.ok(view.roundIdLb.string.endsWith("704864" + inning), folder);
     }
     assert.equal(adaptHoldemReplayResponse(source), source);
     new vm.Script(source);
@@ -209,7 +209,7 @@ test("Niuniu uses the inning returned in the replay detail", () => {
   });
   const view = { mGameId: label() };
   run(view, { gameRoomId: 704864, dataInfo: { currentInningNum: 12 } });
-  assert.equal(view.mGameId.string, "704864-12");
+  assert.equal(view.mGameId.string, "70486412");
   assert.equal(adaptHoldemReplayResponse(source), source);
 });
 
@@ -221,9 +221,9 @@ test("shared and blackjack history models use the selected inning and keep the r
   const roomId = 704864;
   const getGameId = () => roomId;
   assert.equal(base.call({ getGameId, getCurrentPlayBack: () => ({ currentInningNum: 8 }) }),
-    "704864-8");
+    "7048648");
   assert.equal(blackjack.call({ getGameId, getCurrentPlayBack: () => ({ currentInning: 12 }) }),
-    "704864-12");
+    "70486412");
   assert.ok(bundle.includes("'gameRoomId':this['historyModel']['getGameId']()"));
   assert.ok(bundle.includes("'game_id_with_number',(this['_model']['getReplayRoundId']"));
 });
