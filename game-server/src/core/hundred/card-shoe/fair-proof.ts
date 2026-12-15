@@ -1,9 +1,12 @@
-import type { TableIO } from "../../game-types";
-import type { FairTable } from "../../fair/types";
-import { beginFairHand, finishFairHand, flushFairProof } from "../../fair/fair-code";
+import type { FairIO, FairTable } from "../../fair/types";
+import { beginFairHand, finishFairHand, flushFairProof, watchFairHand } from "../../fair/fair-code";
+
+type PublicFairIO = FairIO & {
+  forEachPlayer?(visit: (session: { bot?: boolean; userId?: number }) => void): void;
+};
 
 export function commitShoeHand(
-  io: TableIO,
+  io: PublicFairIO,
   table: FairTable,
   cards: readonly number[],
   start: number,
@@ -24,8 +27,11 @@ export function commitShoeHand(
   });
 }
 
-export function finishShoeHand(io: TableIO, table: FairTable, start: number, end: number) {
+export function finishShoeHand(
+  io: FairIO, table: FairTable, start: number, end: number, viewers: readonly number[] = [],
+) {
   const finish = () => {
+    for (const uid of viewers) watchFairHand(table, uid);
     finishFairHand(table, [{
       publicDeckIndices: Array.from({ length: end - start }, (_, index) => start + index),
     }]);

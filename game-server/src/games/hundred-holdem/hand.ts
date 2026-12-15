@@ -9,6 +9,8 @@ import type {
 import { makeDeck, shuffle } from "../../core/cards/deck";
 import { fixedOddsNet } from "../../core/wager";
 import { evaluate7, compareRank } from "../holdem/cards";
+import { commitShoeHand, finishShoeHand } from "../../core/hundred/card-shoe/fair-proof";
+import type { BairenEngineIO, BairenEngineTable, BairenEngineHand } from "../../core/hundred/bairen/types";
 const areaIds = Object.freeze([1, 2, 3, 4, 5, 6, 7]);
 export const roadSnapshot = (table: RoomState) => (table as unknown as HundredHoldemTable).ways;
 
@@ -49,6 +51,7 @@ export function createHand(table: RoomState, rng = Math.random): HundredHoldemHa
   else if (type === 3) winningAreas.push(6);
   else winningAreas.push(7);
   return {
+    deck,
     banker,
     player,
     board,
@@ -114,6 +117,17 @@ export const showdownTypes = (hand: HundredHoldemHand) => ({
 export default {
   areaIds,
   createHand,
+  commitFairHand(io: BairenEngineIO, table: BairenEngineTable, hand: BairenEngineHand) {
+    const deck = hand.deck;
+    if (!deck) return;
+    commitShoeHand(io, table, deck, 0, [
+      "banker_1", "banker_2", "player_1", "player_2",
+      "public_1", "public_2", "public_3", "public_4", "public_5",
+    ]);
+  },
+  finishFairHand(io: BairenEngineIO, table: BairenEngineTable, viewers: readonly number[]) {
+    finishShoeHand(io, table, 0, 9, viewers);
+  },
   visibleCards,
   resultCards,
   showdownTypes,

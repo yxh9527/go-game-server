@@ -120,6 +120,7 @@ export interface BairenCancelOperation {
   request: { roomType: number; roomId: number; areaIds: number[] };
 }
 export interface BairenEngineHand {
+  deck?: number[];
   winningAreas: number[];
   tieAreas?: number[];
   winner?: unknown;
@@ -142,6 +143,7 @@ export interface BairenEngineSettings extends BairenSettings {
   nextRoundSeconds?: number;
 }
 export interface BairenEngineTable extends BairenTable {
+  fairPersistence?: import("../../fair/types").FairPersistence;
   config: BairenEngineSettings;
   hand: BairenEngineHand | null;
   lastResult?: { inning: number; winningAreas: number[]; winner?: unknown };
@@ -179,6 +181,8 @@ export type BairenEnginePlayerContext = BairenEngineContext & { session: BairenS
 /** The existing per-game hand adapters still use their legacy internals.
  * This contract describes capabilities used by the strict shared algorithm. */
 export interface BairenAdapter {
+  commitFairHand?(io: BairenEngineIO, table: BairenEngineTable, hand: BairenEngineHand): void;
+  finishFairHand?(io: BairenEngineIO, table: BairenEngineTable, viewers: readonly number[]): void;
   phases?: BairenPhases;
   areaIds: readonly number[];
   createHand(table: BairenEngineTable, rng: () => number): BairenEngineHand;

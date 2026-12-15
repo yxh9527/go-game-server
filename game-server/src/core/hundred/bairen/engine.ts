@@ -179,6 +179,7 @@ export function createBairenEngine(adapter: BairenAdapter) {
     table.hand.betReserveFactor = table.config.betBalanceFactor || 1;
     adapter.prepareRound?.(table, table.hand);
     table.hand.createdAt = now;
+    adapter.commitFairHand?.(io, table, table.hand);
     table.state = adapter.startBetting ? PHASE.BETTING : PHASE.DEALING;
     if (adapter.startBetting) openWagerWindow(table);
     table.phaseEndsAt =
@@ -220,6 +221,7 @@ export function createBairenEngine(adapter: BairenAdapter) {
     };
     if (
       !canAddHundredBettor(table, session.userId) ||
+      table.fairPersistence?.pending.size ||
       table.closing ||
       predatesWagerWindow(table, body) ||
       !beforeWagerDeadline(table.phaseEndsAt) ||
@@ -562,6 +564,13 @@ export function createBairenEngine(adapter: BairenAdapter) {
       const viewers = new Map<number, BairenSession>();
       io.forEachPlayer?.((session: BairenSession) => viewers.set(Number(session.userId), session));
       for (const [uid, session] of table.playerSessions) viewers.set(Number(uid), session);
+      if (adapter.finishFairHand) {
+        const proofViewers: number[] = [];
+        for (const [uid, session] of viewers) {
+          if (!session.bot && Number.isSafeInteger(uid) && uid > 0) proofViewers.push(uid);
+        }
+        adapter.finishFairHand(io, table, proofViewers);
+      }
       history.record(
         table,
         {
@@ -672,6 +681,7 @@ export function createBairenEngine(adapter: BairenAdapter) {
     ctx: Omit<BairenEngineHost, "table" | "io"> = {},
   ) {
     const table = rawTable as unknown as BairenEngineTable;
+    if (table.fairPersistence?.pending.size) return;
     if (table.hand?.cancelTask) return;
     const pendingCancel = table.hand?.pendingCancel;
     if (pendingCancel) {

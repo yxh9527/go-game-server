@@ -20,10 +20,11 @@ const positiveInteger = (value: unknown): boolean =>
   Number.isSafeInteger(Number(value)) && Number(value) > 0;
 const fairInning = (table: FairTable) => Number(table.currentInning ?? table.inning);
 const cardShoeProof = (roomType?: number) => roomType === 58 || roomType === 59;
+export const publicHundredProof = (roomType?: number) => roomType === 50 || cardShoeProof(roomType);
 
 function records(table: FairTable, now = Date.now()): Map<number, FairProof> {
   table.fairCodes ||= new Map();
-  const shoe = cardShoeProof(table.roomType);
+  const shoe = publicHundredProof(table.roomType);
   for (const [inning, record] of table.fairCodes) {
     if (!shoe && record.finishedAt && now - record.finishedAt > TTL_MS) table.fairCodes.delete(inning);
   }
@@ -236,7 +237,7 @@ export async function flushFairProof(table: FairTable, at = Date.now()): Promise
             table.hand[key] = clock + duration;
         }
       }
-      if (cardShoeProof(table.roomType) && p.blockedAt && typeof table.phaseEndsAt === "number")
+      if (publicHundredProof(table.roomType) && p.blockedAt && typeof table.phaseEndsAt === "number")
         table.phaseEndsAt += Date.now() - p.blockedAt;
       delete p.blockedAt;
       const messages = p.messages.splice(0);
@@ -303,8 +304,8 @@ export function fairCodeDetail(table: FairTable, uid: unknown, inning: unknown, 
   const record = records(table).get(Number(inning));
   if (!record || table.fairPersistence?.pending.has(Number(inning))) return null;
   if (!record.viewers.has(Number(uid)) &&
-      !(publicReplay && record.finishedAt && cardShoeProof(record.roomType))) return null;
-  if (cardShoeProof(record.roomType) && !record.finishedAt) {
+      !(publicReplay && record.finishedAt && publicHundredProof(record.roomType))) return null;
+  if (publicHundredProof(record.roomType) && !record.finishedAt) {
     return {
       ...notify(record),
       pokerList: [],

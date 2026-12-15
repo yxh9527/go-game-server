@@ -22,6 +22,7 @@ import type { RoomState } from "../../../../shared/types";
 import type { GameRuntime, RoomConfig } from "../../../../shared/types";
 
 import * as lifecycle from "./lifecycle";
+import { publicHundredProof } from "../fair/fair-code";
 import { bindRoomGame, boundRoomGame } from "../../game-release";
 
 export function createRoomPool(rawRuntime: GameRuntime, gameOf: PoolGameLookup) {
@@ -644,7 +645,7 @@ export function createRoomQuery({
         const table = candidates.length === 1 ? candidates[0] : null;
         const fairTable = table as unknown as import("../fair/types").FairTable | null;
         const publicReplay = Boolean(
-          table && (table.roomType === 58 || table.roomType === 59) &&
+          table && publicHundredProof(table.roomType) &&
           table.hundredHistory?.some((row) => row.inning === inning && !row.viewers.length) &&
           [...runtime.registry.sessions.values()].some((session) =>
             session.userId === uid && session.agentId === agentId &&
