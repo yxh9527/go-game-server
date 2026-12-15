@@ -12,5 +12,22 @@ export function adaptHoldemReplayResponse(source: string): string {
     "'cardList':I['cardList']",
     "'cardList':I?I['cardList']:[]['concat'](G['length']?G[0]['commonPokerList']||[]:[])",
   );
-  return source.slice(0, start) + adapted + source.slice(end);
+  const roundIdMethod = "z['prototype']['getReplayRoundId']=function(){" +
+    "var hand=this['getCurrentPlayBack'](),room=Number(hand&&hand['gameRoomId'])," +
+    "inning=Number(hand&&hand['currentInningNum']);" +
+    "return Number.isSafeInteger(room)&&room>0&&Number.isSafeInteger(inning)&&inning>0" +
+    "?room+'-'+inning:this['getGameId']();},";
+  const patched = source.slice(0, start) +
+    (source.includes("z['prototype']['getReplayRoundId']=") ? "" : roundIdMethod) +
+    adapted + source.slice(end);
+
+  // The original getGameId() also supplies the numeric room ID to op=29.
+  // Give the replay label and clipboard their own value without changing it.
+  const display = "(this['historyModel']['getReplayRoundId']" +
+    "?this['historyModel']['getReplayRoundId']():this['historyModel']['getGameId']())";
+  return patched
+    .replaceAll("['gamblingLb']['setString']('common','game_id_with_number',this['historyModel']['getGameId']())",
+      "['gamblingLb']['setString']('common','game_id_with_number'," + display + ")")
+    .replaceAll("['copyText'](this['historyModel']['getGameId']())",
+      "['copyText'](" + display + ")");
 }

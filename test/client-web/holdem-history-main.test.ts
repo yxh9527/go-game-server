@@ -132,6 +132,45 @@ function replayTable() {
   return table;
 }
 
+test("Holdem history displays and copies the selected room and inning as one ID", () => {
+  const table = replayTable();
+  table.history.push({ ...table.history[0], currentInningNum: 2 });
+  const hands = texasHistoryPayload(table).playBackList;
+  let selected = hands[0];
+  const model = {
+    getGameId: () => table.roomId,
+    getCurrentPlayBack: () => selected,
+    getReplayRoundId: method("HoldemHistoryModel", "z['prototype']['getReplayRoundId']=",
+      ",z['prototype']['onPushRecordDetail']=", {}),
+  };
+  for (const [panel, symbol] of [["HistoryPanelExt", "a0"], ["HistoryPanel", "a4"]]) {
+    const start = bundle.indexOf("'" + panel + "':[");
+    const anchor = "this['gamblingLb']['setString']('common','game_id_with_number',(";
+    const labelStart = bundle.indexOf(anchor, start);
+    const labelEnd = bundle.indexOf(",this['curPageTitle']", labelStart);
+    assert.ok(labelStart > start && labelEnd > labelStart);
+    const render = vm.runInNewContext("(function(){" + bundle.slice(labelStart, labelEnd) + "})");
+    let displayed: unknown, copied: unknown;
+    const context = {
+      historyModel: model,
+      gamblingLb: { setString: (_group: string, _key: string, value: unknown) => { displayed = value; } },
+    };
+    const tips = { default: { showMoveColorTips() {}, getLangText() {} } };
+    const copy = method(panel, symbol + "['prototype']['onCopy']=", "," + symbol + "['prototype']['onEnable']=", {
+      N: { default: { instance: { copyText(value: unknown) { copied = value; } } } }, P: tips, V: tips,
+    });
+    for (const hand of hands) {
+      selected = hand;
+      render.call(context);
+      copy.call(context);
+      const expected = `700016-${hand.currentInningNum}`;
+      assert.equal(displayed, expected);
+      assert.equal(copied, expected);
+      assert.equal(model.getGameId(), 700016);
+    }
+  }
+});
+
 test("observer replay without showdown completes native parsing without revealing either player hand", () => {
   const table = replayTable(),
     stored = table.history[0];
