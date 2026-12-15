@@ -10,13 +10,20 @@ import { createRoundFinance, moneyToScore } from "../../../game-server/src/walle
 import { createGameRouteIndex } from "../../../shared/rpc/game-routes";
 import * as bankers from "../../../game-server/src/core/hundred/banker";
 import { installUserCenter } from "../../../game-server/src/core/history/user-center";
+import { hundredWalletContext } from "../../../game-server/src/core/robot/robot";
 
 const games = await loadGames(),
   configs = seedRooms();
-for (const type of [58, 59])
+for (const { type, robotBettor } of [
+  { type: 58, robotBettor: false },
+  { type: 59, robotBettor: false },
+  { type: 58, robotBettor: true },
+  { type: 59, robotBettor: true },
+])
   test(
     type +
-      ": real engine bankroll is reserved, bettors and banker settle together, down-bank releases collateral once",
+      (robotBettor ? ": sole human banker settles against a robot bettor" : ": human banker and bettor settle together") +
+      ", down-bank releases collateral once",
     async () => {
       const game = games.byRoomType.get(type),
         cfg: RoomConfig = {
@@ -57,6 +64,10 @@ for (const type of [58, 59])
       const sessions = new Map(),
         messages = [];
       for (const uid of [42, 43]) {
+        if (robotBettor && uid === 43) {
+          sessions.set(uid, { userId: uid, bot: true, wallet: 1000000 });
+          continue;
+        }
         authority.add(uid, 1000000);
         const session: PlayerSession = {
           userId: uid,
@@ -104,13 +115,25 @@ for (const type of [58, 59])
       assert.equal(sessions.get(42).wallet, 1000000);
       assert.equal(authority.account(42).carry.amount, 40000);
       assert.equal(wallet.available(sessions.get(42)), 960000);
+      // The account owns one carry even when it banks both areas. Room ticks
+      // must renew it before Redis can expire it between hands.
+      authority.account(42).ttlMs = 59000;
+      const originalCarry = structuredClone(authority.account(42).carry);
+      const collateralMember = table.hundredBankers.entries[0].collateralMember;
+      assert.ok(collateralMember);
+      await run(() => wallet.guardCashTable(table));
+      const renewed = authority.cashCalls.at(-1);
+      assert.deepEqual(renewed.steps.map((step) => step.kind), ["renew"]);
+      assert.equal(authority.account(42).ttlMs, 300000);
+      assert.deepEqual(authority.account(42).carry, originalCarry);
+      assert.equal(sessions.get(42).wallet, 1000000);
       table.state = 2;
       table.phaseEndsAt = Date.now() + 60000;
       const areas = game.betOptions(table).areas,
         area = areas.find((a) => a.areaId === 1),
         amount = game.betOptions(table).minBet;
       await run(() =>
-        game.placeBet(ctx(43), {
+        game.placeBet(hundredWalletContext(ctx(43), sessions.get(43)), {
           roomId: table.roomId,
           roomType: type,
           params: [{ areaId: area.areaId, total: amount }],
@@ -131,12 +154,13 @@ for (const type of [58, 59])
       await run(() => game.engine.applyCycle(io, table, 4));
       assert.equal(
         authority.calls.filter((c) => c.method === "prePay").at(-1).request.items.length,
-        2,
+        robotBettor ? 1 : 2,
       );
       await run(() => game.engine.applyCycle(io, table, 6));
       const settled = authority.calls.filter((c) => c.method === "settlement");
       assert.equal(settled.length, 1);
       assert.equal(settled[0].request.mode, "BANKER_NET");
+      assert.deepEqual(settled[0].request.items.map((item) => item.userId), robotBettor ? [42] : [42, 43]);
       const bankerItem = settled[0].request.items.find((item) => item.userId === 42),
         net = bankerItem.netScore.startsWith("-")
           ? -moneyToScore(bankerItem.netScore.slice(1))
@@ -172,6 +196,11 @@ for (const type of [58, 59])
       assert.equal(sessions.get(42).wallet, before);
       assert.equal(table.hundredBankers.entries.length, 0);
       assert.equal(table.hundredBankers.collaterals.size, 0);
+      await assert.rejects(
+        run(() => wallet.registerBanker(table, {}, sessions.get(42), collateralMember, 10000)),
+        { code: "CARRY_CONFLICT", message: "Banker collateral is not funded" },
+      );
+      assert.equal(authority.account(42).carry, null);
       assert.ok(
         authority.cashCalls.every((c) =>
           c.steps.every((step) => ["reserve", "release", "renew"].includes(step.kind)),

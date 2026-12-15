@@ -451,7 +451,13 @@ export interface AuthorityRound {
   statsPlayers?: AuthorityMember[];
 }
 export interface RetainedBankers {
-  entries?: { uid?: number; session: WalletSession; onBanker?: boolean; dirty?: boolean }[];
+  entries?: {
+    uid?: number;
+    session: WalletSession;
+    onBanker?: boolean;
+    dirty?: boolean;
+    collateralMember?: AuthorityMember;
+  }[];
   refunds?: { session?: WalletSession; e?: { session?: WalletSession } }[];
 }
 export interface SeatFinanceResult {

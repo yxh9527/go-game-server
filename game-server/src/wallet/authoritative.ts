@@ -324,6 +324,17 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
     if (!current) throw fail("座位已带出");
     return current;
   }
+  function bankerLease(table: AuthorityTable, session: WalletSession, member?: BoundMember) {
+    const current = lease(member, false);
+    if (
+      !current ||
+      current.binding.table !== table ||
+      current.carry.tableKey !== current.binding.tableKey ||
+      identity(current.binding.session) !== identity(session)
+    )
+      throw fail("Banker collateral is not funded");
+    return current;
+  }
   function fields(binding: CashBinding, carry: CashCarry): FinanceCarry {
     return { token: binding.token, tableKey: binding.tableKey, revision: carry.revision };
   }
@@ -1021,17 +1032,12 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
     ): void {
       requireTransaction();
       validMoney(cap);
-      const value = view(session);
+      const { carry } = bankerLease(table, session, member);
       markAccount(tx()!, session);
-      if (!member || !value.carry || cap > value.carry.amount)
-        throw fail("Banker collateral is not funded");
+      if (cap > carry.amount) throw fail("Banker collateral is not funded");
       round.bankerAccounts ||= new Map();
       if (round.bankerAccounts.has(session.userId!)) return;
-      const carry = {
-        token: value.carry.token,
-        tableKey: value.carry.tableKey,
-        revision: value.carry.revision,
-      };
+      const binding = { token: carry.token, tableKey: carry.tableKey, revision: carry.revision };
       round.bankerAccounts.set(session.userId!, { cap });
       queueFinance(
         () =>
@@ -1041,7 +1047,7 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
             session,
             [{ areaId: "banker:" + cap, amount: 0 }],
             {},
-            carry,
+            binding,
           ),
         { table, round },
         { operation: "bankerBet", table, round },
@@ -1049,12 +1055,9 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
     },
     bankerResult(table: AuthorityTable, item: BankerTransfer, apply: boolean): BankerFinanceResult {
       const { session, score, member, cap } = item,
-        value = view(session);
+        { carry, value } = bankerLease(table, session, member);
       validMoney(Math.abs(score));
-      const carry = value.carry;
       if (
-        !member ||
-        !carry ||
         Math.abs(score) > cap ||
         carry.amount + score < 0 ||
         value.balance + score < 0 ||
@@ -1259,6 +1262,14 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
         ...(table.hand?.participants || []),
         ...(table.hand?.statsPlayers || []).map((p) => p.member || p),
       ]);
+      for (const bankers of [table.hundredBankers, table.casinoBankers]) {
+        for (const entry of bankers?.entries || []) {
+          // A missing lease cannot be renewed. Leave the normal down-bank path
+          // available, and require a valid lease before registering a wager.
+          if (entry.onBanker && entry.collateralMember && lease(entry.collateralMember, false))
+            members.add(entry.collateralMember);
+        }
+      }
       for (const m of members) if (m[memberKey]) this.renewCarry(m);
     },
     releaseFinishedCarries(table: AuthorityTable) {
