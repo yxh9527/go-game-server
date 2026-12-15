@@ -50,6 +50,18 @@ export function adaptClientOrigin(source: string, origin: string): string {
 
 export function adaptHallIframeStartup(source: string): string {
   const error = "Hall iframe startup layout changed; verify the new client before adapting it";
+  // This export owns its queue and 90-second timeout. Deliver an already
+  // queued entry on the early handshake, leaving its onLoad fallback intact.
+  const current = 'if(12===Number(l.location))return void(0,g.N$)();';
+  if (source.includes('if(!y){_=n,(0,d.i_)();return}') &&
+      source.includes('l.postMessage(e,x),_=null,(0,d.i_)()')) {
+    return replaceAnchor(
+      source,
+      current,
+      'if("webHallReady"===l.type||"webHallClientReady"===l.type){let e;try{e=new URL(n.current.src,window.location.origin).origin}catch(e){return}if(t.origin!==e)return;if("webHallReady"===l.type){y=t.source,x=e;if(_){let n={type:"openGame",value:C(_)};k(n.value),y.postMessage(n,x),_=null,(0,d.i_)()}}return}' + current,
+      error,
+    );
+  }
   source = replaceAnchor(
     source,
     'function o(){window.$loading(!0),a(),r=window.setTimeout(()=>{r=0,window.$loading(!1),window.$toast("游戏打开超时未回应")},3e4)}',
