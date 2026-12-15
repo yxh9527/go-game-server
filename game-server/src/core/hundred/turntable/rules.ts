@@ -110,8 +110,8 @@ export function initialWays(): TurntableWays {
   };
 }
 
-export function lobbyWays(ways: Record<number, unknown>) {
-  // The hall reads combined IDs; the room keeps the original wheel pairs.
+export function nativeWays(ways: Record<number, unknown>) {
+  // Both the room and lobby road renderers look up sprites by combined ID.
   const road = ways[2] as
     | { ways: (number | { innerValue: number; outerValue: number })[] }
     | undefined;
@@ -126,3 +126,5 @@ export function lobbyWays(ways: Record<number, unknown>) {
     },
   };
 }
+
+export { nativeWays as lobbyWays };

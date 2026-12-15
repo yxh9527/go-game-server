@@ -129,14 +129,18 @@ for (const [type, key, firstOuter, firstInner, areaNineOdds, reverseColourOdds] 
       assert.equal(game.engine.historyDetail(table, 10, 1), null);
       assert.deepEqual(table.ways[1].ways, [firstInner]);
       assert.deepEqual(table.ways[2].ways, [{ innerValue: firstInner, outerValue: firstOuter }]);
+      const road = [hand.winningAreas[0]];
+      assert.deepEqual(result.ways[2].ways, road);
       const catalog = await loadGames();
       const restoredGame = catalog.byRoomType.get(type);
       assert.ok(restoredGame?.kind === "hundred");
       const settledSnapshot = restoredGame.enterSnapshot(table, session);
       assert.equal(settledSnapshot.points, expected);
       assert.equal(settledSnapshot.inning, 1);
+      assert.deepEqual(settledSnapshot.ways[2].ways, road);
       engine.tick(ctx.io, table, table.phaseEndsAt + 1, ctx);
       assert.equal(table.state, 10);
+      assert.deepEqual(messages.findLast((m) => m.id === 6204).data.ways[2].ways, road);
       engine.tick(ctx.io, table, table.phaseEndsAt + 1, ctx);
       engine.tick(ctx.io, table, table.phaseEndsAt + 1, ctx);
       engine.tick(ctx.io, table, Date.now(), ctx);

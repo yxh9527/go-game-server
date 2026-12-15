@@ -1,7 +1,7 @@
 import type { RoomState } from "../../../../../shared/types";
 import type { TurntableTable, TurntableHand } from "./types";
 import type { BairenAdapter } from "../bairen/types";
-import { AREA_IDS } from "./rules";
+import { AREA_IDS, nativeWays } from "./rules";
 
 const phases = Object.freeze({
   IDLE: -1,
@@ -75,7 +75,7 @@ export const wheelProtocol = {
   resultCards: () => ({}),
   showdownTypes: () => ({}),
   visibleShowdown: () => ({}),
-  roadSnapshot: (table: RoomState) => (table as unknown as TurntableTable).ways,
+  roadSnapshot: (table: RoomState) => nativeWays((table as unknown as TurntableTable).ways),
   personalResult: true,
   startBetting: true,
   statistics: (rawTable: RoomState) => {
