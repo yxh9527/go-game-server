@@ -268,6 +268,13 @@ export async function requestRoomPool(
     );
     const owner = nodes.find((node) => node.id === ownerRow?.gameServerId);
     if (owner) return requestNode(owner, params, action, selection);
+    // The native replay sends only the room ID for op=29. Hundred rooms
+    // belong to the agent's fixed owner and never appear in the cash pool.
+    if (action === "fair-code" && type == null) {
+      const hundred = await requestNode(nodes[0], params, "hundred-owner");
+      if (hundred?.id && hundred.address)
+        return requestNode(hundred, params, action, selection);
+    }
     if (runtime.config?.game_server_directory)
       throw Object.assign(new Error("原牌桌已不存在，不恢复异常游戏状态"), { code: 409 });
     if (selection.roomType != null) {

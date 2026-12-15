@@ -245,6 +245,28 @@ test("fair-code forwarding rejects invalid identity before transport and retains
   assert.equal(server.requests.length, 7);
 });
 
+test("native replay without room type reaches the fixed hundred owner", async (t) => {
+  const reply = (socket: WebSocket, data: unknown) =>
+    socket.send(JSON.stringify({ type: "room-pool-result", code: 200, data }));
+  const owner = await sockets(t, (socket, request) => {
+    reply(socket, request.action === "list" ? [] : { notarizationCode: "verified-shoe" });
+  });
+  const address = owner.runtime.config!.game_server!;
+  const first = await sockets(t, (socket, request) => {
+    reply(socket, request.action === "hundred-owner" ? { id: "owner", slot: 1, address } : []);
+  });
+  first.runtime.config!.game_servers = [
+    { id: "first", slot: 0, address: first.runtime.config!.game_server! },
+    { id: "owner", slot: 1, address },
+  ];
+  const proof = await requestFairCode(first.runtime, {
+    userId: 42, token: "signed-original", gameRoomId: 1400001, currentInning: 14,
+  });
+  assert.deepEqual(proof.data, { notarizationCode: "verified-shoe" });
+  assert.deepEqual(first.requests.map(({ action }) => action), ["list", "hundred-owner"]);
+  assert.deepEqual(owner.requests.map(({ action }) => action), ["list", "fair-code"]);
+});
+
 test("concurrent match forwarding preserves credentials and applies each returned snapshot once", async (t) => {
   let release!: () => void, arrived!: () => void;
   const accepted = new Promise<void>((resolve) => (arrived = resolve));

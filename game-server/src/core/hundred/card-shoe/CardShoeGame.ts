@@ -20,6 +20,7 @@ import { configuredHundredRooms } from "../subscriptions";
 import * as owner from "./table-owner";
 import * as bankers from "../banker";
 import { boundRoomGame } from "../../../game-release";
+import { currentFairCode } from "../../fair/fair-code";
 
 export class CardShoeGame<
   TTable extends HundredCreatedTable & CardShoeTable = CardShoeCreatedTable,
@@ -155,16 +156,17 @@ export class CardShoeGame<
       this.engine.prepareHand(ctx.io, ctx.table);
     const options = this.betOptions(ctx.table);
     if (
-      Array.isArray(body.params) &&
-      body.params.some(
-        (bet: CardShoeBetInput | null) =>
-          !Number.isSafeInteger(
-            Number(bet?.total) *
-              Math.round(
-                (options.areas.find((a) => a.areaId === Number(bet?.areaId))?.odds || 0) * 100,
-              ),
-          ),
-      )
+      ctx.table.fairPersistence?.pending.size ||
+      (Array.isArray(body.params) &&
+        body.params.some(
+          (bet: CardShoeBetInput | null) =>
+            !Number.isSafeInteger(
+              Number(bet?.total) *
+                Math.round(
+                  (options.areas.find((a) => a.areaId === Number(bet?.areaId))?.odds || 0) * 100,
+                ),
+            ),
+        ))
     ) {
       ctx.send(responseId, {
         roomType: ctx.table.roomType,
@@ -219,7 +221,13 @@ export class CardShoeGame<
       return true;
     }
     const handled = super.onMessage(ctx, id, body);
-    if (id === SEND.ENTER) ctx.send(6243, bankers.list(ctx.table, this.config.bankerAreas));
+    if (id === SEND.ENTER) {
+      ctx.send(6243, bankers.list(ctx.table, this.config.bankerAreas));
+      if (ctx.table.fairCodes?.has(table.inning)) {
+        const code = currentFairCode(table, ctx.session.userId);
+        if (code) ctx.io.sendUser(Number(ctx.session.userId), PUSH.DZPK_PUSH_BLOCKCHAIN_NOTIFY, code);
+      }
+    }
     return handled;
   }
 
@@ -250,17 +258,32 @@ export class CardShoeGame<
     return this.engine.phasesFor(table as unknown as TTable);
   }
 
+  advanceCycle(rawCtx: TableContext) {
+    const table = rawCtx.table as unknown as TTable;
+    if (table.fairPersistence?.pending.size) return;
+    return super.advanceCycle(rawCtx);
+  }
+
   beforeTick(rawCtx: TableContext) {
     const ctx = rawCtx as unknown as CardShoeClockContext<TTable>;
     if (!ctx.table.preparedHand && !ctx.table.lastResult && [1, 2].includes(ctx.table.state)) {
       ctx.table.config = this.config;
       this.engine.prepareHand(ctx.io, ctx.table);
     }
+    if (ctx.table.fairPersistence && !ctx.table.fairPersistence.pending.size &&
+        ctx.table.hundredPhaseIndex != null &&
+        ctx.table.fairStateInning !== ctx.table.inning &&
+        ctx.table.fairCodes?.has(ctx.table.inning) &&
+        [1, 2].includes(ctx.table.state)) {
+      this.pushState(rawCtx);
+    }
   }
 
   pushState(rawCtx: TableContext) {
     const ctx = rawCtx as unknown as CardShoeClockContext<TTable>;
     const table = ctx.table;
+    if (table.fairPersistence?.pending.size) return;
+    if (table.fairCodes?.has(table.inning)) table.fairStateInning = table.inning;
     ctx.io.broadcast(PUSH.MB_SNC_ROOM_STATE, {
       ...this.multiRoomSnapshot(table, { userId: 0, wallet: 0 }),
       customData: 2,

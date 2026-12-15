@@ -36,6 +36,9 @@ export type CardShoePrices = Record<number, CardShoePrice>;
 /** Fields used by this shared entry, without claiming the engine's hand state
  * has already been migrated. These views keep the original resident objects. */
 export interface CardShoeTable extends HundredTable, TableOwnerState {
+  fairCodes?: import("../../fair/types").FairTable["fairCodes"];
+  fairPersistence?: import("../../fair/types").FairPersistence;
+  fairStateInning?: number;
   kind: "hundred";
   config: CardShoeSettings;
   cfg: HundredTable["cfg"] & TableOwnerTable["cfg"];

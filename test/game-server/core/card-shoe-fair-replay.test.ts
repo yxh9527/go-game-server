@@ -1,0 +1,86 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createDecipheriv } from "node:crypto";
+import { BaccaratGame } from "../../../game-server/src/games/baccarat/BaccaratGame";
+import { DragonTigerGame } from "../../../game-server/src/games/dragon-tiger/DragonTigerGame";
+import { decodeFrame, encodeFrame } from "../../../game-server/src/codec";
+import { PUSH } from "../../../game-server/src/messages";
+import { fairCodeDetail, flushFairProof, restoreFairProof } from "../../../game-server/src/core/fair/fair-code";
+import type { StoredFairProof } from "../../../game-server/src/core/fair/types";
+import type { TableIO } from "../../../game-server/src/core/game-types";
+import type { HundredHistoryRow } from "../../../game-server/src/core/hundred/types";
+import * as history from "../../../game-server/src/core/hundred/room-history";
+
+for (const game of [new BaccaratGame(), new DragonTigerGame()]) {
+  test(`${game.id} commits the original shoe before betting and only reveals dealt cards in replay`, async () => {
+    const table = game.createTable(1400001, game.config.roomTypes[0], { play_mode: 0 }) as
+      ReturnType<typeof game.createTable> & { hundredHistory?: HundredHistoryRow[] };
+    table.agentId = 7;
+    table.deckPos = 8;
+    const shoe = table.deck.slice();
+    const notifications: string[] = [], writes: StoredFairProof[] = [];
+    let acknowledge!: () => void;
+    const storageReady = new Promise<void>((resolve) => { acknowledge = resolve; });
+    const io: TableIO = {
+      env: "prod",
+      broadcast(id, payload) {
+        if (id === PUSH.DZPK_PUSH_BLOCKCHAIN_NOTIFY) {
+          const frame = decodeFrame(encodeFrame(id, payload));
+          assert.ok(frame);
+          notifications.push((payload as { notarizationCode: string }).notarizationCode);
+        }
+      },
+      sendUser() {},
+      send() {},
+      forEachPlayer() {},
+      async writeFairProof(proof) {
+        writes.push(proof);
+        await storageReady;
+      },
+    };
+    const engine = game.engine as import("../../../game-server/src/core/hundred/card-shoe/types").CardShoeEngine;
+    engine.applyCycle(io, table, 0);
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0]!.pokerList.length, shoe.length);
+    assert.equal(new Set(writes[0]!.pokerList.map(({ encryptedStr }) => encryptedStr.length)).size, 1);
+    assert.deepEqual(notifications, []);
+    assert.equal(fairCodeDetail(table, 42, table.inning, true), null);
+    assert.equal(game.advanceCycle({ table, io }), undefined);
+    assert.equal(table.hundredPhaseIndex, undefined, "the room clock waits for storage");
+    acknowledge();
+    await flushFairProof(table);
+    assert.deepEqual(notifications, [writes[0]!.notarizationCode]);
+    assert.equal(fairCodeDetail(table, 42, table.inning, true), null);
+
+    engine.applyCycle(io, table, 4);
+    await engine.applyCycle(io, table, 6);
+    await flushFairProof(table);
+    const completed = writes.at(-1)!;
+    assert.ok(completed.finishedAt);
+    assert.equal(completed.notarizationCode, writes[0]!.notarizationCode);
+    const expectedDealt = shoe.slice(8, table.deckPos);
+    assert.ok(expectedDealt.length >= 2);
+    assert.deepEqual(history.list(table, 42).list, [table.inning]);
+    assert.equal(fairCodeDetail(table, 42, table.inning), null);
+    const restored = { roomType: table.roomType, fairCodes: new Map([[table.inning, restoreFairProof(completed)]]) };
+    const proof = fairCodeDetail(restored, 42, table.inning, true)!;
+    const revealed = proof.pokerList.flatMap(({ secretKey, encryptedStr, pokerInfo, position }) => {
+      if (!secretKey) {
+        assert.equal(JSON.parse(pokerInfo).index, -1);
+        return [];
+      }
+      const cipher = createDecipheriv("aes-256-ecb", Buffer.from(secretKey), null);
+      const decoded = JSON.parse(Buffer.concat([
+        cipher.update(Buffer.from(encryptedStr, "base64")),
+        cipher.final(),
+      ]).toString());
+      const info = JSON.parse(pokerInfo);
+      assert.equal(position, decoded.position);
+      assert.equal(info.index, decoded.index);
+      assert.equal(info.action, decoded.action);
+      assert.match(info.action, game.id === "baccarat" ? /^(other|banker)_/ : /^(dragon|tiger)$/);
+      return [decoded.index];
+    });
+    assert.deepEqual(revealed, expectedDealt);
+  });
+}

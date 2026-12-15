@@ -641,15 +641,26 @@ export function createRoomQuery({
               (body.roomType == null || Number(table.roomType) === Number(body.roomType)) &&
               !table.closing,
           );
-        let data =
-          candidates.length === 1
-            ? fair.fairCodeDetail(
-                candidates[0] as unknown as import("../fair/types").FairTable,
-                uid,
-                inning,
-              )
-            : null;
-        if (runtime.env === "prod") {
+        const table = candidates.length === 1 ? candidates[0] : null;
+        const fairTable = table as unknown as import("../fair/types").FairTable | null;
+        const publicReplay = Boolean(
+          table && (table.roomType === 58 || table.roomType === 59) &&
+          table.hundredHistory?.some((row) => row.inning === inning && !row.viewers.length) &&
+          [...runtime.registry.sessions.values()].some((session) =>
+            session.userId === uid && session.agentId === agentId &&
+            session.authenticated === true && !session.superseded &&
+            ((session.hundredInRoom === true && session.hundredGameId === table.gameId &&
+              session.hundredRoomIds?.has(roomId)) ||
+             (session.inRoom === true && session.roomId === roomId && session.gameId === table.gameId)),
+          ),
+        );
+        // Public room replays can use the live proof once its completed
+        // version has been acknowledged by the same durable store.
+        let data = fairTable && (runtime.env !== "prod" ||
+          (publicReplay && fairTable.fairCodes?.get(inning)?.proofId))
+          ? fair.fairCodeDetail(fairTable, uid, inning, publicReplay)
+          : null;
+        if (runtime.env === "prod" && !data) {
           const saved = await (runtime.gateway || runtime.rpc?.gateway)!.fairProof("read", {
             agentId,
             userId: uid,

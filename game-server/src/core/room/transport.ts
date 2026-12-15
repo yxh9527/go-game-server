@@ -26,6 +26,7 @@ export function createRoomTransport({
   const singleHundredPushes = new Set([
     PUSH.GAME_STATE, PUSH.DEAL_CARDS_AND_ODDS, PUSH.SHOWDOWN_POKERS, PUSH.PLAYER_NUM_CHANGE,
     PUSH.BET_BROADCAST, PUSH.PLAYER_BALANCE_UPDATE, PUSH.BET_RESPONSE, PUSH.SHUFFLING_POKERS,
+    PUSH.DZPK_PUSH_BLOCKCHAIN_NOTIFY,
     6233, 6234, 6235, 6236, 6237, 6238, 6240, 6241, 6242, 6243, 6244,
   ]);
 
@@ -35,7 +36,12 @@ export function createRoomTransport({
       table.members?.some((member) => Number(member.uid) === Number(uid));
   }
 
-  function send(ws: RoomTransportSocket, msgid: number, payload?: unknown) {
+  function send(
+    ws: RoomTransportSocket,
+    msgid: number,
+    payload?: unknown,
+    source?: { table: RoomTransportTable; active(): boolean },
+  ) {
     if (ws.readyState !== 1) return;
     const session = runtime.registry.session(ws);
     // Keep destination snapshots out of the original scene until it is ready.
@@ -63,10 +69,12 @@ export function createRoomTransport({
     }
     const frame = codec.encodeFrame(msgid, payload);
     const deliver = () => {
-      const held = Boolean(table?.fairPersistence?.pending.size);
-      fair.deliverAfterFairProof(table, ws, frame, () => {
+      const proofTable = source?.table ?? table;
+      const held = Boolean(proofTable?.fairPersistence?.pending.size);
+      fair.deliverAfterFairProof(proofTable, ws, frame, () => {
         if (held && runtime.registry.session(ws) !== session) return;
-        if (held && table && runtime.registry.getTable(session?.roomId, session?.agentId, session?.gameId) !== table) return;
+        if (held && source && !source.active()) return;
+        if (held && !source && table && runtime.registry.getTable(session?.roomId, session?.agentId, session?.gameId) !== table) return;
         if (ws.readyState === 1) ws.send(frame);
       });
     };
@@ -94,11 +102,15 @@ export function createRoomTransport({
         ? session.hundredInRoom === true || session.inRoom !== false
         : session.inRoom !== false && String(session.gameId || table.gameId) === String(table.gameId));
     function deliver(ws: RoomTransportSocket, session: RoomTransportSession, msgid: number, payload: unknown) {
+      const source = { table, active: () =>
+        active(session) && selected(session, msgid) &&
+        runtime.registry.getTable(table.roomId, table.agentId, table.gameId) === table,
+      };
       if (msgid === PUSH.MB_SNC_ROOM_STATE || msgid === PUSH.MB_ROOM_BET_SETTLE) {
         const contexts = hundredContexts(session, table);
         if (selected(session, PUSH.GAME_STATE) && !contexts.includes(2)) contexts.push(2);
-        for (const customData of contexts) send(ws, msgid, { ...(payload as object), customData });
-      } else send(ws, msgid, payload);
+        for (const customData of contexts) send(ws, msgid, { ...(payload as object), customData }, source);
+      } else send(ws, msgid, payload, source);
     }
     return {
       env: runtime.env,

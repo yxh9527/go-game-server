@@ -23,6 +23,8 @@ export interface GameSend {
   (messageId: number, payload?: unknown): void;
 }
 export interface TableIO {
+  env?: string;
+  writeFairProof?: import("./fair/types").FairIO["writeFairProof"];
   broadcast(messageId: number, payload?: unknown): void;
   sendUser(userId: number, messageId: number, payload?: unknown): void;
   send(socket: object, messageId: number, payload?: unknown): void;

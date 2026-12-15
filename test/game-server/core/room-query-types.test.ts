@@ -32,6 +32,48 @@ const room: PoolRoomSummary = {
   gameId: "holdem",
   leftTime: 100,
 };
+
+test("a current hundred-room subscriber can verify an unobserved completed replay", async () => {
+  const f = fixture();
+  f.runtime.env = "prod";
+  const roomId = 1400001, inning = 14, now = Date.now();
+  const record: StoredFairProof = {
+    proofId: "stored-proof",
+    gameRoomId: roomId,
+    roomType: 58,
+    currentInning: inning,
+    createdAt: now,
+    finishedAt: now,
+    holeCount: 0,
+    playerIds: [],
+    viewers: [],
+    pokerList: [],
+    boardCount: 0,
+    notarizationCode: "proof",
+  };
+  f.tables.push({
+    roomId,
+    agentId: 7,
+    gameId: "baccarat",
+    roomType: 58,
+    hundredHistory: [{ inning, viewers: [] }],
+    fairCodes: new Map([[inning, fair.restoreFairProof(record)]]),
+  } as RoomQueryTable);
+  const request = { action: "fair-code", gameRoomId: roomId, currentInning: inning };
+  assert.equal((await f.request(request)).code, 404);
+  const subscriber: RoomQuerySession = {
+    userId: 42,
+    agentId: 7,
+    authenticated: true,
+    hundredInRoom: true,
+    hundredGameId: "baccarat",
+    hundredRoomIds: new Set([roomId]),
+  };
+  f.sessions.set({}, subscriber);
+  assert.equal((await f.request(request)).code, 200);
+  subscriber.superseded = true;
+  assert.equal((await f.request(request)).code, 404);
+});
 function fixture(
   gameOf: RoomQueryContext["gameOf"] = () => ({
     id: "holdem",

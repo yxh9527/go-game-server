@@ -7,6 +7,7 @@ import { seedRooms } from "../../cache/rpc/seed";
 import { createRegistry } from "../../game-server/src/registry";
 import { installUserCenter } from "../../game-server/src/core/history/user-center";
 import * as hundredHistory from "../../game-server/src/core/hundred/room-history";
+import type { HundredHistoryRow } from "../../game-server/src/core/hundred/types";
 import { nativeHistory as niuniuHistory } from "../../game-server/src/games/niuniu/history";
 import { queryGameHistoryDetail } from "../../shared/game-history-detail";
 import { queryHoldemReplay } from "../../shared/holdem-replay-store";
@@ -141,6 +142,33 @@ const historyRequest = {
   28: MAHJONG.csmj.history,
   30: MAHJONG.hzxl.history,
 };
+
+for (const game of games.list.filter((g) => g.kind === "hundred"))
+  test(game.id + " completes a replay with no players connected", async (t) => {
+    let now = Date.now();
+    t.mock.method(Date, "now", () => now);
+    const roomType = game.roomTypes[0];
+    const cfg = configs.find((row) => Number(row.room_type) === roomType);
+    assert.ok(cfg);
+    const table = game.createTable(700000 + roomType, roomType, cfg) as
+      ReturnType<typeof game.createTable> & { hundredHistory?: HundredHistoryRow[] };
+    table.agentId = 7;
+    const io = { broadcast() {}, sendUser() {}, send() {}, forEachPlayer() {} };
+    for (let i = 0; i < 12 && !table.hundredHistory?.length; i++) {
+      await game.tick({ table, io });
+      now = Math.max(now + 1000, table.phaseEndsAt || 0);
+    }
+    assert.equal(table.hundredHistory?.length, 1);
+    const row = table.hundredHistory[0];
+    assert.deepEqual(row.viewers, []);
+    const replay = hundredHistory.detail(
+      { roomId: 700000 + roomType, hundredHistory: table.hundredHistory },
+      42,
+      row.inning,
+    );
+    assert.ok(Array.isArray(replay?.winAreaIds) && replay.winAreaIds.length);
+  });
+
 for (const game of games.list.filter((g) => g.kind === "normal" && g.id !== "holdem"))
   for (const roomType of game.roomTypes)
     test(
@@ -248,6 +276,15 @@ for (const game of games.list.filter((g) => g.kind === "hundred"))
     hundredHistory.record(f.table, { winAreaIds: [1] }, visible, new Map());
     assert.deepEqual((await request(COMMON_SEND.REQUEST_ONE_RECORD, { currInning: 2 })).list,
       Array.from({ length: 100 }, (_, i) => i + 3));
+    for (let i = 0; i < 101; i++) {
+      f.table.inning++;
+      hundredHistory.record(f.table, { winAreaIds: [1] }, new Map([[91000001, { bot: true }]]), new Map());
+    }
+    assert.deepEqual((await request(COMMON_SEND.REQUEST_100_RECORD)).list,
+      Array.from({ length: 100 }, (_, i) => f.table.inning - 99 + i));
+    const unattended = await request(COMMON_SEND.REQUEST_ONE_RECORD, { currInning: f.table.inning });
+    assert.deepEqual(unattended.betDetailTableMap, {});
+    assert.deepEqual(unattended.winAreaIds, [1]);
     f.registry.removeTable(f.table.roomId, 7, game.id);
     assert.deepEqual(f.table.hundredHistory, []);
   });

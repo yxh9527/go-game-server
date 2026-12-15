@@ -65,6 +65,8 @@ export interface FairPersistence {
   blockedAt?: number;
 }
 export interface FairTable {
+  inning?: number;
+  phaseEndsAt?: number;
   roomId?: number;
   roomType?: number;
   gameId?: string;
@@ -85,6 +87,11 @@ export interface FairIO {
 }
 export interface FairHandOptions {
   cutPos?: number;
+  shoe?: {
+    cards: readonly number[];
+    actions: Readonly<Record<number, string>>;
+    viewers: readonly number[];
+  };
 }
 export interface FairResult {
   uid?: number;

@@ -342,11 +342,12 @@ export interface RoomQueryProfile {
   currency?: { symbol?: string };
   currencyType?: string;
 }
-export interface RoomQuerySession extends PanelSession {
+export interface RoomQuerySession extends PanelSession, HundredSubscriptionSession {
   loginRole?: "primary" | "hundred";
 }
 export interface RoomQueryTable extends PanelServiceTable {
   closing?: boolean;
+  hundredHistory?: ReadonlyArray<{ inning: number; viewers: readonly number[] }>;
 }
 export interface RoomQueryGateway {
   validateToken?(token: unknown, userId: number): unknown | PromiseLike<unknown>;

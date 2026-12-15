@@ -18,13 +18,17 @@ const TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_HANDS = 128;
 const positiveInteger = (value: unknown): boolean =>
   Number.isSafeInteger(Number(value)) && Number(value) > 0;
+const fairInning = (table: FairTable) => Number(table.currentInning ?? table.inning);
+const cardShoeProof = (roomType?: number) => roomType === 58 || roomType === 59;
 
 function records(table: FairTable, now = Date.now()): Map<number, FairProof> {
   table.fairCodes ||= new Map();
+  const shoe = cardShoeProof(table.roomType);
   for (const [inning, record] of table.fairCodes) {
-    if (record.finishedAt && now - record.finishedAt > TTL_MS) table.fairCodes.delete(inning);
+    if (!shoe && record.finishedAt && now - record.finishedAt > TTL_MS) table.fairCodes.delete(inning);
   }
-  while (table.fairCodes.size > MAX_HANDS)
+  const limit = shoe ? 101 : MAX_HANDS;
+  while (table.fairCodes.size > limit)
     table.fairCodes.delete(table.fairCodes.keys().next().value!);
   return table.fairCodes;
 }
@@ -46,28 +50,28 @@ export function beginFairHand(
   boardDeal?: readonly ("flop" | "turn" | "river" | null)[],
   options: FairHandOptions = {},
 ): void {
-  // Production must obtain commitments/keys from its authoritative lottery
-  // provider. Local proofs are a development adapter, not an on-chain claim.
-  const hand = table.hand;
-  if (!hand?.deck?.length) return;
-  const currentInning = Number(table.currentInning);
+  const deck = options.shoe?.cards ?? table.hand?.deck;
+  if (!deck?.length) return;
+  const currentInning = fairInning(table);
   const existing = records(table).get(currentInning);
   if (existing) return; // Never replace a commitment already published to players.
   const holeEnd = players.length * holeCount;
-  const pokerList = hand.deck.map((card, index) => {
+  const pokerList = deck.map((card, index) => {
     const owner = index < holeEnd ? players[Math.floor(index / holeCount)] : null;
     const street = boardDeal?.[index - holeEnd];
-    const pokerInfo = JSON.stringify({
+    const info = JSON.stringify({
       index: card,
-      position: owner ? Math.floor(index / holeCount) + 1 : -1,
-      action: owner ? String(owner.pos! + 1) : "",
+      position: options.shoe ? index + 1 : owner ? Math.floor(index / holeCount) + 1 : -1,
+      action: options.shoe ? options.shoe.actions[index] ?? "" : owner ? String(owner.pos! + 1) : "",
       currentInning,
       gameRoomId: table.roomId,
-      ...(table.roomType === 31 && options.cutPos !== undefined ? { cutPos: options.cutPos } : {}),
+      ...(options.cutPos !== undefined ? { cutPos: options.cutPos } : {}),
       flop: street === "flop",
       turn: street === "turn",
       river: street === "river",
     });
+    // A constant ciphertext size avoids leaking Baccarat's third-card layout.
+    const pokerInfo = options.shoe ? info.padEnd(256, " ") : info;
     // The original client links an AES-256-ECB decoder and copies these two
     // strings. Independent random keys allow selective disclosure of cards.
     const secretKey = randomBytes(24).toString("base64"); // 32 UTF-8 bytes
@@ -85,12 +89,12 @@ export function beginFairHand(
     finishedAt: 0,
     holeCount,
     playerIds: players.map((member) => Number(member.uid)),
-    viewers: new Set([...(table.observers || []), ...players].map((member) => Number(member.uid))),
+    viewers: new Set(options.shoe?.viewers ?? [...(table.observers || []), ...players].map((member) => Number(member.uid))),
     revealed: new Set(),
     boardCount: 0,
     pokerList,
     notarizationCode: pokerList.map((card) => card.encryptedStr).join(""),
-    ...(table.roomType === 31 && options.cutPos !== undefined ? { cutPos: options.cutPos } : {}),
+    ...(options.cutPos !== undefined ? { cutPos: options.cutPos } : {}),
     ...(table.roomType === 31 ? { dealtCards: {} } : {}),
   };
   if (io.env === "prod") {
@@ -116,6 +120,8 @@ export function beginFairHand(
     record.version = 1;
     proof.write = io.writeFairProof;
     proof.pending.set(currentInning, record);
+    if (options.shoe)
+      proof.messages.push(() => io.broadcast(PUSH.DZPK_PUSH_BLOCKCHAIN_NOTIFY, notify(record)));
     const start = (): void => void flushFairProof(table);
     // The IO wallet is installed by the host; only its delivery hook is used here.
     const wallet = io.wallet as { deliver?(callback: () => void): void } | undefined;
@@ -124,11 +130,12 @@ export function beginFairHand(
   }
   records(table).set(currentInning, record);
   records(table);
-  io.broadcast(PUSH.DZPK_PUSH_BLOCKCHAIN_NOTIFY, notify(record));
+  if (!options.shoe || io.env !== "prod")
+    io.broadcast(PUSH.DZPK_PUSH_BLOCKCHAIN_NOTIFY, notify(record));
 }
 
 export function watchFairHand(table: FairTable, uid: unknown): void {
-  const record = records(table).get(Number(table.currentInning));
+  const record = records(table).get(fairInning(table));
   if (record && !record.finishedAt && !record.viewers.has(Number(uid))) {
     record.viewers.add(Number(uid));
     queueFairProof(table, record);
@@ -151,12 +158,12 @@ export function assignFairCard(
 
 export function currentFairCode(table: FairTable, uid: unknown) {
   watchFairHand(table, uid);
-  const record = records(table).get(Number(table.currentInning));
+  const record = records(table).get(fairInning(table));
   return record?.viewers.has(Number(uid)) ? notify(record) : null;
 }
 
 export function finishFairHand(table: FairTable, results: readonly FairResult[]): void {
-  const record = records(table).get(Number(table.currentInning));
+  const record = records(table).get(fairInning(table));
   if (!record || record.finishedAt) return;
   record.finishedAt = Date.now();
   record.boardCount = table.hand?.board?.length || 0;
@@ -229,6 +236,8 @@ export async function flushFairProof(table: FairTable, at = Date.now()): Promise
             table.hand[key] = clock + duration;
         }
       }
+      if (cardShoeProof(table.roomType) && p.blockedAt && typeof table.phaseEndsAt === "number")
+        table.phaseEndsAt += Date.now() - p.blockedAt;
       delete p.blockedAt;
       const messages = p.messages.splice(0);
       p.bytes = 0;
@@ -270,7 +279,8 @@ export function deliverAfterFairProof(
 
 export function fairCodeList(table: FairTable, uid: unknown) {
   return [...records(table).values()]
-    .filter((record) => record.viewers.has(Number(uid)))
+    .filter((record) => record.viewers.has(Number(uid)) &&
+      !table.fairPersistence?.pending.has(record.currentInning))
     .reverse()
     .map((record) => ({
       gameRoomId: record.gameRoomId,
@@ -288,10 +298,19 @@ export function fairCodeList(table: FairTable, uid: unknown) {
     }));
 }
 
-export function fairCodeDetail(table: FairTable, uid: unknown, inning: unknown) {
+export function fairCodeDetail(table: FairTable, uid: unknown, inning: unknown, publicReplay = false) {
   if (!positiveInteger(uid) || !positiveInteger(inning)) return null;
   const record = records(table).get(Number(inning));
-  if (!record || !record.viewers.has(Number(uid))) return null;
+  if (!record || table.fairPersistence?.pending.has(Number(inning))) return null;
+  if (!record.viewers.has(Number(uid)) &&
+      !(publicReplay && record.finishedAt && cardShoeProof(record.roomType))) return null;
+  if (cardShoeProof(record.roomType) && !record.finishedAt) {
+    return {
+      ...notify(record),
+      pokerList: [],
+      roomConfig: "{}",
+    };
+  }
   const pokerList: {
     currentInning: number;
     position: number;
@@ -336,7 +355,7 @@ export function fairCodeDetail(table: FairTable, uid: unknown, inning: unknown) 
       secretKey: visible ? card.secretKey : "",
       pokerInfo: JSON.stringify({
         ...publicInfo,
-        ...(record.roomType === 31
+        ...(record.roomType === 31 || cardShoeProof(record.roomType)
           ? {
               cutPos: record.cutPos,
               ...(blackjackAssignment || {}),

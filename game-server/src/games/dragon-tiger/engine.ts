@@ -19,6 +19,7 @@ import * as owner from "../../core/hundred/card-shoe/table-owner";
 import * as bankers from "../../core/hundred/banker";
 import * as history from "../../core/hundred/card-shoe/history";
 import { settleCardBets, reserveCardBets } from "../../core/hundred/card-shoe/payout";
+import { commitShoeHand, finishShoeHand } from "../../core/hundred/card-shoe/fair-proof";
 
 const gameConfig: DragonTigerSettings = config;
 
@@ -55,7 +56,7 @@ export function roadSnapshot(rawTable: DragonTigerTable) {
     9: { type: 16384, roundNum: 0 },
   };
 }
-export function prepareHand(_io: TableIO, rawTable: DragonTigerTable) {
+export function prepareHand(io: TableIO, rawTable: DragonTigerTable) {
   const table = rawTable;
   if (table.preparedHand) return table.preparedHand;
   if (table.deck.length - table.deckPos < 2)
@@ -69,6 +70,7 @@ export function prepareHand(_io: TableIO, rawTable: DragonTigerTable) {
       ? pricing.brightOdds(table.deck.slice(table.deckPos), dragon)
       : pricing.configuredOdds(table.config, table.playMode);
   table.preparedHand = { dragon, tiger, next: table.deckPos + 2, areaOdds };
+  commitShoeHand(io, table, table.deck, table.deckPos, ["dragon", "tiger"]);
   table.totalBetsByArea = emptyAreas(table.config.odds, table.playMode).map((row) => ({
     ...row,
     total: table.totalBetsByArea.find((old) => old.areaId === row.areaId)?.total || 0,
@@ -85,7 +87,7 @@ export function publicState(rawTable: DragonTigerTable) {
     dealCardCount: table.dealCardCount,
     dealRealCount: table.dealRealCount,
     supplyState: 1,
-    ...(table.playMode === 3 && table.preparedHand
+    ...(table.playMode === 3 && table.preparedHand && !table.fairPersistence?.pending.size
       ? {
           bankerShowPoker: [table.preparedHand.dragon],
           bankerCards: [table.preparedHand.dragon],
@@ -254,7 +256,10 @@ export function applyCycle(io: TableIO, rawTable: DragonTigerTable, cycle: numbe
     if (!result) return;
     return (result.settlementTask ||= Promise.resolve(
       settleCardBets(io, table, payoutAdapter(table)),
-    ).finally(() => {
+    ).then(() => {
+      const dealt = table.preparedHand;
+      if (dealt && result.settled) finishShoeHand(io, table, dealt.next - 2, dealt.next);
+    }).finally(() => {
       result.settlementTask = null;
     }));
   } else if (cycle === 7) {

@@ -11,6 +11,7 @@ import { createGameRouteIndex } from "../../../shared/rpc/game-routes";
 import * as bankers from "../../../game-server/src/core/hundred/banker";
 import { installUserCenter } from "../../../game-server/src/core/history/user-center";
 import { hundredWalletContext } from "../../../game-server/src/core/robot/robot";
+import { flushFairProof } from "../../../game-server/src/core/fair/fair-code";
 
 const games = await loadGames(),
   configs = seedRooms();
@@ -86,6 +87,7 @@ for (const { type, robotBettor } of [
       const io = {
         env: "prod",
         wallet,
+        async writeFairProof() {},
         broadcast: send,
         send: (_ws, id, data) => send(id, data),
         sendUser: (_uid, id, data) => send(id, data),
@@ -95,6 +97,7 @@ for (const { type, robotBettor } of [
       const run = (fn) => wallet.run(fn, runtime),
         ctx = (uid) => ({ table, session: sessions.get(uid), io, wallet, runtime, send });
       await run(() => game.engine.applyCycle(io, table, 0));
+      await flushFairProof(table);
       for (const bankerType of [1, 2])
         await run(() =>
           bankers.request(

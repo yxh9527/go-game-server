@@ -139,7 +139,7 @@ test("typed financial metadata preserves original round identity, wager keys and
     roomId: 700000,
     roomType: 58,
     inning: 3,
-    cfg: { game_type: 1002, room_type: 58, finance_level: 1 },
+    cfg: { game_type: 1002, room_type: 58, game_number: 92058, finance_level: 1 },
   };
   const wagers = [
     { areaId: 1, total: 100 },

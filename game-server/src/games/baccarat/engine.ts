@@ -10,6 +10,7 @@ import type {
 } from "./types";
 import { PUSH } from "../../messages";
 import { settleCardBets, reserveCardBets } from "../../core/hundred/card-shoe/payout";
+import { commitShoeHand, finishShoeHand } from "../../core/hundred/card-shoe/fair-proof";
 import { openWagerWindow } from "../../core/hundred/wager-window";
 import { makeDeck, shuffle } from "../../core/cards/deck";
 import { baccaratValue, drawBaccarat, winningAreas, winningOdds, pointStages, supplyState } from "./rules";
@@ -51,6 +52,11 @@ export function prepareHand(io: TableIO, rawTable: BaccaratTable) {
       ? pricing.brightOdds(cards, { other: dealt.player[0], banker: dealt.banker[0] }, config)
       : pricing.configuredOdds(config);
   table.preparedHand = { ...dealt, start: table.deckPos, areaOdds };
+  commitShoeHand(io, table, table.deck, table.deckPos, [
+    "other_1", "other_2", "banker_1", "banker_2",
+    ...(dealt.player.length === 3 ? ["other_3"] : []),
+    ...(dealt.banker.length === 3 ? ["banker_3"] : []),
+  ], table.cutIndex);
   table.supplyState = 1;
   table.otherSupply = false;
   table.totalBetsByArea = table.totalBetsByArea.map((row) => ({
@@ -214,7 +220,7 @@ export function publicState(rawTable: BaccaratTable) {
     dealCardCount: table.dealCardCount,
     dealRealCount: table.dealRealCount,
     otherSupply: Boolean(table.otherSupply),
-    ...(table.playMode === 3 && table.preparedHand
+    ...(table.playMode === 3 && table.preparedHand && !table.fairPersistence?.pending.size
       ? {
           otherShowPoker: [table.preparedHand.player[0]],
           bankerShowPoker: [table.preparedHand.banker[0]],
@@ -246,7 +252,7 @@ export function enterSnapshot(rawTable: BaccaratTable, session: PlayerSession) {
     realScore: result?.settlements?.get(Number(session.userId))?.realScore || 0,
     otherSupply: Boolean(table.otherSupply),
     ...owner.snapshot(table),
-    ...(table.playMode === 3 && table.preparedHand
+    ...(table.playMode === 3 && table.preparedHand && !table.fairPersistence?.pending.size
       ? {
           otherShowPoker: [table.preparedHand.player[0]],
           bankerShowPoker: [table.preparedHand.banker[0]],
@@ -374,9 +380,14 @@ export function applyCycle(io: TableIO, rawTable: BaccaratTable, cycle: number) 
     table.state = 6;
     const result = table.lastResult;
     if (!result) return;
-    return (result.settlementTask ||= Promise.resolve(settleBets(io, table)).finally(() => {
-      result.settlementTask = null;
-    }));
+    return (result.settlementTask ||= Promise.resolve(settleBets(io, table))
+      .then(() => {
+        const dealt = table.preparedHand;
+        if (dealt && result.settled) finishShoeHand(io, table, dealt.start, dealt.next);
+      })
+      .finally(() => {
+        result.settlementTask = null;
+      }));
   } else if (cycle === 7) {
     table.state = 7;
     table.collectCardCount = table.dealCardCount;

@@ -17,6 +17,7 @@ import {
 import { createGameRouteIndex } from "../../../shared/rpc/game-routes";
 import { SEND, PUSH } from "../../../game-server/src/messages";
 import { installUserCenter } from "../../../game-server/src/core/history/user-center";
+import { flushFairProof } from "../../../game-server/src/core/fair/fair-code";
 
 const games = await loadGames(),
   configs = seedRooms();
@@ -145,6 +146,7 @@ async function fixture(game) {
   const io = {
     env: "prod",
     wallet,
+    async writeFairProof() {},
     send: (_ws, id, payload) => send(id, payload),
     broadcast: send,
     sendUser: (_uid, id, payload) => send(id, payload),
@@ -172,6 +174,7 @@ async function fixture(game) {
   if (game.engine?.beginRound) await wallet.run(() => game.engine.beginRound(io, table), runtime);
   if (game.engine?.prepareHand && !table.preparedHand)
     await wallet.run(() => game.engine.prepareHand(io, table), runtime);
+  await flushFairProof(table);
   table.state = game.engine?.PHASE?.BETTING ?? game.betState();
   table.phaseEndsAt = Date.now() + 60000;
   const options = game.betOptions(table),
