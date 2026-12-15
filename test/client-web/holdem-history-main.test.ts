@@ -140,8 +140,8 @@ test("Holdem history displays and copies the selected room and inning as one ID"
   const model = {
     getGameId: () => table.roomId,
     getCurrentPlayBack: () => selected,
-    getReplayRoundId: method("HoldemHistoryModel", "z['prototype']['getReplayRoundId']=",
-      ",z['prototype']['onPushRecordDetail']=", {}),
+    getReplayRoundId: method("HistoryModelBase", "z['prototype']['getReplayRoundId']=",
+      ",z['prototype']['getGameId']=", {}),
   };
   for (const [panel, symbol] of [["HistoryPanelExt", "a0"], ["HistoryPanel", "a4"]]) {
     const start = bundle.indexOf("'" + panel + "':[");
@@ -169,6 +169,63 @@ test("Holdem history displays and copies the selected room and inning as one ID"
       assert.equal(model.getGameId(), 700016);
     }
   }
+});
+
+test("dedicated replay panels display the selected hand ID instead of the room ID", () => {
+  for (const [folder, module] of [
+    ["Holdem", "DzpkHistoryPanel"], ["Zjh", "ZjhHistoryPanel"], ["Sgay", "SgayHistoryPanel"],
+    ["KszQznn", "kszQznnHistoryPanel"], ["Dzjh", "DzjhHistoryPanel"],
+    ["Dznn", "gameHistory"], ["Guandan", "GDGameHistory"],
+  ]) {
+    const directory = new URL("../../static/client/2.0.1279/assets/" + folder + "/", import.meta.url);
+    const file = fs.readdirSync(directory).find((entry) => /^index\..+\.js$/.test(entry))!;
+    const source = adaptHoldemReplayResponse(fs.readFileSync(new URL(file, directory), "utf8"));
+    const start = source.indexOf("'" + module + "':[");
+    const end = source.indexOf("cc['_RF']['pop']()", start);
+    const code = source.slice(start, end);
+    const select = code.match(/(this\['_curInningData'\]=(\w+),this\['roundIdLb'\]\['string'\]=.+?)(?=,(?:this\['respReportData'\]|\[0x2\]))/);
+    assert.ok(select, folder);
+    const run = vm.runInNewContext("(function(" + select[2] + "){" + select[1] + "})", {
+      O: { default: { formatText: (_group: string, _key: string, id: string) => id } },
+    });
+    const view = { replayRoomId: 704864, roundIdLb: label() };
+    for (const inning of [5, 12]) {
+      run.call(view, { currentInningNum: inning });
+      assert.ok(view.roundIdLb.string.endsWith("704864-" + inning), folder);
+    }
+    assert.equal(adaptHoldemReplayResponse(source), source);
+    new vm.Script(source);
+  }
+});
+
+test("Niuniu uses the inning returned in the replay detail", () => {
+  const directory = new URL("../../static/client/2.0.1279/assets/Qznn/", import.meta.url);
+  const file = fs.readdirSync(directory).find((entry) => /^index\..+\.js$/.test(entry))!;
+  const source = adaptHoldemReplayResponse(fs.readFileSync(new URL(file, directory), "utf8"));
+  const render = source.match(/O\['mGameId'\]\['string'\]=.+?(?=,O\['mRoomId'\])/);
+  assert.ok(render);
+  const run = vm.runInNewContext("(function(O,P){" + render[0] + "})", {
+    C: { default: { getLangTextFmt: (_group: string, _key: string, id: string) => id } },
+  });
+  const view = { mGameId: label() };
+  run(view, { gameRoomId: 704864, dataInfo: { currentInningNum: 12 } });
+  assert.equal(view.mGameId.string, "704864-12");
+  assert.equal(adaptHoldemReplayResponse(source), source);
+});
+
+test("shared and blackjack history models use the selected inning and keep the room ID", () => {
+  const base = method("HistoryModelBase", "z['prototype']['getReplayRoundId']=",
+    ",z['prototype']['getGameId']=", {});
+  const blackjack = method("BjkHistoryModel", "q['prototype']['getReplayRoundId']=",
+    ",q['prototype']['getGameId']=", {});
+  const roomId = 704864;
+  const getGameId = () => roomId;
+  assert.equal(base.call({ getGameId, getCurrentPlayBack: () => ({ currentInningNum: 8 }) }),
+    "704864-8");
+  assert.equal(blackjack.call({ getGameId, getCurrentPlayBack: () => ({ currentInning: 12 }) }),
+    "704864-12");
+  assert.ok(bundle.includes("'gameRoomId':this['historyModel']['getGameId']()"));
+  assert.ok(bundle.includes("'game_id_with_number',(this['_model']['getReplayRoundId']"));
 });
 
 test("observer replay without showdown completes native parsing without revealing either player hand", () => {

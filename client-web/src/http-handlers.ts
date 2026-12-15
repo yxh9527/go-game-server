@@ -111,7 +111,10 @@ if (window.__webHallEarly) {
       });
     }
 
-  for (const bundle of ["Zjh", "Qznn", "Bairen", "BairenMultyBet"]) {
+  for (const bundle of [
+    "Holdem", "Zjh", "Qznn", "Sgay", "KszQznn", "Dzjh", "Dznn", "Guandan",
+    "Bairen", "BairenMultyBet",
+  ]) {
     const bundleDir = path.join(clientDir, "assets", bundle);
     if (fs.existsSync(bundleDir))
       for (const name of fs
@@ -126,7 +129,7 @@ if (window.__webHallEarly) {
             const current = fs.statSync(file).mtimeMs;
             if (current !== modified) {
               adapted = adaptHundredCleanupResponse(
-                adaptRoomUiResponse(fs.readFileSync(file, "utf8")),
+                adaptRoomUiResponse(adaptHoldemReplayResponse(fs.readFileSync(file, "utf8"))),
               );
               modified = current;
             }

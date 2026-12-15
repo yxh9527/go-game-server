@@ -144,6 +144,7 @@ test("Zjh script serves a clean inning diagnostic without rewriting original sta
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("cache-control"), "no-store");
     assert.ok(source.includes("console['log']('----------',az)"));
+    assert.ok(source.includes("this['replayRoomId']"), "serves the selected-hand ID fix");
     assert.ok(!source.includes("console['error']('----------',az)"));
     assert.equal(fs.readFileSync(file, "utf8"), original);
   } finally {
