@@ -12,6 +12,7 @@ import { createRoundFinance } from "../../../game-server/src/wallet/round-financ
 import { createGameRouteIndex } from "../../../shared/rpc/game-routes";
 import { installUserCenter } from "../../../game-server/src/core/history/user-center";
 import * as smartBetModule from "../../../game-server/src/core/hundred/smart-bet";
+import * as bankers from "../../../game-server/src/core/hundred/banker";
 
 function storage() {
   const tasks = new Map();
@@ -102,13 +103,14 @@ function storage() {
   return { tasks, call, failReads: (value) => (readsUnavailable = value) };
 }
 
-async function fixture(shared = storage()) {
+async function fixture(shared = storage(), bankerEnabled = false) {
   // Smart-control/report hooks remain legacy extensions installed by this fixture.
   const game = new BaccaratGame(),
     table: RoomState = game.createTable(58010000, 58, {
       game_type: 1002,
       room_type: 58,
       game_room_config_id: 5801,
+      ...(bankerEnabled ? { game_number: 92058 } : {}),
       finance_level: 1,
     });
   table.agentId = 7;
@@ -123,6 +125,9 @@ async function fixture(shared = storage()) {
       wallet,
       registry,
       log: { error() {} },
+      ...(bankerEnabled
+        ? { config: { finance: { banker_net_room_types: [58] } } as GameRuntime["config"] }
+        : {}),
       gateway: { smartTask: async (..._extra: unknown[]) => ({ stored: true }) },
     };
   registry.setTable(table.roomId, table, 7, game.id);
@@ -195,6 +200,33 @@ async function fixture(shared = storage()) {
     },
   };
 }
+test("a queued banker may create a task, but an active banker cannot create or register a wager", async () => {
+  const f = await fixture(undefined, true);
+  const ctx = { ...f, send() {} };
+  const groups = f.game.config.bankerAreas;
+  await f.wallet.run(
+    () => bankers.request(ctx, 6133, { bankerType: 2, amount: 20000, maxWinLoseAmount: 10000 }, groups),
+    f.runtime,
+  );
+  assert.equal(bankers.isBanker(f.table, f.user.userId), false);
+  const created = await f.smart.command(f.user, f.request);
+  await f.wallet.run(() => bankers.boundary(ctx, groups), f.runtime);
+  assert.equal(bankers.isBanker(f.table, f.user.userId), true);
+  const actions: string[] = [];
+  f.runtime.gateway.smartTask = async (action, input) => {
+    actions.push(action);
+    return f.storage.call(action, input);
+  };
+  await f.wallet.run(() => f.smart.tick(f.table), f.runtime);
+  await f.smart.flush();
+  assert.ok(!actions.includes("begin"), "a banker never registers a new financial attempt");
+  assert.equal(f.authority.calls.filter((c) => c.method === "bet").length, 0);
+  assert.equal(f.storage.tasks.get(created.taskId).status, "stopped");
+  await assert.rejects(
+    f.smart.command(f.user, { ...f.request, requestId: "while-banking" }),
+    { status: 409, message: bankers.BANKER_BET_ERROR },
+  );
+});
 test("fixed tasks place one real unified wager per inning, enforce limits, and stop after settlement without cancelling accepted bets", async () => {
   const f = await fixture(),
     created = await f.smart.command(f.user, { ...f.request, takeProfit: 100 });

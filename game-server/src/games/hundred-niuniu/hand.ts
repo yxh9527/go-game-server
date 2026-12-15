@@ -63,6 +63,11 @@ export function createHand(_table: RoomState, rng = Math.random): HundredNiuHand
   return {
     cards,
     ranks,
+    fairDeal: {
+      cards: deck,
+      start: 0,
+      actions: positions.flatMap((seat) => Array.from({ length: 5 }, (_, i) => `${seat}_${i + 1}`)),
+    },
     winningAreas,
     dealt: deck.slice(0, 20),
     publicIndices: new Set<number>(),

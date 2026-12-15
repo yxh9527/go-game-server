@@ -19,6 +19,7 @@ import type { GameContext } from "../game-types";
 import type { GameRuntime, RoomState } from "../../../../shared/types";
 import { randomUUID } from "node:crypto";
 import { financeRound } from "./finance";
+import { BANKER_BET_ERROR, isBanker } from "./banker";
 
 const fail = (status: number, message: string) => Object.assign(new Error(message), { status });
 const safe = (value: unknown, min: number, max: number): value is number =>
@@ -361,6 +362,7 @@ export function createSmartBet(
       const bound = gameOf(roomType, table)?.smartBet;
       if (!bound) throw unsupported();
       if (request.strategy !== bound.strategy) throw fail(501, "房间不支持该智能投注策略");
+      if (isBanker(table as RoomState, user.userId)) throw fail(409, BANKER_BET_ERROR);
       if (runtime.env === "prod" && !runtime.wallet?.lotteryFor?.(table))
         throw fail(503, "固定任务需要已启用的统一资金房间");
       if ((table.playerBets.get(user.userId) || []).length)
@@ -550,6 +552,7 @@ export function createSmartBet(
         continue;
       if (
         !policy || policy.strategy !== task.strategy ||
+        isBanker(rawTable, task.userId) ||
         !policy.allows(rawTable, task.areaId, task.betAmount)
       ) {
         if (!task.activeAttempt) {

@@ -20,7 +20,9 @@ const positiveInteger = (value: unknown): boolean =>
   Number.isSafeInteger(Number(value)) && Number(value) > 0;
 const fairInning = (table: FairTable) => Number(table.currentInning ?? table.inning);
 const cardShoeProof = (roomType?: number) => roomType === 58 || roomType === 59;
-export const publicHundredProof = (roomType?: number) => roomType === 50 || cardShoeProof(roomType);
+const bairenProofTypes = new Set([50, 51, 52, 60, 62]);
+export const publicHundredProof = (roomType?: number) =>
+  roomType !== undefined && (bairenProofTypes.has(roomType) || cardShoeProof(roomType));
 
 function records(table: FairTable, now = Date.now()): Map<number, FairProof> {
   table.fairCodes ||= new Map();
@@ -121,8 +123,10 @@ export function beginFairHand(
     record.version = 1;
     proof.write = io.writeFairProof;
     proof.pending.set(currentInning, record);
-    if (options.shoe)
+    if (options.shoe) {
+      proof.openingInning = currentInning;
       proof.messages.push(() => io.broadcast(PUSH.DZPK_PUSH_BLOCKCHAIN_NOTIFY, notify(record)));
+    }
     const start = (): void => void flushFairProof(table);
     // The IO wallet is installed by the host; only its delivery hook is used here.
     const wallet = io.wallet as { deliver?(callback: () => void): void } | undefined;
@@ -136,6 +140,7 @@ export function beginFairHand(
 }
 
 export function watchFairHand(table: FairTable, uid: unknown): void {
+  if (!positiveInteger(uid)) return;
   const record = records(table).get(fairInning(table));
   if (record && !record.finishedAt && !record.viewers.has(Number(uid))) {
     record.viewers.add(Number(uid));
@@ -227,6 +232,7 @@ export async function flushFairProof(table: FairTable, at = Date.now()): Promise
     }
     if (!p.pending.size) {
       p.failures = 0;
+      delete p.openingInning;
       delete p.retryAt;
       delete p.lastError;
       if (table.hand && p.blockedAt) {
@@ -356,7 +362,7 @@ export function fairCodeDetail(table: FairTable, uid: unknown, inning: unknown, 
       secretKey: visible ? card.secretKey : "",
       pokerInfo: JSON.stringify({
         ...publicInfo,
-        ...(record.roomType === 31 || cardShoeProof(record.roomType)
+        ...(record.roomType === 31 || record.roomType === 60 || cardShoeProof(record.roomType)
           ? {
               cutPos: record.cutPos,
               ...(blackjackAssignment || {}),

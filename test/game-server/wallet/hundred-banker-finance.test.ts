@@ -12,6 +12,7 @@ import * as bankers from "../../../game-server/src/core/hundred/banker";
 import { installUserCenter } from "../../../game-server/src/core/history/user-center";
 import { hundredWalletContext } from "../../../game-server/src/core/robot/robot";
 import { flushFairProof } from "../../../game-server/src/core/fair/fair-code";
+import { PUSH, SEND } from "../../../game-server/src/messages";
 
 const games = await loadGames(),
   configs = seedRooms();
@@ -132,9 +133,46 @@ for (const { type, robotBettor } of [
       assert.equal(sessions.get(42).wallet, 1000000);
       table.state = 2;
       table.phaseEndsAt = Date.now() + 60000;
+      // Both regions stay active and must reject wagers after requesting
+      // down-bank during the hand, until settlement releases the collateral.
+      for (const bankerType of [1, 2])
+        await run(() =>
+          bankers.request(
+            ctx(42),
+            6134,
+            { roomId: table.roomId, bankerType },
+            (game.config as typeof game.config & { bankerAreas: readonly (readonly number[])[] })
+              .bankerAreas,
+          ),
+        );
       const areas = game.betOptions(table).areas,
         area = areas.find((a) => a.areaId === 1),
         amount = game.betOptions(table).minBet;
+      const request = {
+        roomId: table.roomId,
+        roomType: type,
+        params: [{ areaId: area.areaId, total: amount }],
+        customData: 3,
+      };
+      await run(() => game.onMessage(ctx(42), SEND.BET, request));
+      assert.equal(
+        messages.findLast((m) => m.id === PUSH.BET_RESPONSE).payload.errorMsg,
+        bankers.BANKER_BET_ERROR,
+      );
+      assert.equal(await run(() => game.placeBet(ctx(42), request, PUSH.MB_ROOM_BET_RES)), false);
+      assert.deepEqual(messages.findLast((m) => m.id === PUSH.MB_ROOM_BET_RES).payload, {
+        roomType: type,
+        roomId: table.roomId,
+        code: 1,
+        points: 1000000,
+        customData: 3,
+        myBets: [],
+        errorMsg: bankers.BANKER_BET_ERROR,
+      });
+      assert.ok(!table.playerBets.has(42));
+      assert.ok(table.totalBetsByArea.every((row) => row.total === 0));
+      assert.equal(authority.account(42).balance, 1000000);
+      assert.equal(authority.calls.filter((c) => c.method === "bet").length, 0);
       await run(() =>
         game.placeBet(hundredWalletContext(ctx(43), sessions.get(43)), {
           roomId: table.roomId,
@@ -177,16 +215,6 @@ for (const { type, robotBettor } of [
       await run(() => game.engine.applyCycle(io, table, 6));
       assert.equal(authority.calls.filter((c) => c.method === "settlement").length, 1);
       const before = sessions.get(42).wallet;
-      for (const bankerType of [1, 2])
-        await run(() =>
-          bankers.request(
-            ctx(42),
-            6134,
-            { roomId: table.roomId, bankerType },
-            (game.config as typeof game.config & { bankerAreas: readonly (readonly number[])[] })
-              .bankerAreas,
-          ),
-        );
       await run(() => game.engine.applyCycle(io, table, 8));
       await run(() =>
         bankers.boundary(
@@ -198,6 +226,7 @@ for (const { type, robotBettor } of [
       assert.equal(authority.account(42).carry, null);
       assert.equal(sessions.get(42).wallet, before);
       assert.equal(table.hundredBankers.entries.length, 0);
+      assert.equal(bankers.isBanker(table, 42), false);
       assert.equal(table.hundredBankers.collaterals.size, 0);
       await assert.rejects(
         run(() => wallet.registerBanker(table, {}, sessions.get(42), collateralMember, 10000)),

@@ -55,6 +55,7 @@ export type StoredFairProof = Omit<FairProof, "viewers" | "revealed" | "revealed
 };
 export interface FairPersistence {
   pending: Map<number, FairProof>;
+  openingInning?: number;
   messages: (() => void)[];
   bytes: number;
   task: Promise<void> | null;

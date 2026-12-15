@@ -142,7 +142,20 @@ export class CardShoeGame<
       });
       return false;
     }
-    if (!owner.canBet(ctx.table, ctx.session) || bankers.isBanker(ctx.table, ctx.session.userId)) {
+    const { table, session } = ctx;
+    if (bankers.isBanker(table, session.userId)) {
+      ctx.send(responseId, {
+        roomType: table.roomType,
+        roomId: table.roomId,
+        code: 1,
+        points: session.wallet,
+        customData: body.customData ?? 2,
+        myBets: table.playerBets.get(session.userId!) || [],
+        errorMsg: bankers.BANKER_BET_ERROR,
+      });
+      return false;
+    }
+    if (!owner.canBet(table, session)) {
       ctx.send(responseId, {
         roomType: ctx.table.roomType,
         roomId: ctx.table.roomId,

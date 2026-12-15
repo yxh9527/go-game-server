@@ -8,6 +8,7 @@ import type {
 import type { SeatFundingSession } from "../../seat/types";
 import type { CardPayoutReportOptions } from "../card-shoe/types";
 import type { WalletSession } from "../../../wallet/types";
+import type { FairTable } from "../../fair/types";
 
 export type BairenWays = Record<number, unknown>;
 export interface BairenSettings extends HundredSettings {
@@ -23,6 +24,8 @@ export interface BairenRules {
   betAreaOdds: Readonly<Record<number, number>>;
 }
 export interface BairenTable extends HundredTable {
+  fairCodes?: FairTable["fairCodes"];
+  fairPersistence?: FairTable["fairPersistence"];
   kind: "hundred";
   config: BairenSettings;
   cfg: HundredTable["cfg"] & RoomConfig;
@@ -31,6 +34,7 @@ export interface BairenTable extends HundredTable {
   playMode: number;
   totalBetsByArea: Record<number, number>;
   hand: {
+    deck?: number[];
     settled?: boolean;
     betReserveFactor?: number;
     areaOdds?: Readonly<Record<number, number>>;
@@ -121,6 +125,12 @@ export interface BairenCancelOperation {
 }
 export interface BairenEngineHand {
   deck?: number[];
+  fairDeal?: {
+    cards: readonly number[];
+    start: number;
+    actions: readonly string[];
+    cutPos?: number;
+  };
   winningAreas: number[];
   tieAreas?: number[];
   winner?: unknown;
@@ -143,7 +153,6 @@ export interface BairenEngineSettings extends BairenSettings {
   nextRoundSeconds?: number;
 }
 export interface BairenEngineTable extends BairenTable {
-  fairPersistence?: import("../../fair/types").FairPersistence;
   config: BairenEngineSettings;
   hand: BairenEngineHand | null;
   lastResult?: { inning: number; winningAreas: number[]; winner?: unknown };

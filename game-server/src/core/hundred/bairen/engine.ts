@@ -27,6 +27,7 @@ import { PUSH } from "../../../messages";
 import { hundredWalletContext } from "../../robot/robot";
 import { canAddHundredBettor } from "../../../../../shared/cash-limits";
 import { wagerFinance, creditFinance, financeRound, usesLottery } from "../finance";
+import { commitShoeHand, finishShoeHand } from "../card-shoe/fair-proof";
 
 export const PHASE = Object.freeze({
   IDLE: 0,
@@ -67,7 +68,8 @@ export function createBairenEngine(adapter: BairenAdapter) {
 
   function roomSnapshot(rawTable: RoomState, session: PlayerSession) {
     const table = rawTable as unknown as BairenEngineTable;
-    const hand = table.hand;
+    const awaitingProof = table.fairPersistence?.openingInning === table.inning;
+    const hand = awaitingProof ? null : table.hand;
     const myBets = table.playerBets.get(Number(session.userId)) || [];
     const ownBets = Object.fromEntries(myBets.map((row) => [row.areaId, { ...row }]));
     const now = Date.now();
@@ -77,13 +79,13 @@ export function createBairenEngine(adapter: BairenAdapter) {
       roomType: table.roomType,
       roomId: table.roomId,
       playMode: table.rules.playMode,
-      state: table.state,
+      state: awaitingProof ? PHASE.IDLE : table.state,
       inning: table.inning,
       playerId: Number(session.userId),
       playerNum: table.people,
       points: session.wallet,
       realScore: 0,
-      countDown: Math.max(0, table.phaseEndsAt - now),
+      countDown: awaitingProof ? 0 : Math.max(0, table.phaseEndsAt - now),
       totalBetsByArea: betAreaTotals(table),
       betAreaIds: Object.keys(ownBets).map(Number),
       ownBets,
@@ -91,9 +93,9 @@ export function createBairenEngine(adapter: BairenAdapter) {
         gameName: table.rules.gameName,
         gameRoomConfigId: table.rules.gameRoomConfigId,
         maxBet: table.rules.maxBet,
-        betAreaOdds: configuredOdds(table),
+        betAreaOdds: awaitingProof ? {} : configuredOdds(table),
       },
-      areaOdds: numericOdds(table),
+      areaOdds: awaitingProof ? {} : numericOdds(table),
       ways: roadSnapshot(table),
       boardTypeStats: table.boardTypeStats,
       ...adapter.statistics?.(table),
@@ -179,7 +181,12 @@ export function createBairenEngine(adapter: BairenAdapter) {
     table.hand.betReserveFactor = table.config.betBalanceFactor || 1;
     adapter.prepareRound?.(table, table.hand);
     table.hand.createdAt = now;
-    adapter.commitFairHand?.(io, table, table.hand);
+    const deal = table.hand.fairDeal;
+    if (deal) {
+      commitShoeHand(io, table, deal.cards, deal.start, deal.actions, deal.cutPos);
+    } else {
+      adapter.commitFairHand?.(io, table, table.hand);
+    }
     table.state = adapter.startBetting ? PHASE.BETTING : PHASE.DEALING;
     if (adapter.startBetting) openWagerWindow(table);
     table.phaseEndsAt =
@@ -188,16 +195,24 @@ export function createBairenEngine(adapter: BairenAdapter) {
     table.totalBetsByArea = emptyTotals();
     table.playerBets.clear();
     table.cardColor = table.inning % 2;
-    const cards = visibleCards(table.hand, table.rules);
-    io.broadcast(PUSH.DEAL_CARDS_AND_ODDS, {
-      ...cards,
-      areaOdds: numericOdds(table),
-      roomType: table.roomType,
-      playMode: table.rules.playMode,
-      inning: table.inning,
-      cardColor: table.cardColor,
-    });
-    pushRoomState(io, table, { dealPokers: cards });
+    const hand = table.hand;
+    const publishDeal = () => {
+      if (table.hand !== hand) return;
+      const cards = visibleCards(hand, table.rules);
+      io.broadcast(PUSH.DEAL_CARDS_AND_ODDS, {
+        ...cards,
+        areaOdds: numericOdds(table),
+        roomType: table.roomType,
+        playMode: table.rules.playMode,
+        inning: table.inning,
+        cardColor: table.cardColor,
+      });
+      pushRoomState(io, table, { dealPokers: cards });
+    };
+    // Also cover snapshot/RPC paths that do not pass through room transport.
+    const proof = table.fairPersistence;
+    if (proof?.pending.has(table.inning)) proof.messages.push(publishDeal);
+    else publishDeal();
   }
 
   function acceptBet(rawCtx: BairenEnginePlayerHost, request: unknown, responseId = 6201) {
@@ -564,12 +579,23 @@ export function createBairenEngine(adapter: BairenAdapter) {
       const viewers = new Map<number, BairenSession>();
       io.forEachPlayer?.((session: BairenSession) => viewers.set(Number(session.userId), session));
       for (const [uid, session] of table.playerSessions) viewers.set(Number(uid), session);
-      if (adapter.finishFairHand) {
+      if (hand.fairDeal || adapter.finishFairHand) {
         const proofViewers: number[] = [];
         for (const [uid, session] of viewers) {
           if (!session.bot && Number.isSafeInteger(uid) && uid > 0) proofViewers.push(uid);
         }
-        adapter.finishFairHand(io, table, proofViewers);
+        if (hand.fairDeal) {
+          const { start, actions } = hand.fairDeal;
+          finishShoeHand(io, table, start, start + actions.length, proofViewers);
+        } else {
+          adapter.finishFairHand?.(io, table, proofViewers);
+        }
+      }
+      // An observer can leave between the commitment and settlement. Keep
+      // their historical authorization without sending them a settlement.
+      const replayViewers = new Map<number, unknown>(viewers);
+      for (const uid of table.fairCodes?.get(table.inning)?.viewers || []) {
+        if (!replayViewers.has(uid)) replayViewers.set(uid, {});
       }
       history.record(
         table,
@@ -581,7 +607,7 @@ export function createBairenEngine(adapter: BairenAdapter) {
           lostAreaIds: lostAreas,
           ...extraResult,
         },
-        viewers,
+        replayViewers,
         settlements,
       );
       for (const [uid, session] of viewers) {

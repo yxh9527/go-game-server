@@ -33,14 +33,17 @@ const room: PoolRoomSummary = {
   leftTime: 100,
 };
 
-test("a current hundred-room subscriber can verify an unobserved completed replay", async () => {
+for (const [roomType, gameId] of [
+  [58, "baccarat"], [51, "hundred-zjh"], [52, "hundred-niuniu"],
+  [60, "hundred-blackjack"], [62, "hundred-mahjong"],
+] as const) test(`${gameId}: the replay proof query uses the authorized live or durable record`, async () => {
   const f = fixture();
   f.runtime.env = "prod";
   const roomId = 1400001, inning = 14, now = Date.now();
   const record: StoredFairProof = {
     proofId: "stored-proof",
     gameRoomId: roomId,
-    roomType: 58,
+    roomType,
     currentInning: inning,
     createdAt: now,
     finishedAt: now,
@@ -54,8 +57,8 @@ test("a current hundred-room subscriber can verify an unobserved completed repla
   f.tables.push({
     roomId,
     agentId: 7,
-    gameId: "baccarat",
-    roomType: 58,
+    gameId,
+    roomType,
     hundredHistory: [{ inning, viewers: [] }],
     fairCodes: new Map([[inning, fair.restoreFairProof(record)]]),
   } as RoomQueryTable);
@@ -66,13 +69,17 @@ test("a current hundred-room subscriber can verify an unobserved completed repla
     agentId: 7,
     authenticated: true,
     hundredInRoom: true,
-    hundredGameId: "baccarat",
+    hundredGameId: gameId,
     hundredRoomIds: new Set([roomId]),
   };
   f.sessions.set({}, subscriber);
   assert.equal((await f.request(request)).code, 200);
   subscriber.superseded = true;
   assert.equal((await f.request(request)).code, 404);
+  f.setProof({ ...record, viewers: [42], finishedAt: 0 });
+  assert.equal((await f.request(request)).code, 404, "a commitment alone is not a completed replay");
+  f.setProof({ ...record, viewers: [42] });
+  assert.equal((await f.request(request)).code, 200, "a recorded viewer can verify after leaving");
 });
 function fixture(
   gameOf: RoomQueryContext["gameOf"] = () => ({

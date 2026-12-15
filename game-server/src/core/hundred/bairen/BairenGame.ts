@@ -21,6 +21,7 @@ import { HundredGame } from "../HundredGame";
 import { SEND, PUSH } from "../../../messages";
 import { configuredHundredRooms } from "../subscriptions";
 import { boundRoomGame } from "../../../game-release";
+import { currentFairCode, watchFairHand } from "../../fair/fair-code";
 
 export class BairenGame<
   TTable extends BairenTable = BairenTable,
@@ -74,13 +75,21 @@ export class BairenGame<
         gameName: table.rules.gameName,
         gameRoomConfigId: table.rules.gameRoomConfigId,
         maxBet: table.rules.maxBet,
-        betAreaOdds: this.engine.configuredOdds(table),
+        betAreaOdds: table.fairPersistence?.openingInning === table.inning
+          ? {}
+          : this.engine.configuredOdds(table),
       },
     };
   }
 
   enterSnapshot(table: RoomState, session: PlayerSession) {
     return this.engine.roomSnapshot(table as unknown as BairenTable, session);
+  }
+
+  enter(table: RoomState, session: PlayerSession) {
+    super.enter(table, session);
+    if (!session.bot && session.userId && (table as BairenTable).fairCodes?.has(Number(table.inning)))
+      watchFairHand(table, session.userId);
   }
 
   placeBet(ctx: GameContext, body: unknown, responseId = PUSH.BET_RESPONSE) {
@@ -144,7 +153,12 @@ export class BairenGame<
       ctx.send(PUSH.RETURN_100_RECORD, this.engine.historyList(table, session.userId));
       return true;
     }
-    return super.onMessage(ctx, id, request);
+    const handled = super.onMessage(ctx, id, request);
+    if (id === SEND.ENTER && !session.bot && session.userId && table.fairCodes?.has(table.inning)) {
+      const code = currentFairCode(table, session.userId);
+      if (code) ctx.io.sendUser(session.userId, PUSH.DZPK_PUSH_BLOCKCHAIN_NOTIFY, code);
+    }
+    return handled;
   }
 
   tick(rawCtx: TableContext) {

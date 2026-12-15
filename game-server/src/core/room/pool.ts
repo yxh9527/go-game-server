@@ -669,7 +669,7 @@ export function createRoomQuery({
             inning,
             roomType: Number(body.roomType) || 0,
           });
-          data = saved
+          data = saved && (!publicHundredProof(saved.roomType) || saved.finishedAt)
             ? fair.fairCodeDetail(
                 {
                   currentInning: inning,

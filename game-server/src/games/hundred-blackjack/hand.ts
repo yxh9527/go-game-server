@@ -91,13 +91,18 @@ export function createHand(rawTable: RoomState, rng = Math.random): HundredBlack
   if (shoe.cursor >= shoe.cutIndex || shoe.cards.length - shoe.cursor < 20)
     throw new Error("Blackjack shoe requires shuffle");
   const start = shoe.cursor;
-  const draw = () => shoe.cards[shoe.cursor++];
+  const actions: string[] = [];
   const cards = Object.fromEntries(positions.map((key) => [key, [] as number[]])) as Record<
     HundredBlackjackPosition,
     number[]
   >;
-  for (let round = 0; round < 2; round++) for (const key of positions) cards[key].push(draw());
-  const infos = positions.map((area) => ({ area, ...complete(cards[area], draw) }));
+  const draw = (seat: HundredBlackjackPosition) => {
+    actions.push(`${seat}_${cards[seat].length + 1}`);
+    return shoe.cards[shoe.cursor++];
+  };
+  for (let round = 0; round < 2; round++)
+    for (const key of positions) cards[key].push(draw(key));
+  const infos = positions.map((area) => ({ area, ...complete(cards[area], () => draw(area)) }));
   const winningAreas: number[] = [],
     tieAreas: number[] = [],
     lostAreas: number[] = [];
@@ -111,6 +116,7 @@ export function createHand(rawTable: RoomState, rng = Math.random): HundredBlack
   });
   return {
     cards,
+    fairDeal: { cards: shoe.cards, start, actions, cutPos: shoe.cutIndex },
     blackJackAreaInfos: infos,
     winningAreas,
     tieAreas,

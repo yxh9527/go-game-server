@@ -62,7 +62,17 @@ export function createHand(_table: RoomState, rng = Math.random): HundredMahjong
   const deck = shuffle(makeDeck(), rng);
   const player = [deck[0], deck[2]],
     banker = [deck[1], deck[3]];
-  return { player, banker, ...outcomes(player, banker), createdAt: 0 };
+  return {
+    player,
+    banker,
+    fairDeal: {
+      cards: deck,
+      start: 0,
+      actions: ["player_1", "banker_1", "player_2", "banker_2"],
+    },
+    ...outcomes(player, banker),
+    createdAt: 0,
+  };
 }
 export const visibleCards = (hand: HundredMahjongHand): HundredMahjongVisible => ({
   playerCards: [hand.player[0], -1],

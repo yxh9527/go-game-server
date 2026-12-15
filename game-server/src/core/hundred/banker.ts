@@ -22,6 +22,7 @@ import { userInfoOf } from "../room/member";
 import { financeRound } from "./finance";
 
 export const REQUESTS = [6133, 6134, 6135];
+export const BANKER_BET_ERROR = "您正在当庄，无法进行下注";
 const state = (table: RoomState): HundredBankerState =>
   ((table as unknown as HundredBankerTable).hundredBankers ||= {
     entries: [],
@@ -41,8 +42,11 @@ const validPair = (
   validAmount(body.maxWinLoseAmount) &&
   body.maxWinLoseAmount <= body.amount;
 const active = (table: RoomState) => state(table).entries.filter((e) => e.onBanker && !e.removed);
-export const isBanker = (table: RoomState, uid: unknown) =>
-  active(table).some((e) => e.uid === Number(uid));
+export function isBanker(rawTable: RoomState, uid: unknown): boolean {
+  const table = rawTable as unknown as HundredBankerTable;
+  const userId = Number(uid);
+  return table.hundredBankers?.entries.some((e) => e.onBanker && !e.removed && e.uid === userId) ?? false;
+}
 function tip(io: HundredBankerIO, uid: number, text: string) {
   io.sendUser?.(uid, 9999, { msgCode: 0, errorMsg: text });
 }

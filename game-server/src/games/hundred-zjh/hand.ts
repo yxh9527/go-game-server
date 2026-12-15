@@ -34,6 +34,7 @@ export function createHand(_table: RoomState, rng = Math.random): HundredZjhHand
   return {
     red,
     black,
+    fairDeal: { cards: deck, start: 0, actions: ["hong_1", "hong_2", "hong_3", "hei_1", "hei_2", "hei_3"] },
     redRank,
     blackRank,
     winner,

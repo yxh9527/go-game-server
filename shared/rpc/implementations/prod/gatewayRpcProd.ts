@@ -33,10 +33,13 @@ export class GatewayRpcProd implements GatewayRpcService {
     return (await getGogameStorageClient()).call<{ records?: unknown }>("scratchHistory", query);
   }
   async fairProof(action: string, input: unknown) {
-    return (await getGogameStorageClient()).call(
+    const result = await (await getGogameStorageClient()).call(
       "fairProof" + action[0].toUpperCase() + action.slice(1),
       input,
     );
+    if (action === "write" && (result as { stored?: boolean } | null)?.stored !== true)
+      throw Object.assign(new Error("Fair proof storage was not confirmed"), { status: 503 });
+    return result;
   }
   async smartTask(action: string, input: unknown) {
     return (await getGogameStorageClient()).call(
