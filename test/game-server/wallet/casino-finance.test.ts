@@ -11,6 +11,7 @@ import * as engine from "../../../game-server/src/games/blackjack/engine";
 import * as bank from "../../../game-server/src/games/blackjack/banker";
 import * as casino from "../../../game-server/src/games/blackjack/casino";
 import { SEND } from "../../../game-server/src/games/blackjack/messages";
+import { makeShoe } from "../../../game-server/src/games/blackjack/hand";
 import { installUserCenter } from "../../../game-server/src/core/history/user-center";
 
 for (const withBanker of [false, true])
@@ -63,7 +64,7 @@ for (const withBanker of [false, true])
     assert.equal(wallet.bankerNetEnabledFor({ ...table, roomType: 58 } as any), false);
     installUserCenter(runtime);
     const sessions = new Map();
-    for (const uid of [42, 43]) {
+    for (const uid of [42, 43, 44]) {
       authority.add(uid, 1000000);
       const session: PlayerSession = {
         userId: uid,
@@ -106,18 +107,44 @@ for (const withBanker of [false, true])
       assert.equal(authority.account(42).balance, 1000000);
       assert.equal(authority.account(42).carry.amount, 20000);
     }
-    await run(() => engine.begin(io, table));
+    table.observers = [{ uid: 42 }, { uid: 44 }];
+    // Dealer has 17. The occupied seat has two identical tens across the shoe.
+    await run(() => engine.begin(io, table, Date.now(), [9, 6, 9, 9, ...makeShoe()]));
     assert.ok(table.hand);
     await run(() =>
       engine.act(io, table, 43, SEND.BET, {
         betAmount: 100,
         targetPos: 1,
-        pairAmount: 0,
+        pairAmount: 100,
         notPairAmount: 0,
       }),
     );
-    assert.equal(authority.account(43).balance, 999900);
+    assert.equal(authority.account(43).balance, 999800);
     assert.equal(member.point, 0);
+    const side = { betAmount: 100, pairAmount: 100, notPairAmount: 100, targetPos: 1 };
+    if (withBanker) {
+      assert.equal(await run(() => engine.act(io, table, 42, SEND.BET, side)), false);
+      assert.equal(authority.account(42).balance, 1000000);
+      assert.ok(!table.hand.sideWagers.has(42));
+    }
+    await run(() =>
+      bank.request(ctx(44), 4509, {
+        bankerType: 2,
+        amount: 20000,
+        maxWinLoseAmount: 10000,
+        bankerCount: 10,
+      }),
+    );
+    assert.equal(bank.isActive(table, 44), false);
+    assert.equal(await run(() => engine.act(io, table, 44, SEND.BET, side)), true);
+    assert.equal(authority.account(44).balance, 999700);
+    assert.equal(
+      table.hand.players.some((p) => p.uid === 44),
+      false,
+    );
+    table.observers = table.observers.filter((o) => o.uid !== 44);
+    await run(() => bank.leave(ctx(44)));
+    sessions.delete(44);
     for (let i = 0; i < 100 && !table.hand.settled; i++)
       await run(() => engine.tick(io, table, table.hand.deadline));
     assert.equal(table.hand.settled, true);
@@ -126,7 +153,35 @@ for (const withBanker of [false, true])
     assert.ok(settlement);
     assert.equal(settlement.request.mode, withBanker ? "BANKER_NET" : "NORMAL");
     assert.equal(member.point, 0);
-    assert.equal(authority.account(43).balance, 1000000 + result.score);
+    assert.equal(result.gameScore, 100);
+    assert.equal(authority.account(43).balance, 1000000 + result.score + 2500);
+    assert.equal(authority.account(44).balance, 1002500);
+    const observerItems = settlement.request.items.filter((i) => i.userId === 44);
+    assert.equal(observerItems.length, 1);
+    const observer = JSON.parse(observerItems[0].record);
+    assert.deepEqual(observer.sideBetReview.items[0], {
+      seatPos: 1,
+      anteBet: 100,
+      anteProfit: 100,
+      pairBet: 100,
+      pairProfit: 2500,
+      notPairBet: 100,
+      notPairProfit: -100,
+      seatProfit: 2500,
+    });
+    assert.equal(observer.completedDisplayReport.effectiveBet, 300);
+    assert.equal(observer.completedDisplayReport.net, 2500);
+    assert.equal(
+      observer.completedDisplayReport.detail.nativeHistory.row.sideBetReview.totalProfit,
+      2500,
+    );
+    const replayRow = observer.completedDisplayReport.detail.nativeHistory.row.firstGameList.find(
+      (row) => row.uid === 44,
+    );
+    assert.equal(replayRow.displaySeat, "旁观");
+    assert.equal(replayRow.sideAnteBetTotal, 100);
+    assert.equal(replayRow.pairProfit, 2500);
+    assert.equal(engine.historyPayload(table, {}, 44).sideBetReviews?.[0]?.totalProfit, 2500);
     assert.ok(
       JSON.parse(settlement.request.items.find((i) => i.userId === 43).record)
         .completedDisplayReport,

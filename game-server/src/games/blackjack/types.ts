@@ -137,11 +137,18 @@ export interface BlackjackRound {
   settled: boolean;
   actionList: BlackjackActionRow[];
   viewers: Set<number>;
+  sideWagers?: Map<number, CasinoSideAccount>;
   results?: BlackjackSettlement[];
   pot?: number;
   bankers?: BlackjackBankerSnapshot[];
   bankerTotals?: number[];
-  statsPlayers?: (BlackjackPlayer | BlackjackBankerResult)[];
+  statsPlayers?: (
+    | BlackjackPlayer
+    | BlackjackBankerResult
+    | (CasinoSideResult & {
+        departureSession: BlackjackSession;
+      })
+  )[];
   bankerExposure?: number[];
   bankerSettled?: boolean;
 }
@@ -217,6 +224,7 @@ export interface BlackjackCarryPanel {
 }
 export interface BlackjackRequest {
   betAmount?: unknown;
+  betArea?: unknown;
   targetPos?: unknown;
   pairAmount?: unknown;
   notPairAmount?: unknown;
@@ -253,9 +261,10 @@ export interface BlackjackSnapshot {
   cutCardReached: boolean;
   shoeDeckColor: number;
   shoeDealCount: number;
-  settleList?: BlackjackSettlement[];
+  settleList?: (BlackjackSettlement | CasinoObserverSettlement)[];
 }
 export interface BlackjackHistoryPlayer {
+  observerSideBet?: boolean;
   uid: number;
   name: string;
   icon: string;
@@ -267,6 +276,12 @@ export interface BlackjackHistoryPlayer {
   pos?: number;
   displaySeat?: number | string;
   seatUnavailable?: boolean;
+  pairBet?: number;
+  pairProfit?: number;
+  notPairBet?: number;
+  notPairProfit?: number;
+  sideAnteBetTotal?: number;
+  sideAnteProfitTotal?: number;
 }
 export type BlackjackBankerHistory = Record<
   string,
@@ -278,6 +293,7 @@ export interface BlackjackHistoryRow {
   viewers: number[];
   players: BlackjackHistoryPlayer[];
   bankerSettles?: BlackjackBankerHistory;
+  sideBetReviews?: Record<number, import("./casino").SideReview>;
 }
 export interface BlackjackHistoryRequest {
   roomId?: unknown;
@@ -288,6 +304,7 @@ export interface BlackjackHistoryRequest {
 export interface BlackjackHistoryPayload {
   currentInning: number;
   total: number;
+  sideBetReviews?: (import("./casino").SideReview | null)[];
   gameBackInfo: {
     gameRoomId: number;
     gameId: number;
@@ -403,9 +420,11 @@ export interface CasinoSeatInput {
   uid: number;
   pos?: number;
   betAmount?: number;
+  score?: number;
   availableActions?: readonly string[];
 }
 export interface CasinoStateInput {
+  gameState?: number;
   players?: CasinoSeatInput[];
   actionList?: { pos: number }[];
   settleList?: CasinoSeatInput[];
@@ -413,10 +432,43 @@ export interface CasinoStateInput {
 }
 export interface CasinoStateExtension {
   stateStart: number;
-  sideBets: Record<string, never>;
-  sideBetLimit: { pairMaxBet: number; notPairMaxBet: number };
+  sideBets: Record<number, Record<number, CasinoSideStake>>;
+  sideBetLimit: Pick<
+    BlackjackRules,
+    "pairMinBet" | "pairMaxBet" | "notPairMinBet" | "notPairMaxBet"
+  >;
   selfAvailableActions: readonly string[];
   currentActionDisplaySeat: number;
+}
+export interface CasinoSideStake {
+  ante: number;
+  pair: number;
+  notPair: number;
+  anteProfit?: number;
+  pairProfit?: number;
+  notPairProfit?: number;
+}
+export interface CasinoSideAccount {
+  session: BlackjackSession;
+  seats: Map<BlackjackPlayer, CasinoSideStake>;
+}
+export interface CasinoSideResult {
+  uid: number;
+  name: string;
+  icon: string;
+  score: number;
+  xiaZhuData: number;
+  observerSideBet: true;
+  pairBet?: number;
+  pairProfit?: number;
+  notPairBet?: number;
+  notPairProfit?: number;
+  sideAnteBetTotal?: number;
+  sideAnteProfitTotal?: number;
+}
+export interface CasinoObserverSettlement extends CasinoSideResult {
+  point: number;
+  pos: -1;
 }
 
 /** The reviewed interface used by casino callers. The shared wallet

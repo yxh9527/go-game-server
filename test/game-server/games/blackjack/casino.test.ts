@@ -5,11 +5,12 @@ import assert from "node:assert/strict";
 import { BlackjackGame } from "../../../../game-server/src/games/blackjack/BlackjackGame";
 import * as engine from "../../../../game-server/src/games/blackjack/engine";
 import { makeShoe } from "../../../../game-server/src/games/blackjack/hand";
-import { DISPLAY_SEATS } from "../../../../game-server/src/games/blackjack/casino";
+import { DISPLAY_SEATS, pairOdds } from "../../../../game-server/src/games/blackjack/casino";
 import { fundWager, flushWalletFunding } from "../../../../game-server/src/games/blackjack/casino";
 import type {
   BlackjackSession,
   BlackjackMember,
+  BlackjackGameContext,
 } from "../../../../game-server/src/games/blackjack/types";
 import { projectSeatMessage, restoreSeatRequest } from "../../../../game-server/src/core/seat/view";
 import { createRegistry } from "../../../../game-server/src/registry";
@@ -461,6 +462,77 @@ test("casino rejected observer bet preserves wallet and does not report a false 
   assert.equal(response.code, "BET_FAILED");
   assert.equal(f.session.wallet, 20000);
   assert.equal(f.table.members[0].point, 5000);
+});
+
+test("observer follow and side bets use the selected display seat and restore native receipts", () => {
+  const f = fixture();
+  const observer = { userId: 99, wallet: 1000 };
+  const ctx = fixtureGameContext({
+    ...f.ctx,
+    session: observer,
+  }) as unknown as BlackjackGameContext;
+  f.game.watch(f.table, observer);
+  f.game.onSitDown(fixtureGameContext({ ...f.ctx, body: { position: 5 } }));
+  engine.begin(f.io, f.table, Date.now(), [9, 6, 9, 8, ...makeShoe()]);
+  const bet = (
+    body: import("../../../../game-server/src/games/blackjack/types").BlackjackRequest,
+  ) => {
+    f.game.onMessage(ctx, SEND.BET, { ...body });
+    return f.messages.findLast((m) => m.uid === 99 && m.id === 4556)?.data;
+  };
+  const deadline = f.table.hand.deadline;
+  assert.equal(bet({ targetPos: 5, betAmount: 100, pairAmount: 100 })?.code, "BET_FAILED");
+  assert.equal(observer.wallet, 1000);
+  f.game.onMessage(fixtureGameContext(f.ctx), SEND.BET, { targetPos: 5, betAmount: 100 });
+  assert.equal(bet({ targetPos: 5, betAmount: 100, pairAmount: -1 })?.code, "BET_FAILED");
+  assert.equal(bet({ targetPos: 5, betAmount: 100, pairAmount: 10001 })?.code, "BET_FAILED");
+  assert.equal(
+    bet({ targetPos: 5, betAmount: 100, pairAmount: 10100 })?.code,
+    "BET_OVER_MAX_LIMIT",
+  );
+  assert.equal(
+    bet({ targetPos: 5, betAmount: 100, pairAmount: 1000 })?.code,
+    "CLUB_USER_POINT_NOT_ENOUGH",
+  );
+  assert.equal(
+    observer.wallet,
+    1000,
+    "invalid combined bets never debit or accept a partial wager",
+  );
+  assert.equal(f.table.hand.sideWagers, undefined);
+  assert.equal(bet({ targetPos: 5, betAmount: 100 })?.code, 200);
+  assert.deepEqual(bet({ targetPos: 5, betArea: 3, betAmount: 100 }), {
+    targetDisplaySeat: 5,
+    code: 200,
+    point: 800,
+    betAmount: 0,
+    pairAmount: 0,
+    notPairAmount: 100,
+  });
+  const push = f.messages.findLast(
+    (m) => m.id === 4557 && m.uid === 99 && m.data.displaySeat === 5,
+  )?.data;
+  assert.equal(push.myEdgeBet, 100);
+  assert.equal(push.myNotPairBet, 100);
+  assert.equal(push.betAmount + push.mainBet, 200);
+  engine.pushSnapshot(ctx.send, f.table, observer);
+  const rejoin = f.messages.findLast((m) => m.id === 4553)?.data;
+  assert.equal(rejoin.players[0].myNotPairBet, 100);
+  assert.deepEqual(rejoin.selfAvailableActions, []);
+  assert.equal(f.table.hand.deadline, deadline);
+  for (let i = 0; i < 80 && !f.table.hand.settled; i++)
+    engine.tick(f.io, f.table, f.table.hand.deadline);
+  assert.equal(observer.wallet, 1107);
+  const settled = f.messages.findLast((m) => m.id === 4551 && m.uid === 99)?.data;
+  assert.equal(settled.settleList.find((p) => p.uid === 99)?.score, 107);
+  assert.deepEqual(settled.players[0].betAreaResults, [1, 1, 0, 1]);
+});
+
+test("casino pair odds classify the first two physical cards by rank, suit and color", () => {
+  assert.equal(pairOdds([5, 5]), 25);
+  assert.equal(pairOdds([5, 31]), 12);
+  assert.equal(pairOdds([5, 18]), 6);
+  assert.equal(pairOdds([5, 7]), 0);
 });
 
 test("native casino seat joining during betting can bet and top up the same hand without carry-in", () => {

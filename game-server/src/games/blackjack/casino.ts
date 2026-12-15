@@ -13,8 +13,13 @@ import type {
   CasinoWalletFacade,
   CasinoFinanceResult,
   CasinoBankerAccount,
+  BlackjackRound,
+  CasinoSideStake,
+  CasinoSideResult,
+  CasinoObserverSettlement,
 } from "./types";
 import * as walletModule from "../../wallet/index";
+import { STATE } from "./messages";
 
 const { debit, walletOf, walletSucceeded, walletBalance }: CasinoWalletFacade = walletModule;
 
@@ -49,6 +54,15 @@ export function fundWager(
 ): boolean {
   const session = member.casinoWalletSession;
   if (!session) return false;
+  return fundAccount(io, table, session, amount);
+}
+export function fundAccount(
+  io: BlackjackIO,
+  table: BlackjackTable,
+  session: BlackjackSession,
+  amount: number,
+  bets = [{ areaId: "casino-seat", amount }],
+): boolean {
   const finance = walletOf(io).lotteryFor?.(table);
   const result = debit(
     session,
@@ -60,7 +74,7 @@ export function fundWager(
             kind: "bet",
             table,
             round: table.hand,
-            bets: [{ areaId: "casino-seat", amount }],
+            bets,
           },
         }
       : undefined,
@@ -71,10 +85,91 @@ export function fundWager(
       session.wallet = balance;
     return false;
   }
-  table.casinoWalletDirty ||= new Map();
-  const previous = table.casinoWalletDirty.get(member.uid);
-  table.casinoWalletDirty.set(member.uid, { session, revision: (previous?.revision || 0) + 1 });
+  markWallet(table, session);
   return true;
+}
+function markWallet(table: BlackjackTable, session: BlackjackSession): void {
+  const dirty = (table.casinoWalletDirty ||= new Map());
+  const previous = dirty.get(session.userId!);
+  dirty.set(session.userId!, { session, revision: (previous?.revision || 0) + 1 });
+}
+
+export function betAmounts(body: BlackjackRequest) {
+  const values = [body.betAmount, body.pairAmount, body.notPairAmount].map((v) =>
+    v === undefined ? 0 : typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : NaN,
+  );
+  if (values.some(Number.isNaN)) return;
+  const [ante, pair, notPair] = values;
+  if (body.betArea === undefined || body.betArea === 1) return { ante, pair, notPair };
+  if (pair || notPair) return;
+  if (body.betArea === 2) return { ante: 0, pair: ante, notPair: 0 };
+  if (body.betArea === 3) return { ante: 0, pair: 0, notPair: ante };
+}
+export const sideTotal = (stake: CasinoSideStake): number =>
+  stake.ante + stake.pair + stake.notPair;
+export const sideProfit = (stake: CasinoSideStake): number =>
+  (stake.anteProfit || 0) + (stake.pairProfit || 0) + (stake.notPairProfit || 0);
+const areaResult = (profit: number): number => (profit > 0 ? 1 : profit < 0 ? 0 : 2);
+
+export function pairOdds([first, second]: readonly number[]): number {
+  if (first === undefined || second === undefined || first % 13 !== second % 13) return 0;
+  if (first === second) return 25;
+  return Math.floor(first / 13) % 2 === Math.floor(second / 13) % 2 ? 12 : 6;
+}
+export function settleSideWagers(hand: BlackjackRound, results: readonly BlackjackSettlement[]) {
+  const main = new Map(results.map((result) => [result.uid, result.gameScore]));
+  for (const { seats } of hand.sideWagers?.values() || []) {
+    for (const [target, stake] of seats) {
+      const odds = pairOdds(target.hole);
+      const risk = target.hands.reduce((sum, h) => sum + h.betAmount, 0);
+      // Scale the side stake by the net result per point actually played.
+      // The follower's stake stays fixed when the seat splits or doubles.
+      if (stake.ante)
+        stake.anteProfit = Number(
+          (BigInt(stake.ante) * BigInt(main.get(target.uid)!)) / BigInt(risk),
+        );
+      if (stake.pair) stake.pairProfit = stake.pair * (odds || -1);
+      if (stake.notPair)
+        stake.notPairProfit = odds ? -stake.notPair : Math.floor((stake.notPair * 7) / 100);
+    }
+  }
+}
+
+export function sideReview(hand: BlackjackRound, uid: number) {
+  const seats = hand.sideWagers?.get(uid)?.seats;
+  if (!seats?.size) return;
+  const items = [...seats]
+    .map(([target, stake]) => ({
+      seatPos: displaySeat(target.pos),
+      anteBet: stake.ante,
+      anteProfit: stake.anteProfit || 0,
+      pairBet: stake.pair,
+      pairProfit: stake.pairProfit || 0,
+      notPairBet: stake.notPair,
+      notPairProfit: stake.notPairProfit || 0,
+      seatProfit: sideProfit(stake),
+    }))
+    .sort((a, b) => a.seatPos - b.seatPos);
+  return {
+    items,
+    totalProfit: items.reduce((n, item) => n + item.seatProfit, 0),
+    sideAnteBetTotal: items.reduce((n, item) => n + item.anteBet, 0),
+    sideAnteProfitTotal: items.reduce((n, item) => n + item.anteProfit, 0),
+    observerSideBet: !hand.players.some((p) => p.uid === uid && p.mainBet),
+  };
+}
+export type SideReview = NonNullable<ReturnType<typeof sideReview>>;
+export function reviewTotals(review: SideReview) {
+  const total = (key: "pairBet" | "pairProfit" | "notPairBet" | "notPairProfit") =>
+    review.items.reduce((sum, item) => sum + item[key], 0);
+  return {
+    sideAnteBetTotal: review.sideAnteBetTotal,
+    sideAnteProfitTotal: review.sideAnteProfitTotal,
+    pairBet: total("pairBet"),
+    pairProfit: total("pairProfit"),
+    notPairBet: total("notPairBet"),
+    notPairProfit: total("notPairProfit"),
+  };
 }
 
 export function settleFinance(
@@ -82,16 +177,20 @@ export function settleFinance(
   table: BlackjackTable,
   results: readonly BlackjackSettlement[],
   bankerResults: readonly BlackjackBankerResult[],
-): void {
+): (BlackjackSettlement | CasinoSideResult)[] {
+  if (!isCasino(table)) return [...results];
   const wallet = walletOf(io);
-  if (!isCasino(table) || !wallet.lotteryFor?.(table)) return;
+  const hand = table.hand!;
+  const lottery = wallet.lotteryFor?.(table);
+  const combined = new Map<number, BlackjackSettlement | CasinoSideResult>(
+    results.map((r) => [r.uid, r]),
+  );
   const financial: CasinoFinanceResult[] = [];
+  const payouts = new Map<number, { session: BlackjackSession; payout: number }>();
   for (const result of results) {
-    const member =
-        table.members.find((m) => m.uid === result.uid) ||
-        table.hand!.players.find((p) => p.uid === result.uid)?.member,
+    const member = hand.players.find((p) => p.uid === result.uid)?.member,
       session = member?.casinoWalletSession;
-    if (!session || !member || member.bot) continue;
+    if (!lottery || !session || !member || member.bot) continue;
     const bet = result.xiaZhuData,
       payout = bet + result.score;
     if (bet === 0 && payout === 0) continue;
@@ -100,12 +199,57 @@ export function settleFinance(
     // Casino seats never carry a persistent stack: the unified settlement pays
     // the account immediately, and the display uses account funds thereafter.
     member.point = 0;
-    wallet.credit!(session, payout, {
-      finance: { kind: "payout", table, round: table.hand },
+    payouts.set(result.uid, { session, payout });
+  }
+  for (const [uid, { session, seats }] of hand.sideWagers || []) {
+    const review = sideReview(hand, uid)!;
+    const bet = [...seats.values()].reduce((n, stake) => n + sideTotal(stake), 0);
+    const payout = bet + review.totalProfit;
+    const totals = reviewTotals(review);
+    table.houseNetScore! -= review.totalProfit;
+    hand.pot! += bet;
+    const own = combined.get(uid);
+    if (own) {
+      combined.set(uid, {
+        ...own,
+        ...totals,
+        score: own.score + review.totalProfit,
+        xiaZhuData: own.xiaZhuData + bet,
+      });
+    } else {
+      const result: CasinoSideResult = {
+        uid,
+        name: String(session.name || uid),
+        icon: String(session.icon || ""),
+        ...totals,
+        score: review.totalProfit,
+        xiaZhuData: bet,
+        observerSideBet: true,
+      };
+      combined.set(uid, result);
+      hand.statsPlayers!.push({ ...result, departureSession: session });
+    }
+    payouts.set(uid, { session, payout: payout + (payouts.get(uid)?.payout || 0) });
+  }
+  for (const [uid, { session, payout }] of payouts) {
+    const outcome = wallet.credit!(session, payout, {
+      ...(lottery ? { finance: { kind: "payout" as const, table, round: hand } } : {}),
       table,
     });
-    financial.push({ session, payout, record: JSON.parse(JSON.stringify(result)) });
+    if (!walletSucceeded(outcome)) throw new Error("Casino payout was not accepted");
+    if (!lottery) markWallet(table, session);
+    const result = combined.get(uid)!;
+    if ("point" in result)
+      result.point = availablePoint(hand.players.find((p) => p.uid === uid)?.member);
+    const review = sideReview(hand, uid);
+    financial.push({
+      session,
+      payout,
+      record: JSON.parse(JSON.stringify({ ...result, ...(review && { sideBetReview: review }) })),
+    });
+    if (review?.observerSideBet) io.sendUser?.(uid, 9212, session.wallet);
   }
+  if (!lottery) return [...combined.values()];
   const byUid = new Map<number, CasinoBankerAccount>();
   for (const b of table.hand!.bankers || []) {
     const value = byUid.get(b.uid) || {
@@ -124,9 +268,10 @@ export function settleFinance(
     roomId: table.roomId,
     inning: table.currentInning,
     playMode: 1,
-    results: JSON.parse(JSON.stringify(results)),
+    results: JSON.parse(JSON.stringify([...combined.values()])),
     bankers: JSON.parse(JSON.stringify(bankerResults)),
   });
+  return [...combined.values()];
 }
 export function flushWalletFunding(ctx: CasinoContext): Promise<void> | void {
   const { table } = ctx;
@@ -157,27 +302,82 @@ export function nativeState<T extends CasinoStateInput>(
   uid = 0,
 ): T | (T & CasinoStateExtension) {
   if (!isCasino(table)) return state;
-  const seat = <R extends CasinoSeatInput>(row: R) => ({
-    ...row,
-    displaySeat: displaySeat(row.pos),
-    // The original client displays mainBet + betAmount as the seat total.
-    // All accepted own-seat wagers are in betAmount; no edge stake is added.
-    mainBet: 0,
-    myAnteBet: row.uid === Number(uid) ? row.betAmount || 0 : 0,
-    myEdgeBet: 0,
-    myPairBet: 0,
-    myNotPairBet: 0,
-    myPairOdds: 0,
-    myNotPairOdds: 0,
-    winStreak: table.members.find((m) => m.uid === row.uid)?.winStreak || 0,
-  });
+  const hand = state.gameState === STATE.END ? undefined : table.hand;
+  const sideBets: CasinoStateExtension["sideBets"] = {};
+  const totals = new Map<number, CasinoSideStake>();
+  for (const [bettor, { seats }] of hand?.sideWagers || []) {
+    const bySeat: Record<number, CasinoSideStake> = (sideBets[bettor] = {});
+    for (const [target, stakes] of seats) {
+      const pos = displaySeat(target.pos);
+      bySeat[pos] = { ...stakes };
+      const total = totals.get(pos) || { ante: 0, pair: 0, notPair: 0 };
+      total.ante += stakes.ante;
+      total.pair += stakes.pair;
+      total.notPair += stakes.notPair;
+      totals.set(pos, total);
+    }
+  }
+  const seat = <R extends CasinoSeatInput>(row: R) => {
+    const pos = displaySeat(row.pos);
+    const mine = sideBets[uid]?.[pos];
+    const total = totals.get(pos);
+    const player = hand?.players.find((p) => p.uid === row.uid);
+    const hole = player?.hole;
+    const odds = hole ? pairOdds(hole) : 0;
+    const main = player?.hands.reduce((n, h) => n + h.score, 0) || 0;
+    return {
+      ...row,
+      displaySeat: pos,
+      // The client adds betAmount and mainBet for the public main/follow count.
+      mainBet: total?.ante || 0,
+      pairBet: total?.pair || 0,
+      notPairBet: total?.notPair || 0,
+      myAnteBet: row.uid === Number(uid) ? row.betAmount || 0 : 0,
+      myEdgeBet: mine?.ante || 0,
+      myPairBet: mine?.pair || 0,
+      myNotPairBet: mine?.notPair || 0,
+      myPairOdds: mine?.pair ? odds : 0,
+      myNotPairOdds: mine?.notPair && hole?.length === 2 && !odds ? 0.07 : 0,
+      winStreak: table.members.find((m) => m.uid === row.uid)?.winStreak || 0,
+      ...(hand?.settled && player
+        ? { betAreaResults: [areaResult(main), areaResult(main), odds ? 1 : 0, odds ? 0 : 1] }
+        : {}),
+    };
+  };
   const active = state.players?.find((p) => p.uid === state.currentActionPlayerId);
   const self = state.players?.find((p) => p.uid === Number(uid));
+  const own = hand?.settled ? hand.sideWagers?.get(uid) : undefined;
+  const ownReview = own ? sideReview(hand!, uid) : undefined;
+  const settleList = state.settleList?.map((row) =>
+    seat(
+      ownReview && row.uid === uid
+        ? {
+            ...row,
+            score: (row.score || 0) + ownReview.totalProfit,
+            point: availablePoint(hand?.players.find((p) => p.uid === uid)?.member),
+          }
+        : row,
+    ),
+  );
+  if (settleList && own && ownReview?.observerSideBet && !settleList.some((r) => r.uid === uid)) {
+    const result: CasinoObserverSettlement = {
+      uid,
+      pos: -1,
+      observerSideBet: true,
+      name: String(own.session.name || uid),
+      icon: String(own.session.icon || ""),
+      score: ownReview.totalProfit,
+      point: own.session.wallet || 0,
+      xiaZhuData: [...own.seats.values()].reduce((n, stake) => n + sideTotal(stake), 0),
+    };
+    settleList.push(seat(result));
+  }
+  const { pairMinBet, pairMaxBet, notPairMinBet, notPairMaxBet } = hand?.rules || table.roomRules;
   return {
     ...state,
     stateStart: table.hand?.stateStart || 0,
-    sideBets: {},
-    sideBetLimit: { pairMaxBet: 0, notPairMaxBet: 0 },
+    sideBets,
+    sideBetLimit: { pairMinBet, pairMaxBet, notPairMinBet, notPairMaxBet },
     players: (state.players || []).map(seat),
     actionList: (state.actionList || []).map((row) => ({
       ...row,
@@ -185,7 +385,7 @@ export function nativeState<T extends CasinoStateInput>(
     })),
     selfAvailableActions: self?.availableActions || [],
     currentActionDisplaySeat: active ? displaySeat(active.pos) : -1,
-    ...(state.settleList ? { settleList: state.settleList.map(seat) } : {}),
+    ...(settleList ? { settleList } : {}),
   };
 }
 export function betResponse(
@@ -201,13 +401,14 @@ export function betResponse(
   // The native client applies point even on rejection. Observers have no
   // carried member balance; use their actual wallet, never a synthetic zero.
   const point = member ? availablePoint(member) : (wallet ?? io.sessionFor?.(Number(uid))?.wallet);
+  const accepted = code === 200 ? betAmounts(body) : undefined;
   io.sendUser?.(Number(uid), 4556, {
     code,
     ...(point !== undefined ? { point } : {}),
     targetDisplaySeat: body.targetPos ?? (member ? displaySeat(member.pos) : -1),
-    betAmount: code === 200 ? body.betAmount : 0,
-    pairAmount: 0,
-    notPairAmount: 0,
+    betAmount: accepted?.ante || 0,
+    pairAmount: accepted?.pair || 0,
+    notPairAmount: accepted?.notPair || 0,
   });
 }
 export function seatBetUpdate(

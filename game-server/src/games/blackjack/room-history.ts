@@ -7,7 +7,7 @@ import type {
   BlackjackHistoryRequest,
   BlackjackHistoryPayload,
 } from "./types";
-import { displaySeat, isCasino } from "./casino";
+import { displaySeat, isCasino, reviewTotals, sideReview, type SideReview } from "./casino";
 export function record(
   table: BlackjackTable,
   hand: BlackjackRound,
@@ -31,6 +31,27 @@ export function record(
       handResults: structuredClone(r.handResults),
     };
   });
+  const sideBetReviews: Record<number, SideReview> = {};
+  for (const [uid, { session }] of hand.sideWagers || []) {
+    const review = (sideBetReviews[uid] = sideReview(hand, uid)!);
+    const own = players.find((p) => p.uid === uid);
+    const totals = reviewTotals(review);
+    if (own) Object.assign(own, totals, { score: own.score + review.totalProfit });
+    else
+      players.push({
+        uid,
+        name: String(session.name || uid),
+        icon: String(session.icon || ""),
+        banker: false,
+        score: review.totalProfit,
+        insuranceBet: 0,
+        insuranceProfit: 0,
+        ...totals,
+        displaySeat: "旁观",
+        handResults: [],
+        observerSideBet: true,
+      });
+  }
   const dealerAction = hand.actionList.filter((a) => a.banker).at(-1);
   players.unshift({
     uid: 0,
@@ -73,6 +94,7 @@ export function record(
     viewers: [...hand.viewers],
     players,
     ...(bankerSettles ? { bankerSettles } : {}),
+    ...(isCasino(table) ? { sideBetReviews } : {}),
   });
   table.history = table.history.filter((r) => Date.now() - r.createdAt < 8 * 3600000).slice(-1000);
 }
@@ -94,7 +116,7 @@ export function query(
   const players = row ? structuredClone(row.players) : [];
   if (isCasino(table))
     for (const p of players) {
-      if (p.banker) continue;
+      if (p.banker || p.observerSideBet) continue;
       // Earlier dev records omitted the seat. Recover only from that same hand,
       // never from today's seating or the row order (both may have changed).
       const pos =
@@ -113,6 +135,9 @@ export function query(
   return {
     currentInning: row?.inning || 0,
     total: records.at(-1)?.inning || 0,
+    ...(isCasino(table) && row
+      ? { sideBetReviews: [row.sideBetReviews?.[Number(uid)] ?? null] }
+      : {}),
     gameBackInfo: {
       gameRoomId: table.roomId,
       gameId: table.roomId,

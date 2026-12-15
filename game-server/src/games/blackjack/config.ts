@@ -44,6 +44,10 @@ export function roomRules(row: Record<string, unknown> = {}) {
   const ante = num("ante", "ante", 100, 1, 100000000);
   const carryMin = num("carry_min", "carryMin", casino ? 0 : 500, casino ? 0 : 1, 100000000000);
   const maxBet = num("max_bet", "maxBet", ante * 100, ante, 10000000000);
+  const pairMaxBet = casino ? num("pair_max_bet", "pairMaxBet", maxBet, 0, 10000000000) : 0;
+  const notPairMaxBet = casino
+    ? num("not_pair_max_bet", "notPairMaxBet", maxBet, 0, 10000000000)
+    : 0;
   return {
     ante,
     minBet: ante,
@@ -64,10 +68,14 @@ export function roomRules(row: Record<string, unknown> = {}) {
     insuranceTime: num("insurance_time", "insuranceTime", 8, 5, 60),
     dealTime: num("deal_time", "dealTime", 4500, 3000, 15000),
     settleTime: num("settle_time", "settleTime", 5000, 5000, 60000),
-    pairMinBet: 0,
-    pairMaxBet: 0,
-    notPairMinBet: 0,
-    notPairMaxBet: 0,
+    pairMinBet: pairMaxBet
+      ? num("pair_min_bet", "pairMinBet", Math.min(ante, pairMaxBet), 1, pairMaxBet)
+      : 0,
+    pairMaxBet,
+    notPairMinBet: notPairMaxBet
+      ? num("not_pair_min_bet", "notPairMinBet", Math.min(ante, notPairMaxBet), 1, notPairMaxBet)
+      : 0,
+    notPairMaxBet,
     ...(casino
       ? {
           dealerNo: num("dealer_no", "dealerNo", 8, 1, 100),

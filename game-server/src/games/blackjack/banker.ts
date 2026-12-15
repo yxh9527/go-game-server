@@ -496,8 +496,17 @@ export function lock(io: BlackjackIO, table: BlackjackTable): void {
   // A player banker can never lose more than the frozen per-hand cap; the
   // system dealer retains the uncovered risk and all rounding remainder.
   const main = h.players.reduce((n, p) => n + p.mainBet, 0);
-  h.bankerTotals = [main, 0];
-  h.bankerExposure = [main * 6, main];
+  let follow = 0,
+    special = 0,
+    sideExposure = 0;
+  for (const { seats } of h.sideWagers?.values() || [])
+    for (const wager of seats.values()) {
+      follow += wager.ante;
+      special += wager.pair + wager.notPair;
+      sideExposure += wager.pair * 25 + wager.notPair;
+    }
+  h.bankerTotals = [main + follow, special];
+  h.bankerExposure = [main * 6 + follow * 2, main + sideExposure];
   for (const type of [1, 2]) {
     const group = h.bankers.filter((b) => b.bankerType === type);
     const denominator = Math.max(
@@ -523,7 +532,12 @@ export function settle(
     -results.reduce((n, r) => n + r.gameScore, 0),
     -h.players.reduce((n, p) => n + p.insuranceProfit, 0),
   ];
-  h.bankerTotals![1] = h.players.reduce((n, p) => n + p.insuranceAmount, 0);
+  h.bankerTotals![1] += h.players.reduce((n, p) => n + p.insuranceAmount, 0);
+  for (const { seats } of h.sideWagers?.values() || [])
+    for (const wager of seats.values()) {
+      nets[0] -= wager.anteProfit || 0;
+      nets[1] -= (wager.pairProfit || 0) + (wager.notPairProfit || 0);
+    }
   const byUid = new Map<number, BlackjackBankerResult>();
   for (const b of h.bankers) {
     const net = nets[b.bankerType - 1];

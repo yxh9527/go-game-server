@@ -247,14 +247,25 @@ export class BlackjackGame extends SeatGame<BlackjackTable> {
       return true;
     }
     if (Object.values(SEND).includes(id)) {
-      const ok = engine.act(ctx.io, ctx.table, ctx.session.userId, id, body);
+      const now = Date.now();
+      const ok = engine.act(
+        ctx.io,
+        ctx.table,
+        ctx.session.userId,
+        id,
+        body,
+        now,
+        false,
+        ctx.session,
+      );
       if (!ok && id === SEND.BET && casino.isCasino(ctx.table))
         casino.betResponse(
           ctx.io,
           ctx.table,
           ctx.session.userId,
           body,
-          engine.casinoBetError(ctx.table, ctx.session.userId, body) || "BET_FAILED",
+          engine.casinoBetError(ctx.table, ctx.session.userId, body, now, false, ctx.session) ||
+            "BET_FAILED",
           ctx.session.wallet,
         );
       else if (!ok) ctx.send(PUSH.TIP, { code: 1 });

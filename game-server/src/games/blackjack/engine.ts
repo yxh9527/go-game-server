@@ -341,6 +341,7 @@ export function joinBettingHand(
   table: BlackjackTable,
   uid: number | undefined,
   now = Date.now(),
+  funded = false,
 ): boolean {
   const h = table.hand;
   if (!casino.isCasino(table) || !h || h.settled || h.state !== STATE.BET || now >= h.deadline)
@@ -352,7 +353,7 @@ export function joinBettingHand(
     m.carryDeadline ||
     m.pendingDeparture ||
     banker.isActive(table, uid) ||
-    casino.availablePoint(m) < h.rules.ante
+    (!funded && casino.availablePoint(m) < h.rules.ante)
   )
     return false;
   h.players.push(newPlayer(m, h.players.length, now));
@@ -375,7 +376,19 @@ export function casinoBetError(
   body: BlackjackRequest = {},
   now = Date.now(),
   automatic = false,
+  session?: BlackjackSession,
 ): BlackjackBetError | null {
+  const wager = casinoWager(table, uid, body, now, automatic, session);
+  return typeof wager === "string" ? wager : null;
+}
+function casinoWager(
+  table: BlackjackTable,
+  uid: number | undefined,
+  body: BlackjackRequest,
+  now: number,
+  automatic: boolean,
+  session?: BlackjackSession,
+) {
   const h = table.hand;
   if (
     !h ||
@@ -385,27 +398,52 @@ export function casinoBetError(
     h.state !== STATE.BET ||
     (!automatic && !beforeWagerDeadline(h.deadline, now))
   )
-    return "ILLEGAL_OPERATION";
+    return "ILLEGAL_OPERATION" as const;
   const p = player(table, uid),
     m = table.members.find((m) => m.uid === Number(uid));
+  const bettor = m ? m.casinoWalletSession : session;
+  const observer = !m && table.observers?.some((o) => o.uid === uid && !o.bot);
+  const amounts = casino.betAmounts(body);
+  const own = m && (body.targetPos === undefined || body.targetPos === casino.displaySeat(m.pos));
+  const target = own
+    ? p
+    : h.players.find((seat) => casino.displaySeat(seat.pos) === body.targetPos);
   if (
-    !m ||
-    m.carryDeadline ||
     banker.isActive(table, uid) ||
-    (!automatic && m.pendingDeparture) ||
+    (!m && (!observer || bettor?.userId !== uid || bettor?.bot)) ||
+    m?.carryDeadline ||
+    (!automatic && m?.pendingDeparture) ||
     (p && p.member !== m) ||
-    (body.targetPos !== undefined && body.targetPos !== casino.displaySeat(m.pos)) ||
-    (body.pairAmount ?? 0) !== 0 ||
-    (body.notPairAmount ?? 0) !== 0
+    !amounts ||
+    (!own && !target)
   )
-    return "BET_FAILED";
-  const amount = body.betAmount;
-  if (typeof amount !== "number" || !Number.isSafeInteger(amount) || amount < h.rules.ante)
-    return "BET_FAILED";
-  const total = (p?.mainBet || 0) + amount;
-  if (!Number.isSafeInteger(total) || total > h.rules.maxBet) return "BET_OVER_MAX_LIMIT";
-  if (amount > casino.availablePoint(m)) return "CLUB_USER_POINT_NOT_ENOUGH";
-  return null;
+    return "BET_FAILED" as const;
+  const main = own ? amounts.ante : 0;
+  const side = { ...amounts, ante: own ? 0 : amounts.ante };
+  const sideTotal = casino.sideTotal(side);
+  const previous = target && h.sideWagers?.get(Number(uid))?.seats.get(target);
+  if (
+    !(main || sideTotal) ||
+    (!automatic && Object.values(amounts).some((amount) => amount % 100 !== 0)) ||
+    (main > 0 && !Number.isSafeInteger((m?.totalBet || 0) + main)) ||
+    (main > 0 && !p?.mainBet && main < h.rules.ante) ||
+    (sideTotal > 0 && (!bettor || bettor.bot || m?.bot || (!target?.mainBet && !main))) ||
+    (side.ante > 0 && side.ante < h.rules.ante && !previous?.ante) ||
+    (side.pair > 0 && side.pair < h.rules.pairMinBet && !previous?.pair) ||
+    (side.notPair > 0 && side.notPair < h.rules.notPairMinBet && !previous?.notPair)
+  )
+    return "BET_FAILED" as const;
+  if (
+    (p?.mainBet || 0) + main > h.rules.maxBet ||
+    (previous?.ante || 0) + side.ante > h.rules.maxBet ||
+    (previous?.pair || 0) + side.pair > h.rules.pairMaxBet ||
+    (previous?.notPair || 0) + side.notPair > h.rules.notPairMaxBet
+  )
+    return "BET_OVER_MAX_LIMIT" as const;
+  const walletAmount = Math.max(0, main - (m?.point || 0)) + sideTotal;
+  if (walletAmount > (bettor?.availableBalance ?? bettor?.wallet ?? 0))
+    return "CLUB_USER_POINT_NOT_ENOUGH" as const;
+  return { h, p, m, bettor, main, side, sideTotal, target, previous, walletAmount };
 }
 function setPhase(
   io: BlackjackIO,
@@ -482,14 +520,81 @@ export function act(
   body: BlackjackRequest = {},
   now = Date.now(),
   automatic = false,
+  session?: BlackjackSession,
 ): boolean {
   const h = table.hand;
   if (id === SEND.BET && casino.isCasino(table)) {
-    // Automatic minimum bets execute at the deadline inside deal(), whereas
-    // client bets must arrive strictly before that unchanged deadline.
-    if (casinoBetError(table, uid, body, now, automatic)) return false;
-    if (!player(table, uid)) joinBettingHand(io, table, uid, now);
+    const wager = casinoWager(
+      table,
+      uid,
+      body,
+      now,
+      automatic,
+      session || io.sessionFor?.(Number(uid)),
+    );
+    if (typeof wager === "string") return false;
+    const { h, m, bettor, main, side, sideTotal, previous, walletAmount } = wager;
+    // An entire 4501 batch is one debit. An invalid side area cannot leave a
+    // valid main stake accepted, nor can a rejected debit change the ledger.
+    if (walletAmount) {
+      const seat = casino.displaySeat(wager.target?.pos ?? m?.pos);
+      if (
+        !bettor ||
+        !casino.fundAccount(
+          io,
+          table,
+          bettor,
+          walletAmount,
+          [
+            { areaId: "casino-seat", amount: walletAmount - sideTotal },
+            { areaId: `casino-follow:${seat}`, amount: side.ante },
+            { areaId: `casino-pair:${seat}`, amount: side.pair },
+            { areaId: `casino-not-pair:${seat}`, amount: side.notPair },
+          ].filter((bet) => bet.amount > 0),
+        )
+      )
+        return false;
+    }
+    let p = wager.p;
+    if (main && !p) {
+      // Joining before publishing a snapshot keeps the target fixed for the hand.
+      joinBettingHand(io, table, uid, now, true);
+      p = player(table, uid)!;
+    }
+    if (main) {
+      const funded = walletAmount - sideTotal;
+      if (funded) features.recordCarryIn(table, m!, funded);
+      m!.point += funded - main;
+      m!.totalBet = (m!.totalBet || 0) + main;
+      p!.mainBet += main;
+      p!.hands = [newHand([], p!.mainBet)];
+    }
+    if (sideTotal) {
+      const ledger = (h.sideWagers ||= new Map());
+      const account = ledger.get(uid!) || { session: bettor!, seats: new Map() };
+      account.session = bettor!;
+      account.seats.set(wager.target || p!, {
+        ante: (previous?.ante || 0) + side.ante,
+        pair: (previous?.pair || 0) + side.pair,
+        notPair: (previous?.notPair || 0) + side.notPair,
+      });
+      ledger.set(uid!, account);
+      h.viewers.add(uid!);
+    }
+    if (main) {
+      const autoAction = automatic && (!p!.bot || now >= h.deadline || p!.member.pendingDeparture);
+      broadcast(
+        io,
+        table,
+        PUSH.ACTION,
+        actionRow(table, p!, autoAction ? ACTION.AUTO_BET : ACTION.BET, main),
+      );
+    }
+    casino.betResponse(io, table, uid, body, 200, bettor?.wallet);
+    casino.seatBetUpdate(io, table, snapshot(table));
+    return true;
   }
+  if (casino.isCasino(table) && banker.isActive(table, uid)) return false;
   const p = player(table, uid);
   if (
     !h ||
@@ -503,18 +608,9 @@ export function act(
   const autoAction = automatic && (!p.bot || now >= h.deadline || p.member.pendingDeparture);
   if (id === SEND.BET) {
     const amount = body.betAmount;
-    // Native casino requests identify the selected display seat and include
-    // separate pair/not-pair fields. Never debit one seat for another target.
-    if (
-      casino.isCasino(table) &&
-      ((body.targetPos !== undefined && body.targetPos !== casino.displaySeat(p.pos)) ||
-        (body.pairAmount ?? 0) !== 0 ||
-        (body.notPairAmount ?? 0) !== 0)
-    )
-      return false;
     if (
       h.state !== STATE.BET ||
-      (!casino.isCasino(table) && p.mainBet) ||
+      p.mainBet ||
       typeof amount !== "number" ||
       !Number.isSafeInteger(amount) ||
       amount < h.rules.ante ||
@@ -527,8 +623,6 @@ export function act(
     p.hands = [newHand([], p.mainBet)];
     const a = actionRow(table, p, autoAction ? ACTION.AUTO_BET : ACTION.BET, amount);
     broadcast(io, table, PUSH.ACTION, a);
-    casino.betResponse(io, table, uid, body, 200);
-    casino.seatBetUpdate(io, table, snapshot(table));
     return true;
   }
   if (id === SEND.INSURANCE) {
@@ -639,13 +733,14 @@ export function settle(io: BlackjackIO, table: BlackjackTable, now = Date.now())
   });
   h.results = results;
   h.pot = results.reduce((n, r) => n + r.xiaZhuData, 0);
+  casino.settleSideWagers(h, results);
   for (const p of h.players) actionRow(table, p, ACTION.SETTLE);
   // The original client starts its player animation before banker overlays.
   // Banker accounting is appended below after 4551, using the same hand.
   const bankerResults: BlackjackBankerResult[] = banker.settle(table, results);
-  casino.settleFinance(io, table, results, bankerResults);
+  const combined = casino.settleFinance(io, table, results, bankerResults);
   if (bankerResults.length) h.statsPlayers!.push(...bankerResults);
-  features.finishHandStats(table, [...results, ...bankerResults]);
+  features.finishHandStats(table, [...combined, ...bankerResults]);
   fair.finishFairHand(table, results);
   history.record(table, h, results);
   // State 8 starts the original chip-collection/award animation; keep it alive
