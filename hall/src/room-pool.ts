@@ -178,12 +178,20 @@ async function allocate(
   const available = candidates.filter(hasSeat);
   const accepting = nodes.filter((node) => !node.draining);
   if (!accepting.length) throw Object.assign(new Error("当前没有接收新桌的游戏服"), { code: 503 });
-  const acceptingRooms = available.filter((room) =>
-    accepting.some((node) => node.id === room.gameServerId),
-  );
+  // mode=on seat tables: only reuse rooms with zero humans; hundred games keep packing.
+  const independent =
+    !isHundredRoomType(selection.roomType ?? selection.request?.roomType) &&
+    Boolean(runtime.robotPolicy?.robotsEnabled?.());
+  const acceptingRooms = available.filter((room) => {
+    if (!accepting.some((node) => node.id === room.gameServerId)) return false;
+    if (!independent) return true;
+    return Number(room.humanPeople || 0) === 0;
+  });
   const preferred = acceptingRooms.sort(
     (a, b) =>
-      occupancy(a) - occupancy(b) ||
+      (independent
+        ? Number(a.humanPeople || 0) - Number(b.humanPeople || 0)
+        : occupancy(a) - occupancy(b)) ||
       Number(a.totalPeople) - Number(b.totalPeople) ||
       String(a.gameServerId).localeCompare(String(b.gameServerId)) ||
       Number(a.roomId) - Number(b.roomId),
@@ -208,6 +216,7 @@ async function allocate(
   if (!owner) throw Object.assign(new Error("房间所属游戏服不存在"), { code: 503 });
   const allocated = await requestNode(owner, params, "allocate", {
     ...selection,
+    // No zero-human spare: omit roomIndex so game-server creates an independent table.
     roomIndex: preferred?.gameServerId === owner.id ? preferred.roomIndex : selection.roomIndex,
   });
   return withOwner(allocated, owner);

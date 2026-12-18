@@ -9,7 +9,7 @@ import type {
   BaccaratPayoutAdapter,
 } from "./types";
 import { PUSH } from "../../messages";
-import { settleCardBets, reserveCardBets } from "../../core/hundred/card-shoe/payout";
+import { settleCardBets, reserveCardBets, reserveCardBetsAsync } from "../../core/hundred/card-shoe/payout";
 import { commitShoeHand, finishShoeHand } from "../../core/hundred/card-shoe/fair-proof";
 import { openWagerWindow } from "../../core/hundred/wager-window";
 import { makeDeck, shuffle } from "../../core/cards/deck";
@@ -19,6 +19,19 @@ import * as pricing from "./odds";
 import * as history from "./history";
 import * as owner from "./table-owner";
 import * as bankers from "../../core/hundred/banker";
+import { walletOf } from "../../wallet/index";
+import { usesLottery } from "../../core/hundred/finance";
+import {
+  applyBaccaratDecision,
+  buildBaccaratBankerCandidates,
+  buildBaccaratCandidates,
+  decisionFromLoseCandidate,
+  ensureReservedOrForceLose,
+  hasHumanBanker,
+  hasHumanBets,
+  selectBaccaratBankerControl,
+  selectBaccaratControl,
+} from "../../core/control/hundred/index";
 
 const gameConfig: BaccaratSettings = config;
 
@@ -336,40 +349,105 @@ export function applyCycle(io: TableIO, rawTable: BaccaratTable, cycle: number) 
       table.deckPos = 0;
       table.remainCardsNum = table.deck.length;
     }
-    const dealt = table.preparedHand || prepareHand(io, table);
-    table.deckPos = dealt.next;
-    table.dealCardCount += dealt.player.length + dealt.banker.length;
-    table.dealRealCount = table.dealCardCount;
-    table.remainCardsNum = table.deck.length - table.deckPos;
-    const { areas, p, b } = winningAreas(dealt.player, dealt.banker);
-    table.supplyState = supplyState(dealt.player, dealt.banker);
-    table.lastResult = {
-      player: dealt.player,
-      banker: dealt.banker,
-      areas,
-      p,
-      b,
-      areaOdds: dealt.areaOdds,
+    const natural = table.preparedHand || prepareHand(io, table);
+    let dealt = natural;
+    const setLastResult = (finalDealt: typeof dealt) => {
+      const { areas, p, b } = winningAreas(finalDealt.player, finalDealt.banker);
+      table.supplyState = supplyState(finalDealt.player, finalDealt.banker);
+      table.lastResult = {
+        player: finalDealt.player,
+        banker: finalDealt.banker,
+        areas,
+        p,
+        b,
+        areaOdds: finalDealt.areaOdds,
+      };
+      return { areas, p, b };
     };
-    reserveCardBets(io, table, payoutAdapter(table));
-    table.shoeHands = (table.shoeHands || 0) + 1;
-    table.ways[1] = [
-      { winArea: areas.slice(), isLiPai: false, p, b },
-      ...(table.ways[1] as BaccaratRoadEntry[]),
-    ].slice(0, 104);
-    io.broadcast(PUSH.SHOWDOWN_POKERS, {
-      roomType: table.roomType,
-      roomId: table.roomId,
-      showdownPokers: { other: dealt.player, banker: dealt.banker },
-      showdownPoints: { other: pointStages(dealt.player), banker: pointStages(dealt.banker) },
-      winningAreas: areas,
-      ...owner.snapshot(table),
-      showdownTypes: { other: p, banker: b },
-      realScore: 0,
-      areaWinningScores: {},
-      remainCardsNum: table.remainCardsNum,
-      cutIndex: table.cutIndex,
-    });
+    const publishShowdown = (finalDealt: typeof dealt) => {
+      table.deckPos = finalDealt.next;
+      table.dealCardCount += finalDealt.player.length + finalDealt.banker.length;
+      table.dealRealCount = table.dealCardCount;
+      table.remainCardsNum = table.deck.length - table.deckPos;
+      const scored = table.lastResult
+        ? {
+            areas: table.lastResult.areas,
+            p: table.lastResult.p,
+            b: table.lastResult.b,
+          }
+        : setLastResult(finalDealt);
+      table.shoeHands = (table.shoeHands || 0) + 1;
+      table.ways[1] = [
+        { winArea: scored.areas.slice(), isLiPai: false, p: scored.p, b: scored.b },
+        ...(table.ways[1] as BaccaratRoadEntry[]),
+      ].slice(0, 104);
+      io.broadcast(PUSH.SHOWDOWN_POKERS, {
+        roomType: table.roomType,
+        roomId: table.roomId,
+        showdownPokers: { other: finalDealt.player, banker: finalDealt.banker },
+        showdownPoints: {
+          other: pointStages(finalDealt.player),
+          banker: pointStages(finalDealt.banker),
+        },
+        winningAreas: scored.areas,
+        ...owner.snapshot(table),
+        showdownTypes: { other: scored.p, banker: scored.b },
+        realScore: 0,
+        areaWinningScores: {},
+        remainCardsNum: table.remainCardsNum,
+        cutIndex: table.cutIndex,
+      });
+    };
+    const reveal = (finalDealt: typeof dealt) => {
+      setLastResult(finalDealt);
+      reserveCardBets(io, table, payoutAdapter(table));
+      publishShowdown(finalDealt);
+    };
+    const humanBets = hasHumanBets(table, io);
+    const humanBanker = hasHumanBanker(table);
+    // Lottery: human bets (player control) or human banker (rule1 PrePay / rule2 banker control).
+    if (usesLottery(walletOf(io), table) && (humanBets || humanBanker)) {
+      return (async () => {
+        const log = (io as { log?: { error?(...args: unknown[]): void } }).log;
+        try {
+          if (humanBanker && humanBets) {
+            // Rule 1: human banker + human bets → no pool control.
+          } else if (humanBanker && !humanBets) {
+            const decision = await selectBaccaratBankerControl(io, table, dealt);
+            if (decision) dealt = applyBaccaratDecision(io, table, dealt, decision);
+          } else {
+            const decision = await selectBaccaratControl(io, table, dealt);
+            if (decision) dealt = applyBaccaratDecision(io, table, dealt, decision);
+          }
+        } catch (error) {
+          log?.error?.("Baccarat pool control failed; using natural result", error);
+        }
+        await ensureReservedOrForceLose({
+          tryReserve: async () => {
+            setLastResult(dealt);
+            await reserveCardBetsAsync(io, table, payoutAdapter(table));
+          },
+          forceLose: () => {
+            const lose = humanBanker
+              ? buildBaccaratBankerCandidates(table, natural).find((c) => c.id === "lose")
+              : buildBaccaratCandidates(table, natural, io).find((c) => c.id === "lose");
+            if (lose) {
+              dealt = applyBaccaratDecision(io, table, natural, decisionFromLoseCandidate(lose));
+            } else {
+              log?.error?.(
+                "Baccarat PrePay failed; no lose candidate, keeping natural",
+              );
+            }
+          },
+          log,
+          context: humanBanker
+            ? "Baccarat PrePay failed once; forcing banker-lose without retry"
+            : "Baccarat PrePay failed once; forcing PLAYER_LOSE without retry",
+        });
+        publishShowdown(dealt);
+      })();
+    }
+    reveal(dealt);
   } else if (cycle === 90 || cycle === 91) {
     table.state = 9;
     table.otherSupply = cycle === 91;

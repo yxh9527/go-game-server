@@ -201,6 +201,7 @@ export type AuthorityCapabilities = Pick<
   | "registerBanker"
   | "bankerResult"
   | "reserveLottery"
+  | "awaitReserveLottery"
   | "renewLottery"
   | "guardExternalMoney"
   | "managed"
@@ -291,7 +292,13 @@ export interface FinanceSettlementResult {
   balances: Map<number, number>;
 }
 export type FinanceMethod =
-  "bet" | "prePay" | "settlement" | "cancelBet" | "renewReservation" | "getRoundFinanceState";
+  | "bet"
+  | "prePay"
+  | "settlement"
+  | "cancelBet"
+  | "renewReservation"
+  | "getRoundFinanceState"
+  | "getPoolControlDecision";
 export interface FinanceRequest {
   roundId: string;
   agent?: number;
@@ -301,6 +308,7 @@ export interface FinanceRequest {
   settlementId?: string;
   betId?: string;
   reservationId?: string;
+  reservationMode?: string;
   betDigest?: string;
   expectedBetDigest?: string;
   outcomeHash?: string;
@@ -309,6 +317,13 @@ export interface FinanceRequest {
   mode?: string;
   userId?: number;
   currencyType?: string;
+  preferredMode?: string;
+  candidates?: readonly {
+    id: string;
+    mode: string;
+    betAmount: string;
+    payout: string;
+  }[];
   items?: readonly (FinanceAccount & {
     amount?: string;
     areaId?: string;
@@ -321,6 +336,32 @@ export interface FinanceRequest {
     pump?: string;
     record?: string;
   })[];
+}
+export interface PoolControlDecisionRequest {
+  requestId: string;
+  roundId?: string;
+  gameId: number;
+  agent: number;
+  level: number;
+  currencyType?: string;
+  userId?: number;
+  preferredMode?: string;
+  candidates: {
+    id: string;
+    mode: string;
+    betAmount: string;
+    payout: string;
+  }[];
+}
+export interface PoolControlDecisionResponse {
+  code?: unknown;
+  mode?: unknown;
+  selectedCandidateId?: unknown;
+  maxPayout?: unknown;
+  decisionId?: unknown;
+  reason?: unknown;
+  selectedNetPayoutCny?: unknown;
+  poolAvailableCny?: unknown;
 }
 /** RPC schema contract. Existing runtime checks still validate economic fields. */
 export interface FinanceResponseItem {
@@ -340,14 +381,26 @@ export interface FinanceResponse {
   betDigest?: string;
   settlementId?: string;
   reservationId?: string;
+  reservationMode?: string;
   expiresAt?: string | number;
   outcomeHash?: string;
   refundAmount?: string;
   currency?: string;
   betRevision?: string | number;
+  mode?: unknown;
+  selectedCandidateId?: unknown;
+  maxPayout?: unknown;
+  decisionId?: unknown;
+  selectedNetPayoutCny?: unknown;
+  poolAvailableCny?: unknown;
 }
 export interface FinanceRpc {
   finance(method: FinanceMethod, request: FinanceRequest, agent: number): Promise<FinanceResponse>;
+  finance(
+    method: "getPoolControlDecision",
+    request: PoolControlDecisionRequest,
+    agent?: number,
+  ): Promise<PoolControlDecisionResponse | null | undefined>;
 }
 export interface RoundCommand {
   signature: string;
@@ -370,7 +423,13 @@ export interface RoundState {
   accounts: Map<string, FinanceAccount & { amount: number }>;
   commands: WeakMap<object, RoundCommand>;
   tail: Promise<unknown>;
-  reservation: { id: string; expiresAt: number; outcomeHash: string; signature: string } | null;
+  reservation: {
+    id: string;
+    expiresAt: number;
+    outcomeHash: string;
+    signature: string;
+    mode?: string;
+  } | null;
   settlement: RoundSettlement | null;
   lastOperation?: FinanceOperation;
 }
@@ -429,6 +488,7 @@ export interface CashRpc {
 export interface AuthorityMember {
   uid?: number;
   point?: number;
+  openingPoint?: number;
   bot?: boolean;
   carryMode?: string;
   member?: AuthorityMember;
@@ -449,6 +509,7 @@ export interface AuthorityRound {
   bankerAccounts?: Map<number, { cap: number }>;
   participants?: AuthorityMember[];
   statsPlayers?: AuthorityMember[];
+  seatLiabilityReservationId?: string;
 }
 export interface RetainedBankers {
   entries?: {

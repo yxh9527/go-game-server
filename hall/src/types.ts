@@ -13,6 +13,7 @@ import type { ServiceLogger } from "../../shared/logger";
 import type { RpcAdapter } from "../../shared/rpc/index";
 import type { RpcWallet } from "../../game-server/src/wallet/types";
 import type { Request, Response, RequestHandler } from "express";
+import type { RobotPolicyStore } from "../../game-server/src/core/robot/policy-types";
 
 // Boot
 /** The service entry supplies these RPC and store instances to the app. */
@@ -30,6 +31,7 @@ export interface HallBootRuntime {
   store: RpcAdapter["lobby"];
   bus: RpcAdapter["bus"];
   gateway: RpcAdapter["gateway"];
+  robotPolicy?: RobotPolicyStore;
 }
 export interface HallProxyLogger {
   info?(...values: unknown[]): void;
@@ -121,6 +123,7 @@ export interface HallPoolRuntime {
   roomAllocationCursor?: unknown;
   rpc?: { bus?: { redis?: Partial<RedisCommands> } };
   bus?: { redis?: Partial<RedisCommands> };
+  robotPolicy?: { robotsEnabled?(): boolean; snapshot?(): { mode?: string } };
 }
 /** Game-server provider projections, not a validator for arbitrary JSON. */
 export interface HallPoolRoom {
@@ -130,6 +133,8 @@ export interface HallPoolRoom {
   gameRoomConfigId: number;
   playMode: number;
   totalPeople: number;
+  /** Non-bot seated count from game-server; missing treated as unknown. */
+  humanPeople?: number;
   maxPeople: number;
   gameServerId?: string;
   gameServerDomain?: string;

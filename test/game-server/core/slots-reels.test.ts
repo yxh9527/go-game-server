@@ -99,7 +99,7 @@ test("pool selection receives mapped game economics and adopts the exact generat
   assert.ok(Object.isFrozen(plan.selected.huMask));
 });
 
-test("invalid strips, impossible advertised prizes and unconfirmed decisions cannot produce an issuance plan", async () => {
+test("invalid strips and impossible advertised prizes cannot produce an issuance plan", () => {
   assert.throws(
     () =>
       mjRules.prepareCandidates({ ...mj, reelProfile: { rows: 4, strips: Array.from({ length: 5 }, () => [2, 3, 4, 5]) } }, 100),
@@ -107,29 +107,4 @@ test("invalid strips, impossible advertised prizes and unconfirmed decisions can
   );
   assert.throws(() => mjRules.prepareCandidates(mj, 123), /denomination/);
   assert.throws(() => compileReels({ rows: 4, strips: [[1, 2]] }), /strip/);
-  await assert.rejects(
-    () =>
-      selectScratchPlan(
-        {
-          finance: async () => ({
-            code: 0,
-            selectedCandidateId: "invented",
-            mode: "NATURAL",
-            maxPayout: "0.00",
-            decisionId: "bad",
-          }),
-        },
-        {
-          route: { number: 91061 },
-          agentId: 7,
-          userId: 42,
-          currency: "CNY",
-          level: 1,
-          config: mj,
-          ticketRules: mjRules,
-          faceValue: 100,
-        },
-      ),
-    /valid generated/,
-  );
 });

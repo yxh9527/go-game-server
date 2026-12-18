@@ -18,7 +18,7 @@ import type {
   HoldemShowRequest,
   HoldemResult,
 } from "./types";
-import { debit, walletSucceeded } from "../../wallet/index";
+import { debit, walletOf, walletSucceeded } from "../../wallet/index";
 import { OP } from "./op";
 import { cardName, makeDeck, shuffle } from "../../core/cards/deck";
 import { compareRank, evaluate7 } from "./cards";
@@ -41,6 +41,12 @@ import { holdemRoomSettings, assertHoldemPlayable } from "../../../../shared/hol
 import { buildPots, awardPots } from "./pots";
 import { initializeCritical, nextHandRules } from "./critical";
 import { pruneRoomHistory, recordRoomHistory } from "./history";
+import { usesLottery } from "../../core/hundred/finance";
+import {
+  applyHoldemLateWinDecision,
+  hasShowdownHuman,
+  selectHoldemLateWin,
+} from "../../core/control/seat-late-win";
 export function texasHistoryPayload(
   table: ReplayFormatTable,
   request: ReplayListRequest = {},
@@ -283,6 +289,7 @@ export function tickPlaying(io: HoldemIO, room: HoldemTable, now = Date.now()) {
   if (room.phase !== "playing" || !room.hand) {
     return;
   }
+  if (room.hand.controlTask) return room.hand.controlTask;
   const table = room as PlayingHoldemTable;
   if (table.hand.aof) {
     tickAof(io, table, now);
@@ -313,6 +320,7 @@ export function onTexasAction(
   if (room.phase !== "playing" || !room.hand) {
     return;
   }
+  if (room.hand.controlTask) return room.hand.controlTask;
   const table = room as PlayingHoldemTable;
   if (
     table.hand.aof ||
@@ -650,6 +658,7 @@ function applyAction(
   operation: number,
   operationData: unknown,
 ) {
+  if (table.hand?.controlTask) return table.hand.controlTask;
   const actor = currentActor(table);
   if (!actor || actor.uid !== uid || !canAct(actor)) {
     return;
@@ -853,7 +862,7 @@ function nextStreet(io: HoldemIO, table: PlayingHoldemTable) {
   hand.acted = new Set();
   const livePlayers = live(table);
   if (livePlayers.filter(canAct).length <= 1 && livePlayers.length > 1) {
-    dealRemaining(io, table);
+    // dealRemaining runs inside settle after late-win control (unrevealed board).
     settle(io, table, livePlayers);
     return;
   }
@@ -1067,8 +1076,11 @@ function sendSnapshot(send: HoldemSend, table: PlayingHoldemTable, session: Hold
   });
 }
 
-function settle(io: HoldemIO, table: PlayingHoldemTable, contenders: HoldemPlayer[]) {
+function finishSettle(io: HoldemIO, table: PlayingHoldemTable, contenders: HoldemPlayer[]) {
   const hand = table.hand;
+  if (hand.board.length < 5 && live(table).length > 1) {
+    dealRemaining(io, table);
+  }
   io.broadcast(PUSH.BRNN_GAME_STATE_PUSH, "SETTLE");
   const active = contenders.filter((m) => !m.folded);
   const ranked = active.map((m) => ({
@@ -1165,8 +1177,40 @@ function settle(io: HoldemIO, table: PlayingHoldemTable, contenders: HoldemPlaye
   table.startAt = Date.now() + gameConfig.nextHandDelayMs;
 }
 
+export function settle(
+  io: HoldemIO,
+  table: PlayingHoldemTable,
+  contenders: HoldemPlayer[],
+): void | Promise<void> {
+  const hand = table.hand;
+  if (!hand || hand.settled) return;
+  if (hand.controlTask) return hand.controlTask;
+
+  const wallet = walletOf(io);
+  if (usesLottery(wallet, table as never) && hasShowdownHuman(table)) {
+    const task = (async () => {
+      try {
+        const decision = await selectHoldemLateWin(io, table);
+        if (decision) applyHoldemLateWinDecision(table, decision);
+      } catch (error) {
+        (io as HoldemIO & { log?: { error?(...args: unknown[]): void } }).log?.error?.(
+          "Holdem late-win control failed; using natural result",
+          error,
+        );
+      } finally {
+        if (table.hand) table.hand.controlTask = null;
+      }
+      if (table.hand) finishSettle(io, table, contenders);
+    })();
+    hand.controlTask = task;
+    return task;
+  }
+  finishSettle(io, table, contenders);
+}
+
 export function foldIfPlaying(io: HoldemIO, table: HoldemTable, uid: number | undefined) {
   if (table.hand?.aof) return;
+  if (table.hand?.controlTask) return table.hand.controlTask;
   const member = table.members.find((m) => m.uid === uid);
   if (!member || table.phase !== "playing" || !table.hand || member.folded) {
     return;

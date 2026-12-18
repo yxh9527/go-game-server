@@ -46,6 +46,7 @@ import * as features from "../room/features";
 import { carryLeftTime, memberListSeats } from "../room/member";
 import * as lifecycle from "../room/lifecycle";
 import * as robot from "../robot/robot";
+import { allowsHumanSeat, maxHumansPerTable } from "../robot/policy";
 import { seatFundingOf } from "./funding-policy";
 
 const INITIAL_CARRY_TIMEOUT_MS = 12_000;
@@ -224,6 +225,7 @@ export function sit(
   if (table.members.some((item) => item.uid === session.userId)) {
     return table.members.find((item) => item.uid === session.userId);
   }
+  if (!allowsHumanSeat(table, session)) return null;
   const buyIn =
     opts.buyIn !== undefined ? Math.max(Number(opts.buyIn) || 0, 0) : game.buyIn(table, session);
   Object.defineProperty(session, "cashWallet", { value: walletOf(host), configurable: true });
@@ -329,6 +331,10 @@ export function onSitDown(game: SeatFundingGame, ctx: SeatFundingContext): void 
   const { table, session, body, send } = ctx;
   Object.defineProperty(session, "cashWallet", { value: walletOf(ctx), configurable: true });
   if (game.expirePendingCarry(ctx).has(session.userId)) return;
+  if (!allowsHumanSeat(table, session)) {
+    send(9999, { msgCode: 0, errorMsg: "当前房间仅允许一名真人玩家" });
+    return;
+  }
   const member = game.sit(table, session, ctx, {
     pos: body?.position ?? body?.pos,
     buyIn: 0,
@@ -700,11 +706,12 @@ export function queueStart(game: SeatTickGame, table: SeatTickTable): void {
   if (!lifecycle.syncActivity(table)) return;
   const ready = game.seated(table);
   const hasHuman = ready.some((item) => !item.bot);
-  if (
-    table.phase === "idle" &&
-    (Number(table.roomType) !== 101 || hasHuman) &&
-    ready.length >= game.minPeople(table)
-  ) {
+  const humanCount = ready.filter((item) => !item.bot).length;
+  const maxHumans = maxHumansPerTable(table);
+  const humanOk = Number.isFinite(maxHumans)
+    ? humanCount === 1
+    : Number(table.roomType) !== 101 || hasHuman;
+  if (table.phase === "idle" && humanOk && ready.length >= game.minPeople(table)) {
     table.phase = "starting";
     table.startAt = Math.max(table.startAt, Date.now() + (game.config.startDelayMs || 3000));
   }

@@ -98,7 +98,7 @@ export class SssGame extends SeatGame<SssTable> {
   startRound(ctx: SssTableContext): void {
     return engine.begin(ctx.io, ctx.table);
   }
-  playTick(ctx: SssTableContext, now: number): void {
+  playTick(ctx: SssTableContext, now: number): void | Promise<void> {
     return engine.tick(ctx.io, ctx.table, now);
   }
 }

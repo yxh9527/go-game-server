@@ -54,6 +54,7 @@ export interface SssHand {
   comparison?: SssComparison;
   results?: SssSettlement[];
   pot?: number;
+  controlTask?: Promise<void> | null;
 }
 /** Concrete room state used by engine operations; no any extension index. */
 export interface SssTable {
@@ -81,9 +82,12 @@ export interface SssSession {
 }
 export interface SssIO {
   env?: string;
+  wallet?: unknown;
+  log?: { warn?(...args: unknown[]): void; error?(...args: unknown[]): void };
   broadcast(messageId: number, payload?: unknown): void;
   send?(socket: unknown, messageId: number, payload?: unknown): void;
   forEachPlayer?(visit: (session: SssSession) => void): void;
+  sessionFor?(userId: number): { userId?: number; currency?: string; bot?: boolean };
 }
 export type SssGameContext = Omit<GameContext, "table"> & { table: SssTable };
 export type SssTableContext = Omit<TableContext, "table"> & { table: SssTable };

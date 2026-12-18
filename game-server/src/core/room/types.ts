@@ -254,11 +254,17 @@ export interface PoolRoomSummary {
   roomIndex: number;
   playMode: number;
   totalPeople: number;
+  /** Non-bot seated members; used when mode=on keeps one human per independent table. */
+  humanPeople: number;
   maxPeople: number;
   gameId: string;
   createdAt?: number;
   expiresAt?: number;
   leftTime: number;
+}
+
+export interface PoolAllocateOptions {
+  userId?: unknown;
 }
 
 export interface RoomAccessRequest {

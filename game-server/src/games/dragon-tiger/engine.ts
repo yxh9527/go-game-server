@@ -18,8 +18,23 @@ import * as pricing from "./odds";
 import * as owner from "../../core/hundred/card-shoe/table-owner";
 import * as bankers from "../../core/hundred/banker";
 import * as history from "../../core/hundred/card-shoe/history";
-import { settleCardBets, reserveCardBets } from "../../core/hundred/card-shoe/payout";
+import { settleCardBets, reserveCardBets, reserveCardBetsAsync } from "../../core/hundred/card-shoe/payout";
 import { commitShoeHand, finishShoeHand } from "../../core/hundred/card-shoe/fair-proof";
+import { walletOf } from "../../wallet/index";
+import { usesLottery } from "../../core/hundred/finance";
+import {
+  applyDragonTigerDecision,
+  buildDragonTigerBankerCandidates,
+  buildDragonTigerCandidates,
+  hasHumanBets,
+  selectDragonTigerBankerControl,
+  selectDragonTigerControl,
+} from "../../core/control/hundred/dragon-tiger-candidates";
+import { hasHumanBanker } from "../../core/control/hundred/banker-liability";
+import {
+  decisionFromLoseCandidate,
+  ensureReservedOrForceLose,
+} from "../../core/control/hundred/prepay-force-lose";
 
 const gameConfig: DragonTigerSettings = config;
 
@@ -222,34 +237,92 @@ export function applyCycle(io: TableIO, rawTable: DragonTigerTable, cycle: numbe
   } else if (cycle === 4) {
     table.state = 4;
     if (table.lastResult) return;
-    const hand = table.preparedHand || prepareHand(io, table);
-    const result = winningAreas(hand.dragon, hand.tiger, table.playMode);
-    table.deckPos = hand.next;
-    table.remainCardsNum = table.deck.length - table.deckPos;
-    table.dealCardCount += 2;
-    table.dealRealCount = table.dealCardCount;
-    table.lastResult = {
-      ...result,
-      areaOdds: hand.areaOdds,
-      showdownPokers: { dragon: [hand.dragon], tiger: [hand.tiger] },
-      showdownTypes: { dragon: result.d, tiger: result.t },
+    const natural = table.preparedHand || prepareHand(io, table);
+    let hand = natural;
+    const setLastResult = (finalHand: typeof hand) => {
+      const result = winningAreas(finalHand.dragon, finalHand.tiger, table.playMode);
+      table.lastResult = {
+        ...result,
+        areaOdds: finalHand.areaOdds,
+        showdownPokers: { dragon: [finalHand.dragon], tiger: [finalHand.tiger] },
+        showdownTypes: { dragon: result.d, tiger: result.t },
+      };
+      return result;
     };
-    reserveCardBets(io, table, payoutAdapter(table));
-    table.shoeHands = (table.shoeHands || 0) + 1;
-    table.ways[1] = [
-      { result: result.result, winArea: result.areas.slice() },
-      ...((table.ways[1] || []) as DragonTigerRoadEntry[]),
-    ].slice(0, 180);
-    io.broadcast(PUSH.SHOWDOWN_POKERS, {
-      roomId: table.roomId,
-      roomType: table.roomType,
-      ...resultPayload(table, table.lastResult),
-      winningAreas: result.areas,
-      realScore: 0,
-      areaWinningScores: {},
-      remainCardsNum: table.remainCardsNum,
-      cutIndex: table.cutIndex,
-    });
+    const publishShowdown = (finalHand: typeof hand) => {
+      table.deckPos = finalHand.next;
+      table.remainCardsNum = table.deck.length - table.deckPos;
+      table.dealCardCount += 2;
+      table.dealRealCount = table.dealCardCount;
+      const scored = table.lastResult ?? setLastResult(finalHand);
+      // setLastResult assigns table.lastResult; keep a definite reference for payload.
+      const published = table.lastResult!;
+      table.shoeHands = (table.shoeHands || 0) + 1;
+      table.ways[1] = [
+        { result: scored.result, winArea: scored.areas.slice() },
+        ...((table.ways[1] || []) as DragonTigerRoadEntry[]),
+      ].slice(0, 180);
+      io.broadcast(PUSH.SHOWDOWN_POKERS, {
+        roomId: table.roomId,
+        roomType: table.roomType,
+        ...resultPayload(table, published),
+        winningAreas: scored.areas,
+        realScore: 0,
+        areaWinningScores: {},
+        remainCardsNum: table.remainCardsNum,
+        cutIndex: table.cutIndex,
+      });
+    };
+    const reveal = (finalHand: typeof hand) => {
+      setLastResult(finalHand);
+      reserveCardBets(io, table, payoutAdapter(table));
+      publishShowdown(finalHand);
+    };
+    const humanBets = hasHumanBets(table, io);
+    const humanBanker = hasHumanBanker(table);
+    // Lottery: human bets (player control) or human banker (rule1 PrePay / rule2 banker control).
+    if (usesLottery(walletOf(io), table) && (humanBets || humanBanker)) {
+      return (async () => {
+        const log = (io as { log?: { error?(...args: unknown[]): void } }).log;
+        try {
+          if (humanBanker && humanBets) {
+            // Rule 1: human banker + human bets → no pool control.
+          } else if (humanBanker && !humanBets) {
+            const decision = await selectDragonTigerBankerControl(io, table, hand);
+            if (decision) hand = applyDragonTigerDecision(io, table, hand, decision);
+          } else {
+            const decision = await selectDragonTigerControl(io, table, hand);
+            if (decision) hand = applyDragonTigerDecision(io, table, hand, decision);
+          }
+        } catch (error) {
+          log?.error?.("Dragon-tiger pool control failed; using natural result", error);
+        }
+        await ensureReservedOrForceLose({
+          tryReserve: async () => {
+            setLastResult(hand);
+            await reserveCardBetsAsync(io, table, payoutAdapter(table));
+          },
+          forceLose: () => {
+            const lose = humanBanker
+              ? buildDragonTigerBankerCandidates(table, natural).find((c) => c.id === "lose")
+              : buildDragonTigerCandidates(table, natural, io).find((c) => c.id === "lose");
+            if (lose) {
+              hand = applyDragonTigerDecision(io, table, natural, decisionFromLoseCandidate(lose));
+            } else {
+              log?.error?.(
+                "Dragon-tiger PrePay failed; no lose candidate, keeping natural",
+              );
+            }
+          },
+          log,
+          context: humanBanker
+            ? "Dragon-tiger PrePay failed once; forcing banker-lose without retry"
+            : "Dragon-tiger PrePay failed once; forcing PLAYER_LOSE without retry",
+        });
+        publishShowdown(hand);
+      })();
+    }
+    reveal(hand);
   } else if (cycle === 6) {
     table.state = 6;
     const result = table.lastResult;

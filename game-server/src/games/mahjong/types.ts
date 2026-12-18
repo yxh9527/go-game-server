@@ -109,6 +109,9 @@ export interface MahjongHand {
   winSourceUid?: number;
   qiShouHuHitInfoMap?: Record<number, MahjongSmallDetail>;
   midHuHitInfoMap?: Record<number, MahjongSmallDetail>;
+  controlTask?: Promise<void> | null;
+  /** After late-win lose: bots should take HU when available. */
+  forceRobotWinSoon?: boolean;
 }
 export interface MahjongResultRow {
   uid: number;
@@ -167,6 +170,7 @@ export interface MahjongTable {
   phase: string;
   startAt: number;
   dealerPos: number;
+  agentId?: number;
   hand: MahjongHand | null;
   taxCollected?: number;
   lastMahjongResult?: MahjongResult;
@@ -309,6 +313,8 @@ export interface MahjongRobotInput {
   drawn?: number | null;
   waitsByDiscard?: MahjongTingMap;
   publicCards?: number[];
+  /** Prefer HU immediately when late-win asked robots to close the hand. */
+  forceRobotWinSoon?: boolean;
 }
 export interface MahjongHistoryRow {
   inning: number;

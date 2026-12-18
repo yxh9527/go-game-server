@@ -15,6 +15,7 @@ import type {
   PoolGameLookup,
   PoolRuntime,
   PoolRoomSummary,
+  PoolAllocateOptions,
   PoolRange,
   RoomLifecycle,
 } from "./types";
@@ -24,6 +25,7 @@ import type { GameRuntime, RoomConfig } from "../../../../shared/types";
 import * as lifecycle from "./lifecycle";
 import { publicHundredProof } from "../fair/fair-code";
 import { bindRoomGame, boundRoomGame } from "../../game-release";
+import { independentHumanRooms } from "../robot/policy";
 
 export function createRoomPool(rawRuntime: GameRuntime, gameOf: PoolGameLookup) {
   const runtime = rawRuntime as unknown as PoolRuntime;
@@ -226,7 +228,32 @@ return redis.call('INCRBY',KEYS[1],ARGV[1])`;
     return created;
   }
 
-  function allocate(agentId: unknown, cfg: RoomConfig, requestedIndex?: unknown, now = Date.now()) {
+  function humanMembers(table: PoolTable) {
+    return (table.members || []).filter((member) => !member.bot);
+  }
+
+  function openToHuman(table: PoolTable, userId?: unknown) {
+    if (lifecycle.capacitySnapshot([table], capacityOf).occupied >= capacityOf(table)) return false;
+    // mode=on: non-hundred seat pool keeps independent tables — at most one human.
+    // Hundred games never enter this pool. MTT roomType 101 is also excluded upstream.
+    if (!independentHumanRooms()) return true;
+    const humans = humanMembers(table);
+    if (humans.length === 0) return true;
+    const uid = Number(userId);
+    return (
+      Number.isFinite(uid) &&
+      uid > 0 &&
+      humans.every((member) => Number(member.uid) === uid)
+    );
+  }
+
+  function allocate(
+    agentId: unknown,
+    cfg: RoomConfig,
+    requestedIndex?: unknown,
+    now = Date.now(),
+    options: PoolAllocateOptions = {},
+  ) {
     const roomType = Number(cfg.room_type);
     const game = gameOf(roomType);
     const cfgId = Number(cfg.game_room_config_id);
@@ -246,14 +273,16 @@ return redis.call('INCRBY',KEYS[1],ARGV[1])`;
     const candidates = active(now).filter(
       (table: PoolTable) => lifecycle.capacityGroupKey(table) === key,
     );
-    const hasSeat = (table: PoolTable) =>
-      lifecycle.capacitySnapshot([table], capacityOf).occupied < capacityOf(table);
+    const usable = (table: PoolTable) => openToHuman(table, options.userId);
     let table =
-      candidates.find((item) => item.roomId === template.roomId && hasSeat(item)) ||
+      candidates.find((item) => item.roomId === template.roomId && usable(item)) ||
       candidates
-        .filter(hasSeat)
+        .filter(usable)
         .sort(
-          (a, b) => (a.members?.length || 0) - (b.members?.length || 0) || a.roomId - b.roomId,
+          (a, b) =>
+            humanMembers(a).length - humanMembers(b).length ||
+            (a.members?.length || 0) - (b.members?.length || 0) ||
+            a.roomId - b.roomId,
         )[0];
     if (!table) {
       const sequenceKey = JSON.stringify([Number(agentId) || 0, game?.id, cfgId]);
@@ -272,13 +301,15 @@ return redis.call('INCRBY',KEYS[1],ARGV[1])`;
   }
 
   function describe(table: PoolTable, now = Date.now()): PoolRoomSummary {
+    const members = table.members || [];
     return {
       roomId: table.roomId,
       roomType: table.roomType,
       gameRoomConfigId: Number(table.cfg?.game_room_config_id) || Math.floor(table.roomId / 10000),
       roomIndex: table.roomId % 10000,
       playMode: Number(table.playMode) || 0,
-      totalPeople: (table.members || []).length,
+      totalPeople: members.length,
+      humanPeople: members.filter((member) => !member.bot).length,
       maxPeople: capacityOf(table),
       gameId: table.gameId,
       createdAt: table.createdAt,
@@ -837,7 +868,7 @@ export function createRoomQuery({
       respond({
         code: 200,
         data: {
-          ...pool.allocate(agentId, cfg, body.roomIndex),
+          ...pool.allocate(agentId, cfg, body.roomIndex, Date.now(), { userId: uid }),
           gameServerId: node.id,
           gameServerDomain: runtime.config?.game_server_public_ws_url || node.public_ws_url,
           hundredDomain: publicGameServerDomain(auxiliary, true),

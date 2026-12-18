@@ -315,7 +315,11 @@ test("reveal and payout wait for both wager receipts, including the last delayed
     release.resolve();
   }
   await Promise.all([first, second, finishing]);
-  assert.deepEqual(f.calls.map((c) => c.method), ["bet", "bet", "prePay", "settlement"]);
+  // Pool control may ask getPoolControlDecision before PrePay on arcade/bairen reveals.
+  assert.deepEqual(
+    f.calls.map((c) => c.method).filter((method) => method !== "getPoolControlDecision"),
+    ["bet", "bet", "prePay", "settlement"],
+  );
   assert.equal(f.calls.at(-1).request.betDigest, "digest-2");
 });
 
@@ -344,7 +348,10 @@ test("definitively rejected first wager does not pause the table", async () => {
   f.common.finance = invoke;
   assert.equal(await f.bet(), true);
   await reveal(f);
-  assert.deepEqual(f.calls.map((c) => c.method), ["bet", "prePay"]);
+  assert.deepEqual(
+    f.calls.map((c) => c.method).filter((method) => method !== "getPoolControlDecision"),
+    ["bet", "prePay"],
+  );
 });
 
 test("a later rejection cannot erase an earlier committed wager in the same wallet action", async () => {
@@ -362,17 +369,23 @@ test("a later rejection cannot erase an earlier committed wager in the same wall
   await f.wallet.run(() => f.wallet.guardCashTable(f.table), f.runtime);
 });
 
-test("insufficient pool cannot publish a prepared final result or issue a payout", async () => {
+test("insufficient pool forces PLAYER_LOSE reveal; settlement still blocked without reservation", async () => {
   const f = await fixture(games.list.find((game) => game.id === "arcade-bcbm"));
   await f.bet();
   f.events.length = 0;
   const invoke = f.common.finance;
-  f.common.finance = (method, ...args) =>
-    method === ("prePay" as any)
-      ? Promise.resolve({ code: 8, success: false, reason: "INSUFFICIENT_POOL" } as any)
-      : invoke(method, ...args);
-  await assert.rejects(() => reveal(f), /INSUFFICIENT_POOL/);
-  assert.equal(f.events.includes("message:" + PUSH.SHOWDOWN_POKERS), false);
+  f.common.finance = async (method, request, ...rest) => {
+    if (method === ("prePay" as any)) {
+      f.calls.push({ method, request: structuredClone(request) });
+      f.events.push("rpc:" + method);
+      return { code: 8, success: false, reason: "INSUFFICIENT_POOL" } as any;
+    }
+    return invoke(method, request, ...rest);
+  };
+  // PrePay once: failure switches to lose and still publishes; no second PrePay.
+  await reveal(f);
+  assert.equal(f.events.includes("message:" + PUSH.SHOWDOWN_POKERS), true);
+  assert.equal(f.calls.filter((call) => call.method === "prePay").length, 1);
   assert.equal(
     f.calls.some((call) => call.method === "settlement"),
     false,

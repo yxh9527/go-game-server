@@ -212,6 +212,51 @@ export function prepareRound(rawTable: RoomState, hand: HundredZjhHand) {
   table.rules.betAreaOdds = { ...hand.areaOdds };
 }
 
+/** Keep already-shown red/black cards; reshuffle only the hidden ones. */
+export function resampleHand(
+  rawTable: RoomState,
+  natural: HundredZjhHand,
+  rng = Math.random,
+): HundredZjhHand {
+  const table = rawTable as unknown as HundredZjhTable;
+  const redKeep = natural.red.slice(0, table.rules.redCards);
+  const blackKeep = natural.black.slice(0, table.rules.blackCards);
+  const known = [...redKeep, ...blackKeep];
+  const pool = shuffle(
+    makeDeck().filter((card) => !known.includes(card)),
+    rng,
+  );
+  let cursor = 0;
+  const red = redKeep.slice();
+  while (red.length < 3) red.push(pool[cursor++]);
+  const black = blackKeep.slice();
+  while (black.length < 3) black.push(pool[cursor++]);
+  const redRank = evaluate3(red),
+    blackRank = evaluate3(black);
+  const winner = compareHands(redRank, blackRank) > 0 ? "hong" : "hei";
+  const winningType = (winner === "hong" ? redRank : blackRank).cardTypeId;
+  const dealt = [...red, ...black];
+  return {
+    red,
+    black,
+    fairDeal: {
+      cards: [...dealt, ...pool.slice(cursor)],
+      start: 0,
+      actions: ["hong_1", "hong_2", "hong_3", "hei_1", "hei_2", "hei_3"],
+    },
+    redRank,
+    blackRank,
+    winner,
+    winningType,
+    winningAreas: [winner === "hong" ? 1 : 2, winningType + 2],
+    dealt,
+    publicIndices: new Set<number>(),
+    createdAt: natural.createdAt,
+    betReserveFactor: natural.betReserveFactor,
+    areaOdds: natural.areaOdds,
+  };
+}
+
 export default {
   areaIds,
   createHand,
@@ -223,6 +268,7 @@ export default {
   outcome,
   betNet: fixedOddsNet,
   prepareRound,
+  resampleHand,
   emptyCards: () => ({ bankerCards: [-1, -1, -1], playerCards: [-1, -1, -1] }),
   visibleShowdown: (visible: HundredZjhVisible) => ({
     hong: visible.bankerCards,

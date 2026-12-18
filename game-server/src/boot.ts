@@ -17,6 +17,15 @@ import {
   logGameServerFault,
 } from "../../shared/game-server-routing";
 import type { ServiceLogSink } from "../../shared/logger";
+import {
+  createRobotPolicyStore,
+  robotPolicyBusDeps,
+  setRobotPolicyProvider,
+} from "./core/robot/policy";
+import {
+  createTurntableFanBoDanAdapter,
+  setFanBoDanAdapter,
+} from "./core/control/electronic";
 
 let logger: ServiceLogSink | undefined;
 let hasGameListener = false;
@@ -72,6 +81,11 @@ async function main() {
     gateway: rpc.gateway,
     env: env.isDev ? "dev" : "prod",
   };
+  const robotPolicy = createRobotPolicyStore(robotPolicyBusDeps(rpc.bus, log));
+  runtime.robotPolicy = robotPolicy;
+  setRobotPolicyProvider(() => robotPolicy.snapshot());
+  setFanBoDanAdapter(createTurntableFanBoDanAdapter());
+  await robotPolicy.start();
   const sessionRenewal = createSessionRenewal(runtime);
   runtime.sessionRenewal = sessionRenewal;
   function metrics() {

@@ -91,6 +91,7 @@ export interface HoldemHand {
   initialBet?: number;
   settled?: boolean;
   botActAt?: number;
+  controlTask?: Promise<void> | null;
 }
 export interface CriticalTable {
   criticalFlag?: boolean;

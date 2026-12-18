@@ -19,6 +19,13 @@ import * as robot from "./robot";
 import * as features from "../../core/room/features";
 import * as fair from "../../core/fair/fair-code";
 import { publicSeat, userInfoOf } from "../../core/room/member";
+import { walletOf } from "../../wallet/index";
+import { usesLottery } from "../../core/hundred/finance";
+import {
+  applySgayDecision,
+  hasLiveHuman,
+  selectSgayControl,
+} from "../../core/control/seat/sgay-control";
 const rules = (table: SgayTable) => table.hand?.rules || table.roomRules;
 const players = (table: SgayTable) => table.hand?.players || [];
 const owner = (table: SgayTable, uid: number | undefined) =>
@@ -300,7 +307,7 @@ type FundedPlayer = SgayPlayer & { bet: number };
 function allPlayersFunded(players: SgayPlayer[]): players is FundedPlayer[] {
   return players.every((player) => player.bet !== null);
 }
-export function settle(io: SgayIO, table: SgayTable, now = Date.now()): boolean {
+function finishSettle(io: SgayIO, table: SgayTable, now = Date.now()): boolean {
   const h = table.hand;
   if (!h || h.settled || h.stage !== "show" || !allPlayersFunded(h.players)) return false;
   for (const p of h.players) if (!p.shown) show(io, table, p.uid, {}, now);
@@ -359,9 +366,37 @@ export function settle(io: SgayIO, table: SgayTable, now = Date.now()): boolean 
   features.pushRanking({ table, io });
   return true;
 }
-export function tick(io: SgayIO, table: SgayTable, now: number): void {
+export function settle(
+  io: SgayIO,
+  table: SgayTable,
+  now = Date.now(),
+): boolean | Promise<void> {
+  const h = table.hand;
+  if (!h || h.settled || h.stage !== "show" || !allPlayersFunded(h.players)) return false;
+  if (h.controlTask) return h.controlTask;
+
+  const wallet = walletOf(io);
+  if (usesLottery(wallet, table as never) && hasLiveHuman(table)) {
+    const task = (async () => {
+      try {
+        const decision = await selectSgayControl(io, table);
+        if (decision) applySgayDecision(table, decision);
+      } catch (error) {
+        io.log?.error?.("Sgay pool control failed; using natural result", error);
+      } finally {
+        if (table.hand) table.hand.controlTask = null;
+      }
+      finishSettle(io, table, now);
+    })();
+    h.controlTask = task;
+    return task;
+  }
+  return finishSettle(io, table, now);
+}
+export function tick(io: SgayIO, table: SgayTable, now: number): void | Promise<void> {
   const h = table.hand;
   if (!h) return;
+  if (h.controlTask) return h.controlTask;
   if (h.stage === "deal") {
     if (now >= h.deadline) openBetting(io, table, now);
     return;
@@ -394,15 +429,24 @@ export function tick(io: SgayIO, table: SgayTable, now: number): void {
     }
     if (h.players.every((p) => p.bet !== null)) reveal(io, table, now);
   } else if (h.stage === "show") {
-    for (const p of h.players)
+    // Pool control can only upgrade unshown bots; defer their public show until
+    // finishSettle runs after GetPoolControlDecision.
+    const deferBotShow =
+      usesLottery(walletOf(io), table as never) && hasLiveHuman(table);
+    for (const p of h.players) {
+      if (p.shown) continue;
+      if (deferBotShow && p.bot) continue;
       if (
-        !p.shown &&
-        (now >= h.deadline ||
-          ((p.bot || p.member.pendingDeparture || p.member.tuoGuanState) && now >= p.showAt))
+        now >= h.deadline ||
+        ((p.bot || p.member.pendingDeparture || p.member.tuoGuanState) && now >= p.showAt)
       )
         show(io, table, p.uid, {}, now);
-    if (h.earliest !== undefined && now >= h.earliest && h.players.every((p) => p.shown))
-      settle(io, table, now);
+    }
+    if (h.earliest === undefined || now < h.earliest) return;
+    const ready = deferBotShow
+      ? h.players.every((p) => p.bot || p.shown) || now >= h.deadline
+      : h.players.every((p) => p.shown);
+    if (ready) return settle(io, table, now);
   }
 }
 export function historyPayload(

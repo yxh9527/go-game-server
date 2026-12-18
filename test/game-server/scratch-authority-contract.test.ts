@@ -29,31 +29,50 @@ function fixture(game: typeof config | typeof queen = config, ticketRules = game
         };
       if (operation === "allocate")
         return { code: 0, matchedSerials: [`${kind}-261110-0000001-01-7`] };
-      if (operation === "issue")
+      if (operation === "issue") {
+        const refs = input.refs || [];
+        const serials =
+          input.purchaseMode === "FULL_BOOK"
+            ? refs.flatMap((ref: string) =>
+                Array.from({ length: 20 }, (_, i) => {
+                  const prefix = `${ref}-${String(i + 1).padStart(2, "0")}`;
+                  return `${prefix}-${createHash("sha256").update(prefix).digest()[0] % 10}`;
+                }),
+              )
+            : refs;
         return {
           code: 0,
-          newTickets: [
-            {
-              serialFull: input.candidates[0].tickets[0].serialFull,
-              faceValue: input.faceValue,
-              gglKind: kind.toUpperCase(),
-            },
-          ],
+          newTickets: serials.map((serialFull: string) => ({
+            serialFull,
+            faceValue: input.faceValue,
+            gglKind: kind.toUpperCase(),
+          })),
         };
-      if (operation === "reveal")
+      }
+      if (operation === "reveal") {
+        assert.ok(Array.isArray(input.candidates) && input.candidates.length >= 2);
+        assert.ok(input.candidates.every((candidate) => candidate.tickets?.[0]?.serialFull === input.serialFull));
+        const lose =
+          input.candidates.find((candidate) => candidate.id === "lose" || candidate.mode === "PLAYER_LOSE") ||
+          input.candidates[0];
+        const mask = lose.tickets[0].huMask.slice();
+        const huCount = mask.filter((symbol: number) => symbol === game.winSymbol).length;
+        const multiplier = huCount ? game.winMultipliers[huCount - 1] : 0;
+        const faceValue = Number(input.faceValue) || 100;
         return {
           code: 0,
           serialFull: input.serialFull,
-          faceValue: 100,
-          huMask: Array(20).fill(2),
-          huCount: 0,
-          multiplier: 0,
-          winAmount: 0,
-          prizeTier: "NONE",
+          faceValue,
+          huMask: mask,
+          huCount,
+          multiplier,
+          winAmount: faceValue * multiplier,
+          prizeTier: huCount ? "NORMAL" : "NONE",
           gglKind: kind.toUpperCase(),
           purchaseRoomId: 61010026,
           claimedAt: Date.now(),
         };
+      }
       assert.fail("unexpected scratch operation");
     },
   };
@@ -81,7 +100,7 @@ function fixture(game: typeof config | typeof queen = config, ticketRules = game
   } satisfies ScratchRpcContext;
   return { common, ctx, calls, service: createRpcScratchTickets(common, { routes }) };
 }
-test("production ticket adapter only submits three pre-generated reel candidates and uses authority ownership", async () => {
+test("production ticket adapter purchases without pool candidates and reveals with reel candidates", async () => {
   const f = fixture();
   const result = await f.service.reveal(f.ctx, {
     revealMode: "RANDOM_BUY_REVEAL",
@@ -93,12 +112,16 @@ test("production ticket adapter only submits three pre-generated reel candidates
     f.calls.map((c) => c.operation),
     ["state", "allocate", "issue", "reveal"],
   );
-  const request = f.calls.find((c) => c.operation === "issue").input;
-  assert.equal(request.gameId, 91061);
-  assert.equal(request.candidates.length, 3);
-  for (const candidate of request.candidates) {
+  const issue = f.calls.find((c) => c.operation === "issue").input;
+  assert.equal(issue.gameId, 91061);
+  assert.equal(issue.candidates, undefined);
+  assert.equal(issue.faceValue, 100);
+  const reveal = f.calls.find((c) => c.operation === "reveal").input;
+  assert.equal(reveal.candidates.length, 3);
+  for (const candidate of reveal.candidates) {
     assert.equal(candidate.tickets[0].huMask.length, 20);
     assert.equal(candidate.tickets[0].reelVersion.length, 64);
+    assert.equal(candidate.tickets[0].serialFull, reveal.serialFull);
     assert.equal("strips" in candidate.tickets[0], false);
   }
   assert.equal(f.calls.at(-1).input.userId, 42);
@@ -124,19 +147,29 @@ test("issuance and reveal use this game's trusted schedule, never the caller's p
   assert.equal(issue.gameId, 91063);
   assert.equal(issue.kind, "ggl2");
   assert.equal("winMultipliers" in issue, false);
-  const ticket = issue.candidates.find((candidate) => candidate.id === "win").tickets[0];
-  assert.equal(ticket.huMask.filter((n) => n === 11).length, 1);
-  const version = createHash("sha256").update(JSON.stringify({
-    profile: rules.reelProfile, winMultipliers: rules.winMultipliers, winSymbol: rules.winSymbol,
-  })).digest("hex");
-  assert.equal(ticket.reelVersion, version);
+  assert.equal(issue.candidates, undefined);
   const invoke = f.common.scratch;
   let multiplier = 7;
+  let revealMask: number[] | undefined;
   f.common.scratch = async (operation, input) => {
     const result = await invoke(operation, input);
-    if (operation === "reveal") Object.assign(result, {
-      faceValue: 300, huMask: ticket.huMask, huCount: 1, multiplier, winAmount: 300 * multiplier, prizeTier: "BIG",
-    });
+    if (operation === "reveal") {
+      const win = input.candidates.find((candidate) => candidate.id === "win");
+      revealMask = win.tickets[0].huMask.slice();
+      assert.equal(revealMask.filter((n) => n === 11).length, 1);
+      const version = createHash("sha256").update(JSON.stringify({
+        profile: rules.reelProfile, winMultipliers: rules.winMultipliers, winSymbol: rules.winSymbol,
+      })).digest("hex");
+      assert.equal(win.tickets[0].reelVersion, version);
+      Object.assign(result, {
+        faceValue: 300, huMask: revealMask, huCount: 1, multiplier, winAmount: 300 * multiplier, prizeTier: "BIG",
+      });
+    }
+    if (operation === "state") {
+      Object.assign(result, {
+        pendingTickets: [{ serialFull: serial, faceValue: 300, gglKind: "GGL2" }],
+      });
+    }
     return result;
   };
   const reveal = { revealMode: "SPECIFIED", serialFull: serial, multiplier: 10000 };
@@ -193,6 +226,8 @@ test("private state cannot leak future masks and claimed rewards must match the 
   );
   f.common.scratch = async (...args) => {
     const result = await invoke(...args);
+    if (args[0] === "state")
+      result.pendingTickets = [{ serialFull: "owned", faceValue: 100, gglKind: "GGL1" }];
     if (args[0] === "reveal") result.winAmount = 10000;
     return result;
   };
@@ -365,7 +400,7 @@ test("queued purchase captures the original face, mode and selected serial array
   assert.equal(issued.faceValue, 100);
   assert.equal(issued.purchaseMode, "RANDOM_SINGLE");
   assert.deepEqual(issued.refs, ["original-serial"]);
-  assert.equal(issued.candidates[0].tickets[0].serialFull, "original-serial");
+  assert.equal(issued.candidates, undefined);
   assert.equal(f.common[Symbol.for("gogame.scratch.rpc.tasks.v1")].pendingTotal, 0);
 });
 
@@ -387,13 +422,14 @@ test("search and reveal snapshots cannot be redirected by changing the caller re
   await lookup;
   assert.equal(searches[0].bookTail, "789");
   assert.equal(searches[0].searchType, "BOOK_TAIL");
-  const body = { revealMode: "SPECIFIED", serialFull: "original-owned" };
+  const body = { revealMode: "SPECIFIED", serialFull: "original-owned", faceValue: 100 };
   const reveal = f.service.reveal(f.ctx, body);
   body.serialFull = "foreign-owned";
   body.revealMode = "RANDOM_BUY_REVEAL";
   assert.equal((await reveal).serialFull, "original-owned");
   assert.equal(f.calls.filter((call) => call.operation === "issue").length, 0);
   assert.equal(f.calls.at(-1).input.serialFull, "original-owned");
+  assert.equal(f.calls.at(-1).input.candidates.length, 3);
 });
 
 test("queued account or room changes reject before reaching authority and release the original account counter", async () => {
@@ -457,14 +493,16 @@ test("purchase and immediate reveal keep one reel and payout config across RPC w
     faceValue: 100,
   });
   assert.equal(result.code, 0);
-  const request = f.calls.find((call) => call.operation === "issue").input;
+  const issue = f.calls.find((call) => call.operation === "issue").input;
+  assert.equal(issue.candidates, undefined);
+  const reveal = f.calls.find((call) => call.operation === "reveal").input;
   assert.ok(
-    request.candidates.every((candidate) =>
+    reveal.candidates.every((candidate) =>
       candidate.tickets.every((ticket) => ticket.reelVersion === version),
     ),
   );
   assert.ok(
-    request.candidates
+    reveal.candidates
       .find((candidate) => candidate.mode === "PLAYER_WIN")
       .tickets[0].huMask.some((symbol) => symbol === 1),
   );

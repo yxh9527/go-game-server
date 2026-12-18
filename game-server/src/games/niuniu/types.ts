@@ -65,6 +65,7 @@ export interface NiuniuHand {
   earliest: number;
   botActAt: number;
   settled?: boolean;
+  controlTask?: Promise<void> | null;
 }
 /** Engine-owned state, independent of the legacy RoomState extension index. */
 export interface NiuniuTable {
@@ -94,10 +95,13 @@ export interface NiuniuSession {
 }
 export interface NiuniuIO {
   env?: string;
+  wallet?: unknown;
+  log?: { warn?(...args: unknown[]): void; error?(...args: unknown[]): void };
   broadcast(messageId: number, payload?: unknown): void;
   send?(socket: unknown, messageId: number, payload?: unknown): void;
   sendUser?(userId: number, messageId: number, payload?: unknown): void;
   forEachPlayer?(visit: (session: NiuniuSession) => void): void;
+  sessionFor?(userId: number): { userId?: number; currency?: string; bot?: boolean };
 }
 export type NiuniuGameContext = Omit<GameContext, "table"> & { table: NiuniuTable };
 export type NiuniuTableContext = Omit<TableContext, "table"> & { table: NiuniuTable };

@@ -114,6 +114,60 @@ export const showdownTypes = (hand: HundredHoldemHand) => ({
   player: hand.playerRank.cardTypeId,
   board: hand.boardRank.cardTypeId,
 });
+/** Keep publicly visible private/board cards; reshuffle the rest. */
+export function resampleHand(
+  rawTable: RoomState,
+  natural: HundredHoldemHand,
+  rng = Math.random,
+): HundredHoldemHand {
+  const table = rawTable as unknown as HundredHoldemTable;
+  const rules = table.rules;
+  const keepBanker = rules.privateCards ? natural.banker.slice() : null;
+  const keepPlayer = rules.privateCards ? natural.player.slice() : null;
+  const keepBoard = natural.board.slice(0, rules.boardCards);
+  const known = [...(keepBanker || []), ...(keepPlayer || []), ...keepBoard];
+  const pool = shuffle(
+    makeDeck().filter((card) => !known.includes(card)),
+    rng,
+  );
+  let cursor = 0;
+  const banker = keepBanker || [pool[cursor++], pool[cursor++]];
+  const player = keepPlayer || [pool[cursor++], pool[cursor++]];
+  const board = keepBoard.slice();
+  while (board.length < 5) board.push(pool[cursor++]);
+  const bankerRank = evaluate7([...banker, ...board])!;
+  const playerRank = evaluate7([...player, ...board])!;
+  const compare = compareRank(playerRank, bankerRank);
+  const boardRank = evaluate7(board)!;
+  const boardPlays = compare === 0 && compareRank(boardRank, bankerRank) === 0;
+  const winner = boardPlays ? "board" : compare > 0 ? "player" : compare < 0 ? "banker" : "tie";
+  const winningAreas = winner === "player" ? [1] : winner === "banker" ? [2] : [1, 2];
+  const winningRank = winner === "banker" ? bankerRank : playerRank;
+  const type = rankCode(winningRank);
+  if (type === 0) winningAreas.push(3);
+  else if (type === 1) winningAreas.push(4);
+  else if (type === 2) winningAreas.push(5);
+  else if (type === 3) winningAreas.push(6);
+  else winningAreas.push(7);
+  const dealt = [...banker, ...player, ...board];
+  return {
+    deck: [...dealt, ...pool.slice(cursor)],
+    banker,
+    player,
+    board,
+    bankerRank,
+    playerRank,
+    boardRank,
+    winner,
+    winningAreas,
+    dealt,
+    publicIndices: new Set<number>(),
+    createdAt: natural.createdAt,
+    betReserveFactor: natural.betReserveFactor,
+    areaOdds: natural.areaOdds,
+  };
+}
+
 export default {
   areaIds,
   createHand,
@@ -135,6 +189,7 @@ export default {
   updateRoads,
   outcome,
   betNet: fixedOddsNet,
+  resampleHand,
   emptyCards: () => ({
     bankerCards: [-1, -1],
     playerCards: [-1, -1],

@@ -7,6 +7,10 @@ import { ZjhGame } from "../../../game-server/src/games/zjh/ZjhGame";
 import * as roomPoolModule from "../../../game-server/src/core/room/pool";
 import { createRoomPool } from "../../../game-server/src/core/room/pool";
 import { ROOM_LIFETIME_MS, capacitySnapshot, expansionCount, initializeLifetime, isExpired } from "../../../game-server/src/core/room/lifecycle";
+import {
+  setRobotPolicyProvider,
+  parseRobotPolicy,
+} from "../../../game-server/src/core/robot/policy";
 
 function fixture() {
   const registry = createRegistry();
@@ -119,6 +123,56 @@ test("allocation groups by the game's effective default play mode", () => {
   assert.equal(first.playMode, 3);
   assert.equal(pool.allocate(1, cfg, 0).roomId, first.roomId);
   assert.equal(registry.tables.size, 1);
+});
+
+test("mode=on allocates independent seat rooms and never packs a second human", () => {
+  const { pool, cfg, registry } = fixture();
+  setRobotPolicyProvider(() => parseRobotPolicy({ mode: "on" }));
+  try {
+    const first = pool.allocate(1, cfg, 0, 1000, { userId: 101 });
+    assert.equal(first.humanPeople, 0);
+    const table = registry.getTable(first.roomId, 1, first.gameId);
+    assert.ok(table);
+    table.members = [
+      { uid: 101, pos: 0, point: 100, bot: false },
+      { uid: 900001, pos: 1, point: 100, bot: true },
+      { uid: 900002, pos: 2, point: 100, bot: true },
+    ];
+    assert.equal(
+      pool.allocate(1, cfg, 0, 1500, { userId: 101 }).roomId,
+      first.roomId,
+      "same human may reclaim their table",
+    );
+    const second = pool.allocate(1, cfg, 0, 2000, { userId: 202 });
+    assert.notEqual(second.roomId, first.roomId, "second human gets an independent table");
+    assert.equal(second.humanPeople, 0);
+    const secondTable = registry.getTable(second.roomId, 1, second.gameId);
+    secondTable.members = [{ uid: 202, pos: 0, point: 100, bot: false }];
+    const botOnly = pool.create(first.roomId + 50, 19, 1, cfg, true, 2500);
+    botOnly.members = Array.from({ length: 3 }, (_, pos) => ({
+      uid: 900010 + pos,
+      pos,
+      point: 100,
+      bot: true,
+    }));
+    const third = pool.allocate(1, cfg, 0, 3000, { userId: 303 });
+    assert.equal(third.roomId, botOnly.roomId, "human may join a bot-only table");
+  } finally {
+    setRobotPolicyProvider(null);
+  }
+});
+
+test("mode=off still packs humans onto the same seat table when seats remain", () => {
+  const { pool, cfg, fill, registry } = fixture();
+  setRobotPolicyProvider(() => parseRobotPolicy({ mode: "off" }));
+  try {
+    const first = pool.allocate(1, cfg, 0, 1000, { userId: 101 });
+    const table = registry.getTable(first.roomId, 1, "holdem");
+    fill(table, 3);
+    assert.equal(pool.allocate(1, cfg, 0, 2000, { userId: 202 }).roomId, first.roomId);
+  } finally {
+    setRobotPolicyProvider(null);
+  }
 });
 
 test("fixed server slots allocate disjoint room indexes and skip reserved identities after restart", async () => {

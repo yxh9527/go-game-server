@@ -27,6 +27,13 @@ import * as features from "../../core/room/features";
 import * as fair from "../../core/fair/fair-code";
 import * as lifecycle from "../../core/room/lifecycle";
 import { awardPots } from "../holdem/pots";
+import { usesLottery } from "../../core/hundred/finance";
+import { walletOf } from "../../wallet/index";
+import {
+  applyZjhDecision,
+  hasLiveHuman,
+  selectZjhControl,
+} from "../../core/control/seat/zjh-control";
 export const { botChoose } = robot;
 const hidden = () => [-1, -1, -1];
 
@@ -283,7 +290,7 @@ function pushPre(io: ZjhIO, table: ZjhTable, p: ZjhPlayer): void {
   if (options) sendUser(io, p.uid, MSG.PRE_OPERATION, options);
 }
 
-function prompt(io: ZjhIO, table: ZjhTable, resetClock = true): void {
+function prompt(io: ZjhIO, table: ZjhTable, resetClock = true): void | Promise<void> {
   const actor = actorOf(table);
   if (!actor || live(table).length < 2) return settle(io, table);
   if (actor.point <= 0) return nextActor(io, table, actor);
@@ -373,8 +380,13 @@ export function onZjhAction(
   table: ZjhTable,
   session: ZjhSession,
   body: ZjhActionRequest,
-): boolean | void {
-  if (table.closing || table.hand?.settled || !beforeWagerDeadline(table.hand?.deadline))
+): boolean | void | Promise<void> {
+  if (
+    table.closing ||
+    table.hand?.settled ||
+    table.hand?.controlTask ||
+    !beforeWagerDeadline(table.hand?.deadline)
+  )
     return false;
   const uid = Number(session.userId);
   if (body.uid != null && Number(body.uid) !== uid) return;
@@ -388,8 +400,8 @@ function applyAction(
   op: number,
   data?: unknown,
   targetUid?: unknown,
-): boolean {
-  if (table.phase !== "playing" || !table.hand) return false;
+): boolean | void | Promise<void> {
+  if (table.phase !== "playing" || !table.hand || table.hand.controlTask) return false;
   if (table.hand.comparisonPause) return false;
   const p = live(table).find((m) => m.uid === uid);
   if (!p || p.point <= 0) return false;
@@ -414,8 +426,8 @@ function applyAction(
       holeCardList: p.hole.slice(),
       cardTypeInfo: evaluate3(p.hole),
     });
-    prompt(io, table, false);
-    return true;
+    const looked = prompt(io, table, false);
+    return looked ?? true;
   }
   if (uid !== table.hand.actorUid) return false;
   const option = actionOptions(table, p).find((o) => o.operation === op && o.data.isEnable);
@@ -470,11 +482,11 @@ function applyAction(
     if (!pay(io, table, p, op, option.data.score)) return false;
     if (op === OP.RAISE) table.hand.currentBet *= 2;
   }
-  nextActor(io, table, p);
-  return true;
+  const advanced = nextActor(io, table, p);
+  return advanced ?? true;
 }
 
-function nextActor(io: ZjhIO, table: ZjhTable, from: ZjhPlayer): void {
+function nextActor(io: ZjhIO, table: ZjhTable, from: ZjhPlayer): void | Promise<void> {
   if (live(table).length < 2) return settle(io, table);
   const active = live(table).filter((p) => p.point > 0);
   if (!active.length) return settle(io, table);
@@ -490,29 +502,27 @@ function nextActor(io: ZjhIO, table: ZjhTable, from: ZjhPlayer): void {
   const order = active.slice().sort((a, b) => a.pos - b.pos);
   const next = order.find((p) => p.pos > from.pos) || order[0];
   hand.actorUid = next.uid;
-  prompt(io, table);
+  return prompt(io, table);
 }
 
-export function tickPlaying(io: ZjhIO, table: ZjhTable, now = Date.now()): void {
+export function tickPlaying(io: ZjhIO, table: ZjhTable, now = Date.now()): void | Promise<void> {
   if (table.phase !== "playing" || !table.hand) return;
+  if (table.hand.controlTask) return table.hand.controlTask;
   const pause = table.hand.comparisonPause;
   if (pause) {
     if (now < pause.until) return;
     const from = participants(table).find((p) => p.uid === pause.fromUid)!;
     delete table.hand.comparisonPause;
-    nextActor(io, table, from);
-    return;
+    return nextActor(io, table, from);
   }
   const p = actorOf(table);
   if (!p) return settle(io, table);
   if (p.preFold) {
-    applyAction(io, table, p.uid, OP.FOLD);
-    return;
+    return applyAction(io, table, p.uid, OP.FOLD);
   }
   if (p.followAlways) {
     const op = p.point >= callAmount(table, p) ? OP.CALL : OP.ALL_IN;
-    applyAction(io, table, p.uid, op);
-    return;
+    return applyAction(io, table, p.uid, op);
   }
   if (
     robot.tickBot(table, p, now, (uid, op, data, target) =>
@@ -521,10 +531,10 @@ export function tickPlaying(io: ZjhIO, table: ZjhTable, now = Date.now()): void 
   )
     return;
   if (table.hand.deadline !== undefined && now >= table.hand.deadline)
-    applyAction(io, table, p.uid, OP.FOLD);
+    return applyAction(io, table, p.uid, OP.FOLD);
 }
 
-function settle(io: ZjhIO, table: ZjhTable): void {
+function finishSettle(io: ZjhIO, table: ZjhTable): void {
   const hand = table.hand;
   if (!hand || hand.settled) return;
   hand.settled = true;
@@ -598,15 +608,39 @@ function settle(io: ZjhIO, table: ZjhTable): void {
   table.startAt = Date.now() + gameConfig.nextHandDelayMs;
 }
 
-export function foldIfPlaying(io: ZjhIO, table: ZjhTable, uid: number): void {
+export function settle(io: ZjhIO, table: ZjhTable): void | Promise<void> {
+  const hand = table.hand;
+  if (!hand || hand.settled) return;
+  if (hand.controlTask) return hand.controlTask;
+
+  const wallet = walletOf(io);
+  if (usesLottery(wallet, table as never) && hasLiveHuman(table)) {
+    const task = (async () => {
+      try {
+        const decision = await selectZjhControl(io, table);
+        if (decision) applyZjhDecision(table, decision);
+      } catch (error) {
+        io.log?.error?.("ZJH pool control failed; using natural result", error);
+      } finally {
+        if (table.hand) table.hand.controlTask = null;
+      }
+      finishSettle(io, table);
+    })();
+    hand.controlTask = task;
+    return task;
+  }
+  finishSettle(io, table);
+}
+
+export function foldIfPlaying(io: ZjhIO, table: ZjhTable, uid: number): void | Promise<void> {
   const p = live(table).find((m) => m.uid === uid);
-  if (!p || !table.hand) return;
+  if (!p || !table.hand || table.hand.controlTask) return;
   // Leaving cannot undo the winner of a completed comparison and erase its pot.
   if (table.hand.comparisonPause && live(table).length === 1) return;
   discard(io, table, p, OP.FOLD);
   if (table.hand.comparisonPause) return;
-  if (live(table).length < 2) settle(io, table);
-  else if (table.hand.actorUid === uid) nextActor(io, table, p);
+  if (live(table).length < 2) return settle(io, table);
+  if (table.hand.actorUid === uid) return nextActor(io, table, p);
 }
 
 export function onHandCardReq(

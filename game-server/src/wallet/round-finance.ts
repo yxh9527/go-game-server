@@ -11,6 +11,8 @@ import type {
   FinanceRequest,
   FinanceResponse,
   FinanceRpc,
+  PoolControlDecisionRequest,
+  PoolControlDecisionResponse,
   RoundState,
   RoundCommand,
   RoundSettlement,
@@ -24,6 +26,28 @@ import { bindRoundGameRoute } from "../../../shared/rpc/game-routes";
 import { scoreToMoney, moneyToScore } from "./money-format";
 import { authorizedSeatFundingMode } from "../core/seat/funding-policy";
 export { scoreToMoney, moneyToScore };
+
+/** Room types that forward SEAT_NET liability via LIABILITY_CAP at hand start. */
+export const SEAT_LIABILITY_CAP_ROOM_TYPES = new Set([24, 27]);
+
+/** Conservative max system net payout: sum of non-bot opening chips. */
+export function estimateSeatLiabilityScore(
+  players: readonly { bot?: boolean; openingPoint?: number; point?: number; member?: { bot?: boolean; point?: number } }[],
+): number {
+  let total = 0;
+  for (const player of players) {
+    const member = player.member || player;
+    if (member.bot || player.bot) continue;
+    const opening = Number(
+      Number.isSafeInteger(player.openingPoint) ? player.openingPoint : member.point,
+    );
+    if (!Number.isSafeInteger(opening) || opening < 0)
+      throw fail("Invalid seat opening liability", "FINANCE_AMOUNT_INVALID");
+    total += opening;
+    if (!Number.isSafeInteger(total)) throw fail("Seat liability overflow", "FINANCE_AMOUNT_INVALID");
+  }
+  return total;
+}
 
 const stateKey = Symbol.for("gogame.lottery.round-finance.v1");
 const fail = (message: string, code = "FINANCE_REJECTED") =>
@@ -252,6 +276,7 @@ export function createRoundFinance(
     s: RoundState,
     items: readonly FinanceItem[],
     outcomeHash: string,
+    reservationMode = "",
   ): Promise<void> {
     // A display report is captured only when the actual hand settles. It may
     // be attached after card revelation; the original game result and all
@@ -273,7 +298,7 @@ export function createRoundFinance(
       const { completedDisplayReport, ...record } = source as Record<string, unknown>;
       return { ...item, record: canonical(record) };
     });
-    const signature = hash({ items: reservedItems, outcomeHash });
+    const signature = hash({ items: reservedItems, outcomeHash, reservationMode });
     if (s.reservation) {
       if (s.reservation.signature !== signature) throw fail("Reserved game outcome changed");
       if (s.reservation.expiresAt <= Math.floor(clock() / 1000))
@@ -287,6 +312,7 @@ export function createRoundFinance(
       betDigest: s.digest,
       outcomeHash,
       timeoutSeconds: 60,
+      ...(reservationMode ? { reservationMode } : {}),
       items: items.map(({ userId, currencyType, payout, netScore }) => ({
         userId,
         currencyType,
@@ -309,6 +335,7 @@ export function createRoundFinance(
       expiresAt: Number(reserved.expiresAt),
       outcomeHash,
       signature,
+      ...(reservationMode ? { mode: reservationMode } : {}),
     };
     s.phase = "RESERVED";
   }
@@ -327,6 +354,23 @@ export function createRoundFinance(
         items = settlementItems(s, results, outcome),
         outcomeHash = hash(outcome);
       return enqueue(s, () => reserveNow(s, items, outcomeHash));
+    },
+    reserveLiabilityCap(
+      table: FinanceTable,
+      round: object,
+      results: readonly FinanceSettlementInput[],
+      outcome: unknown,
+    ): Promise<{ reservationId: string }> {
+      const s = state(table, round);
+      if (!SEAT_LIABILITY_CAP_ROOM_TYPES.has(Number(s.route.roomType)))
+        throw fail("Liability cap reservation is not available for this game");
+      const items = settlementItems(s, results, outcome),
+        outcomeHash = hash(outcome);
+      return enqueue(s, async () => {
+        await reserveNow(s, items, outcomeHash, "LIABILITY_CAP");
+        if (!s.reservation?.id) throw fail("Liability cap reservation missing", "FINANCE_RESPONSE_INVALID");
+        return { reservationId: s.reservation.id };
+      });
     },
     settleNet(
       table: FinanceTable,
@@ -371,12 +415,14 @@ export function createRoundFinance(
           s.phase = "SETTLED";
           return { ok: true, balances: new Map<number, number>() };
         }
+        const reservationId =
+          s.reservation?.mode === "LIABILITY_CAP" ? s.reservation.id || "" : "";
         const response = check(
           await invoke(s, "settlement", {
             ...routeOf(s),
             settlementId: settlement.id,
             betDigest: s.digest,
-            reservationId: "",
+            reservationId,
             mode: "SEAT_NET",
             outcomeHash,
             items,
@@ -631,6 +677,11 @@ export function createRoundFinance(
           throw fail("Renewal response mismatch", "FINANCE_RESPONSE_INVALID");
         s.reservation.expiresAt = Number(response.expiresAt);
       });
+    },
+    getPoolControlDecision(
+      request: PoolControlDecisionRequest,
+    ): Promise<PoolControlDecisionResponse | null | undefined> {
+      return common.finance("getPoolControlDecision", request, request.agent);
     },
   });
 }

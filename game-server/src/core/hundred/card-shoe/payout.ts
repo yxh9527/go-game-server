@@ -22,12 +22,10 @@ function financialOutcome(table: CardPayoutTable, result: CardPayoutResult) {
     cards: result.showdownPokers || { other: result.player, banker: result.banker },
   };
 }
-export function reserveCardBets<
+function buildCardReserveInputs<
   TResult extends CardPayoutResult,
   TTable extends CardPayoutTable<TResult>,
 >(io: CardPayoutIO, table: TTable, adapter: CardPayoutAdapter<TTable, TResult>) {
-  const wallet = walletOf(io);
-  if (!usesLottery(wallet, table)) return;
   const result = table.lastResult!,
     results: FinanceSettlementInput[] = [];
   for (const [uid, bets] of table.playerBets) {
@@ -51,12 +49,40 @@ export function reserveCardBets<
     if (!settlements.has(uid)) settlements.set(uid, adapter.calculate(table, result, bets));
   result.settlements = settlements;
   results.push(...bankers.financeResults(io, table, result, adapter.bankerAreas));
+  return { result, results };
+}
+
+export function reserveCardBets<
+  TResult extends CardPayoutResult,
+  TTable extends CardPayoutTable<TResult>,
+>(io: CardPayoutIO, table: TTable, adapter: CardPayoutAdapter<TTable, TResult>) {
+  const wallet = walletOf(io);
+  if (!usesLottery(wallet, table)) return;
+  const { result, results } = buildCardReserveInputs(io, table, adapter);
   wallet.reserveLottery!(
     table as unknown as AuthorityTable,
     financeRound(table),
     results,
     financialOutcome(table, result),
   );
+}
+
+/** Await PrePay before SHOWDOWN; used by hundred control force-lose path. */
+export async function reserveCardBetsAsync<
+  TResult extends CardPayoutResult,
+  TTable extends CardPayoutTable<TResult>,
+>(io: CardPayoutIO, table: TTable, adapter: CardPayoutAdapter<TTable, TResult>): Promise<void> {
+  const wallet = walletOf(io);
+  if (!usesLottery(wallet, table)) return;
+  const { result, results } = buildCardReserveInputs(io, table, adapter);
+  const round = financeRound(table);
+  const outcome = financialOutcome(table, result);
+  const authorityTable = table as unknown as AuthorityTable;
+  if (wallet.awaitReserveLottery) {
+    await wallet.awaitReserveLottery(authorityTable, round, results, outcome);
+    return;
+  }
+  await Promise.resolve(wallet.reserveLottery!(authorityTable, round, results, outcome));
 }
 
 export function settleCardBets<

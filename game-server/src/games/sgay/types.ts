@@ -71,6 +71,7 @@ export interface SgayHand {
   viewers: Set<number>;
   earliest?: number;
   settled?: boolean;
+  controlTask?: Promise<void> | null;
 }
 /** Concrete engine state: no index signature or Partial<GameTable> fallback. */
 export interface SgayTable {
@@ -99,9 +100,12 @@ export interface SgaySession {
 }
 export interface SgayIO {
   env?: string;
+  wallet?: unknown;
+  log?: { warn?(...args: unknown[]): void; error?(...args: unknown[]): void };
   broadcast(messageId: number, payload?: unknown): void;
   send?(socket: unknown, messageId: number, payload?: unknown): void;
   forEachPlayer?(visit: (session: SgaySession) => void): void;
+  sessionFor?(userId: number): { userId?: number; currency?: string; bot?: boolean };
 }
 export interface SgayShowRequest {
   isShow?: unknown;

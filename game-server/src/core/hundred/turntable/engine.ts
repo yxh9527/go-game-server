@@ -1,7 +1,7 @@
 import type { RoomState } from "../../../../../shared/types";
 import type { TurntableTable, TurntableHand } from "./types";
-import type { BairenAdapter } from "../bairen/types";
-import { AREA_IDS, nativeWays } from "./rules";
+import type { BairenAdapter, BairenEngineHand, BairenEngineTable } from "../bairen/types";
+import { AREA_IDS, nativeWays, winningAreas as defaultWinningAreas } from "./rules";
 
 const phases = Object.freeze({
   IDLE: -1,
@@ -12,10 +12,13 @@ const phases = Object.freeze({
   STATS: 10,
   ENDED: 0,
 });
+
+type WinningAreasFn = (outerValue: number, innerValue: number) => number[];
+
 export function drawWheelHand(
   rawTable: RoomState,
   rng: () => number,
-  winningAreas: (outerValue: number, innerValue: number) => number[],
+  winningAreas: WinningAreasFn,
 ): TurntableHand {
   const table = rawTable as unknown as TurntableTable;
   const outer = table.defaultOuter || table.rules.defaultOuter;
@@ -33,6 +36,47 @@ export function drawWheelHand(
     winningAreas: winningAreas(outerValue, innerValue),
     tieAreas: [],
     areaOdds: { ...table.rules.betAreaOdds },
+  };
+}
+
+/**
+ * Resample outer/inner for pool control. Keeps frozen areaOdds and betReserveFactor.
+ * Prefers a different (outerIndex, innerIndex) than natural when the track allows it.
+ */
+export function resampleWheelHand(
+  rawTable: RoomState | BairenEngineTable,
+  natural: TurntableHand | BairenEngineHand,
+  rng: () => number,
+  winningAreasFn: WinningAreasFn = defaultWinningAreas,
+): TurntableHand {
+  const table = rawTable as unknown as TurntableTable;
+  const prior = natural as TurntableHand;
+  const outer = table.defaultOuter || table.rules.defaultOuter;
+  const inner = table.defaultInner || table.rules.defaultInner;
+  const total = outer.length * inner.length;
+  let outerIndex = Math.floor(rng() * outer.length);
+  let innerIndex = Math.floor(rng() * inner.length);
+  if (
+    total > 1 &&
+    outerIndex === prior.outerIndex &&
+    innerIndex === prior.innerIndex
+  ) {
+    const flat = (outerIndex * inner.length + innerIndex + 1) % total;
+    outerIndex = Math.floor(flat / inner.length);
+    innerIndex = flat % inner.length;
+  }
+  const outerValue = outer[outerIndex]!,
+    innerValue = inner[innerIndex]!;
+  return {
+    outerIndex,
+    innerIndex,
+    outerValue,
+    innerValue,
+    nextInner: prior.nextInner?.slice() || inner.slice(),
+    winningAreas: winningAreasFn(outerValue, innerValue),
+    tieAreas: [],
+    areaOdds: { ...(prior.areaOdds || table.rules.betAreaOdds) },
+    betReserveFactor: prior.betReserveFactor,
   };
 }
 export const outcome = (hand: Pick<TurntableHand, "winningAreas">) => ({
@@ -78,6 +122,7 @@ export const wheelProtocol = {
   roadSnapshot: (table: RoomState) => nativeWays((table as unknown as TurntableTable).ways),
   personalResult: true,
   startBetting: true,
+  resampleHand: (table, natural, rng) => resampleWheelHand(table, natural, rng),
   statistics: (rawTable: RoomState) => {
     const table = rawTable as unknown as TurntableTable;
     return {

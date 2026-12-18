@@ -14,6 +14,11 @@ import { createRpcWallet } from "../../game-server/src/wallet/rpcWallet";
 import { attachGameProxy } from "./game-proxy";
 import { isGameStaticHost, isHallApiPath, proxyToClientWeb } from "./static-proxy";
 import { createMatchStore, createRoomStore } from "./store";
+import {
+  createRobotPolicyStore,
+  robotPolicyBusDeps,
+  setRobotPolicyProvider,
+} from "../../game-server/src/core/robot/policy";
 
 const { log, close: closeLog } = createServiceLogger("hall");
 const REDIS_CHANNEL_MATCH = "match";
@@ -61,6 +66,10 @@ async function main() {
     gateway: rpc.gateway,
     env: env.isDev ? "dev" : "prod",
   };
+  const robotPolicy = createRobotPolicyStore(robotPolicyBusDeps(rpc.bus, log));
+  runtime.robotPolicy = robotPolicy;
+  setRobotPolicyProvider(() => robotPolicy.snapshot());
+  await robotPolicy.start();
 
   await loadSnapshot(runtime);
   rpc.bus.subscribe(REDIS_CHANNEL_MATCH, (message) => {

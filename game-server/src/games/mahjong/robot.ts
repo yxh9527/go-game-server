@@ -231,6 +231,11 @@ export function chooseAction(
   input: MahjongRobotInput,
   rng: () => number = Math.random,
 ): MahjongOption {
+  // Late-win lose path: close the hand as soon as a bot can hu.
+  if (input.forceRobotWinSoon) {
+    const forced = input.options.find((o) => o.type === 8 || o.type === 11);
+    if (forced) return { ...forced };
+  }
   if (input.context)
     return informedAction(input as MahjongRobotInput & { context: MahjongRobotContext }, rng);
   const { cards, options, queType = 0, ting = false, drawn, family, publicCards = [] } = input;

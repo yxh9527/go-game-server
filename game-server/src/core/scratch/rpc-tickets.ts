@@ -5,7 +5,6 @@ import type {
   ScratchRpcSnapshot,
   ScratchRpcScope,
   ScratchRpcInput,
-  ScratchRpcCandidate,
   ScratchRpcOperation,
   ScratchRpcRawTicket,
   ScratchRpcResponse,
@@ -21,6 +20,7 @@ import type {
 import { randomUUID } from "node:crypto";
 import { ERROR } from "./rules";
 import { list as persistedHistory } from "./history";
+import { prepareScratchRevealCandidates } from "./control-plan";
 
 const ownerKey = Symbol.for("gogame.scratch.rpc.tasks.v1");
 const MAX_ACCOUNT_TASKS = 8,
@@ -262,26 +262,13 @@ export function createRpcScratchTickets(
     }
     if (!serials?.length || serials.length > 100)
       throw fail("No eligible scratch tickets", ERROR.INVALID);
-    const candidates = new Map<ScratchRpcCandidate["id"], ScratchRpcCandidate>();
-    const drawTicket = ticketRules.prepareCandidates(config, body.faceValue!);
-    for (const serialFull of serials) {
-      const roundId = "ggl-" + randomUUID();
-      for (const { id, mode, huMask, reelVersion } of drawTicket()) {
-        let group = candidates.get(id);
-        if (!group) {
-          group = { id, mode, tickets: [] };
-          candidates.set(id, group);
-        }
-        group.tickets.push({ roundId, serialFull, huMask, reelVersion });
-      }
-    }
+    // Purchase only transfers ownership; outcome is decided per ticket at reveal.
     const result = await call("issue", {
       ...input,
       requestId: "scratch-" + randomUUID(),
       faceValue: body.faceValue,
       refs,
       purchaseMode: direct ? "RANDOM_SINGLE" : body.purchaseMode,
-      candidates: [...candidates.values()],
     });
     if (
       result.code !== 0 ||
@@ -347,7 +334,30 @@ export function createRpcScratchTickets(
             throw fail("Invalid scratch reveal mode", ERROR.INVALID);
           if (typeof serial !== "string" || !serial || serial.length > 80)
             throw fail("Invalid owned ticket serial", ERROR.INVALID);
-          const result = await call("reveal", { ...input, serialFull: serial });
+          let faceValue = body.faceValue;
+          if (!Number.isSafeInteger(faceValue) || (faceValue as number) <= 0) {
+            const state = await call("state", input);
+            validateState(state, config);
+            const owned = (state.pendingTickets as ScratchRpcRawTicket[] | undefined)?.find(
+              (ticket) => ticket.serialFull === serial,
+            );
+            if (!owned || !Number.isSafeInteger(owned.faceValue) || (owned.faceValue as number) <= 0)
+              throw fail("Owned ticket face value unavailable", ERROR.INVALID);
+            faceValue = owned.faceValue as number;
+          }
+          // Reveal uploads NATURAL+LOSE(+WIN) candidates; Lottery selects by pool.
+          const candidates = prepareScratchRevealCandidates(
+            ticketRules,
+            config,
+            faceValue as number,
+            serial,
+            { roundIdPrefix: "ggl-reveal-" + randomUUID() + "-" },
+          );
+          const result = await call("reveal", {
+            ...input,
+            serialFull: serial,
+            candidates,
+          });
           const prize = ticketRules.evaluate(result.huMask, config);
           if (
             result.code !== 0 ||

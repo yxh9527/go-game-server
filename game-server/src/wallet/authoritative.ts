@@ -39,6 +39,10 @@ import {
   seatFundingOf,
   type SeatFundingMode,
 } from "../core/seat/funding-policy";
+import {
+  SEAT_LIABILITY_CAP_ROOM_TYPES,
+  estimateSeatLiabilityScore,
+} from "./round-finance";
 
 const ownerKey = Symbol.for("gogame.authoritative.cash");
 const memberKey = Symbol.for("gogame.cash.carry.member");
@@ -469,6 +473,7 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
       const funding = seatLotteryFunding(table);
       if (!funding || funding === "wallet") return;
       financeController().identity(table, hand);
+      const liabilityItems: FinanceSettlementInput[] = [];
       for (const player of players) {
         const member: BoundMember = player.member || player,
           binding = member[memberKey];
@@ -498,6 +503,49 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
               ),
             undefined,
             { operation: "bet", table, round: hand },
+          );
+          if (SEAT_LIABILITY_CAP_ROOM_TYPES.has(Number(table.roomType))) {
+            const opening = Number(
+              Number.isSafeInteger(player.openingPoint) ? player.openingPoint : member.point,
+            );
+            liabilityItems.push({ session: binding.session, payout: opening });
+          }
+        }
+      }
+      if (
+        funding === "carry-net" &&
+        SEAT_LIABILITY_CAP_ROOM_TYPES.has(Number(table.roomType)) &&
+        liabilityItems.length
+      ) {
+        const liability = estimateSeatLiabilityScore(players);
+        if (liability > 0) {
+          const outcome = {
+            kind: "liability-cap",
+            roomId: table.roomId,
+            inning: table.currentInning,
+            liability,
+          };
+          const log = requireTransaction().log;
+          queueFinance(
+            async () => {
+              try {
+                const reserved = await financeController().reserveLiabilityCap(
+                  table,
+                  hand,
+                  liabilityItems,
+                  outcome,
+                );
+                hand.seatLiabilityReservationId = reserved.reservationId;
+              } catch (error) {
+                // Pragmatic: keep the hand; settle without cap may still hit CanFundSeatNet.
+                log?.error?.(
+                  "seat liability cap reserve failed",
+                  error instanceof Error ? error.message : String(error),
+                );
+              }
+            },
+            undefined,
+            { operation: "reserveLiabilityCap", table, round: hand },
           );
         }
       }
@@ -1103,6 +1151,21 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
         table,
         round,
       });
+    },
+    /** Await PrePay immediately (before SHOWDOWN). Does not queue a second reserve. */
+    awaitReserveLottery(
+      table: AuthorityTable,
+      round: AuthorityRound,
+      results: readonly FinanceSettlementInput[],
+      outcome: unknown,
+    ): Promise<void> {
+      requireTransaction();
+      const t = tx()!;
+      for (const item of results) {
+        view(item.session);
+        markAccount(t, item.session);
+      }
+      return financeController().reserve(table, round, results, outcome);
     },
     renewLottery(table: AuthorityTable): void {
       const controller = this.lotteryFor(table),

@@ -86,7 +86,31 @@ async function boot(
     },
     common: {},
     gateway: {},
-    bus: { redis: {} },
+    bus: {
+      redis: {},
+      async getCache() {
+        return null;
+      },
+      subscribe() {},
+    },
+  };
+  const robotPolicy = {
+    async start() {},
+    snapshot() {
+      return { mode: "off" };
+    },
+    robotsEnabled() {
+      return false;
+    },
+    hundredBotsEnabled() {
+      return false;
+    },
+    maxHumansPerTable() {
+      return Number.POSITIVE_INFINITY;
+    },
+    allowsHumanSeat() {
+      return true;
+    },
   };
   const importedHandler: GameHandlerExports = {
     async createHandler(raw) {
@@ -120,6 +144,9 @@ async function boot(
     findConfig,
     runResidentTick,
     createSessionRenewal: () => ({ tick: async () => {} }),
+    createRobotPolicyStore: () => robotPolicy,
+    robotPolicyBusDeps: () => ({}),
+    setRobotPolicyProvider() {},
     validateProductionFinance,
     gameServerSlot: () => ({ id: "test-node" }),
     acquireGameServerLease: async () => lease,

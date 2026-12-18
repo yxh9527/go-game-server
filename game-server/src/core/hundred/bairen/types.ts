@@ -138,6 +138,8 @@ export interface BairenEngineHand {
   areaOdds?: Readonly<Record<number, number>>;
   createdAt?: number;
   cancelTask?: Promise<void> | null;
+  /** Pre-reveal pool-control task; blocks tick re-entry while awaiting finance. */
+  controlTask?: Promise<void> | null;
   pendingCancel?: BairenCancelOperation;
   cancelSerial?: number;
   settled?: boolean;
@@ -220,6 +222,12 @@ export interface BairenAdapter {
   resultFields?(table: BairenEngineTable, hand: BairenEngineHand): Record<string, unknown>;
   validateBet?(table: BairenEngineTable, totals: ReadonlyMap<number, number>): boolean;
   betNet(hand: BairenEngineHand, bet: HundredBet, odds: Readonly<Record<number, number>>): number;
+  /** Resample a hand while keeping currently visible cards fixed. */
+  resampleHand?(
+    table: BairenEngineTable,
+    natural: BairenEngineHand,
+    rng: () => number,
+  ): BairenEngineHand;
   revealSeconds?(table: BairenEngineTable): number;
   startBetting?: boolean;
   personalResult?: boolean;

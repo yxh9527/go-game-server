@@ -99,16 +99,20 @@ export function seatFinanceAuthority() {
         return { ...base, state: "BETTING", betDigest: "digest-" + round.bets.size, items };
       }
       assert.ok(round, "a financial round must have registered participants");
-      if (method === "prePay")
+      if (method === "prePay") {
+        round.reservationId = "reservation-" + request.roundId;
+        round.reservationMode = request.reservationMode || "";
         return {
           ...base,
           success: true,
           state: "RESERVED",
-          reservationId: "reservation-" + request.roundId,
+          reservationId: round.reservationId,
+          reservationMode: round.reservationMode,
           betDigest: request.betDigest,
           outcomeHash: request.outcomeHash,
           expiresAt: String(Math.floor(Date.now() / 1000) + 60),
         };
+      }
       if (method === "settlement") {
         if (round.result) {
           assert.deepEqual(round.request, request);

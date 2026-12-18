@@ -126,6 +126,40 @@ export function prepareRound(rawTable: RoomState, hand: HundredMahjongHand) {
   );
   table.rules.betAreaOdds = { ...hand.areaOdds };
 }
+
+/** Keep player[0]/banker[0]; reshuffle the second tiles. */
+export function resampleHand(
+  _rawTable: RoomState,
+  natural: HundredMahjongHand,
+  rng = Math.random,
+): HundredMahjongHand {
+  const playerFirst = natural.player[0],
+    bankerFirst = natural.banker[0];
+  const counts = Object.fromEntries(tileIds.map((id) => [id, 4]));
+  counts[playerFirst]--;
+  counts[bankerFirst]--;
+  const pool = shuffle(
+    tileIds.flatMap((id) => Array.from({ length: counts[id] }, () => id)),
+    rng,
+  );
+  const player = [playerFirst, pool[0]],
+    banker = [bankerFirst, pool[1]];
+  const deck = [playerFirst, bankerFirst, pool[0], pool[1], ...pool.slice(2)];
+  return {
+    player,
+    banker,
+    fairDeal: {
+      cards: deck,
+      start: 0,
+      actions: ["player_1", "banker_1", "player_2", "banker_2"],
+    },
+    ...outcomes(player, banker),
+    createdAt: natural.createdAt,
+    betReserveFactor: natural.betReserveFactor,
+    areaOdds: natural.areaOdds,
+  };
+}
+
 export function betNet(
   hand: Pick<HundredMahjongHand, "winningAreas" | "tieAreas">,
   bet: HundredBet,
@@ -151,6 +185,7 @@ export default {
   showdownTypes,
   outcome,
   prepareRound,
+  resampleHand,
   betNet,
   roadSnapshot,
   updateRoads,

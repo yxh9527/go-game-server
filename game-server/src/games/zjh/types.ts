@@ -84,6 +84,7 @@ export interface ZjhHand {
   deadline?: number;
   botActAt?: number;
   settled?: boolean;
+  controlTask?: Promise<void> | null;
   comparisonPause?: { fromUid: number; until: number };
 }
 export interface ZjhTable {
@@ -120,10 +121,17 @@ export interface ZjhSession {
 }
 export interface ZjhIO {
   env?: string;
+  wallet?: unknown;
+  log?: {
+    warn?(...args: unknown[]): void;
+    error?(...args: unknown[]): void;
+    info?(...args: unknown[]): void;
+  };
   broadcast(messageId: number, payload?: unknown): void;
   send?(socket: unknown, messageId: number, payload?: unknown): void;
   sendUser?(userId: number, messageId: number, payload?: unknown): void;
   forEachPlayer?(visit: (session: ZjhSession) => void): void;
+  sessionFor?(userId: number): ZjhSession | undefined;
 }
 export type ZjhGameContext = Omit<GameContext, "table"> & { table: ZjhTable };
 export type ZjhTableContext = Omit<TableContext, "table"> & { table: ZjhTable };

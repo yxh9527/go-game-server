@@ -47,6 +47,9 @@ export interface ScratchPlanFinance {
   ): Promise<ScratchDecisionResponse | null | undefined>;
 }
 
+/** Reveal-time helper: sample candidates and ask Lottery which plan is affordable.
+ * Purchase no longer locks a mask; rpc-tickets uploads these candidates on reveal.
+ * Force-lose mirrors B when the pool decision is missing or unusable. */
 export async function selectScratchPlan(
   common: ScratchPlanFinance,
   {
@@ -88,18 +91,39 @@ export async function selectScratchPlan(
         payout: scoreToMoney(candidate.winAmount),
       })),
     };
-  const response = await common.finance("getPoolControlDecision", request, agentId);
+  let response: ScratchDecisionResponse | null | undefined;
+  try {
+    response = await common.finance("getPoolControlDecision", request, agentId);
+  } catch {
+    response = null;
+  }
   const selected = candidates.find((candidate) => candidate.id === response?.selectedCandidateId);
   if (
-    response?.code !== 0 ||
-    !selected ||
-    !response.decisionId ||
-    response.mode !== selected.mode ||
-    response.maxPayout !== scoreToMoney(selected.winAmount)
-  )
-    throw new Error("Pool control did not confirm a valid generated scratch candidate");
-  // This is a read-only decision, not ownership, a reservation or a payout.
-  // Issuance must persist precisely this result before a paid ticket is shown.
+    response?.code === 0 &&
+    selected &&
+    response.decisionId &&
+    response.mode === selected.mode &&
+    response.maxPayout === scoreToMoney(selected.winAmount)
+  ) {
+    return Object.freeze({
+      roundId,
+      gameId: route.number,
+      agentId,
+      userId,
+      level,
+      currency,
+      decisionId: response.decisionId,
+      selected,
+      candidates,
+    });
+  }
+  // Pool decision failed or selected an unknown candidate: reveal still
+  // completes as PLAYER_LOSE / id=lose (stake is not refunded).
+  const lose =
+    candidates.find((candidate) => candidate.id === "lose") ||
+    candidates.find((candidate) => candidate.mode === "PLAYER_LOSE");
+  if (!lose)
+    throw new Error("Scratch candidates must include a PLAYER_LOSE plan");
   return Object.freeze({
     roundId,
     gameId: route.number,
@@ -107,8 +131,34 @@ export async function selectScratchPlan(
     userId,
     level,
     currency,
-    decisionId: response.decisionId,
-    selected,
+    decisionId: "scratch-force-lose",
+    selected: lose,
     candidates,
   });
+}
+
+/** Build reveal candidate payload for Lottery without calling pool control locally. */
+export function prepareScratchRevealCandidates(
+  ticketRules: ScratchTicketRules,
+  config: ScratchDrawConfig,
+  faceValue: number,
+  serialFull: string,
+  options?: ScratchSamplingOptions & { roundIdPrefix?: string },
+) {
+  const drawn = ticketRules.prepareCandidates(config, faceValue, options?.rng)();
+  const prefix = options?.roundIdPrefix || "ggl-reveal-";
+  return drawn.map((candidate) =>
+    Object.freeze({
+      id: candidate.id,
+      mode: candidate.mode,
+      tickets: Object.freeze([
+        Object.freeze({
+          roundId: prefix + candidate.id,
+          serialFull,
+          huMask: candidate.huMask,
+          reelVersion: candidate.reelVersion,
+        }),
+      ]),
+    }),
+  );
 }

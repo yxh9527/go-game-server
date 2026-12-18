@@ -1,0 +1,314 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { compareRank, evaluate7 } from "../../../game-server/src/games/holdem/cards";
+import { PUSH } from "../../../game-server/src/messages";
+import * as engine from "../../../game-server/src/games/holdem/engine";
+import type {
+  HoldemPlayer,
+  HoldemTable,
+  PlayingHoldemTable,
+} from "../../../game-server/src/games/holdem/types";
+import {
+  applyHoldemLateWinDecision,
+  buildHoldemLateWinCandidates,
+  evaluateHoldemShowdown,
+  findHoldemLosePlan,
+  selectHoldemLateWin,
+  type HoldemLateWinPayload,
+} from "../../../game-server/src/core/control/seat-late-win";
+import type { ControlDecision } from "../../../game-server/src/core/control/types";
+
+function player(
+  uid: number,
+  pos: number,
+  hole: number[],
+  opts: Partial<HoldemPlayer> & { bot?: boolean; totalBet?: number } = {},
+): HoldemPlayer {
+  const totalBet = opts.totalBet ?? 100;
+  return {
+    uid,
+    pos,
+    point: 900,
+    bot: opts.bot,
+    streetBet: totalBet,
+    totalBet,
+    hole: hole.slice(),
+    openingPoint: 1000,
+    lastOperation: 1,
+    folded: false,
+    allIn: true,
+    ...opts,
+    hole: hole.slice(),
+    totalBet,
+  };
+}
+
+/**
+ * Human AhAs. Robot 7c8c. Board 9d 2c 3h 4s 5d — remaining deck still has 9c9h
+ * so control can upgrade the robot to trips and beat ace-high.
+ */
+function baseTable(
+  board: number[] = [8, 14, 28, 42, 4],
+  humanHole: number[] = [26, 39],
+  robotHole: number[] = [19, 20],
+): PlayingHoldemTable {
+  const human = player(71, 0, humanHole, { bot: false, totalBet: 200 });
+  const robot = player(72, 1, robotHole, { bot: true, totalBet: 200 });
+  const participants = [human, robot];
+  const used = new Set([...humanHole, ...robotHole, ...board]);
+  const rest = Array.from({ length: 52 }, (_, i) => i).filter((c) => !used.has(c));
+  const deck = [...humanHole, ...robotHole, ...board, ...rest];
+  return {
+    gameId: "holdem-late-win",
+    kind: "normal",
+    roomId: 10101,
+    roomType: 10,
+    agentId: 7,
+    ante: 0,
+    smallBlind: 50,
+    bigBlind: 100,
+    initialBet: 100,
+    aofBet: 0,
+    carryMin: 1000,
+    playMode: 0,
+    roomClassification: 2,
+    dealerPos: 0,
+    phase: "playing",
+    roomState: 2,
+    currentInning: 3,
+    startAt: 0,
+    createdAt: 0,
+    expiresAt: 0,
+    members: participants,
+    observers: [],
+    cfg: {
+      game_number: 92010,
+      finance_level: 1,
+      game_room_config_id: 1010,
+      name: "holdem-late-win-test",
+    },
+    config: {
+      id: "holdem",
+      kind: "normal",
+      roomTypes: [10],
+      maxPeople: 9,
+      betTime: 15,
+    },
+    hand: {
+      startTime: Date.now(),
+      deck,
+      deckPos: deck.length,
+      board: board.slice(),
+      street: "BET_RIVER",
+      pot: 400,
+      currentBet: 200,
+      minRaise: 100,
+      actorUid: 0,
+      lastRaiseUid: 71,
+      acted: new Set([71, 72]),
+      deadline: Date.now() + 10000,
+      smallBlindId: 71,
+      bigBlindId: 72,
+      bankerId: 71,
+      underTheGunUid: 71,
+      replayActions: [],
+      replayEvents: [],
+      participants,
+      statsPlayers: participants,
+    },
+  } as PlayingHoldemTable;
+}
+
+test("holdem lose plan upgrades robot hole when human would win", () => {
+  const table = baseTable();
+  const natural = evaluateHoldemShowdown(table);
+  assert.equal(natural.ranked[0]!.member.uid, 71);
+  assert.ok(natural.liability.payoutScore > natural.liability.betScore);
+
+  const plan = findHoldemLosePlan(table);
+  assert.ok(plan);
+  assert.equal(plan!.kind, "hole");
+  if (plan!.kind !== "hole") return;
+  assert.equal(plan.robotUid, 72);
+
+  const board = table.hand!.board;
+  const humanRank = evaluate7([...table.hand!.participants![0]!.hole, ...board])!;
+  const robotRank = evaluate7([...plan.hole, ...board])!;
+  assert.ok(compareRank(robotRank, humanRank) >= 0);
+
+  const candidates = buildHoldemLateWinCandidates(table);
+  assert.equal(candidates.map((c) => c.id).join(","), "natural,lose");
+  const lose = candidates.find((c) => c.id === "lose")!;
+  assert.ok(Number(lose.payout) < Number(candidates[0]!.payout));
+
+  const decision: ControlDecision = {
+    mode: "PLAYER_LOSE",
+    selectedCandidateId: "lose",
+    maxPayout: lose.payout,
+    decisionId: "d-holdem-lose",
+    reason: "POOL_TIGHT_FALLBACK_LOSE",
+    candidate: lose,
+  };
+  assert.equal(applyHoldemLateWinDecision(table, decision), true);
+  const after = evaluateHoldemShowdown(table);
+  assert.notEqual(after.ranked[0]!.member.uid, 71);
+  assert.equal(after.liability.payoutScore, 0);
+  const top = after.ranked[0]!.eval;
+  assert.ok(
+    after.ranked.some((row) => row.member.bot && compareRank(row.eval, top) === 0),
+  );
+  const payload = lose.payload as HoldemLateWinPayload;
+  assert.deepEqual(
+    table.hand!.participants!.find((p) => p.uid === 72)!.hole,
+    (payload.plan as { hole: number[] }).hole,
+  );
+});
+
+test("holdem lose plan tries every controllable robot and prefers robot top", () => {
+  // Human AhAs wheel; two weak bots. Side pot: human+botA deep, botB short.
+  const board = [8, 14, 28, 42, 4];
+  const human = player(71, 0, [26, 39], { bot: false, totalBet: 300 });
+  const botA = player(72, 1, [19, 20], { bot: true, totalBet: 300 });
+  const botB = player(73, 2, [22, 23], { bot: true, totalBet: 100 });
+  const participants = [human, botA, botB];
+  const used = new Set([...human.hole, ...botA.hole, ...botB.hole, ...board]);
+  const rest = Array.from({ length: 52 }, (_, i) => i).filter((c) => !used.has(c));
+  const deck = [...human.hole, ...botA.hole, ...botB.hole, ...board, ...rest];
+  const base = baseTable(board, human.hole, botA.hole);
+  const table = {
+    ...base,
+    members: participants,
+    hand: {
+      ...base.hand!,
+      deck,
+      deckPos: deck.length,
+      board: board.slice(),
+      pot: 700,
+      participants,
+      statsPlayers: participants,
+    },
+  } as PlayingHoldemTable;
+
+  const natural = evaluateHoldemShowdown(table);
+  assert.ok(natural.liability.payoutScore > natural.liability.betScore);
+  assert.equal(natural.ranked[0]!.member.uid, 71);
+
+  const plan = findHoldemLosePlan(table);
+  assert.ok(plan);
+  assert.equal(plan!.kind, "hole");
+  if (plan!.kind !== "hole") return;
+  assert.ok([72, 73].includes(plan.robotUid));
+
+  const overrides = new Map<number, readonly number[]>([[plan.robotUid, plan.hole]]);
+  const after = evaluateHoldemShowdown(table, undefined, overrides);
+  assert.equal(after.liability.payoutScore, 0);
+  const top = after.ranked[0]!.eval;
+  assert.ok(
+    after.ranked.some((row) => row.member.bot && compareRank(row.eval, top) === 0),
+  );
+});
+
+test("holdem uncontested pot does not forge an opponent", () => {
+  const table = baseTable();
+  const human = table.hand!.participants![0]!;
+  table.hand!.participants = [human];
+  table.hand!.statsPlayers = [human];
+  table.members = [human];
+  const candidates = buildHoldemLateWinCandidates(table);
+  assert.deepEqual(
+    candidates.map((c) => c.id),
+    ["natural"],
+  );
+  assert.equal(findHoldemLosePlan(table), null);
+});
+
+test("settle awaits finance before SETTLE / INNING_RESULT when human would win", async () => {
+  const table = baseTable();
+  const order: string[] = [];
+  let resolveFinance!: (value: unknown) => void;
+  const financeGate = new Promise((resolve) => {
+    resolveFinance = resolve;
+  });
+
+  const io = {
+    env: "dev",
+    wallet: {
+      lotteryFor() {
+        return {
+          identity() {
+            return { roundId: "gg-holdem-round", gameId: 92010, agent: 7, level: 1, symbol: "x" };
+          },
+          async getPoolControlDecision(request: {
+            candidates: { id: string; mode: string; payout: string }[];
+          }) {
+            order.push("finance");
+            await financeGate;
+            const lose = request.candidates.find((c) => c.id === "lose")!;
+            return {
+              code: 0,
+              mode: lose.mode,
+              selectedCandidateId: lose.id,
+              maxPayout: lose.payout,
+              decisionId: "decision-holdem-lose",
+              reason: "POOL_TIGHT_FALLBACK_LOSE",
+            };
+          },
+        };
+      },
+    },
+    broadcast(id: number) {
+      if (id === PUSH.BRNN_GAME_STATE_PUSH) order.push("settle-state");
+      if (id === PUSH.DZPK_INNING_RESULT_PUSH) order.push("broadcast");
+    },
+    sendUser() {},
+    send() {},
+    forEachPlayer() {},
+    sessionFor(uid: number) {
+      return { userId: uid, bot: uid !== 71, currency: "CNY" };
+    },
+  };
+
+  const task = engine.settle(io as never, table, table.hand!.participants!);
+  assert.ok(task && typeof (task as Promise<void>).then === "function");
+  assert.ok(table.hand?.controlTask);
+  assert.ok(!order.includes("broadcast"));
+  assert.ok(!order.includes("settle-state"));
+
+  assert.equal(engine.settle(io as never, table, table.hand!.participants!), table.hand?.controlTask);
+  assert.equal(engine.tickPlaying(io as never, table), table.hand?.controlTask);
+
+  resolveFinance({});
+  await task;
+  assert.ok(order.indexOf("finance") < order.indexOf("settle-state"));
+  assert.ok(order.indexOf("settle-state") < order.indexOf("broadcast"));
+  assert.equal(table.hand, null);
+  const human = table.members.find((m) => m.uid === 71)!;
+  const robot = table.members.find((m) => m.uid === 72)!;
+  assert.ok(human.point <= human.openingPoint!);
+  assert.ok(robot.point >= robot.openingPoint!);
+});
+
+test("selectHoldemLateWin returns null without lottery route", async () => {
+  const table = baseTable() as HoldemTable;
+  delete table.cfg!.finance_level;
+  const decision = await selectHoldemLateWin(
+    {
+      broadcast() {},
+      wallet: {
+        lotteryFor() {
+          return {
+            identity() {
+              return { roundId: "x", gameId: 1, agent: 1, level: 1, symbol: "x" };
+            },
+            async getPoolControlDecision() {
+              throw new Error("should not call");
+            },
+          };
+        },
+      },
+      log: { warn() {} },
+    },
+    table,
+  );
+  assert.equal(decision, null);
+});

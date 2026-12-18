@@ -25,6 +25,13 @@ import { pair } from "./scoring";
 import * as features from "../../core/room/features";
 import * as fair from "../../core/fair/fair-code";
 import { publicSeat } from "../../core/room/member";
+import { walletOf } from "../../wallet/index";
+import { usesLottery } from "../../core/hundred/finance";
+import {
+  applySssDecision,
+  hasLiveHuman,
+  selectSssControl,
+} from "../../core/control/seat/sss-control";
 const rules = (table: SssTable) => table.hand?.rules || table.roomRules;
 const owner = (table: SssTable, uid: number | undefined) =>
   table.hand?.players.find((p) => p.uid === Number(uid));
@@ -367,7 +374,7 @@ export function comparison(table: {
 function allArranged(players: SssPlayer[]): players is ArrangedSssPlayer[] {
   return players.every((player) => Boolean(player.result));
 }
-export function settle(io: SssIO, table: SssTable, now = Date.now()): boolean {
+function finishSettle(io: SssIO, table: SssTable, now = Date.now()): boolean {
   const hand = table.hand;
   if (!hand || hand.settled || !allArranged(hand.players)) return false;
   const result = comparison({ ante: table.ante, hand: { players: hand.players } });
@@ -392,9 +399,9 @@ export function settle(io: SssIO, table: SssTable, now = Date.now()): boolean {
       xiaZhuData: Math.abs(score),
       handPais: p.hole.slice(),
       showCards: p.hole.slice(),
-      frontCards: p.front,
-      middleCards: p.middle,
-      backCards: p.back,
+      frontCards: p.front!,
+      middleCards: p.middle!,
+      backCards: p.back!,
       evalResult: result.playerResults[p.uid],
       totalWater: result.totalWaterMap[p.uid],
     };
@@ -414,9 +421,37 @@ export function settle(io: SssIO, table: SssTable, now = Date.now()): boolean {
   features.pushRanking({ table, io });
   return true;
 }
-export function tick(io: SssIO, table: SssTable, now: number): void {
+export function settle(
+  io: SssIO,
+  table: SssTable,
+  now = Date.now(),
+): boolean | Promise<void> {
+  const hand = table.hand;
+  if (!hand || hand.settled || !allArranged(hand.players)) return false;
+  if (hand.controlTask) return hand.controlTask;
+
+  const wallet = walletOf(io);
+  if (usesLottery(wallet, table as never) && hasLiveHuman(table)) {
+    const task = (async () => {
+      try {
+        const decision = await selectSssControl(io, table);
+        if (decision) applySssDecision(table, decision);
+      } catch (error) {
+        io.log?.error?.("Sss pool control failed; using natural result", error);
+      } finally {
+        if (table.hand) table.hand.controlTask = null;
+      }
+      finishSettle(io, table, now);
+    })();
+    hand.controlTask = task;
+    return task;
+  }
+  return finishSettle(io, table, now);
+}
+export function tick(io: SssIO, table: SssTable, now: number): void | Promise<void> {
   const hand = table.hand;
   if (!hand) return;
+  if (hand.controlTask) return hand.controlTask;
   if (hand.settled) {
     if (now >= hand.deadline) {
       io.broadcast(PUSH.STATE, "INNER_END");
@@ -439,7 +474,7 @@ export function tick(io: SssIO, table: SssTable, now: number): void {
       );
       if (option) arrange(io, table, p.uid, option, true);
     }
-  if (now >= hand.earliest && hand.players.every((p) => p.result)) settle(io, table, now);
+  if (now >= hand.earliest && hand.players.every((p) => p.result)) return settle(io, table, now);
 }
 export function historyPayload(
   table: SssTable,

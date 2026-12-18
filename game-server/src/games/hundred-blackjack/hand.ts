@@ -248,6 +248,61 @@ export function prepareRound(rawTable: RoomState, hand: HundredBlackjackHand) {
   table.rules.betAreaOdds = { ...hand.areaOdds };
   delete hand.pricingPool;
 }
+
+/** Keep each seat's first card; redeal the rest from a shoe copy (live shoe unchanged). */
+export function resampleHand(
+  rawTable: RoomState,
+  natural: HundredBlackjackHand,
+  rng = Math.random,
+): HundredBlackjackHand {
+  const table = rawTable as unknown as HundredBlackjackTable;
+  const shoe = table.blackjackShoe;
+  if (!shoe) throw new Error("Blackjack shoe missing for resample");
+  const start = natural.shoeStart;
+  const firstCards = Object.fromEntries(
+    positions.map((key) => [key, natural.cards[key][0]]),
+  ) as Record<HundredBlackjackPosition, number>;
+  const work = shoe.cards.slice();
+  const tail = shuffle(work.slice(start + 4), rng);
+  for (let i = 0; i < 4; i += 1) work[start + i] = firstCards[positions[i]];
+  for (let i = 0; i < tail.length; i += 1) work[start + 4 + i] = tail[i];
+  let cursor = start + 4;
+  const actions: string[] = positions.map((key) => `${key}_1`);
+  const cards = Object.fromEntries(positions.map((key) => [key, [firstCards[key]]])) as Record<
+    HundredBlackjackPosition,
+    number[]
+  >;
+  const draw = (seat: HundredBlackjackPosition) => {
+    actions.push(`${seat}_${cards[seat].length + 1}`);
+    return work[cursor++];
+  };
+  for (const key of positions) cards[key].push(draw(key));
+  const infos = positions.map((area) => ({ area, ...complete(cards[area], () => draw(area)) }));
+  const winningAreas: number[] = [],
+    tieAreas: number[] = [],
+    lostAreas: number[] = [];
+  positions.slice(0, 3).forEach((key, i) => {
+    const result = compare(cards[key], cards.banker);
+    if (!result) tieAreas.push(i + 1, i + 4);
+    else {
+      winningAreas.push(result > 0 ? i + 1 : i + 4);
+      lostAreas.push(result > 0 ? i + 4 : i + 1);
+    }
+  });
+  return {
+    cards,
+    fairDeal: { cards: work, start, actions, cutPos: shoe.cutIndex },
+    blackJackAreaInfos: infos,
+    winningAreas,
+    tieAreas,
+    lostAreas,
+    shoeStart: start,
+    shoeEnd: cursor,
+    createdAt: natural.createdAt,
+    betReserveFactor: natural.betReserveFactor,
+    areaOdds: natural.areaOdds,
+  };
+}
 export function beforeRound(
   rawTable: RoomState,
   io: BairenEngineIO,
@@ -285,6 +340,7 @@ export default {
   roadSnapshot,
   updateRoads,
   prepareRound,
+  resampleHand,
   beforeRound,
   validateBet,
   betNet,

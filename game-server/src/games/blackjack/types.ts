@@ -151,6 +151,7 @@ export interface BlackjackRound {
   )[];
   bankerExposure?: number[];
   bankerSettled?: boolean;
+  controlTask?: Promise<void> | null;
 }
 export interface BlackjackTable {
   roomId: number;
@@ -180,6 +181,8 @@ export interface BlackjackTable {
 export type BlackjackCreatedTable = BlackjackTable & SeatCreationState;
 export interface BlackjackIO {
   env?: string;
+  wallet?: unknown;
+  log?: { warn?(...args: unknown[]): void; error?(...args: unknown[]): void };
   broadcast(messageId: number, payload?: unknown): void;
   send?(socket: unknown, messageId: number, payload?: unknown): void;
   sendUser?(userId: number, messageId: number, payload?: unknown): void;

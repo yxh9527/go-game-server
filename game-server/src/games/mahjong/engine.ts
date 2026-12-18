@@ -28,6 +28,14 @@ import { transfer } from "./scoring";
 import * as robot from "./robot";
 import * as features from "../../core/room/features";
 import * as fair from "../../core/fair/fair-code";
+import { walletOf } from "../../wallet/index";
+import { usesLottery } from "../../core/hundred/finance";
+import {
+  applyMahjongLateWinDecision,
+  applySelfDrawBreak,
+  selectMahjongLateWin,
+  type MahjongLosePlan,
+} from "../../core/control/seat-late-win";
 const rule = (table: MahjongTable) => table.hand?.rules || table.roomRules;
 const proto = (table: MahjongTable) => PROTOCOL[rule(table).family];
 const player = (table: MahjongTable, uid: unknown) =>
@@ -224,8 +232,7 @@ function takeSea(io: MahjongIO, table: MahjongTable, p: MahjongPlayer, now: numb
   // or the mandatory sea discard. No chi/peng/kong window remains.
   if (score) {
     event(io, table, p, OP.DRAW, { card: tile.card, isHaiDiCard: true, isHaiDiKeepSelf: true });
-    win(io, table, [p], null, now);
-    return;
+    return win(io, table, [p], null, now);
   }
   remove(p, [tile.card]);
   h.publicIndices.add(tile.index);
@@ -932,7 +939,7 @@ function closeOp(io: MahjongIO, table: MahjongTable, p: MahjongPlayer, type: num
     privateSend(io, p.uid, 4213, { uid: p.uid, operationType: type, timeoutAuto: auto });
   if (rule(table).family === "hzxl") privateSend(io, p.uid, 3868, { uid: p.uid, operatorList: [] });
 }
-function finishResponses(io: MahjongIO, table: MahjongTable, now: number) {
+function finishResponses(io: MahjongIO, table: MahjongTable, now: number): void | Promise<void> {
   const h = table.hand!;
   if (Object.keys(h.offers).some((uid) => !h.responses[uid])) return;
   if (h.stage === "first") {
@@ -977,8 +984,7 @@ function finishResponses(io: MahjongIO, table: MahjongTable, now: number) {
           ]),
         )
       : null;
-    win(io, table, winners, source, now, { robKong: !!h.pendingKong, winCards });
-    return;
+    return win(io, table, winners, source, now, { robKong: !!h.pendingKong, winCards });
   }
   if (h.pendingKong) {
     const { p, card } = h.pendingKong;
@@ -1170,16 +1176,15 @@ export function action(
   body: MahjongMessage = {},
   now = Date.now(),
   automatic = false,
-) {
+): boolean | void | Promise<void> {
   // Keep the original validation/order. type passes Number.isInteger below;
   // card is interpreted only by the existing offered-action/pile checks.
   const h = table.hand!,
     p = player(table, uid)!,
     type = body.type as number,
     card = body.card as number;
+  if (!h || h.settled || h.controlTask) return h?.controlTask || false;
   if (
-    !h ||
-    h.settled ||
     !p ||
     now >= h.deadline ||
     !Number.isInteger(type) ||
@@ -1207,16 +1212,18 @@ export function action(
       return false;
     closeOp(io, table, p, type);
     if (type === OP.HU)
-      win(io, table, [p], null, now, {
-        winCards: {
-          [p.uid]: h
-            .gangTail!.filter((t) =>
-              evaluate([...p.handCards, t.card], p.groupCards, r, context(table, p)),
-            )
-            .map((t) => t.card),
-        },
-      });
-    else discardGangTail(io, table, p, now);
+      return (
+        win(io, table, [p], null, now, {
+          winCards: {
+            [p.uid]: h
+              .gangTail!.filter((t) =>
+                evaluate([...p.handCards, t.card], p.groupCards, r, context(table, p)),
+              )
+              .map((t) => t.card),
+          },
+        }) || true
+      );
+    discardGangTail(io, table, p, now);
     return true;
   }
   if (h.stage === "response" || h.stage === "first") {
@@ -1248,8 +1255,7 @@ export function action(
     if (type === OP.PASS && offered.some((o) => o.type === OP.HU)) p.passedHu = true;
     h.responses[p.uid] = { type, card, chiUseCards: use };
     closeOp(io, table, p, type, body.isAuto as boolean);
-    finishResponses(io, table, now);
-    return true;
+    return finishResponses(io, table, now) || true;
   }
   if (h.stage !== "turn" || h.actorUid !== p.uid) return false;
   const offered = options(table, p);
@@ -1267,8 +1273,7 @@ export function action(
   }
   if (type === OP.HU) {
     closeOp(io, table, p, type);
-    win(io, table, [p], null, now);
-    return true;
+    return win(io, table, [p], null, now) || true;
   }
   if (type === OP.MID_HU) {
     smallAward(io, table, p, offered.find((o) => o.type === type)!.huTypes!, now);
@@ -1323,7 +1328,118 @@ export function action(
   }
   return true;
 }
-function win(
+/** After cancelling all hus on a discard, resume peng/chi/next-turn resolution. */
+function continueAfterHuCancelled(
+  io: MahjongIO,
+  table: MahjongTable,
+  source: MahjongPlayer,
+  now: number,
+) {
+  const h = table.hand!;
+  if (h.pendingKong) {
+    const { p, card } = h.pendingKong;
+    performKong(io, table, p, OP.BU_GANG, card, now);
+    return;
+  }
+  const priority = (type: number) =>
+    type === OP.CHI
+      ? 1
+      : ([OP.PENG, OP.DIAN_GANG, OP.BU] as readonly number[]).includes(type)
+        ? 2
+        : 0;
+  const order = (p: MahjongPlayer) =>
+    (h.players.indexOf(p) - h.players.indexOf(source) + h.players.length) % h.players.length;
+  const chosen = Object.entries(h.responses)
+    .map(([uid, op]) => ({ p: player(table, uid)!, op }))
+    .filter((x) => priority(x.op.type))
+    .sort((a, b) => priority(b.op.type) - priority(a.op.type) || order(a.p) - order(b.p))[0];
+  if (!chosen) {
+    source.afterKong = false;
+    h.batchOut = null;
+    h.gangTail = null;
+    startTurn(io, table, next(h, source), now);
+    return;
+  }
+  const { p, op } = chosen;
+  source.playCards.pop();
+  if (([OP.DIAN_GANG, OP.BU] as readonly number[]).includes(op.type)) {
+    performKong(io, table, p, op.type, op.card!, now, source);
+    return;
+  }
+  const use = op.type === OP.PENG ? [op.card!, op.card!] : op.chiUseCards!;
+  const indices = remove(p, use);
+  indices.forEach((i) => h.publicIndices.add(i));
+  const cards = [...use, op.card!].sort((a, b) => a - b);
+  p.groupCards.push({
+    card: op.card!,
+    cards,
+    indices,
+    type: op.type,
+    num: 3,
+    playId: source.uid,
+    posUid: source.uid,
+    posDesc: (source.pos - p.pos + h.rules.maxPeople) % h.rules.maxPeople,
+  });
+  h.actorUid = p.uid;
+  p.drawn = null;
+  p.passedTurnActions = false;
+  setClock(h, "turn", now, h.rules.opTime * 1000);
+  h.offers = {};
+  h.responses = {};
+  event(io, table, p, op.type, { card: op.card!, outCardUid: source.uid, chiUseCards: use });
+  io.broadcast(
+    proto(table).turn,
+    h.rules.family === "hzxl"
+      ? { opUids: [p.uid], cursorUid: p.uid, opTime: h.rules.opTime * 1000 }
+      : { uid: p.uid, pos: p.pos, opTime: h.rules.opTime, hasPengGang: false },
+  );
+  pushOperationHint(io, table, p);
+}
+
+function cancelImminentWin(
+  io: MahjongIO,
+  table: MahjongTable,
+  winners: MahjongPlayer[],
+  source: MahjongPlayer | null,
+  now: number,
+  plan: MahjongLosePlan,
+  extra: MahjongWinContext = {},
+) {
+  const h = table.hand!;
+  if (plan.kind === "cancel_self_draw" || plan.kind === "cancel_self_draw_break") {
+    for (const p of winners) {
+      if (p.bot) continue;
+      p.passedHu = true;
+      if (h.rules.family === "hzxl") p.passedTurnActions = true;
+      if (plan.kind === "cancel_self_draw_break" && plan.replacementCard != null) {
+        applySelfDrawBreak(table, p, plan.replacementCard);
+      }
+      pushOperationHint(io, table, p);
+    }
+    // Stay on the actor's turn so they discard; never broadcast HU success.
+    h.forceRobotWinSoon = true;
+    h.stage = "turn";
+    h.actorUid = winners[0]!.uid;
+    setClock(h, "turn", now, h.rules.opTime * 1000);
+    return;
+  }
+  const blocked = new Set(plan.humanUids);
+  for (const uid of blocked) {
+    const p = player(table, uid);
+    if (!p) continue;
+    p.passedHu = true;
+    h.responses[uid] = { type: OP.PASS };
+  }
+  h.forceRobotWinSoon = true;
+  const remaining = winners.filter((p) => !blocked.has(p.uid));
+  if (remaining.length) {
+    finishWin(io, table, remaining, source, now, extra);
+    return;
+  }
+  if (source) continueAfterHuCancelled(io, table, source, now);
+}
+
+function finishWin(
   io: MahjongIO,
   table: MahjongTable,
   winners: MahjongPlayer[],
@@ -1456,6 +1572,50 @@ function win(
   const from = source || winners[0];
   from.afterKong = false;
   startTurn(io, table, next(h, from), now, true);
+}
+
+function win(
+  io: MahjongIO,
+  table: MahjongTable,
+  winners: MahjongPlayer[],
+  source: MahjongPlayer | null,
+  now: number,
+  extra: MahjongWinContext = {},
+): void | Promise<void> {
+  const h = table.hand!;
+  if (h.controlTask) return h.controlTask;
+  const humanWinners = winners.filter((p) => !p.bot);
+  const wallet = walletOf(io);
+  if (
+    !humanWinners.length ||
+    extra.flowerWin ||
+    !usesLottery(wallet, table as never)
+  ) {
+    finishWin(io, table, winners, source, now, extra);
+    return;
+  }
+  const task = (async () => {
+    try {
+      const decision = await selectMahjongLateWin(io, table, { winners, source, extra });
+      if (decision) {
+        const plan = applyMahjongLateWinDecision(decision);
+        if (plan) {
+          cancelImminentWin(io, table, winners, source, now, plan, extra);
+          return;
+        }
+      }
+    } catch (error) {
+      (io as MahjongIO & { log?: { error?(...args: unknown[]): void } }).log?.error?.(
+        "Mahjong late-win control failed; allowing natural win",
+        error,
+      );
+    } finally {
+      if (table.hand) table.hand.controlTask = null;
+    }
+    if (table.hand && !table.hand.settled) finishWin(io, table, winners, source, now, extra);
+  })();
+  h.controlTask = task;
+  return task;
 }
 export function settle(io: MahjongIO, table: MahjongTable, now = Date.now()) {
   const h = table.hand!;
@@ -1605,6 +1765,7 @@ export function settle(io: MahjongIO, table: MahjongTable, now = Date.now()) {
 export function tick(io: MahjongIO, table: MahjongTable, now = Date.now()) {
   const h = table.hand!;
   if (!h) return;
+  if (h.controlTask) return h.controlTask;
   if (h.stage === "deal") {
     if (now < h.deadline) return;
     if (h.rules.family === "hzxl") {
@@ -1640,6 +1801,7 @@ export function tick(io: MahjongIO, table: MahjongTable, now = Date.now()) {
             options: options(table, p),
             family: h.rules.family,
             context: p.bot ? robot.decisionContext(table, p) : null,
+            forceRobotWinSoon: !!h.forceRobotWinSoon && !!p.bot,
           })
         : { type: OP.PASS };
       action(io, table, p.uid, chosen as MahjongMessage, at, true);
@@ -1654,6 +1816,7 @@ export function tick(io: MahjongIO, table: MahjongTable, now = Date.now()) {
             options: options(table, p),
             family: h.rules.family,
             context: p.bot ? robot.decisionContext(table, p) : null,
+            forceRobotWinSoon: !!h.forceRobotWinSoon && !!p.bot,
           })
         : { type: OP.PASS };
       action(io, table, p.uid, { ...chosen, isAuto: true }, at, true);
@@ -1673,6 +1836,7 @@ export function tick(io: MahjongIO, table: MahjongTable, now = Date.now()) {
               publicCards: h.players.flatMap((p) =>
                 p.playCards.concat(p.groupCards.flatMap((g) => (g.type === 4 ? [] : g.cards))),
               ),
+              forceRobotWinSoon: !!h.forceRobotWinSoon && !!p.bot,
             });
       // Declaration buttons in Jsmj require the actual discard, not the
       // entire list of candidate discards returned with the hint.

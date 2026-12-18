@@ -154,7 +154,7 @@ export class NiuniuGame extends SeatGame<NiuniuTable> {
   startRound(ctx: NiuniuTableContext): void {
     return engine.begin(ctx.io, ctx.table);
   }
-  playTick(ctx: NiuniuTableContext, now: number): void {
+  playTick(ctx: NiuniuTableContext, now: number): void | Promise<void> {
     return engine.tick(ctx.io, ctx.table, now);
   }
 }

@@ -19,6 +19,13 @@ import * as robot from "./robot";
 import * as features from "../../core/room/features";
 import * as fair from "../../core/fair/fair-code";
 import { userInfoOf, publicSeat } from "../../core/room/member";
+import { walletOf } from "../../wallet/index";
+import { usesLottery } from "../../core/hundred/finance";
+import {
+  applyNiuniuDecision,
+  hasLiveHuman,
+  selectNiuniuControl,
+} from "../../core/control/seat/niuniu-control";
 
 const rules = (table: NiuniuTable) => table.hand?.rules || table.roomRules;
 
@@ -424,9 +431,10 @@ export function payouts(table: NiuniuTable): Map<number, number> {
   }
   return scores;
 }
-export function settle(io: NiuniuIO, table: NiuniuTable, now = Date.now()): void {
+function finishSettle(io: NiuniuIO, table: NiuniuTable, now = Date.now()): void {
   const hand = table.hand;
   if (!hand || hand.settled) return;
+  hand.settled = true;
   const scores = payouts(table);
   const results = hand.players.map((p): NiuniuSettlement => {
     const score = scores.get(p.uid)!;
@@ -448,7 +456,6 @@ export function settle(io: NiuniuIO, table: NiuniuTable, now = Date.now()): void
       point: p.member.point,
     };
   });
-  hand.settled = true;
   hand.pot = results.reduce((sum, p) => sum + Math.max(0, p.score), 0);
   io.broadcast(MSG.SETTLE, results);
   features.finishHandStats(table, results);
@@ -472,9 +479,34 @@ export function settle(io: NiuniuIO, table: NiuniuTable, now = Date.now()): void
   features.pushRanking({ table, io });
 }
 
-export function tick(io: NiuniuIO, table: NiuniuTable, now: number): void {
+export function settle(io: NiuniuIO, table: NiuniuTable, now = Date.now()): void | Promise<void> {
+  const hand = table.hand;
+  if (!hand || hand.settled) return;
+  if (hand.controlTask) return hand.controlTask;
+
+  const wallet = walletOf(io);
+  if (usesLottery(wallet, table as never) && hasLiveHuman(table)) {
+    const task = (async () => {
+      try {
+        const decision = await selectNiuniuControl(io, table);
+        if (decision) applyNiuniuDecision(table, decision);
+      } catch (error) {
+        io.log?.error?.("Niuniu pool control failed; using natural result", error);
+      } finally {
+        if (table.hand) table.hand.controlTask = null;
+      }
+      finishSettle(io, table, now);
+    })();
+    hand.controlTask = task;
+    return task;
+  }
+  finishSettle(io, table, now);
+}
+
+export function tick(io: NiuniuIO, table: NiuniuTable, now: number): void | Promise<void> {
   const hand = table.hand;
   if (!hand) return;
+  if (hand.controlTask) return hand.controlTask;
   if (now >= hand.botActAt) {
     for (const p of hand.players) {
       const auto = p.member.niuniuAuto;

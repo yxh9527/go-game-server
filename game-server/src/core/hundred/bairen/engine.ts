@@ -28,6 +28,16 @@ import { hundredWalletContext } from "../../robot/robot";
 import { canAddHundredBettor } from "../../../../../shared/cash-limits";
 import { wagerFinance, creditFinance, financeRound, usesLottery } from "../finance";
 import { commitShoeHand, finishShoeHand } from "../card-shoe/fair-proof";
+import {
+  applyBairenDecision,
+  buildBairenCandidates,
+  hasHumanBets as hasBairenHumanBets,
+  selectBairenControl,
+} from "../../control/hundred/bairen-control";
+import {
+  decisionFromLoseCandidate,
+  ensureReservedOrForceLose,
+} from "../../control/hundred/prepay-force-lose";
 
 export const PHASE = Object.freeze({
   IDLE: 0,
@@ -670,10 +680,8 @@ export function createBairenEngine(adapter: BairenAdapter) {
     }
   }
 
-  function reserveBeforeReveal(ctx: BairenEngineContext) {
-    const { table, io } = ctx,
-      wallet = walletOf(ctx);
-    if (!usesLottery(wallet, table)) return;
+  function buildRevealReserve(ctx: BairenEngineContext) {
+    const { table, io } = ctx;
     const hand = table.hand!;
     hand.tieAreas = outcome(hand).tieAreas;
     const results: FinanceSettlementInput[] = [];
@@ -689,15 +697,46 @@ export function createBairenEngine(adapter: BairenAdapter) {
         record: { roomId: table.roomId, inning: table.inning, bets, scores, net },
       });
     }
-    wallet.reserveLottery!(table as unknown as AuthorityTable, financeRound(table), results, {
-      inning: table.inning,
-      cards: resultCards(hand),
-      rankTypes: adapter.showdownTypes(hand),
-      lostAreas: outcome(hand).lostAreas,
-      extraResult: adapter.resultFields?.(table, hand) || {},
-      winningAreas: hand.winningAreas,
-      tieAreas: hand.tieAreas,
-    });
+    return {
+      hand,
+      results,
+      outcome: {
+        inning: table.inning,
+        cards: resultCards(hand),
+        rankTypes: adapter.showdownTypes(hand),
+        lostAreas: outcome(hand).lostAreas,
+        extraResult: adapter.resultFields?.(table, hand) || {},
+        winningAreas: hand.winningAreas,
+        tieAreas: hand.tieAreas,
+      },
+    };
+  }
+
+  function reserveBeforeReveal(ctx: BairenEngineContext) {
+    const wallet = walletOf(ctx);
+    if (!usesLottery(wallet, ctx.table)) return;
+    const prepared = buildRevealReserve(ctx);
+    wallet.reserveLottery!(
+      ctx.table as unknown as AuthorityTable,
+      financeRound(ctx.table),
+      prepared.results,
+      prepared.outcome,
+    );
+  }
+
+  async function reserveBeforeRevealAsync(ctx: BairenEngineContext): Promise<void> {
+    const wallet = walletOf(ctx);
+    if (!usesLottery(wallet, ctx.table)) return;
+    const prepared = buildRevealReserve(ctx);
+    const authorityTable = ctx.table as unknown as AuthorityTable;
+    const round = financeRound(ctx.table);
+    if (wallet.awaitReserveLottery) {
+      await wallet.awaitReserveLottery(authorityTable, round, prepared.results, prepared.outcome);
+      return;
+    }
+    await Promise.resolve(
+      wallet.reserveLottery!(authorityTable, round, prepared.results, prepared.outcome),
+    );
   }
 
   function tick(
@@ -709,6 +748,7 @@ export function createBairenEngine(adapter: BairenAdapter) {
     const table = rawTable as unknown as BairenEngineTable;
     if (table.fairPersistence?.pending.size) return;
     if (table.hand?.cancelTask) return;
+    if (table.hand?.controlTask) return;
     const pendingCancel = table.hand?.pendingCancel;
     if (pendingCancel) {
       return cancelBets(
@@ -747,29 +787,80 @@ export function createBairenEngine(adapter: BairenAdapter) {
       (PHASE.STOP_BETTING != null && table.state === PHASE.STOP_BETTING)
     ) {
       table.state = PHASE.SHOWDOWN;
-      table.phaseEndsAt =
-        now + (adapter.revealSeconds?.(table) || table.config.revealSeconds || 3) * 1000;
-      const cards = resultCards(table.hand);
-      reserveBeforeReveal({ ...ctx, table, io });
-      io.broadcast(PUSH.SHOWDOWN_POKERS, {
-        roomType: table.roomType,
-        roomId: table.roomId,
-        inning: table.inning,
-        showdownPokers: cards,
-        showdownTypes: adapter.showdownTypes(table.hand),
-        ...outcome(table.hand),
-        ...adapter.resultFields?.(table, table.hand),
-        ways: roadSnapshot(table),
-        ...adapter.statistics?.(table),
-        winType: 0,
-        points: -1,
-        realScore: 0,
-      });
-      // The panel reads its open-card model immediately on GAME_STATE=4.
-      pushRoomState(io, table, {
-        showdownPokers: cards,
-        showdownTypes: adapter.showdownTypes(table.hand),
-      });
+      const publishReveal = () => {
+        const hand = table.hand;
+        if (!hand) return;
+        table.phaseEndsAt =
+          now + (adapter.revealSeconds?.(table) || table.config.revealSeconds || 3) * 1000;
+        const cards = resultCards(hand);
+        io.broadcast(PUSH.SHOWDOWN_POKERS, {
+          roomType: table.roomType,
+          roomId: table.roomId,
+          inning: table.inning,
+          showdownPokers: cards,
+          showdownTypes: adapter.showdownTypes(hand),
+          ...outcome(hand),
+          ...adapter.resultFields?.(table, hand),
+          ways: roadSnapshot(table),
+          ...adapter.statistics?.(table),
+          winType: 0,
+          points: -1,
+          realScore: 0,
+        });
+        // The panel reads its open-card model immediately on GAME_STATE=4.
+        pushRoomState(io, table, {
+          showdownPokers: cards,
+          showdownTypes: adapter.showdownTypes(hand),
+        });
+      };
+      const reveal = () => {
+        reserveBeforeReveal({ ...ctx, table, io });
+        publishReveal();
+      };
+      const natural = table.hand!;
+      const wallet = walletOf({ ...ctx, table, io });
+      if (usesLottery(wallet, table) && hasBairenHumanBets(table, io)) {
+        const task = (async () => {
+          const log =
+            ctx.runtime?.log ||
+            (io as { log?: { error?(...args: unknown[]): void } }).log;
+          try {
+            if (adapter.resampleHand) {
+              const decision = await selectBairenControl(io, table, adapter, natural);
+              if (decision) applyBairenDecision(io, table, adapter, natural, decision);
+            }
+          } catch (error) {
+            log?.error?.("Bairen pool control failed; using natural result", error);
+          }
+          try {
+            await ensureReservedOrForceLose({
+              tryReserve: () => reserveBeforeRevealAsync({ ...ctx, table, io }),
+              forceLose: () => {
+                if (!adapter.resampleHand || !table.hand) return;
+                const lose = buildBairenCandidates(table, natural, adapter, io).find(
+                  (c) => c.id === "lose",
+                );
+                if (lose)
+                  applyBairenDecision(
+                    io,
+                    table,
+                    adapter,
+                    natural,
+                    decisionFromLoseCandidate(lose),
+                  );
+              },
+              log,
+              context: "Bairen PrePay failed once; forcing PLAYER_LOSE without retry",
+            });
+          } finally {
+            if (table.hand) table.hand.controlTask = null;
+          }
+          publishReveal();
+        })();
+        natural.controlTask = task;
+        return task;
+      }
+      reveal();
       return;
     }
     if (table.state === PHASE.SHOWDOWN) {

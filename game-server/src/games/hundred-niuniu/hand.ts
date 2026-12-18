@@ -184,6 +184,54 @@ export function prepareRound(rawTable: RoomState, hand: HundredNiuHand) {
   );
   table.rules.betAreaOdds = { ...hand.areaOdds };
 }
+
+/** Keep the already-broadcast visible cards; reshuffle only hidden seats. */
+export function resampleHand(
+  rawTable: RoomState,
+  natural: HundredNiuHand,
+  rng = Math.random,
+): HundredNiuHand {
+  const table = rawTable as unknown as HundredNiuTable;
+  const visibleCount = table.rules.visibleCount;
+  const known = positions.flatMap((key) => natural.cards[key].slice(0, visibleCount));
+  const pool = shuffle(
+    makeDeck().filter((card) => !known.includes(card)),
+    rng,
+  );
+  let cursor = 0;
+  const cards = Object.fromEntries(
+    positions.map((key) => {
+      const seat = natural.cards[key].slice(0, visibleCount);
+      while (seat.length < 5) seat.push(pool[cursor++]);
+      return [key, seat];
+    }),
+  ) as Record<HundredNiuPosition, number[]>;
+  const ranks = Object.fromEntries(positions.map((key) => [key, rankHand(cards[key])])) as Record<
+    HundredNiuPosition,
+    NiuHand
+  >;
+  const winningAreas = positions
+    .slice(0, 3)
+    .map((key, i) => (compareHands(ranks[key], ranks.banker) > 0 ? i + 1 : i + 4));
+  const dealt = positions.flatMap((key) => cards[key]);
+  return {
+    cards,
+    ranks,
+    fairDeal: {
+      cards: [...dealt, ...pool.slice(cursor)],
+      start: 0,
+      actions: positions.flatMap((seat) => Array.from({ length: 5 }, (_, i) => `${seat}_${i + 1}`)),
+    },
+    winningAreas,
+    dealt,
+    publicIndices: new Set<number>(),
+    createdAt: natural.createdAt,
+    betReserveFactor: natural.betReserveFactor,
+    specialPayoutMultiple: natural.specialPayoutMultiple,
+    areaOdds: natural.areaOdds,
+  };
+}
+
 export default {
   areaIds,
   createHand,
@@ -194,6 +242,7 @@ export default {
   roadSnapshot,
   updateRoads,
   prepareRound,
+  resampleHand,
   statistics,
   betNet,
   emptyCards: () => Object.fromEntries(positions.map((key) => [key, [-1, -1, -1, -1, -1]])),

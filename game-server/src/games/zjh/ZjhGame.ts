@@ -116,8 +116,11 @@ export class ZjhGame extends SeatGame<ZjhTable> {
       return true;
     }
     if (msgid === ZJH_SEND.ACTION) {
-      engine.onZjhAction(ctx.io, ctx.table, ctx.session, payload || {});
-      return true;
+      const result = engine.onZjhAction(ctx.io, ctx.table, ctx.session, payload || {});
+      if (result && typeof (result as Promise<void>).then === "function") {
+        return (result as Promise<void>).then(() => true);
+      }
+      return result !== false;
     }
     if (msgid === ZJH_SEND.HAND_CARD) {
       engine.onHandCardReq(ctx.send, ctx.table, ctx.session);
@@ -141,12 +144,12 @@ export class ZjhGame extends SeatGame<ZjhTable> {
     return engine.beginHand(ctx.io, ctx.table);
   }
 
-  playTick(ctx: ZjhTableContext, now: number): void {
+  playTick(ctx: ZjhTableContext, now: number): void | Promise<void> {
     return engine.tickPlaying(ctx.io, ctx.table, now);
   }
 
-  abandonIfPlaying(ctx: ZjhGameContext, member: Pick<ZjhSeat, "uid">): void {
-    engine.foldIfPlaying(ctx.io, ctx.table, member.uid);
+  abandonIfPlaying(ctx: ZjhGameContext, member: Pick<ZjhSeat, "uid">): void | Promise<void> {
+    return engine.foldIfPlaying(ctx.io, ctx.table, member.uid);
   }
 }
 

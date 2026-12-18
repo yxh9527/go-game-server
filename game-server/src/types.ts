@@ -21,6 +21,7 @@ import type { GameContext, TableIO } from "./core/game-types";
 import type { HundredSubscriptionRequest } from "./core/hundred/types";
 import type { PanelRemarkRequest, PanelGiftRequest } from "./core/history/player-panel-types";
 import type { FairPersistence } from "./core/fair/types";
+import type { RobotPolicyStore } from "./core/robot/policy-types";
 
 /** The dispatcher internals remain a separate migration boundary. */
 export interface GameBootHandler {
@@ -53,6 +54,7 @@ export interface GameBootRuntime extends GameRuntime {
   residentTick?: ResidentTickState;
   sessionRenewal?: Pick<ReturnType<typeof import("./core/session-renewal").createSessionRenewal>, "tick">;
   gameServerDraining?: boolean;
+  robotPolicy?: RobotPolicyStore;
   getDevHoldemRecordDetail?: GameBootHandler["getDevHoldemRecordDetail"];
 }
 export interface GameBootError {

@@ -136,7 +136,7 @@ export class SgayGame extends SeatGame<SgayTable> {
   startRound(ctx: SgayTableContext) {
     return engine.begin(ctx.io, ctx.table);
   }
-  playTick(ctx: SgayTableContext, now: number) {
+  playTick(ctx: SgayTableContext, now: number): void | Promise<void> {
     return engine.tick(ctx.io, ctx.table, now);
   }
 }

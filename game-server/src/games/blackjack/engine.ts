@@ -30,6 +30,13 @@ import * as casino from "./casino";
 import * as banker from "./banker";
 import * as features from "../../core/room/features";
 import * as fair from "../../core/fair/fair-code";
+import { walletOf } from "../../wallet/index";
+import { usesLottery } from "../../core/hundred/finance";
+import {
+  applyBlackjackDecision,
+  hasLiveHuman,
+  selectBlackjackControl,
+} from "../../core/control/seat/blackjack-control";
 export const gameState = (table: BlackjackTable): BlackjackState => table.hand?.state || STATE.NONE;
 const player = (table: BlackjackTable, uid: number | undefined) =>
   table.hand?.players.find((p) => p.uid === Number(uid));
@@ -487,7 +494,47 @@ function deal(io: BlackjackIO, table: BlackjackTable, now: number): void {
   state.actionList = h.actionList.filter((a) => a.actionType === ACTION.DEAL);
   emit(io, table, PUSH.STATE, state);
 }
-function nextTurn(io: BlackjackIO, table: BlackjackTable, now: number): void {
+function revealDealer(io: BlackjackIO, table: BlackjackTable, now: number): void {
+  const h = table.hand!;
+  h.state = STATE.DEALER;
+  h.deadline = now + 2000;
+  h.stateStart = now;
+  const a = actionRow(table, null, ACTION.DEALER_HOLE);
+  broadcast(io, table, PUSH.ACTION, a);
+}
+
+/** Enter DEALER after optional pool control; hole must stay private until revealDealer. */
+function enterDealer(
+  io: BlackjackIO,
+  table: BlackjackTable,
+  now: number,
+): void | Promise<void> {
+  const h = table.hand!;
+  if (h.controlTask) return h.controlTask;
+  const wallet = walletOf(io);
+  if (usesLottery(wallet, table as never) && hasLiveHuman(table)) {
+    const task = (async () => {
+      try {
+        const decision = await selectBlackjackControl(io, table);
+        if (decision) applyBlackjackDecision(table, decision);
+      } catch (error) {
+        io.log?.error?.("Blackjack pool control failed; using natural result", error);
+      } finally {
+        if (table.hand) table.hand.controlTask = null;
+      }
+      if (table.hand && table.hand.state < STATE.DEALER) revealDealer(io, table, now);
+    })();
+    h.controlTask = task;
+    return task;
+  }
+  revealDealer(io, table, now);
+}
+
+function nextTurn(
+  io: BlackjackIO,
+  table: BlackjackTable,
+  now: number,
+): void | Promise<void> {
   const h = table.hand!;
   for (; h.turn < h.players.length; h.turn++) {
     const p = current(table)!;
@@ -498,11 +545,7 @@ function nextTurn(io: BlackjackIO, table: BlackjackTable, now: number): void {
     setPhase(io, table, STATE.PLAYER, now, h.rules.operateTime * 1000);
     return;
   }
-  h.state = STATE.DEALER;
-  h.deadline = now + 2000;
-  h.stateStart = now;
-  const a = actionRow(table, null, ACTION.DEALER_HOLE);
-  broadcast(io, table, PUSH.ACTION, a);
+  return enterDealer(io, table, now);
 }
 function checkDealer(io: BlackjackIO, table: BlackjackTable, now: number): void {
   const h = table.hand!;
@@ -521,7 +564,7 @@ export function act(
   now = Date.now(),
   automatic = false,
   session?: BlackjackSession,
-): boolean {
+): boolean | Promise<boolean> {
   const h = table.hand;
   if (id === SEND.BET && casino.isCasino(table)) {
     const wager = casinoWager(
@@ -701,7 +744,8 @@ export function act(
   // Advance only after publishing the cards for the hand that just acted.
   h.deadline = now + h.rules.operateTime * 1000;
   broadcast(io, table, PUSH.ACTION, a);
-  nextTurn(io, table, now);
+  const advancing = nextTurn(io, table, now);
+  if (advancing && typeof advancing.then === "function") return advancing.then(() => true);
   return true;
 }
 export function settle(io: BlackjackIO, table: BlackjackTable, now = Date.now()): boolean {
@@ -760,6 +804,7 @@ export function settle(io: BlackjackIO, table: BlackjackTable, now = Date.now())
 export function tick(io: BlackjackIO, table: BlackjackTable, now: number): void | Promise<unknown> {
   const h = table.hand;
   if (!h) return;
+  if (h.controlTask) return h.controlTask;
   if (h.settled) {
     if (now >= h.deadline) {
       h.state = STATE.END;
@@ -816,7 +861,7 @@ export function tick(io: BlackjackIO, table: BlackjackTable, now: number): void 
     if (cards.evaluate(h.dealer).handType === 5) {
       for (const p of h.players) for (const hand of p.hands) hand.stood = true;
     }
-    nextTurn(io, table, now);
+    return nextTurn(io, table, now);
   } else if (h.state === STATE.PLAYER) {
     const p = current(table)!;
     if (now >= h.deadline || ((p.bot || p.member.pendingDeparture) && now >= p.actAt)) {
@@ -835,7 +880,8 @@ export function tick(io: BlackjackIO, table: BlackjackTable, now: number): void 
         decision === "DOUBLE" ||
         decision === "SPLIT"
       ) {
-        act(io, table, p.uid, SEND[decision], {}, now, true);
+        const acted = act(io, table, p.uid, SEND[decision], {}, now, true);
+        if (acted && typeof acted.then === "function") return acted;
       }
     }
   } else if (h.state === STATE.DEALER && now >= h.deadline) {
