@@ -279,10 +279,9 @@ function seated(table: HoldemTable) {
 
 export function tickTexas(io: HoldemIO, table: HoldemTable, now = Date.now()) {
   if (table.phase === "starting" && now >= table.startAt) {
-    beginHand(io, table);
-    return;
+    return beginHand(io, table);
   }
-  tickPlaying(io, table, now);
+  return tickPlaying(io, table, now);
 }
 
 export function tickPlaying(io: HoldemIO, room: HoldemTable, now = Date.now()) {
@@ -292,22 +291,23 @@ export function tickPlaying(io: HoldemIO, room: HoldemTable, now = Date.now()) {
   if (room.hand.controlTask) return room.hand.controlTask;
   const table = room as PlayingHoldemTable;
   if (table.hand.aof) {
-    tickAof(io, table, now);
-    return;
+    return tickAof(io, table, now);
+  }
+  if (table.hand.advanceStreetAfterDeparture) {
+    delete table.hand.advanceStreetAfterDeparture;
+    return nextStreet(io, table);
   }
   const actor = currentActor(table);
   if (!actor) {
     return;
   }
-  if (
-    robot.tickBot(table, actor, now, (uid, operation, data) =>
-      applyAction(io, table, uid, operation, data),
-    )
-  )
-    return;
+  let botAction: void | Promise<void> = undefined;
+  if (robot.tickBot(table, actor, now, (uid, operation, data) => {
+    botAction = applyAction(io, table, uid, operation, data);
+  })) return botAction;
   if (now >= table.hand.deadline) {
     const canCheck = actor.streetBet >= table.hand.currentBet;
-    applyAction(io, table, actor.uid, canCheck ? OP.PASS : OP.ABANDON, 0);
+    return applyAction(io, table, actor.uid, canCheck ? OP.PASS : OP.ABANDON, 0);
   }
 }
 
@@ -332,7 +332,7 @@ export function onTexasAction(
     return;
   const uid = Number(session.userId);
   if (body?.uid != null && Number(body.uid) !== uid) return;
-  applyAction(io, table, uid, Number(body?.operation), body?.operationData);
+  return applyAction(io, table, uid, Number(body?.operation), body?.operationData);
 }
 
 export function onHandCardReq(send: HoldemSend, table: HoldemTable, session: HoldemSession) {
@@ -527,19 +527,17 @@ export function beginHand(io: HoldemIO, table: HoldemTable) {
     return;
   }
   if (handRules.critical) {
-    nextStreet(io, active);
-    return;
+    return nextStreet(io, active);
   }
   io.broadcast(PUSH.BRNN_GAME_STATE_PUSH, "BET_PERFLOP");
-  promptActor(io, active);
+  return promptActor(io, active);
 }
 
 function tickAof(io: HoldemIO, table: PlayingHoldemTable, now: number) {
   const hand = table.hand;
   if (now < hand.aofNextAt!) return;
   if (hand.board.length === 5) {
-    settle(io, table, live(table));
-    return;
+    return settle(io, table, live(table));
   }
   const count = hand.board.length === 0 ? 3 : 1;
   hand.deckPos++;
@@ -658,7 +656,8 @@ function applyAction(
   uid: number,
   operation: number,
   operationData: unknown,
-) {
+  deferStreetAdvance = false,
+): void | Promise<void> {
   if (table.hand?.controlTask) return table.hand.controlTask;
   const actor = currentActor(table);
   if (!actor || actor.uid !== uid || !canAct(actor)) {
@@ -740,11 +739,17 @@ function applyAction(
     return settle(io, table, remaining);
   }
   if (streetClosed(table)) {
-    nextStreet(io, table);
-    return;
+    if (deferStreetAdvance) {
+      // The generic departure hook is synchronous. Let the next managed tick
+      // advance the street instead of detaching a possible showdown promise.
+      hand.actorUid = 0;
+      hand.advanceStreetAfterDeparture = true;
+      return;
+    }
+    return nextStreet(io, table);
   }
   hand.actorUid = nextActorUid(table, actor.uid);
-  promptActor(io, table);
+  return promptActor(io, table);
 }
 
 function recordReplayAction(
@@ -857,7 +862,7 @@ function firstActorUid(table: PlayingHoldemTable) {
   return 0;
 }
 
-function nextStreet(io: HoldemIO, table: PlayingHoldemTable) {
+function nextStreet(io: HoldemIO, table: PlayingHoldemTable): void | Promise<void> {
   const hand = table.hand;
   for (const m of table.members) {
     m.streetBet = 0;
@@ -867,9 +872,8 @@ function nextStreet(io: HoldemIO, table: PlayingHoldemTable) {
   hand.acted = new Set();
   const livePlayers = live(table);
   if (livePlayers.filter(canAct).length <= 1 && livePlayers.length > 1) {
-    // dealRemaining runs inside settle after late-win control (unrevealed board).
-    settle(io, table, livePlayers);
-    return;
+    // Remaining board cards are published only after final proof is queued.
+    return settle(io, table, livePlayers);
   }
   if (hand.street === "BET_PERFLOP") {
     hand.deckPos += 1;
@@ -903,19 +907,14 @@ function nextStreet(io: HoldemIO, table: PlayingHoldemTable) {
     io.broadcast(PUSH.DZPK_DEAL_HE_PUSH, { cardList: [hand.board[4]] });
     io.broadcast(PUSH.BRNN_GAME_STATE_PUSH, "BET_RIVER");
   } else {
-    settle(io, table, live(table));
-    return;
+    return settle(io, table, live(table));
   }
   io.broadcast(
     PUSH.DZPK_BIANCHI_PUSH,
     buildPots(hand.participants || hand.statsPlayers || table.members).map((pot) => pot.amount),
   );
   hand.actorUid = firstActorUid(table);
-  if (!hand.actorUid) {
-    nextStreet(io, table);
-    return;
-  }
-  promptActor(io, table);
+  return promptActor(io, table);
 }
 
 /** Advance board to river without broadcasting (fair commit must precede reveal). */
@@ -974,11 +973,10 @@ function dealRemaining(io: HoldemIO, table: PlayingHoldemTable) {
   broadcastRemainingBoard(io, advanceRemainingBoard(table));
 }
 
-function promptActor(io: HoldemIO, table: PlayingHoldemTable) {
+function promptActor(io: HoldemIO, table: PlayingHoldemTable): void | Promise<void> {
   const actor = currentActor(table);
   if (!actor) {
-    nextStreet(io, table);
-    return;
+    return nextStreet(io, table);
   }
   const { betTime } = table.config;
   table.hand.deadline = Date.now() + betTime * 1000;
@@ -1279,7 +1277,7 @@ export function foldIfPlaying(io: HoldemIO, table: HoldemTable, uid: number | un
   }
   const active = table as PlayingHoldemTable;
   if (table.hand.actorUid === uid) {
-    applyAction(io, active, uid, OP.ABANDON, 0);
+    applyAction(io, active, uid, OP.ABANDON, 0, true);
     return;
   }
   member.folded = true;

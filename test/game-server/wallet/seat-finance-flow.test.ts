@@ -18,6 +18,8 @@ import * as sss from "../../../game-server/src/games/sss/engine";
 import * as mahjong from "../../../game-server/src/games/mahjong/engine";
 import { transfer } from "../../../game-server/src/games/mahjong/scoring";
 import { OP } from "../../../game-server/src/games/holdem/op";
+import { SEND as HOLDEM_SEND } from "../../../game-server/src/messages";
+import { fixtureGameContext } from "../../fixtures/game-context";
 import { ZJH_OP } from "../../../game-server/src/games/zjh/messages";
 import { SEND as BJ_SEND } from "../../../game-server/src/games/blackjack/messages";
 import { evaluate as evaluateSgay } from "../../../game-server/src/games/sgay/hand";
@@ -463,6 +465,52 @@ test("the final settlement and immediate release of a departing funded seat pres
     .request.items.find((i) => i.userId === actor.userId);
   assert.equal(actor.wallet, 100000 + signedFinanceScore(item.profit));
 });
+
+for (const trigger of ["message", "timeout"] as const) {
+  test(`holdem river ${trigger} awaits late-win settlement inside the original wallet transaction`, async () => {
+    const f = await fixture(19, 2);
+    const table = f.engineTable;
+    await f.run(() => holdem.beginHand(f.io, table));
+    const hand = table.hand!;
+    const [actor, other] = hand.participants!;
+    // Reach a river check without changing already accepted blind wagers.
+    const boardAt = actor.hole.length + other.hole.length;
+    hand.board = [1, 2, 3, 5, 7].map((offset) => hand.deck[boardAt + offset]!);
+    hand.deckPos = boardAt + 8;
+    hand.street = "BET_RIVER";
+    hand.currentBet = 0;
+    actor.streetBet = other.streetBet = 0;
+    hand.actorUid = actor.uid;
+    hand.acted = new Set([other.uid]);
+    const session = f.sessions.find((candidate) => candidate.userId === actor.uid)!;
+
+    await f.run(async () => {
+      const action = trigger === "message"
+        ? f.game.onMessage(
+            fixtureGameContext({ runtime: f.runtime, table, session, io: f.io, send() {} }),
+            HOLDEM_SEND.DZPK_SEND_ACTION,
+            { uid: actor.uid, operation: OP.PASS, operationData: 0 },
+          )
+        : holdem.tickPlaying(f.io, table, hand.deadline);
+      const showdown = hand.controlTask;
+      try {
+        assert.ok(showdown, "must reach asynchronous showdown");
+        assert.equal(typeof (action as PromiseLike<unknown>)?.then, "function");
+        await action;
+        assert.equal(table.hand, null, "the caller must await the complete showdown");
+      } finally {
+        // Don't leak a detached rejection when a broken caller fails the assertion.
+        await showdown;
+      }
+    });
+
+    assert.equal(table.hand, null);
+    assert.equal(f.authority.calls.filter((call) => call.method === "settlement").length, 1);
+    for (const member of table.members) {
+      assert.equal(member.point, f.authority.account(member.uid).carry.amount);
+    }
+  });
+}
 
 test("a committed SEAT_NET timeout retries the original settlement without another transfer", async () => {
   const f = await fixture(24);

@@ -134,8 +134,8 @@ export class HoldemGame extends SeatGame<HoldemEntryTable> {
       return true;
     }
     if (msgid === SEND.DZPK_SEND_ACTION) {
-      engine.onTexasAction(ctx.io, ctx.table, ctx.session, payload || {});
-      return true;
+      const action = engine.onTexasAction(ctx.io, ctx.table, ctx.session, payload || {});
+      return action ? action.then(() => true) : true;
     }
     if (msgid === SEND.DZPK_HAND_CARD_REQ) {
       engine.onHandCardReq(ctx.send, ctx.table, ctx.session);
