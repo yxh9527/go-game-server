@@ -131,6 +131,8 @@ export interface BlackjackRound {
   deck: number[];
   cursor: number;
   dealtIndices: number[];
+  /** Casino fair ownership cached before deferred beginFairHand commit. */
+  pendingDealtCards?: Record<number, { playerId: number; seatPos: number }>;
   dealer: number[];
   players: BlackjackPlayer[];
   turn: number;

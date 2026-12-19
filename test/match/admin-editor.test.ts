@@ -188,7 +188,12 @@ test("a pending editor crossing an identity reset reads original page accessors 
 
 test("serialized editor returns only original JSON differences, clears runtime fields and preserves the saved baseline and current controls", async () => {
   const x = fixture(),
-    context = vm.createContext({ structuredClone }),
+    context = vm.createContext({
+      structuredClone,
+      __name(target: unknown) {
+        return target;
+      },
+    }),
     factory: typeof createAdminMatchEditor = vm.runInContext(
       "(" + createAdminMatchEditor.toString() + ")",
       context,

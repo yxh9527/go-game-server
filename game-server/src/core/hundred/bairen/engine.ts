@@ -32,7 +32,6 @@ import {
   applyBairenDecision,
   buildBairenCandidates,
   hasHumanBets as hasBairenHumanBets,
-  selectBairenControl,
 } from "../../control/hundred/bairen-control";
 import {
   decisionFromLoseCandidate,
@@ -191,12 +190,7 @@ export function createBairenEngine(adapter: BairenAdapter) {
     table.hand.betReserveFactor = table.config.betBalanceFactor || 1;
     adapter.prepareRound?.(table, table.hand);
     table.hand.createdAt = now;
-    const deal = table.hand.fairDeal;
-    if (deal) {
-      commitShoeHand(io, table, deal.cards, deal.start, deal.actions, deal.cutPos);
-    } else {
-      adapter.commitFairHand?.(io, table, table.hand);
-    }
+    // Fair proof commits once after SHOWDOWN control finalizes the hand.
     table.state = adapter.startBetting ? PHASE.BETTING : PHASE.DEALING;
     if (adapter.startBetting) openWagerWindow(table);
     table.phaseEndsAt =
@@ -787,6 +781,14 @@ export function createBairenEngine(adapter: BairenAdapter) {
       (PHASE.STOP_BETTING != null && table.state === PHASE.STOP_BETTING)
     ) {
       table.state = PHASE.SHOWDOWN;
+      const commitFinalFairHand = (hand: BairenEngineHand) => {
+        const deal = hand.fairDeal;
+        if (deal) {
+          commitShoeHand(io, table, deal.cards, deal.start, deal.actions, deal.cutPos);
+        } else {
+          adapter.commitFairHand?.(io, table, hand);
+        }
+      };
       const publishReveal = () => {
         const hand = table.hand;
         if (!hand) return;
@@ -814,24 +816,18 @@ export function createBairenEngine(adapter: BairenAdapter) {
         });
       };
       const reveal = () => {
+        if (table.hand) commitFinalFairHand(table.hand);
         reserveBeforeReveal({ ...ctx, table, io });
         publishReveal();
       };
       const natural = table.hand!;
       const wallet = walletOf({ ...ctx, table, io });
       if (usesLottery(wallet, table) && hasBairenHumanBets(table, io)) {
+        // Product: PrePay current/natural hand first; resample only on failure; then commit.
         const task = (async () => {
           const log =
             ctx.runtime?.log ||
             (io as { log?: { error?(...args: unknown[]): void } }).log;
-          try {
-            if (adapter.resampleHand) {
-              const decision = await selectBairenControl(io, table, adapter, natural);
-              if (decision) applyBairenDecision(io, table, adapter, natural, decision);
-            }
-          } catch (error) {
-            log?.error?.("Bairen pool control failed; using natural result", error);
-          }
           try {
             await ensureReservedOrForceLose({
               tryReserve: () => reserveBeforeRevealAsync({ ...ctx, table, io }),
@@ -849,12 +845,15 @@ export function createBairenEngine(adapter: BairenAdapter) {
                     decisionFromLoseCandidate(lose),
                   );
               },
+              mark: table as { prepayForceLose?: boolean },
               log,
               context: "Bairen PrePay failed once; forcing PLAYER_LOSE without retry",
             });
           } finally {
             if (table.hand) table.hand.controlTask = null;
           }
+          // Commit after PrePay/forceLose so the proof matches final cards.
+          if (table.hand) commitFinalFairHand(table.hand);
           publishReveal();
         })();
         natural.controlTask = task;

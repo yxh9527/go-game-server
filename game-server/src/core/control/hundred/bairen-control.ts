@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { scoreToMoney } from "../../../wallet/money-format";
 import { walletOf } from "../../../wallet/index";
 import { financeRound, usesLottery } from "../../hundred/finance";
-import { commitShoeHand } from "../../hundred/card-shoe/fair-proof";
 import type { HundredBet } from "../../hundred/types";
 import type {
   BairenAdapter,
@@ -259,9 +258,9 @@ export function buildBairenCandidates(
 }
 
 export function applyBairenDecision(
-  io: BairenEngineIO,
+  _io: BairenEngineIO,
   table: BairenEngineTable,
-  adapter: BairenAdapter,
+  _adapter: BairenAdapter,
   natural: BairenEngineHand,
   decision: ControlDecision,
 ): BairenEngineHand {
@@ -273,13 +272,7 @@ export function applyBairenDecision(
   hand.controlTask = natural.controlTask;
   hand.betReserveFactor = hand.betReserveFactor ?? natural.betReserveFactor;
   table.hand = hand;
-  const deal = hand.fairDeal;
-  if (deal) {
-    commitShoeHand(io, table, deal.cards, deal.start, deal.actions, deal.cutPos);
-    syncLiveShoe(table, hand);
-  } else {
-    adapter.commitFairHand?.(io, table, hand);
-  }
+  // Fair proof commits once after SHOWDOWN PrePay/forceLose finalize.  if (hand.fairDeal) syncLiveShoe(table, hand);
   return hand;
 }
 
@@ -340,8 +333,8 @@ export async function selectBairenControl(
     return null;
   }
   const wallet = walletOf(io);
-  if (!usesLottery(wallet, table)) return null;
-  const controller = wallet.lotteryFor?.(table);
+  if (!usesLottery(wallet, table as never)) return null;
+  const controller = wallet.lotteryFor?.(table as never);
   if (!controller?.getPoolControlDecision) return null;
 
   const human = firstHuman(table, io);

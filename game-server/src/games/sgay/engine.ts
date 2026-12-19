@@ -22,9 +22,9 @@ import { publicSeat, userInfoOf } from "../../core/room/member";
 import { walletOf } from "../../wallet/index";
 import { usesLottery } from "../../core/hundred/finance";
 import {
-  applySgayDecision,
+  ensureSgayDealControllable,
+  ensureSgayReservedOrForceLose,
   hasLiveHuman,
-  selectSgayControl,
 } from "../../core/control/seat/sgay-control";
 const rules = (table: SgayTable) => table.hand?.rules || table.roomRules;
 const players = (table: SgayTable) => table.hand?.players || [];
@@ -173,8 +173,14 @@ export function begin(
       showAt: 0,
     };
   });
+  ensureSgayDealControllable(io, table);
   features.beginHandStats(table, table.hand.players);
-  fair.beginFairHand(io, table, table.hand.players, 3);
+  // Sync holes after deal redraws; local fair for fairCodeDetail, persist at settle.
+  for (let i = 0; i < table.hand.players.length; i += 1) {
+    const hole = table.hand.players[i]!.hole;
+    for (let j = 0; j < hole.length; j += 1) table.hand.deck[i * 3 + j] = hole[j]!;
+  }
+  fair.beginFairHand(io, table, table.hand.players, 3, undefined, { persist: false });
   io.forEachPlayer?.((session: SgaySession) => {
     if ((session.sgayHydrateUntil ?? 0) > now) io.send!(session.ws, 3260, snapshot(table, session));
     else
@@ -307,10 +313,23 @@ type FundedPlayer = SgayPlayer & { bet: number };
 function allPlayersFunded(players: SgayPlayer[]): players is FundedPlayer[] {
   return players.every((player) => player.bet !== null);
 }
+/** Sync live holes into deck, then replace local fair with the final commitment. */
+function commitFinalFairHand(io: SgayIO, table: SgayTable): void {
+  const h = table.hand;
+  if (!h) return;
+  for (let i = 0; i < h.players.length; i += 1) {
+    const hole = h.players[i]!.hole;
+    for (let j = 0; j < hole.length; j += 1) h.deck[i * 3 + j] = hole[j]!;
+  }
+  fair.beginFairHand(io, table, h.players, 3, undefined, { replace: true });
+}
+
 function finishSettle(io: SgayIO, table: SgayTable, now = Date.now()): boolean {
   const h = table.hand;
   if (!h || h.settled || h.stage !== "show" || !allPlayersFunded(h.players)) return false;
   for (const p of h.players) if (!p.shown) show(io, table, p.uid, {}, now);
+  // Sequence: cards final → commit fair → settle/broadcast (PrePay already done).
+  commitFinalFairHand(io, table);
   // Carry-in remains available during a hand. Preserve those real chips,
   // and exclude the deposit from winnings/tax instead of restoring an old stack.
   const r = rules(table),
@@ -377,12 +396,12 @@ export function settle(
 
   const wallet = walletOf(io);
   if (usesLottery(wallet, table as never) && hasLiveHuman(table)) {
+    // Product sequence: PrePay natural → on fail upgrade unshown bots → commit fair → broadcast.
     const task = (async () => {
       try {
-        const decision = await selectSgayControl(io, table);
-        if (decision) applySgayDecision(table, decision);
+        await ensureSgayReservedOrForceLose(io, table);
       } catch (error) {
-        io.log?.error?.("Sgay pool control failed; using natural result", error);
+        io.log?.error?.("Sgay seat PrePay path failed; continuing settle", error);
       } finally {
         if (table.hand) table.hand.controlTask = null;
       }
@@ -429,8 +448,7 @@ export function tick(io: SgayIO, table: SgayTable, now: number): void | Promise<
     }
     if (h.players.every((p) => p.bet !== null)) reveal(io, table, now);
   } else if (h.stage === "show") {
-    // Pool control can only upgrade unshown bots; defer their public show until
-    // finishSettle runs after GetPoolControlDecision.
+    // PrePay may upgrade unshown bots; defer their public show until finishSettle.
     const deferBotShow =
       usesLottery(walletOf(io), table as never) && hasLiveHuman(table);
     for (const p of h.players) {
@@ -446,7 +464,10 @@ export function tick(io: SgayIO, table: SgayTable, now: number): void | Promise<
     const ready = deferBotShow
       ? h.players.every((p) => p.bot || p.shown) || now >= h.deadline
       : h.players.every((p) => p.shown);
-    if (ready) return settle(io, table, now);
+    if (ready) {
+      const settled = settle(io, table, now);
+      if (settled && typeof settled === "object") return settled;
+    }
   }
 }
 export function historyPayload(

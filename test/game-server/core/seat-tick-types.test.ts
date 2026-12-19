@@ -6,6 +6,10 @@ import type {
   SeatTickGame,
   SeatTickTable,
 } from "../../../game-server/src/core/seat/types";
+import {
+  parseRobotPolicy,
+  setRobotPolicyProvider,
+} from "../../../game-server/src/core/robot/policy";
 
 function fixture() {
   let starts = 0,
@@ -121,6 +125,41 @@ test("tick retains synchronous engine results and prepares seat coordinates only
   assert.equal(admission.tick(f.game, f.ctx), true);
   assert.deepEqual(f.events, ["prepare", "start"]);
   assert.deepEqual(f.counts(), { starts: 1, plays: 1, expires: 2 });
+});
+
+test("robots off clears seated bots before startRound without waiting robot.tick", (t) => {
+  t.after(() => setRobotPolicyProvider(null));
+  setRobotPolicyProvider(() => parseRobotPolicy({ mode: "off" }));
+  const f = fixture();
+  f.table.hand = null;
+  f.table.phase = "starting";
+  f.table.startAt = Date.now() - 1;
+  f.table.members = [
+    { uid: 42, pos: 0, point: 200, bot: false },
+    { uid: 90000001, pos: 1, point: 300, bot: true, name: "Bot1" },
+  ];
+  let stood = 0;
+  f.game.onStandUp = (ctx) => {
+    assert.equal(ctx.session.bot, true);
+    stood += 1;
+    f.table.members = f.table.members.filter((m) => m.uid !== ctx.session.userId);
+  };
+  // Below minPeople after bots leave → must not start.
+  f.game.minPeople = () => 2;
+  assert.equal(admission.tick(f.game, f.ctx), undefined);
+  assert.equal(stood, 1);
+  assert.equal(f.table.members.some((m) => m.bot), false);
+  assert.equal(f.counts().starts, 0);
+
+  // Enough humans without bots → start proceeds.
+  f.table.phase = "starting";
+  f.table.startAt = Date.now() - 1;
+  f.table.members = [
+    { uid: 42, pos: 0, point: 200, bot: false },
+    { uid: 43, pos: 1, point: 300, bot: false },
+  ];
+  assert.equal(admission.tick(f.game, f.ctx), true);
+  assert.equal(f.counts().starts, 1);
 });
 
 test("cash payout barriers, standby rooms and suspended rooms cannot advance or start an engine", () => {

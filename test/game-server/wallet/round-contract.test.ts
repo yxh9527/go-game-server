@@ -22,8 +22,8 @@ test("a queued financial wager keeps the amount and area captured before its ori
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
-  const common: FinanceRpc = {
-    async finance(method, request) {
+  const common = {
+    async finance(method: string, request: FinanceRequest, _agent?: number) {
       assert.equal(method, "bet");
       requests.push(structuredClone(request));
       if (requests.length === 1) await gate;
@@ -53,7 +53,7 @@ test("a queued financial wager keeps the amount and area captured before its ori
     cfg: { game_type: 1000, room_type: 50, game_number: 91002, finance_level: 1 },
   };
   const session: WalletSession = { userId: 42, agentId: 7, currency: "CNY" };
-  const controller = createRoundFinance(common, { routes });
+  const controller = createRoundFinance(common as FinanceRpc, { routes });
   const first = controller.bet(table, round, session, [{ amount: 100, areaId: "first" }]);
   const input: FinanceBet[] = [{ amount: 200, areaId: "original" }];
   const queued = controller.bet(table, round, session, input);

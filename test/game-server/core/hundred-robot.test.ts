@@ -15,6 +15,10 @@ import { betNet } from "../../../game-server/src/games/hundred-niuniu/hand";
 import { BaccaratGame } from "../../../game-server/src/games/baccarat/BaccaratGame";
 import type { BaccaratTable } from "../../../game-server/src/games/baccarat/types";
 import { chooseHundredBet } from "../../../game-server/src/core/robot/robot";
+import {
+  parseRobotPolicy,
+  setRobotPolicyProvider,
+} from "../../../game-server/src/core/robot/policy";
 import { PUSH } from "../../../game-server/src/messages";
 import { seedRooms } from "../../../cache/rpc/seed";
 import * as mahjong from "../../../game-server/src/games/hundred-mahjong/engine";
@@ -203,6 +207,23 @@ test("unvisited and disabled hundred rooms do not create robot traffic", (t) => 
   (f.table.cfg.robot_behavior as Record<string, unknown>).enabled = false;
   f.game.tickRobots(f.ctx);
   assert.equal(f.table.hundredRobots, undefined);
+});
+
+test("mode=off kicks hundred bots without pending bets and blocks new joins", (t) => {
+  t.after(() => setRobotPolicyProvider(null));
+  setRobotPolicyProvider(() => parseRobotPolicy({ mode: "on" }));
+  const f = fixture(t);
+  f.game.tickRobots(f.ctx);
+  assert.equal([...f.table.hundredRobots.profiles.values()].filter((p) => p.inRoom).length, 2);
+  setRobotPolicyProvider(() => parseRobotPolicy({ mode: "off" }));
+  f.table.playerBets = new Map();
+  f.table.hundredSettledInning = f.table.inning;
+  f.advance(1000);
+  f.game.tickRobots(f.ctx);
+  assert.equal([...f.table.hundredRobots.profiles.values()].filter((p) => p.inRoom).length, 0);
+  f.advance(1000);
+  f.game.tickRobots(f.ctx);
+  assert.equal([...f.table.hundredRobots.profiles.values()].filter((p) => p.inRoom).length, 0);
 });
 
 for (let mode = 1; mode <= 5; mode++) {

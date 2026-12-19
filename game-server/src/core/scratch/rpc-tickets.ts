@@ -326,16 +326,19 @@ export function createRpcScratchTickets(
             ticketRules = ctx.table.ticketRules;
           ctx.runtime.wallet.guardExternalMoney(ctx.session);
           let serial: unknown = body.serialFull;
+          let faceValue: number;
           if (body.revealMode === "RANDOM_BUY_REVEAL") {
             if (serial !== "")
               throw fail("Immediate scratch request contains a serial", ERROR.INVALID);
-            serial = (await issue(ctx, body, true, { input, config, ticketRules })).newTickets[0].serialFull;
+            const issued = (await issue(ctx, body, true, { input, config, ticketRules })).newTickets[0];
+            serial = issued.serialFull;
+            faceValue = issued.faceValue as number;
           } else if (body.revealMode !== "SPECIFIED")
             throw fail("Invalid scratch reveal mode", ERROR.INVALID);
-          if (typeof serial !== "string" || !serial || serial.length > 80)
-            throw fail("Invalid owned ticket serial", ERROR.INVALID);
-          let faceValue = body.faceValue;
-          if (!Number.isSafeInteger(faceValue) || (faceValue as number) <= 0) {
+          else {
+            // SPECIFIED ignores a later client price and always uses the paid ticket.
+            if (typeof serial !== "string" || !serial || serial.length > 80)
+              throw fail("Invalid owned ticket serial", ERROR.INVALID);
             const state = await call("state", input);
             validateState(state, config);
             const owned = (state.pendingTickets as ScratchRpcRawTicket[] | undefined)?.find(
@@ -345,6 +348,10 @@ export function createRpcScratchTickets(
               throw fail("Owned ticket face value unavailable", ERROR.INVALID);
             faceValue = owned.faceValue as number;
           }
+          if (typeof serial !== "string" || !serial || serial.length > 80)
+            throw fail("Invalid owned ticket serial", ERROR.INVALID);
+          if (!Number.isSafeInteger(faceValue) || faceValue <= 0)
+            throw fail("Owned ticket face value unavailable", ERROR.INVALID);
           // Reveal uploads NATURAL+LOSE(+WIN) candidates; Lottery selects by pool.
           const candidates = prepareScratchRevealCandidates(
             ticketRules,

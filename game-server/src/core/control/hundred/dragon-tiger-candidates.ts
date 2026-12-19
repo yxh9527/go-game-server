@@ -3,9 +3,9 @@ import { shuffle } from "../../cards/deck";
 import { scoreToMoney } from "../../../wallet/money-format";
 import { walletOf } from "../../../wallet/index";
 import { financeRound } from "../../hundred/finance";
-import { commitShoeHand } from "../../hundred/card-shoe/fair-proof";
 import { winningAreas, netScore } from "../../../games/dragon-tiger/rules";
 import type {
+  DragonTigerNaturalSnapshot,
   DragonTigerPrepared,
   DragonTigerPayment,
   DragonTigerResult,
@@ -208,6 +208,20 @@ function payloadFrom(
   };
 }
 
+/** Mingpai keeps the shown dragon card fixed at index 0 without duplicating it. */
+function sampleDragonTigerWork(
+  remaining: readonly number[],
+  fixDragon: boolean,
+  naturalDragon: number,
+  rng: () => number,
+): number[] {
+  if (!fixDragon) return shuffle(remaining, rng);
+  const pool = remaining.slice();
+  const index = pool.indexOf(naturalDragon);
+  if (index >= 0) pool.splice(index, 1);
+  return [naturalDragon, ...shuffle(pool, rng)];
+}
+
 export function buildDragonTigerCandidates(
   table: DragonTigerTable,
   natural: DragonTigerPrepared,
@@ -246,8 +260,7 @@ export function buildDragonTigerCandidates(
   const naturalDragon = natural.dragon;
 
   for (let i = 0; i < sampleCount; i += 1) {
-    const work = shuffle(remaining, rng);
-    if (fixDragon) work[0] = naturalDragon;
+    const work = sampleDragonTigerWork(remaining, fixDragon, naturalDragon, rng);
     if (work.length < 2) continue;
     const dragon = work[0],
       tiger = work[1];
@@ -313,8 +326,7 @@ export function buildDragonTigerBankerCandidates(
   const stakeHint = tableStakeHint(table);
 
   for (let i = 0; i < sampleCount; i += 1) {
-    const work = shuffle(remaining, rng);
-    if (fixDragon) work[0] = naturalDragon;
+    const work = sampleDragonTigerWork(remaining, fixDragon, naturalDragon, rng);
     if (work.length < 2) continue;
     const dragon = work[0],
       tiger = work[1];
@@ -340,16 +352,58 @@ function sameHand(
   return left.dragon === right.dragon && left.tiger === right.tiger;
 }
 
+function captureNaturalShoe(table: DragonTigerTable, natural: DragonTigerPrepared) {
+  if (table.controlNaturalSnapshot) return;
+  const start = natural.next - 2;
+  const snap: DragonTigerNaturalSnapshot = {
+    workTail: table.deck.slice(start),
+    prepared: {
+      dragon: natural.dragon,
+      tiger: natural.tiger,
+      next: natural.next,
+      areaOdds: natural.areaOdds,
+      bankers: natural.bankers,
+      bankerExposure: natural.bankerExposure?.slice(),
+    },
+  };
+  table.controlNaturalSnapshot = snap;
+}
+
+function restoreNaturalShoe(
+  table: DragonTigerTable,
+  natural: DragonTigerPrepared,
+): DragonTigerPrepared {
+  const snap = table.controlNaturalSnapshot;
+  if (!snap) {
+    table.preparedHand = natural;
+    return natural;
+  }
+  const start = snap.prepared.next - 2;
+  table.deck = table.deck.slice(0, start).concat(snap.workTail);
+  const prepared: DragonTigerPrepared = {
+    dragon: snap.prepared.dragon,
+    tiger: snap.prepared.tiger,
+    next: snap.prepared.next,
+    areaOdds: snap.prepared.areaOdds,
+    bankers: natural.bankers,
+    bankerExposure: natural.bankerExposure?.slice(),
+  };
+  table.preparedHand = prepared;
+  return prepared;
+}
+
+/** Local shoe/hand only; fair proof is committed once after cycle4 finalizes. */
 export function applyDragonTigerDecision(
-  io: TableIO,
+  _io: TableIO,
   table: DragonTigerTable,
   natural: DragonTigerPrepared,
   decision: ControlDecision,
 ): DragonTigerPrepared {
   const payload = decision.candidate.payload as DragonTigerControlPayload | undefined;
   if (!payload || decision.selectedCandidateId === "natural" || sameHand(payload, natural)) {
-    return natural;
+    return restoreNaturalShoe(table, natural);
   }
+  captureNaturalShoe(table, natural);
   const { dragon, tiger, start, workTail, areaOdds } = payload;
   table.deck = table.deck.slice(0, start).concat(workTail);
   const prepared: DragonTigerPrepared = {
@@ -357,9 +411,10 @@ export function applyDragonTigerDecision(
     tiger,
     next: start + 2,
     areaOdds,
+    bankers: natural.bankers,
+    bankerExposure: natural.bankerExposure?.slice(),
   };
   table.preparedHand = prepared;
-  commitShoeHand(io, table, table.deck, start, ["dragon", "tiger"]);
   return prepared;
 }
 
@@ -387,11 +442,15 @@ function controlRoute(table: DragonTigerTable): {
   level: number;
   agent: number;
 } | null {
-  const gameId = Number(table.cfg?.game_number);
-  const level = Number(table.cfg?.finance_level);
+  const cfg = table.cfg as DragonTigerTable["cfg"] & {
+    game_number?: unknown;
+    finance_level?: unknown;
+  };
+  const gameId = Number(cfg?.game_number);
+  const level = Number(cfg?.finance_level);
   const agent = Number(table.agentId);
   if (!Number.isSafeInteger(gameId) || gameId <= 0) return null;
-  if (table.cfg?.finance_level == null || table.cfg.finance_level === "") return null;
+  if (cfg?.finance_level == null || cfg.finance_level === "") return null;
   if (!Number.isInteger(level) || level < 0 || level > 0xffffffff) return null;
   if (!Number.isInteger(agent) || agent < 0 || agent > 0xffffffff) return null;
   return { gameId, level, agent };

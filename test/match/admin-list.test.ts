@@ -161,6 +161,9 @@ test("serialized match status and rendering preserve pause, late-registration, a
   const x = fixture(),
     factory: typeof createAdminLists = vm.runInNewContext("(" + createAdminLists.toString() + ")", {
       Date: { now: () => 10000 },
+      __name(target: unknown) {
+        return target;
+      },
     }),
     lists = factory(x.context);
   const running: AdminMatchListRow = {

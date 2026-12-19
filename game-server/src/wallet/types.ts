@@ -309,6 +309,8 @@ export interface FinanceRequest {
   betId?: string;
   reservationId?: string;
   reservationMode?: string;
+  /** Legacy B field; A never sends it (REPLACE disabled). */
+  replaceReservationId?: string;
   betDigest?: string;
   expectedBetDigest?: string;
   outcomeHash?: string;
@@ -510,6 +512,8 @@ export interface AuthorityRound {
   participants?: AuthorityMember[];
   statsPlayers?: AuthorityMember[];
   seatLiabilityReservationId?: string;
+  /** Locked PrePay economic outcome; settle must reuse the same hash input. */
+  seatReserveOutcome?: unknown;
 }
 export interface RetainedBankers {
   entries?: {

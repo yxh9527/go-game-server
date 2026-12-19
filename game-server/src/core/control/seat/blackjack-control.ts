@@ -1,14 +1,22 @@
 import { randomUUID } from "node:crypto";
 import { scoreToMoney } from "../../../wallet/money-format";
 import { walletOf } from "../../../wallet/index";
+import type { AuthorityRound, FinanceSettlementInput } from "../../../wallet/types";
 import { usesLottery } from "../../hundred/finance";
 import * as cards from "../../../games/blackjack/hand";
+import * as banker from "../../../games/blackjack/banker";
+import {
+  isCasino,
+  sideStakeProfit,
+  sideTotal,
+} from "../../../games/blackjack/casino";
 import type {
   BlackjackBetHand,
   BlackjackIO,
   BlackjackPlayer,
   BlackjackTable,
 } from "../../../games/blackjack/types";
+import { ensureReservedOrForceLose, decisionFromLoseCandidate } from "../hundred/prepay-force-lose";
 import { selectControlCandidate } from "../orchestrator";
 import type {
   ControlCandidate,
@@ -16,6 +24,7 @@ import type {
   ControlMode,
   PoolControlFinance,
 } from "../types";
+import { buildSeatPrepayOutcome } from "./prepay-outcome";
 import type { HumanLiability } from "./zjh-control";
 
 const HOLE_SAMPLES = 48;
@@ -192,17 +201,19 @@ export function findBlackjackDealerPlan(
   const naturalIsBj = wouldBeBlackjack(upcard, currentHole);
   const shoe = undealtCards(table);
 
-  let best: { plan: BlackjackDealerPlan; score: number } | null = null;
+  const best: { current: { plan: BlackjackDealerPlan; score: number } | null } = {
+    current: null,
+  };
 
   const consider = (hole: number, remaining: readonly number[]) => {
     if (wouldBeBlackjack(upcard, hole) !== naturalIsBj) return;
     const base = completeDealer(upcard, hole, remaining);
     const score = computeBlackjackHumanScore(table, base.cards);
-    if (!best || score < best.score) {
-      best = { plan: { hole, hits: base.hits }, score };
+    if (!best.current || score < best.current.score) {
+      best.current = { plan: { hole, hits: base.hits }, score };
     }
     // Try a few reshuffles of the remaining shoe for alternate hit lines.
-    for (let t = 0; t < HIT_SHUFFLE_TRIES && best.score > 0; t += 1) {
+    for (let t = 0; t < HIT_SHUFFLE_TRIES && best.current.score > 0; t += 1) {
       const shuffled = remaining.slice();
       for (let i = shuffled.length - 1; i > 0; i -= 1) {
         const j = Math.floor(random() * (i + 1));
@@ -212,7 +223,8 @@ export function findBlackjackDealerPlan(
       }
       const alt = completeDealer(upcard, hole, shuffled);
       const altScore = computeBlackjackHumanScore(table, alt.cards);
-      if (altScore < best.score) best = { plan: { hole, hits: alt.hits }, score: altScore };
+      if (altScore < best.current.score)
+        best.current = { plan: { hole, hits: alt.hits }, score: altScore };
     }
   };
 
@@ -234,11 +246,11 @@ export function findBlackjackDealerPlan(
     // Put the displaced current hole back into the remaining pool.
     remaining.push(currentHole);
     consider(hole, remaining);
-    if (best && best.score <= 0) break;
+    if (best.current && best.current.score <= 0) break;
   }
 
-  if (!best || best.score >= naturalScore) return null;
-  return best.plan;
+  if (!best.current || best.current.score >= naturalScore) return null;
+  return best.current.plan;
 }
 
 function candidateOf(
@@ -465,4 +477,230 @@ export async function selectBlackjackControl(
       tableId: table.roomId,
     },
   );
+}
+
+/**
+ * Lottery / round-finance business validation rejects must not rewrite cards.
+ * Pool shortage, uncertain ack, and transport failures still forceLose.
+ */
+export function isPrepayBusinessValidationReject(error: unknown): boolean {
+  if ((error as { prepayValidation?: boolean } | undefined)?.prepayValidation) return true;
+  if ((error as { uncertain?: boolean } | undefined)?.uncertain) return false;
+  const code = String((error as { code?: unknown } | undefined)?.code ?? "");
+  const reason = String((error as { reason?: unknown } | undefined)?.reason ?? "");
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  const text = `${code}\n${reason}\n${message}`;
+  // INSUFFICIENT_POOL is thrown via fail(reason) with code FINANCE_REJECTED.
+  if (/INSUFFICIENT_POOL|NO_ENOUGH_POOL/i.test(text)) return false;
+  if (/BET_MISMATCH|PARAMS_INVALID|INVALID_REQUEST/i.test(text)) return true;
+  if (
+    /Settlement must cover every active account/i.test(message) ||
+    /account without accepted wagers/i.test(message) ||
+    /Invalid funded banker result/i.test(message) ||
+    /Financial account identity mismatch/i.test(message) ||
+    /PrePay must cover every active account/i.test(message) ||
+    /Casino PrePay missing bankerResult/i.test(message)
+  )
+    return true;
+  if (/^FINANCE_REJECTED$/i.test(code) || /^FINANCE_REJECTED$/i.test(reason)) return true;
+  return false;
+}
+
+/** @deprecated Prefer isPrepayBusinessValidationReject; kept for call-site compatibility. */
+export function isBlackjackPrepayValidationError(error: unknown): boolean {
+  return isPrepayBusinessValidationReject(error);
+}
+
+/** True when PrePay items carry positive payout / banker net responsibility. */
+export function blackjackItemsNeedPrepay(
+  items: readonly FinanceSettlementInput[],
+): boolean {
+  for (const item of items) {
+    if (item.netScore !== undefined) {
+      if (Number(item.netScore) > 0) return true;
+      continue;
+    }
+    if (Number(item.payout) > 0) return true;
+  }
+  return false;
+}
+
+function assertBlackjackPrepayAccountsCovered(
+  table: BlackjackTable,
+  items: readonly FinanceSettlementInput[],
+): void {
+  const covered = new Set(items.map((item) => Number(item.session.userId)));
+  const missing: number[] = [];
+  for (const player of humans(table)) {
+    if (!covered.has(Number(player.uid))) missing.push(Number(player.uid));
+  }
+  if (isCasino(table)) {
+    for (const uid of table.hand?.sideWagers?.keys() || []) {
+      if (!covered.has(Number(uid))) missing.push(Number(uid));
+    }
+    for (const b of table.hand?.bankers || []) {
+      if (!covered.has(Number(b.uid))) missing.push(Number(b.uid));
+    }
+  }
+  if (!missing.length) return;
+  throw Object.assign(
+    new Error(
+      `PrePay must cover every active account exactly once (missing ${[...new Set(missing)].join(",")})`,
+    ),
+    { code: "FINANCE_REJECTED", prepayValidation: true },
+  );
+}
+
+/**
+ * PrePay items for settleFinance: every lottery account exactly once.
+ * Casino adds side-wager and registered banker accounts with known liability.
+ */
+export function buildBlackjackPrepayItems(
+  table: BlackjackTable,
+  io?: BlackjackIO,
+): FinanceSettlementInput[] {
+  const hand = table.hand;
+  const evaled = evaluateBlackjackShowdown(table);
+  const dealer = resolvedDealerCards(table);
+  const books = (
+    hand as { lotterySeatBooks?: Map<number, { session?: FinanceSettlementInput["session"] }> } | null | undefined
+  )?.lotterySeatBooks;
+  const byUid = new Map<number, FinanceSettlementInput>();
+  for (const player of humans(table)) {
+    const book = books?.get(Number(player.uid));
+    const session =
+      book?.session ||
+      io?.sessionFor?.(player.uid) ||
+      ({ userId: player.uid, currency: "CNY", bot: false } as FinanceSettlementInput["session"]);
+    const score = evaled.scores.get(player.uid) || 0;
+    // Carry-wager settle payout = stake returned + net score (floored at 0).
+    byUid.set(Number(player.uid), {
+      session,
+      payout: Math.max(0, totalBet(player) + (player.insuranceAmount || 0) + score),
+    });
+  }
+
+  if (!isCasino(table) || !hand) return [...byUid.values()];
+
+  const mainGameScores = new Map<number, number>();
+  for (const p of players(table)) {
+    let gameScore = 0;
+    for (const h of p.hands) gameScore += handProfit(h, dealer);
+    mainGameScores.set(p.uid, gameScore);
+  }
+
+  let anteSideProfit = 0;
+  let specialSideProfit = 0;
+  for (const [uid, { session, seats }] of hand.sideWagers || []) {
+    let bet = 0;
+    let profit = 0;
+    for (const [target, stake] of seats) {
+      bet += sideTotal(stake);
+      const side = sideStakeProfit(stake, target, mainGameScores.get(target.uid) || 0);
+      profit += side.total;
+      anteSideProfit += side.anteProfit;
+      specialSideProfit += side.pairProfit + side.notPairProfit;
+    }
+    const key = Number(uid);
+    const prior = byUid.get(key);
+    if (prior) {
+      prior.payout = Math.max(0, prior.payout + bet + profit);
+    } else {
+      byUid.set(key, {
+        session,
+        payout: Math.max(0, bet + profit),
+      });
+    }
+  }
+
+  const items: FinanceSettlementInput[] = [...byUid.values()];
+  if (!hand.bankers?.length) return items;
+
+  const wallet = io ? walletOf(io) : undefined;
+  if (!wallet?.bankerResult) {
+    throw Object.assign(new Error("Casino PrePay missing bankerResult for registered bankers"), {
+      code: "FINANCE_REJECTED",
+      prepayValidation: true,
+    });
+  }
+  const transfers = banker.previewTransfers(
+    table,
+    [...mainGameScores.entries()].map(([uid, gameScore]) => ({ uid, gameScore })),
+    { anteProfit: anteSideProfit, specialProfit: specialSideProfit },
+  );
+  for (const value of transfers.values()) {
+    items.push(wallet.bankerResult(table, value, false));
+  }
+  return items;
+}
+
+function forceBlackjackHumanLose(io: BlackjackIO, table: BlackjackTable): void {
+  if (dealerHolePublic(table)) {
+    io.log?.error?.(
+      "Blackjack PrePay failed; dealer hole already public, keeping natural",
+      table.roomId,
+    );
+    return;
+  }
+  const lose = buildBlackjackCandidates(table).find((c) => c.id === "lose");
+  if (lose) {
+    applyBlackjackDecision(table, decisionFromLoseCandidate(lose));
+    return;
+  }
+  io.log?.error?.(
+    "Blackjack PrePay failed; no undealt dealer plan, keeping natural",
+    table.roomId,
+  );
+}
+
+/**
+ * Sequence (product): PrePay natural first → on failure rewrite undealt dealer
+ * hole/hits → then reveal. Do not control before PrePay.
+ */
+export async function ensureBlackjackReservedOrForceLose(
+  io: BlackjackIO & {
+    wallet?: unknown;
+    log?: { warn?(...args: unknown[]): void; error?(...args: unknown[]): void };
+  },
+  table: BlackjackTable,
+): Promise<void> {
+  const hand = table.hand;
+  if (!hand || !hasLiveHuman(table)) return;
+  const wallet = walletOf(io);
+  if (!usesLottery(wallet, table as never)) return;
+  if (!wallet.awaitReserveLottery && !wallet.reserveLottery) return;
+
+  let items: FinanceSettlementInput[];
+  try {
+    // Whole-round items (main + side + banker): do not gate on humanScore alone.
+    items = buildBlackjackPrepayItems(table, io);
+    if (!items.length) return;
+    assertBlackjackPrepayAccountsCovered(table, items);
+  } catch (error) {
+    if (isPrepayBusinessValidationReject(error)) {
+      io.log?.error?.(
+        "Blackjack PrePay account coverage/params invalid; skipping control",
+        error,
+      );
+      throw error;
+    }
+    throw error;
+  }
+  if (!blackjackItemsNeedPrepay(items)) return;
+  const outcome = buildSeatPrepayOutcome(table.roomId, table.currentInning, items);
+  const round = hand as unknown as AuthorityRound;
+  await ensureReservedOrForceLose({
+    tryReserve: async () => {
+      if (wallet.awaitReserveLottery) {
+        await wallet.awaitReserveLottery(table as never, round, items, outcome);
+      } else {
+        await Promise.resolve(wallet.reserveLottery!(table as never, round, items, outcome));
+      }
+      round.seatReserveOutcome = outcome;
+    },
+    forceLose: () => forceBlackjackHumanLose(io, table),
+    log: io.log,
+    context: "Blackjack PrePay failed once; forcing PLAYER_LOSE without retry",
+    shouldForceLose: (error) => !isPrepayBusinessValidationReject(error),
+  });
 }

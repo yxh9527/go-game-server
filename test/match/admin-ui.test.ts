@@ -106,7 +106,11 @@ test("typed UI preserves loading and submission ownership, messages and scoped e
 
 test("serialized UI buttons retain their captured scope and restore busy state after an accepted task completes", async () => {
   const x = fixture(),
-    factory: typeof createAdminUi = vm.runInNewContext("(" + createAdminUi.toString() + ")"),
+    factory: typeof createAdminUi = vm.runInNewContext("(" + createAdminUi.toString() + ")", {
+      __name(target: unknown) {
+        return target;
+      },
+    }),
     ui = factory(x.context);
   let calls = 0,
     release!: () => void;
@@ -268,7 +272,12 @@ test("serialized polling respects visibility, active tab, credentials, elapsed t
   };
   const factory: typeof installAdminPolling = vm.runInNewContext(
     "(" + installAdminPolling.toString() + ")",
-    { Date: { now: () => at } },
+    {
+      Date: { now: () => at },
+      __name(target: unknown) {
+        return target;
+      },
+    },
   );
   assert.equal(factory(context), timer);
   const tick = () => {

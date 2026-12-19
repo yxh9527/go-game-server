@@ -110,7 +110,8 @@ async function fixture(shared = storage(), bankerEnabled = false) {
       game_type: 1002,
       room_type: 58,
       game_room_config_id: 5801,
-      ...(bankerEnabled ? { game_number: 92058 } : {}),
+      // Round finance resolves routes by gg_room_config.game_number.
+      game_number: 92058,
       finance_level: 1,
     });
   table.agentId = 7;

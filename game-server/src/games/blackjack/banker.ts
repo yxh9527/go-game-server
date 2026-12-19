@@ -521,6 +521,52 @@ export function lock(io: BlackjackIO, table: BlackjackTable): void {
   }
   io.broadcast(4561, list(table, h.bankerTotals));
 }
+/** Banker net shares for current known liability; does not mutate table state. */
+export function previewTransfers(
+  table: BlackjackTable,
+  results: readonly Pick<BlackjackSettlement, "gameScore">[],
+  sideNets?: { anteProfit: number; specialProfit: number },
+): Map<
+  number,
+  { session: BlackjackSession; member?: CasinoBankerEntry["collateralMember"]; score: number; cap: number }
+> {
+  const h = table.hand;
+  const byUid = new Map<
+    number,
+    { session: BlackjackSession; member?: CasinoBankerEntry["collateralMember"]; score: number; cap: number }
+  >();
+  if (!h?.bankers?.length) return byUid;
+  let anteSide = sideNets?.anteProfit || 0;
+  let specialSide = sideNets?.specialProfit || 0;
+  if (!sideNets) {
+    for (const { seats } of h.sideWagers?.values() || [])
+      for (const wager of seats.values()) {
+        anteSide += wager.anteProfit || 0;
+        specialSide += (wager.pairProfit || 0) + (wager.notPairProfit || 0);
+      }
+  }
+  const nets = [
+    -results.reduce((n, r) => n + r.gameScore, 0) - anteSide,
+    -h.players.reduce((n, p) => n + p.insuranceProfit, 0) - specialSide,
+  ];
+  for (const b of h.bankers) {
+    const net = nets[b.bankerType - 1]!;
+    const score = b.denominator
+      ? Number((BigInt(net) * BigInt(b.cap)) / BigInt(b.denominator))
+      : 0;
+    const value = byUid.get(b.uid) || {
+      session: b.entry.session,
+      member: b.entry.collateralMember,
+      score: 0,
+      cap: 0,
+    };
+    value.score += score;
+    value.cap += b.cap;
+    byUid.set(b.uid, value);
+  }
+  return byUid;
+}
+
 export function settle(
   table: BlackjackTable,
   results: readonly Pick<BlackjackSettlement, "gameScore">[],

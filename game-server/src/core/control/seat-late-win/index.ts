@@ -18,6 +18,7 @@ export type {
 export {
   estimateMahjongWinLiability,
   findSelfDrawBreakCard,
+  isDrawnVisibleToOwner,
   applySelfDrawBreak,
   findMahjongLosePlan,
   buildMahjongLateWinCandidates,

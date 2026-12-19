@@ -39,7 +39,8 @@ export function createHandlerDisplay({
             (payload?.roomType == null || Number(item.roomType) === Number(payload.roomType)),
         );
       const table = candidates.length === 1 ? candidates[0] : null;
-      const allowed = session.authenticated === true && table && !table.closing;
+      // Pre-update sessions may omit the flag; only an explicit false is logged out.
+      const allowed = session.authenticated !== false && table && !table.closing;
       if (msgid === SEND.SEND_BLOCKCHAIN_VERIFY) {
         send(
           ws,

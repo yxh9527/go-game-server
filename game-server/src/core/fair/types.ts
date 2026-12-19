@@ -88,6 +88,16 @@ export interface FairIO {
 }
 export interface FairHandOptions {
   cutPos?: number;
+  /**
+   * Allow replacing a local unfinished record that has not entered pending/storage.
+   * Same proofId commitment swaps after pending/write are refused.
+   */
+  replace?: boolean;
+  /**
+   * When false, keep the record in the local fairCodes map only — no notify and
+   * no data-center flush. Used so fairCodeDetail can answer before final commit.
+   */
+  persist?: boolean;
   shoe?: {
     cards: readonly number[];
     actions: Readonly<Record<number, string>>;

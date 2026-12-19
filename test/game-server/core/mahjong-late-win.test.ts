@@ -10,7 +10,6 @@ import type {
 } from "../../../game-server/src/games/mahjong/types";
 import { evaluate } from "../../../game-server/src/games/mahjong/hand";
 import * as robot from "../../../game-server/src/games/mahjong/robot";
-import { OP } from "../../../game-server/src/games/mahjong/messages";
 import {
   applyMahjongLateWinDecision,
   applySelfDrawBreak,
@@ -18,6 +17,7 @@ import {
   estimateMahjongWinLiability,
   findMahjongLosePlan,
   findSelfDrawBreakCard,
+  isDrawnVisibleToOwner,
   selectMahjongLateWin,
 } from "../../../game-server/src/core/control/seat-late-win";
 import type { ControlDecision } from "../../../game-server/src/core/control/types";
@@ -50,7 +50,6 @@ function mjPlayer(
       totalBet: 0,
     } as MahjongPlayer["member"],
     openingPoint: point,
-    handCards: handCards.slice(),
     indices: handCards.map((_, i) => i),
     groupCards: [],
     playCards: [],
@@ -69,7 +68,6 @@ function mjPlayer(
     serverDiscard: false,
     passedHu: false,
     claimedSmalls: [],
-    drawn: handCards.at(-1)!,
     ...opts,
     handCards: handCards.slice(),
     drawn: opts.drawn ?? handCards.at(-1)!,
@@ -173,6 +171,20 @@ test("mahjong dianpao lose plan only cancels human winners", () => {
 
 test("self-draw path cancels HU broadcast when pool selects PLAYER_LOSE", async () => {
   const { table, human } = selfDrawTable();
+  const drawnBefore = human.drawn;
+  // Drawn already broadcast to owner — late-win must PASS, not rewrite the tile.
+  table.hand!.events.push({
+    uid: human.uid,
+    pos: human.pos,
+    type: OP.DRAW,
+    card: drawnBefore!,
+    drawCard: drawnBefore!,
+    inningRound: 0,
+    paiList: human.handCards.slice(),
+    groupCards: [],
+    time: table.hand!.time,
+  });
+  assert.equal(isDrawnVisibleToOwner(table, human), true);
   const events: { id: number; type?: number }[] = [];
   let resolveFinance!: (value: unknown) => void;
   const financeGate = new Promise((resolve) => {
@@ -240,13 +252,30 @@ test("self-draw path cancels HU broadcast when pool selects PLAYER_LOSE", async 
   assert.equal(table.hand?.forceRobotWinSoon, true);
   assert.equal(table.hand?.stage, "turn");
   assert.equal(table.hand?.controlTask, null);
-  // Break replacement (when found) removes current hu shape from concealed hand.
-  const stillHu = evaluate(human.handCards, human.groupCards, rules, {
-    selfDraw: true,
-    queType: human.queType,
-    ting: human.ting,
+  assert.equal(human.drawn, drawnBefore);
+  assert.deepEqual(human.handCards, [18, 19, 20, 28, 28]);
+});
+
+test("visible drawn forces PASS plan and rejects silent wall swap", () => {
+  const { table, human } = selfDrawTable();
+  const drawn = human.drawn!;
+  table.hand!.events.push({
+    uid: human.uid,
+    pos: human.pos,
+    type: OP.DRAW,
+    card: drawn,
+    drawCard: drawn,
+    inningRound: 0,
+    paiList: human.handCards.slice(),
+    groupCards: [],
+    time: table.hand!.time,
   });
-  assert.equal(stillHu, null);
+  const target = { winners: [human], source: null, extra: {} };
+  assert.deepEqual(findMahjongLosePlan(table, target), { kind: "cancel_self_draw" });
+  const replacement = findSelfDrawBreakCard(table, human);
+  assert.ok(replacement != null);
+  assert.equal(applySelfDrawBreak(table, human, replacement!), false);
+  assert.equal(human.drawn, drawn);
 });
 
 test("cancel_self_draw_break replaces drawn so hand is no longer hu", () => {
@@ -262,6 +291,7 @@ test("cancel_self_draw_break replaces drawn so hand is no longer hu", () => {
       ting: false,
     }),
   );
+  assert.equal(isDrawnVisibleToOwner(table, human), false);
   assert.equal(applySelfDrawBreak(table, human, replacement!), true);
   assert.notDeepEqual(human.handCards, before);
   assert.equal(human.drawn, replacement);

@@ -120,7 +120,12 @@ test("serialized new and close handlers retain original draft defaults, shifted 
   const x = fixture(),
     factory: typeof createAdminMatchEvents = vm.runInNewContext(
       "(" + createAdminMatchEvents.toString() + ")",
-      { Date: { now: () => 1000 } },
+      {
+        Date: { now: () => 1000 },
+        __name(target: unknown) {
+          return target;
+        },
+      },
     ),
     handlers = factory(x.context);
   handlers.newBlind();

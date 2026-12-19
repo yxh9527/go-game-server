@@ -228,7 +228,12 @@ test("operation editors keep original page accessors and rejects an old identity
 
 test("serialized issuance editor creates one original request key per explicit opening and leaves it intact while controls change", () => {
   const x = fixture(),
-    context = vm.createContext({ structuredClone }),
+    context = vm.createContext({
+      structuredClone,
+      __name(target: unknown) {
+        return target;
+      },
+    }),
     factory: typeof createAdminOperationEditor = vm.runInContext(
       "(" + createAdminOperationEditor.toString() + ")",
       context,

@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>机器人与水池控制｜业务与资金流程图</title>
+<style>
+  :root{color-scheme:light;--ink:#172535;--muted:#435365;--paper:#f4f7fa;--line:#d6dfe8;--blue:#eef5ff;--green:#eaf8f1;--amber:#fff4df;--red:#ffeded}
+  *{box-sizing:border-box}
+  body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.65 "Microsoft YaHei","PingFang SC",system-ui,sans-serif}
+  main{max-width:1150px;margin:auto;padding:28px 20px 70px}
+  h1,h2,h3,p{margin-top:0}
+  h1{font-size:clamp(1.8rem,4vw,2.7rem);margin-bottom:8px}
+  h2{font-size:1.45rem;margin-bottom:14px}
+  h3{font-size:1rem;margin:0 0 8px}
+  p:last-child{margin-bottom:0}
+  a{color:#144e98;text-underline-offset:3px}
+  nav{display:flex;flex-wrap:wrap;gap:9px;margin:20px 0}
+  nav a{padding:4px 10px;background:white;border:1px solid var(--line);border-radius:7px}
+  section{background:#fff;border:1px solid var(--line);border-radius:14px;padding:clamp(14px,3vw,27px);margin:16px 0;scroll-margin-top:12px}
+  .lead,.note{padding:12px 15px;background:var(--blue);border-left:4px solid #3775bc;border-radius:6px;margin-bottom:15px}
+  .note.warn{background:var(--amber);border-color:#a5631b}
+  .note.danger{background:var(--red);border-color:#be4545}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,295px),1fr));gap:16px;align-items:start}
+  .box{border:1px solid var(--line);background:#fafbfd;border-radius:10px;padding:13px}
+  .flow{display:flex;flex-direction:column;gap:5px;min-width:0}
+  .node{text-align:center;border:1px solid #b7c7d9;background:var(--blue);border-radius:8px;padding:9px 11px;overflow-wrap:anywhere}
+  .node.good{border-color:#96c3ac;background:var(--green)}
+  .node.decision{border-color:#ddaf62;background:var(--amber)}
+  .node.bad{border-color:#d49c9c;background:var(--red)}
+  .arrow{text-align:center;line-height:1.2;color:#50657a}
+  .join{text-align:center;font-size:.94rem;color:var(--muted);margin:9px 0}
+  .small{font-size:.94rem;color:var(--muted)}
+  .key{margin:12px 0 0;padding-left:23px}
+  .key li{margin:.32em 0}
+  code{font-family:Consolas,monospace;overflow-wrap:anywhere}
+  table{width:100%;border-collapse:collapse;margin:14px 0}
+  th,td{padding:9px;vertical-align:top;text-align:left;border:1px solid var(--line)}
+  th{background:var(--blue)}
+  footer{color:var(--muted)}
+  @media print{body,section{background:#fff}nav{display:none}main{padding:0}section{break-inside:avoid}.node,.note,.lead{print-color-adjust:exact}}
+</style>
+</head>
+<body><main>
+<header>
+<h1>机器人与水池控制：钱怎么走，哪里加复杂了</h1>
+<p class="small">原方案、当前实现和未通过的故障路径分开画。依据仓库文档与最近一轮本地复验，不代表现网已部署。</p>
+<p class="lead"><strong>已确认的业务口径：</strong>PrePay 回执超时，游戏服不等待确认、不重试原赢牌，按玩家输的兜底结果继续；Lottery 如果已经做了旧预留，由它到期释放回水池。<strong>下文的 REPLACE 是当前代码为何出现二次预留的说明，不是这条产品规则要求的动作。</strong></p>
+<nav aria-label="目录"><a href="#baseline">1 原设计</a><a href="#money">2 一局资金流</a><a href="#games">3 各游戏怎么走</a><a href="#casino">4 赌场 21 点</a><a href="#replace">5 换预留与重启</a><a href="#scope">6 哪些必须保留</a></nav>
+</header>
+
+<section id="baseline">
+<h2>1. 原来要做什么，后来加了什么</h2>
+<div class="grid">
+<div class="box"><h3>业务规则 · 原控制方案的共同骨架</h3><div class="flow">
+<div class="node">开奖 / 亮牌 / 终局前，按不同玩法估算系统要赔多少</div>
+<div class="arrow">↓</div><div class="node decision">水池够不够赔？</div>
+<div class="arrow">↓</div><div class="node">够：放行自然结果<br>不够：按玩法找兜底结果，不动已展示的牌</div>
+<div class="arrow">↓</div><div class="node good">定结果 → 展示 → 按最终规则与结果入账</div>
+</div></div>
+<div class="box"><h3>资金实现 · 审查讨论最多的部分</h3><div class="flow">
+<div class="node">资金服 <strong>PrePay</strong>：给某局的某个结果锁一笔水池额度</div>
+<div class="arrow">↓</div><div class="node decision">锁额度和回执不是一回事：已锁也可能超时</div>
+<div class="arrow">↓</div><div class="node">成功：沿用原预留<br>超时：业务按输处理，旧预留到期释放<br>当前代码有的结算分支会主动换预留（见第 5 节）</div>
+<div class="arrow">↓</div><div class="node good">最终 <strong>Settlement</strong>：实际入账，防重，并释放额度</div>
+</div></div>
+</div>
+<p class="small" style="margin-top:12px">这里的「原设计」以仓库《机器人与水池控制方案》为据，不等于你最早的口头方案。文档里的旧版百人路径还列过「先筛候选再 PrePay」；后来审核包才把多条路径调整为「先预留自然结果，失败再处理」。</p>
+</section>
+
+<section id="money">
+<h2>2. 一局资金流：这三笔不是一回事</h2>
+<div class="grid">
+<div class="box"><h3>① 玩家带入 / 下注</h3><div class="flow">
+<div class="node">玩家入桌带入</div><div class="arrow">↓</div>
+<div class="node">带入：锁玩家可用余额中的额度，不重复扣本金</div><div class="arrow">↓</div>
+<div class="node">下注型玩法：按下注扣款<br>净分型座位局：登记本局参与账户</div>
+</div></div>
+<div class="box"><h3>② 水池预留（PrePay）</h3><div class="flow">
+<div class="node">拿本局结果和要赔金额请求资金服</div><div class="arrow">↓</div>
+<div class="node">资金服锁水池额度，记预留 ID 和结果摘要</div><div class="arrow">↓</div>
+<div class="node decision">这是水池额度，不是给玩家打钱；只问「够不够赔」也不等于锁额度</div>
+</div></div>
+<div class="box"><h3>③ 入账结算（Settlement）</h3><div class="flow">
+<div class="node">提交最终结果与相应资金明细</div><div class="arrow">↓</div>
+<div class="node">普通模式派奖；<code>SEAT_NET</code> 按玩家净输赢转账；赌场真人庄模式合并庄家结果</div><div class="arrow">↓</div>
+<div class="node good">入账不重复，已用预留随后释放或由结算一并核销</div>
+</div></div>
+</div>
+<ul class="key"><li><code>outcomeHash</code> 是结果摘要，给预留与结算核对；<code>reservationId</code> 是预留编号，给系统找那笔额度。</li><li><code>LIABILITY_CAP</code> 是「先留一个上限」，不是精确结果；固定兼容用例仍测试它，但当前代码默认没有房型启用开局 CAP。牛牛 / 十三水的实际净赢 PrePay 不等于开局按最大带入预扣。</li><li>公正码用于验牌，不用于记钱。本轮文件允许池控局在定案后提交一次最终牌序；未完成的资金确认不能靠一条公正码代替。</li></ul>
+</section>
+
+<section id="games">
+<h2>3. 当前各类游戏的入口不一样</h2>
+<div class="grid">
+<div class="box"><h3>百人 / 街机</h3><div class="flow">
+<div class="node">下注截止 → 试算自然开奖</div><div class="arrow">↓</div><div class="node decision">有对应资金责任时，开奖前尝试 PrePay</div><div class="arrow">↓</div><div class="node">成功走自然；失败按玩法找可用兜底点位 / 未亮牌</div><div class="arrow">↓</div><div class="node good">定案 → 有公正码的玩法提交最终牌序 → 开奖与结算</div>
+</div></div>
+<div class="box"><h3>短局座位游戏</h3><div class="flow">
+<div class="node">炸金花 / 牛牛 / 常规 21 点 / 三公 / 十三水<br>在各自的亮牌、庄家翻牌或结算节点试算</div><div class="arrow">↓</div><div class="node decision">有资金责任 → 按玩法尝试预留</div><div class="arrow">↓</div><div class="node">失败按可见性处理；找不到合规替代结果时，不硬改分</div><div class="arrow">↓</div><div class="node good">用最终牌面生成公正码、记录与结算数据</div>
+</div></div>
+<div class="box"><h3>德州 / 麻将</h3><div class="flow">
+<div class="node">真人临胜 / 终局边界</div><div class="arrow">↓</div><div class="node decision">查水池可赔能力（查询不锁额度）</div><div class="arrow">↓</div><div class="node">够赔放行；不够按玩法检查是否有未公开部分可处理</div><div class="arrow">↓</div><div class="node good">按最终实际结果结算；不走开局最大额预扣</div>
+</div></div>
+<div class="box"><h3>刮刮乐（单独的票据流程）</h3><div class="flow">
+<div class="node">购票扣票价 → 保存待刮票据</div><div class="arrow">↓</div><div class="node">刮开时决定票面与奖额，关联票据和奖池预留</div><div class="arrow">↓</div><div class="node good">按同一张票兑奖、防重复派彩</div>
+</div></div>
+</div>
+<p class="note" style="margin-top:16px"><strong>机器人开关是另一条线：</strong>后台开关 → 游戏服决定是否补机器人 → 关掉后不再补，已在桌机器人按局处理。它不直接给玩家扣钱，也不需要 REPLACE。百人机器人不等同于真人下注账户。</p>
+</section>
+
+<section id="casino">
+<h2>4. 赌场 21 点：为什么名单和金额必须一起看</h2>
+<div class="flow">
+<div class="node">庄家翻暗牌之前 → 试算主注 + 旁注 + 已登记真人庄；同一账户合并</div><div class="arrow">↓</div>
+<div class="node decision">整局有应付金额？有才做开牌前预留。主注输、旁注赢也不能漏掉。</div>
+</div>
+<div class="join">↓ 需要预留时，以下三条分支</div>
+<div class="grid">
+<div class="node good"><strong>预留成功</strong><br>沿用自然结果，结算复用同一摘要</div>
+<div class="node decision"><strong>名单 / 参数校验失败</strong><br>记日志，不因这个错误改牌<br>最终入账仍须过资金校验</div>
+<div class="node decision"><strong>水池不足 / 超时等</strong><br>现代码走兜底，仍受「只能动未公开牌」约束<br>超时不代表资金服一定没锁</div>
+</div>
+<div class="join">↓</div>
+<div class="node">按实际定下的牌面提交公正码并亮牌 → 用最终资金明细结算</div>
+<p class="small" style="margin-top:12px">独立用例：有、无真人庄，<code>BET_MISMATCH</code> 都保留固定赢牌；主注输、旁注赢的两组也都在亮牌前发出了 PrePay。</p>
+</section>
+
+<section id="replace">
+<h2>5. REPLACE 到底在换什么？为什么会留孤儿？</h2>
+<p class="note warn"><strong>本节画的是当前额外实现，不是应当保留的超时主流程。</strong>已确认的超时路径见第 6 节：旧预留到期退回水池，不需要为了「把旧预留退回来」建第二笔。</p>
+<p>例子：旧结果预留 <strong>100</strong>，最后需要换成新结果预留 <strong>90</strong>。这两个数字是<strong>水池占用</strong>，不是玩家余额。</p>
+<p class="note"><strong>先分清两个服务：</strong>这段「换预留」起因是游戏服那一局还在继续、但是没收到资金回执。下方两个重启用例模拟的是 <strong>Lottery 资金服</strong>在写账时中断，不是游戏服重启后重建房间。若游戏服重启且牌局已丢失，不续打、不重新开奖；需要处理的是已经扣过的注、已确认的结算和尚未释放的资金占用。</p>
+<div class="flow">
+<div class="node">游戏服没拿到原预留回执 → 资金服实际已经锁了旧结果</div><div class="arrow">↓</div>
+<div class="node decision">结算前查到旧预留。若最终结果不同，才需要替换精确预留。</div><div class="arrow">↓</div>
+<div class="node"><strong>第一步：换账本。</strong>Redis Lua 一次把旧 100 标为 RELEASED、新 90 标为 ACTIVE，水池占用变成 90。</div><div class="arrow">↓</div>
+<div class="node"><strong>第二步：写牌局快照。</strong>把「本局对应哪一个预留」从旧 ID 改成新 ID。和上面不是同一步。</div><div class="arrow">↓</div>
+<div class="node good">两步成功 → 后续结算使用新 ID。若第二步明确报错且服务继续运行 → 返回失败，补偿释放新 90、恢复旧 100。</div>
+</div>
+<div class="grid" style="margin-top:15px">
+<div class="box"><h3>中断点 A：换完账本，还没写快照</h3><div class="node bad">重启后牌局指着已释放的旧 ID<br>新 90 仍 ACTIVE，但没有这笔的补偿记录<br>→ 重试冲突，新账继续占池</div></div>
+<div class="box"><h3>中断点 B：补偿已出队，还没执行</h3><div class="node bad">重启后补偿记录还在，待处理队列里却没这个任务<br>→ 没人再处理，新账继续占池</div></div>
+</div>
+<p class="small" style="margin-top:12px">这两条是本地故障复验结果，不是推测已在线上发生。可核对 <a href="../dist/review-r7-go-fault.log">REPLACE 复验日志</a>；实现位置在 Lottery <code>unified/service.go</code> 与 <code>dao/unified_redis.go</code>。</p>
+</section>
+
+<section id="scope">
+<h2>6. 已确认：PrePay 超时按输处理，旧预留到期释放</h2>
+<div class="grid">
+<div class="box"><h3>游戏服：不等原回执</h3><div class="flow">
+<div class="node">开奖前 PrePay 回执超时</div><div class="arrow">↓</div>
+<div class="node">不重试原赢牌；按玩家输的兜底结果继续，已展示牌和真实结算规则不变</div><div class="arrow">↓</div>
+<div class="node good">用最终结果结清这一局；没有实际应付款时，不为了退旧占用再预留 0</div>
+</div></div>
+<div class="box"><h3>Lottery：只负责收尾旧资金占用</h3><div class="flow">
+<div class="node">原 PrePay 可能成功，也可能没成功</div><div class="arrow">↓</div>
+<div class="node">没有旧预留：不用处理<br>旧预留仍有效：到期按原编号释放</div><div class="arrow">↓</div>
+<div class="node good">释放的是水池额度，不是退款，不用恢复牌桌</div>
+</div></div>
+</div>
+<table>
+<thead><tr><th>保留</th><th>理由</th></tr></thead>
+<tbody>
+<tr><td>按玩法定结果，展示后不改牌；按最终结果结账</td><td>这是业务规则，不该因资金补偿逻辑变形。</td></tr>
+<tr><td>一局一份资金事实：足额检查、实际入账、防重复、释放占用</td><td>这是资金底线，不能因为不想维护 REPLACE 就一起删掉。</td></tr>
+<tr><td>实际还有应付款的结果，必须单独核对</td><td>「主注输」不代表没钱要付，可能还有旁注或应退本金。不能把真实款项当成 0。</td></tr>
+</tbody></table>
+<p class="note warn"><strong>代码还要核对：</strong>当前普通结算会为最终结果走一次预留入口，可能顺带 REPLACE。不能直接删掉它就算完成：要验收「旧预留仍挂着时，最终无需派奖的输局能正常结清」以及「结清后旧占用仍按时释放」。本图记录业务口径，不表示这些改动已经落地。</p>
+</section>
+
+<footer>对照资料：<a href="机器人与水池控制方案.md">原控制方案（评审稿）</a> · <a href="线上正常游戏资金流程-2026-12-09.md">已有资金流程</a> · <a href="机器人与水池控制-近期修改审核包.md">近期审核包</a> · <a href="开发规则.md">开发规则</a></footer>
+</main></body>
+</html>

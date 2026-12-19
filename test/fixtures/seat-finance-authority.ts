@@ -100,8 +100,44 @@ export function seatFinanceAuthority() {
       }
       assert.ok(round, "a financial round must have registered participants");
       if (method === "prePay") {
+        // Mirror B: same hash is idempotent; different hash without REPLACE → CONFLICT.
+        // A no longer sends replaceReservationId; REPLACE branch kept only for legacy mocks.
+        if (round.reservationId && round.outcomeHash) {
+          if (request.outcomeHash === round.outcomeHash && !request.replaceReservationId) {
+            return {
+              ...base,
+              success: true,
+              state: "RESERVED",
+              reservationId: round.reservationId,
+              reservationMode: round.reservationMode || "",
+              betDigest: request.betDigest,
+              outcomeHash: round.outcomeHash,
+              expiresAt: String(Math.floor(Date.now() / 1000) + 60),
+            };
+          }
+          if (
+            request.replaceReservationId &&
+            request.replaceReservationId === round.reservationId
+          ) {
+            round.reservationId = "reservation-" + request.roundId + "-replaced";
+            round.reservationMode = request.reservationMode || "";
+            round.outcomeHash = request.outcomeHash;
+            return {
+              ...base,
+              success: true,
+              state: "RESERVED",
+              reservationId: round.reservationId,
+              reservationMode: round.reservationMode,
+              betDigest: request.betDigest,
+              outcomeHash: request.outcomeHash,
+              expiresAt: String(Math.floor(Date.now() / 1000) + 60),
+            };
+          }
+          return { ...base, code: 3, success: false, reason: "ROUND_CONFLICT" };
+        }
         round.reservationId = "reservation-" + request.roundId;
         round.reservationMode = request.reservationMode || "";
+        round.outcomeHash = request.outcomeHash;
         return {
           ...base,
           success: true,
@@ -166,7 +202,16 @@ export function seatFinanceAuthority() {
         return result;
       }
       if (method === "getRoundFinanceState")
-        return { ...base, state: round.result ? "SETTLED" : "BETTING" };
+        return {
+          ...base,
+          state: round.result ? "SETTLED" : round.reservationId ? "RESERVED" : "BETTING",
+          reservationId: round.reservationId,
+          outcomeHash: round.outcomeHash,
+          reservationMode: round.reservationMode || "",
+          expiresAt: round.reservationId
+            ? String(Math.floor(Date.now() / 1000) + 60)
+            : undefined,
+        };
       if (method === "renewReservation")
         return {
           ...base,

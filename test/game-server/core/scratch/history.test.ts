@@ -19,14 +19,16 @@ function fixture() {
   const cache = new Map<string, { value: string; expiry: number }>(),
     queries: ScratchHistoryQuery[] = [],
     writes: { key: string; ttl: number }[] = [];
-  const table: ScratchHistoryTable & { cfg: { game_type: number; finance_level: number } } = {
+  const table: ScratchHistoryTable & {
+    cfg: { game_type: number; finance_level: number; game_number: number };
+  } = {
     agentId: 7,
     roomType: 61,
     roomId: 61010026,
     gameRoomId: 62010026,
     config,
     ticketRules: mjRules,
-    cfg: { game_type: 1004, finance_level: 1 },
+    cfg: { game_type: 1004, finance_level: 1, game_number: 91061 },
   };
   const session = { agentId: 7, userId: 42, currency: "CNY" };
   const winInfo = {

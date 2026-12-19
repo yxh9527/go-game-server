@@ -64,20 +64,22 @@ for (const type of [61, 63]) test(`slot ${type} pins an accepted spin and a queu
   const profile = { rows: 4, strips: Array.from({ length: 5 }, () => [1, 1, 1, 1, 10, 10, 10, 10]) };
   next.config.reelProfile = profile;
   // B's natural candidate is always the jackpot; require both its new plan
-  // and its new profile to reach the real issue RPC, not just new metadata.
+  // and its new profile to reach reveal candidates, not just new metadata.
   Object.defineProperty(next, "ticketRules", { value: lotteryReelTickets(draw => [
     draw("natural", multiplier => multiplier === 10000), draw("win", m => m > 1), draw("lose", m => m < 1),
   ]) });
   const version = (game: typeof next) => createHash("sha256").update(JSON.stringify({
     profile: game.config.reelProfile, winMultipliers: game.config.winMultipliers, winSymbol: game.config.winSymbol,
   })).digest("hex");
-  const table = boot.createTable(700000, type, { game_type: 1004, finance_level: 1 });
+  const table = boot.createTable(700000, type, {
+    game_type: 1004, game_number: 91000 + type, finance_level: 1,
+  });
   const session = { userId: 42, agentId: 7, currency: "CNY", wallet: 1000 };
   const { ticketKind: kind, denominations, winMultipliers } = boot.config;
   const roomId = table.roomId!;
   const blocked = Promise.withResolvers<void>(), resume = Promise.withResolvers<void>();
-  const issues: ScratchRpcInput[] = [], claims: string[] = [];
-  const tickets = new Map<string, { mask: readonly number[]; claimed: boolean }>();
+  const issues: ScratchRpcInput[] = [], reveals: ScratchRpcInput[] = [], claims: string[] = [];
+  const tickets = new Map<string, { claimed: boolean }>();
   let allocated = 0;
   const publicTicket = (serialFull: string) => ({ serialFull, faceValue: 100, gglKind: kind.toUpperCase() });
   const common: ScratchRpcGateway = { async scratch(op, input): Promise<ScratchRpcResponse> {
@@ -86,22 +88,30 @@ for (const type of [61, 63]) test(`slot ${type} pins an accepted spin and a queu
         pendingTickets: [...tickets].filter(([, t]) => !t.claimed).map(([serial]) => publicTicket(serial)) };
       case "allocate": return { code: 0, matchedSerials: [`direct-${++allocated}`] };
       case "issue": {
+        // Purchase no longer locks masks; issue only transfers ownership.
         issues.push(input);
-        const { serialFull, huMask } = input.candidates![0].tickets[0];
-        if (!tickets.has(serialFull)) tickets.set(serialFull, { mask: huMask, claimed: false });
+        const serials = (input.refs as string[]) || [];
+        for (const serialFull of serials)
+          if (!tickets.has(serialFull)) tickets.set(serialFull, { claimed: false });
         if (issues.length === 1) {
           blocked.resolve();
           await resume.promise;
           throw Object.assign(Error("Lost issue acknowledgement"), { uncertain: true });
         }
-        return { code: 0, newTickets: [publicTicket(serialFull)] };
+        return { code: 0, newTickets: serials.map(publicTicket) };
       }
       case "reveal": {
+        reveals.push(input);
         const serial = input.serialFull!, paid = tickets.get(serial)!;
         claims.push(serial);
         paid.claimed = true;
-        const prize = boot.ticketRules.evaluate(paid.mask, boot.config);
-        return { ...publicTicket(serial), ...prize, code: 0, huMask: paid.mask, winAmount: 100 * prize.multiplier,
+        const chosen =
+          input.candidates!.find((candidate) => candidate.id === "natural") ||
+          input.candidates!.find((candidate) => candidate.id === "win") ||
+          input.candidates![0];
+        const mask = chosen.tickets[0].huMask;
+        const prize = boot.ticketRules.evaluate(mask, boot.config);
+        return { ...publicTicket(serial), ...prize, code: 0, huMask: mask, winAmount: 100 * prize.multiplier,
           purchaseRoomId: roomId, claimedAt: 1000, finalReportStored: true };
       }
       default: throw Error(`Unexpected ${op}`);
@@ -121,6 +131,7 @@ for (const type of [61, 63]) test(`slot ${type} pins an accepted spin and a queu
     assert.equal(response.code, 0);
     return response;
   }
+  const reelVersionOf = (input: ScratchRpcInput) => input.candidates![0].tickets[0].reelVersion;
   const instant = { kind, serialFull: "", faceValue: 100, revealMode: "RANDOM_BUY_REVEAL" };
   const first = request(SEND.GGL_BUY, instant);
   await blocked.promise;
@@ -134,21 +145,23 @@ for (const type of [61, 63]) test(`slot ${type} pins an accepted spin and a queu
   } finally { resume.resolve(); }
   await first;
   assert.deepEqual((await purchase!).newTickets, [publicTicket("owned")]);
-  assert.deepEqual(issues[0], issues[1], "uncertain retry must retain the original request ID, rounds and masks");
-  assert.deepEqual(issues.map(i => i.candidates![0].tickets[0].reelVersion), [version(boot), version(boot), version(next)]);
-  assert.deepEqual(tickets.get("owned")!.mask, Array(20).fill(1));
+  assert.deepEqual(issues[0], issues[1], "uncertain retry must retain the original request ID and refs");
+  assert.equal(issues[0].candidates, undefined);
+  assert.equal(issues[2].candidates, undefined);
+  assert.equal(reelVersionOf(reveals[0]), version(boot));
   assert.deepEqual((await request(SEND.GGL_STATE, {})).pendingTickets, [publicTicket("owned")]);
-  const claimed = await request(SEND.GGL_BUY, { kind, serialFull: "owned", revealMode: "SPECIFIED", faceValue: 10000 });
-  assert.equal(claimed.winAmount, 100 * 10000);
+  // SPECIFIED ignores a later client price; outcome is decided at reveal time.
+  await request(SEND.GGL_BUY, { kind, serialFull: "owned", revealMode: "SPECIFIED", faceValue: 10000 });
   assert.deepEqual(claims, ["direct-1", "owned"]);
   assert.equal(issues.length, 3, "a claim must not issue again");
+  assert.equal(reelVersionOf(reveals[1]), version(boot));
   const multiSpin = () => f.releases.gameOf(type, table)!.multiBet!(ctx(() => {}), instant) as Promise<Reply>;
   assert.equal((await multiSpin()).code, 0);
-  assert.equal(issues.at(-1)!.candidates![0].tickets[0].reelVersion, version(boot));
+  assert.equal(reelVersionOf(reveals.at(-1)!), version(boot));
   await f.select("v2");
   await f.releases.refresh();
   assert.equal((await multiSpin()).winAmount, 100 * 10000);
-  assert.equal(issues.at(-1)!.candidates![0].tickets[0].reelVersion, version(next));
+  assert.equal(reelVersionOf(reveals.at(-1)!), version(next));
 });
 
 test("an incompatible paid-ticket contract rejects the release before exposing it to existing or new rooms", async t => {

@@ -455,7 +455,8 @@ export function beginHand(io: HoldemIO, table: HoldemTable) {
   };
   const active = table as PlayingHoldemTable;
   features.beginHandStats(table, players);
-  fair.beginFairHand(io, table, players, 2, boardDeal);
+  // Local fair for fairCodeDetail; persist only after cards are final.
+  fair.beginFairHand(io, table, players, 2, boardDeal, { persist: false });
   io.broadcast(PUSH.NIUNIU_CURRENT_INNING_BEGIN_INFO, {
     currentInning: table.currentInning,
     uidList: players.map((p) => p.uid),
@@ -680,10 +681,15 @@ function applyAction(
     OP.CUSTOM_ADD,
   ];
   if (![OP.PASS, OP.ABANDON, ...amountOps].includes(op)) return;
+  // FOLLOW/ALL_IN ignore client operationData for the debit (use toCall / stack).
+  // The client still sends a display-unit follow amount (transformLmCoinTrue), which
+  // is often a non-integer like 0.5 — validating it as score units silently no-ops.
   const scale = [OP.FOLLOW, OP.ALL_IN].includes(op) ? 1 : 100;
   const amount = operationData == null ? 0 : scoreAmount(operationData, scale);
   if (
     amountOps.includes(op) &&
+    op !== OP.FOLLOW &&
+    op !== OP.ALL_IN &&
     (!Number.isSafeInteger(amount) || amount > actor.streetBet + actor.point)
   ) {
     return;
@@ -731,8 +737,7 @@ function applyAction(
   pushAction(io, table, actor, actor.lastOperation, actor.streetBet - streetBetBefore);
   const remaining = live(table);
   if (remaining.length === 1) {
-    settle(io, table, remaining);
-    return;
+    return settle(io, table, remaining);
   }
   if (streetClosed(table)) {
     nextStreet(io, table);
@@ -913,34 +918,60 @@ function nextStreet(io: HoldemIO, table: PlayingHoldemTable) {
   promptActor(io, table);
 }
 
-function dealRemaining(io: HoldemIO, table: PlayingHoldemTable) {
+/** Advance board to river without broadcasting (fair commit must precede reveal). */
+function advanceRemainingBoard(table: PlayingHoldemTable): {
+  flop?: number[];
+  turn?: number;
+  river?: number;
+} {
   const hand = table.hand;
+  const dealt: { flop?: number[]; turn?: number; river?: number } = {};
   if (hand.board.length < 3) {
     hand.deckPos += 1;
     while (hand.board.length < 3) {
-      hand.board.push(hand.deck[hand.deckPos]);
+      hand.board.push(hand.deck[hand.deckPos]!);
       hand.deckPos += 1;
     }
     recordReplayDeal(hand, REPLAY_GAME_STATE.DEAL_FLOP);
-    io.broadcast(PUSH.BRNN_GAME_STATE_PUSH, "DEAL_FLOP");
-    io.broadcast(PUSH.DZPK_DEAL_FAN_PUSH, { cardList: hand.board.slice(0, 3) });
+    dealt.flop = hand.board.slice(0, 3);
   }
   if (hand.board.length < 4) {
     hand.deckPos += 1;
-    hand.board.push(hand.deck[hand.deckPos]);
+    hand.board.push(hand.deck[hand.deckPos]!);
     hand.deckPos += 1;
     recordReplayDeal(hand, REPLAY_GAME_STATE.DEAL_TURN);
-    io.broadcast(PUSH.BRNN_GAME_STATE_PUSH, "DEAL_TURN");
-    io.broadcast(PUSH.DZPK_DEAL_ZHUANG_PUSH, { cardList: [hand.board[3]] });
+    dealt.turn = hand.board[3];
   }
   if (hand.board.length < 5) {
     hand.deckPos += 1;
-    hand.board.push(hand.deck[hand.deckPos]);
+    hand.board.push(hand.deck[hand.deckPos]!);
     hand.deckPos += 1;
     recordReplayDeal(hand, REPLAY_GAME_STATE.DEAL_RIVER);
-    io.broadcast(PUSH.BRNN_GAME_STATE_PUSH, "DEAL_RIVER");
-    io.broadcast(PUSH.DZPK_DEAL_HE_PUSH, { cardList: [hand.board[4]] });
+    dealt.river = hand.board[4];
   }
+  return dealt;
+}
+
+function broadcastRemainingBoard(
+  io: HoldemIO,
+  dealt: { flop?: number[]; turn?: number; river?: number },
+): void {
+  if (dealt.flop) {
+    io.broadcast(PUSH.BRNN_GAME_STATE_PUSH, "DEAL_FLOP");
+    io.broadcast(PUSH.DZPK_DEAL_FAN_PUSH, { cardList: dealt.flop });
+  }
+  if (dealt.turn !== undefined) {
+    io.broadcast(PUSH.BRNN_GAME_STATE_PUSH, "DEAL_TURN");
+    io.broadcast(PUSH.DZPK_DEAL_ZHUANG_PUSH, { cardList: [dealt.turn] });
+  }
+  if (dealt.river !== undefined) {
+    io.broadcast(PUSH.BRNN_GAME_STATE_PUSH, "DEAL_RIVER");
+    io.broadcast(PUSH.DZPK_DEAL_HE_PUSH, { cardList: [dealt.river] });
+  }
+}
+
+function dealRemaining(io: HoldemIO, table: PlayingHoldemTable) {
+  broadcastRemainingBoard(io, advanceRemainingBoard(table));
 }
 
 function promptActor(io: HoldemIO, table: PlayingHoldemTable) {
@@ -1076,11 +1107,32 @@ function sendSnapshot(send: HoldemSend, table: PlayingHoldemTable, session: Hold
   });
 }
 
+/** Sync live holes into deck, then replace local fair with the final commitment. */
+function commitFinalFairHand(io: HoldemIO, table: PlayingHoldemTable): void {
+  const hand = table.hand;
+  if (!hand) return;
+  const players =
+    hand.participants || hand.statsPlayers || table.members.filter((m) => m.hole?.length);
+  // Incomplete test/legacy hands may omit deck; never throw during settle.
+  if (!Array.isArray(hand.deck)) hand.deck = [];
+  const need = Math.max(52, players.length * 2 + (hand.board?.length || 0) + 8);
+  while (hand.deck.length < need) hand.deck.push(-1);
+  for (let i = 0; i < players.length; i += 1) {
+    const hole = players[i]!.hole;
+    if (!Array.isArray(hole)) continue;
+    for (let j = 0; j < hole.length; j += 1) hand.deck[i * 2 + j] = hole[j]!;
+  }
+  fair.beginFairHand(io, table, players, 2, boardDeal, { replace: true, persist: true });
+}
+
 function finishSettle(io: HoldemIO, table: PlayingHoldemTable, contenders: HoldemPlayer[]) {
   const hand = table.hand;
-  if (hand.board.length < 5 && live(table).length > 1) {
-    dealRemaining(io, table);
-  }
+  // All-in runout: advance board in memory first, persist fair, THEN broadcast
+  // remaining streets — never reveal board before the final commitment.
+  const pendingBoard =
+    hand.board.length < 5 && live(table).length > 1 ? advanceRemainingBoard(table) : {};
+  commitFinalFairHand(io, table);
+  broadcastRemainingBoard(io, pendingBoard);
   io.broadcast(PUSH.BRNN_GAME_STATE_PUSH, "SETTLE");
   const active = contenders.filter((m) => !m.folded);
   const ranked = active.map((m) => ({
@@ -1186,8 +1238,18 @@ export function settle(
   if (!hand || hand.settled) return;
   if (hand.controlTask) return hand.controlTask;
 
+  // Uncontested pot (everyone else folded): no showdown card rewrite — settle
+  // synchronously so leave/releaseCarry in the same wallet tx sees settlement.
+  const liveContenders = contenders.filter((m) => !m.folded);
+  const uncontested = liveContenders.length <= 1;
+
   const wallet = walletOf(io);
-  if (usesLottery(wallet, table as never) && hasShowdownHuman(table)) {
+  if (
+    !uncontested &&
+    usesLottery(wallet, table as never) &&
+    hasShowdownHuman(table)
+  ) {
+    // Product: affordability query first; only then rewrite unrevealed holes/board.
     const task = (async () => {
       try {
         const decision = await selectHoldemLateWin(io, table);

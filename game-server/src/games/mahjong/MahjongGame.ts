@@ -94,7 +94,11 @@ export class MahjongGame extends SeatGame<MahjongTable> {
     if (super.onMessage(ctx, id, body)) return true;
     const r = ctx.table.roomRules,
       msg = PROTOCOL[r.family];
-    if (id === msg.action) return engine.action(ctx.io, ctx.table, ctx.session.userId, body);
+    if (id === msg.action) {
+      const result = engine.action(ctx.io, ctx.table, ctx.session.userId, body);
+      if (result && typeof result === "object") return result.then(() => true);
+      return result !== false;
+    }
     if (id === 3653 && r.family === "hzxl")
       return engine.exchange(ctx.io, ctx.table, ctx.session.userId, body.cards);
     if (id === 3652 && r.family === "hzxl")
@@ -123,10 +127,11 @@ export class MahjongGame extends SeatGame<MahjongTable> {
     return false;
   }
   startRound(ctx: MahjongTableContext): boolean {
-    return engine.begin(ctx.io, ctx.table);
+    return engine.begin(ctx.io, ctx.table) !== false;
   }
-  playTick(ctx: MahjongTableContext, now: number): void {
-    return engine.tick(ctx.io, ctx.table, now);
+  playTick(ctx: MahjongTableContext, now: number): void | Promise<void> {
+    const result = engine.tick(ctx.io, ctx.table, now);
+    if (result && typeof result === "object") return result;
   }
 }
 export default new MahjongGame();

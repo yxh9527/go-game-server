@@ -288,7 +288,8 @@ test("central ecosystem resolves container DNS and ignores old business environm
   assert.equal(client.public.hall_url, "http://8.217.56.130:10030");
   assert.equal(client.public.client_url, "http://8.217.56.130:10032");
   assert.equal(client.public.game_ws_url, "ws://8.217.56.130:10033");
-  assert.equal(match.admin_token, "");
+  assert.equal(match.admin_token, "e7f64ce602ae54a9b8deec51820206f0");
+  assert.ok(match.admin_token !== "test-admin-token");
   for (const config of Object.values<any>(configs)) {
     assert.equal(config.data_center_service, "go-datacenter");
     assert.equal(config.data_center, undefined);

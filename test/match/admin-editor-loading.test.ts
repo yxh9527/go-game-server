@@ -25,6 +25,9 @@ function fixture() {
     adminSubmissions: state,
     run: (work) => work(),
     notice: (message) => notices.push(message),
+    __name(target: unknown) {
+      return target;
+    },
   });
   vm.runInContext(functions, context);
   return { form, button, notices, state, context };

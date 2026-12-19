@@ -152,12 +152,12 @@ test("no robot or no stronger hand yields only natural", () => {
   assert.equal(findStrongerRobotUpgrade(revealed), null);
 });
 
-test("settle with lottery + human win awaits finance before INNING_RESULT", async () => {
+test("settle with lottery + human win awaits prepay before INNING_RESULT", async () => {
   const table = baseTable(HUMAN_PAIR_ACES, ROBOT_HIGH_SIX);
   const order: string[] = [];
-  let resolveFinance!: (value: unknown) => void;
-  const financeGate = new Promise((resolve) => {
-    resolveFinance = resolve;
+  let resolvePrepay!: (value: unknown) => void;
+  const prepayGate = new Promise((resolve) => {
+    resolvePrepay = resolve;
   });
 
   const io = {
@@ -168,22 +168,15 @@ test("settle with lottery + human win awaits finance before INNING_RESULT", asyn
           identity() {
             return { roundId: "gg-zjh-round", gameId: 92025, agent: 7, level: 1, symbol: "x" };
           },
-          async getPoolControlDecision(request: {
-            candidates: { id: string; mode: string; payout: string }[];
-          }) {
+          async getPoolControlDecision() {
             order.push("finance");
-            await financeGate;
-            const lose = request.candidates.find((c) => c.id === "lose")!;
-            return {
-              code: 0,
-              mode: lose.mode,
-              selectedCandidateId: lose.id,
-              maxPayout: lose.payout,
-              decisionId: "decision-zjh-lose",
-              reason: "POOL_TIGHT_FALLBACK_LOSE",
-            };
+            throw new Error("selectZjhControl must not run before PrePay");
           },
         };
+      },
+      async awaitReserveLottery() {
+        order.push("prepay");
+        await prepayGate;
       },
     },
     broadcast(id: number) {
@@ -207,14 +200,14 @@ test("settle with lottery + human win awaits finance before INNING_RESULT", asyn
   assert.equal(engine.settle(io as never, table), table.hand?.controlTask);
   assert.equal(engine.tickPlaying(io as never, table), table.hand?.controlTask);
 
-  resolveFinance({});
+  resolvePrepay({});
   await task;
-  assert.deepEqual(order.slice(0, 2), ["finance", "broadcast"]);
+  assert.deepEqual(order, ["prepay", "broadcast"]);
   assert.equal(table.hand, null);
   const human = table.members.find((m) => m.uid === 71)!;
-  const robot = table.members.find((m) => m.uid === 72)!;
-  assert.ok(human.point < human.openingPoint!);
-  assert.ok(robot.point > robot.openingPoint!);
+  const humanOpen = Number((human as { openingPoint?: number }).openingPoint ?? 0);
+  // Natural PrePay success keeps the human win.
+  assert.ok(human.point > humanOpen);
 });
 
 test("selectZjhControl returns null without lottery route", async () => {

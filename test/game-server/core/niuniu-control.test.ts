@@ -8,10 +8,19 @@ import type { NiuniuPlayer, NiuniuTable } from "../../../game-server/src/games/n
 import {
   applyNiuniuDecision,
   buildNiuniuCandidates,
+  buildNiuniuPrepayItems,
   computeNiuniuPayouts,
+  ensureNiuniuDealControllable,
+  ensureNiuniuReservedOrForceLose,
   evaluateNiuniuShowdown,
   findNiuniuRobotUpgrade,
+  findStrongerHole,
+  humanNetScore,
+  humanVisibleCardCount,
+  isNiuniuHumanDealControllable,
+  remainingDeckCards,
   selectNiuniuControl,
+  weakenHumanUnseenHole,
   type NiuniuControlPayload,
 } from "../../../game-server/src/core/control/seat/niuniu-control";
 import type { ControlDecision } from "../../../game-server/src/core/control/types";
@@ -40,13 +49,11 @@ function player(
     name: member.name,
     bot: opts.bot,
     member,
-    hole: hole.slice(),
     openingPoint: point,
     grab: opts.grab ?? null,
     bet: opts.bet ?? null,
     shown: opts.shown ?? false,
     combined: false,
-    result: evaluate(hole, rules, -1),
     ...playerOpts,
     hole: hole.slice(),
     result: evaluate(hole, rules, -1),
@@ -117,7 +124,9 @@ test("niuniu upgrade finds stronger unshown banker cards when human xian would w
   assert.ok(compareHands(human.result, robot.result) > 0);
   const natural = evaluateNiuniuShowdown(table);
   assert.ok((natural.scores.get(human.uid) || 0) > 0);
-  assert.ok(natural.liability.payoutScore > natural.liability.betScore);
+  // SEAT_NET: payoutScore is net win (system liability), not stake+win.
+  assert.equal(natural.liability.payoutScore, Math.max(0, natural.scores.get(human.uid) || 0));
+  assert.ok(natural.liability.payoutScore > 0);
 
   const upgrade = findNiuniuRobotUpgrade(table);
   assert.ok(upgrade);
@@ -165,12 +174,12 @@ test("shown banker cannot be upgraded; only natural candidate", () => {
   );
 });
 
-test("settle with lottery + human win awaits finance before SETTLE", async () => {
+test("settle with lottery + human win awaits prepay before SETTLE", async () => {
   const table = baseTable(HUMAN_FOUR_ACES, ROBOT_WEAK);
   const order: string[] = [];
-  let resolveFinance!: (value: unknown) => void;
-  const financeGate = new Promise((resolve) => {
-    resolveFinance = resolve;
+  let resolvePrepay!: (value: unknown) => void;
+  const prepayGate = new Promise((resolve) => {
+    resolvePrepay = resolve;
   });
 
   const io = {
@@ -181,22 +190,15 @@ test("settle with lottery + human win awaits finance before SETTLE", async () =>
           identity() {
             return { roundId: "gg-niuniu-round", gameId: 92024, agent: 7, level: 1, symbol: "x" };
           },
-          async getPoolControlDecision(request: {
-            candidates: { id: string; mode: string; payout: string }[];
-          }) {
+          async getPoolControlDecision() {
             order.push("finance");
-            await financeGate;
-            const lose = request.candidates.find((c) => c.id === "lose")!;
-            return {
-              code: 0,
-              mode: lose.mode,
-              selectedCandidateId: lose.id,
-              maxPayout: lose.payout,
-              decisionId: "decision-niuniu-lose",
-              reason: "POOL_TIGHT_FALLBACK_LOSE",
-            };
+            throw new Error("selectNiuniuControl must not run before PrePay");
           },
         };
+      },
+      async awaitReserveLottery() {
+        order.push("prepay");
+        await prepayGate;
       },
     },
     broadcast(id: number) {
@@ -219,14 +221,253 @@ test("settle with lottery + human win awaits finance before SETTLE", async () =>
   assert.equal(engine.settle(io as never, table), table.hand?.controlTask);
   assert.equal(engine.tick(io as never, table, Date.now()), table.hand?.controlTask);
 
-  resolveFinance({});
+  resolvePrepay({});
   await task;
-  assert.deepEqual(order.slice(0, 2), ["finance", "broadcast"]);
+  // PrePay natural first (no proactive finance control).
+  assert.deepEqual(order, ["prepay", "broadcast"]);
   assert.equal(table.hand, null);
   const human = table.members.find((m) => m.uid === 71)!;
-  const robot = table.members.find((m) => m.uid === 72)!;
+  assert.ok(human.point > 10000);
+});
+
+test("human will win: settle PrePays once; failure forces lose without retry", async () => {
+  const table = baseTable(HUMAN_FOUR_ACES, ROBOT_WEAK);
+  assert.ok(humanNetScore(table) > 0);
+  const order: string[] = [];
+  let reserves = 0;
+  const errors: unknown[] = [];
+
+  const io = {
+    env: "prod",
+    log: {
+      error(...args: unknown[]) {
+        errors.push(args[0]);
+      },
+    },
+    wallet: {
+      lotteryFor() {
+        return {
+          identity() {
+            return { roundId: "gg-niuniu-prepay", gameId: 92024, agent: 7, level: 1, symbol: "x" };
+          },
+          async getPoolControlDecision() {
+            order.push("finance");
+            throw new Error("selectNiuniuControl must not run before PrePay");
+          },
+        };
+      },
+      async awaitReserveLottery(
+        _table: unknown,
+        _round: unknown,
+        items: { payout: number }[],
+      ) {
+        order.push("prepay");
+        reserves += 1;
+        assert.ok(items.length >= 1);
+        assert.ok(items.every((item) => Number.isSafeInteger(item.payout) && item.payout >= 0));
+        throw Object.assign(new Error("pool short"), { code: "NO_ENOUGH_POOL" });
+      },
+    },
+    broadcast(id: number) {
+      if (id === MSG.SETTLE) order.push("broadcast");
+    },
+    sendUser() {},
+    send() {},
+    forEachPlayer() {},
+    sessionFor(uid: number) {
+      return { userId: uid, bot: uid !== 71, currency: "CNY" };
+    },
+  };
+
+  await engine.settle(io as never, table);
+  assert.deepEqual(order, ["prepay", "broadcast"]);
+  assert.equal(reserves, 1);
+  assert.ok(!order.includes("finance"));
+  assert.ok(
+    errors.some(
+      (e) => typeof e === "string" && e.includes("forcing PLAYER_LOSE without retry"),
+    ),
+  );
+  const human = table.members.find((m) => m.uid === 71)!;
   assert.ok(human.point <= 10000);
-  assert.ok(robot.point >= 10000);
+});
+
+test("ensureNiuniuReservedOrForceLose skips PrePay when human already loses", async () => {
+  const table = baseTable(ROBOT_WEAK, HUMAN_FOUR_ACES);
+  assert.ok(humanNetScore(table) <= 0);
+  let reserves = 0;
+  await ensureNiuniuReservedOrForceLose(
+    {
+      broadcast() {},
+      wallet: {
+        lotteryFor() {
+          return {
+            identity() {
+              return { roundId: "x", gameId: 1, agent: 1, level: 1, symbol: "x" };
+            },
+          };
+        },
+        async awaitReserveLottery() {
+          reserves += 1;
+        },
+      },
+      sessionFor(uid: number) {
+        return { userId: uid, bot: uid !== 71, currency: "CNY" };
+      },
+    },
+    table,
+  );
+  assert.equal(reserves, 0);
+  assert.ok(buildNiuniuPrepayItems(table).length >= 1);
+});
+
+test("PrePay items payout equals human net win (not stake+win)", () => {
+  const table = baseTable(HUMAN_FOUR_ACES, ROBOT_WEAK);
+  const score = computeNiuniuPayouts(table).get(71) || 0;
+  assert.ok(score > 0);
+  const items = buildNiuniuPrepayItems(table);
+  const human = items.find((item) => Number(item.session.userId) === 71);
+  assert.ok(human);
+  assert.equal(human!.payout, score);
+});
+
+test("successful PrePay stores seatReserveOutcome for settle reuse", async () => {
+  const table = baseTable(HUMAN_FOUR_ACES, ROBOT_WEAK);
+  assert.ok(humanNetScore(table) > 0);
+  await ensureNiuniuReservedOrForceLose(
+    {
+      broadcast() {},
+      wallet: {
+        lotteryFor() {
+          return {
+            identity() {
+              return { roundId: "x", gameId: 1, agent: 1, level: 1, symbol: "x" };
+            },
+          };
+        },
+        async awaitReserveLottery() {},
+      },
+      sessionFor(uid: number) {
+        return { userId: uid, bot: uid !== 71, currency: "CNY" };
+      },
+    },
+    table,
+  );
+  const outcome = (table.hand as { seatReserveOutcome?: unknown } | null | undefined)
+    ?.seatReserveOutcome as {
+    kind?: string;
+    payouts?: { uid: number; payout: number }[];
+  };
+  assert.equal(outcome?.kind, "seat-prepay");
+  assert.ok(Array.isArray(outcome?.payouts));
+  assert.ok(outcome!.payouts!.some((row) => row.uid === 71 && row.payout > 0));
+});
+
+test("humanVisibleCardCount matches visibleCards: show/shown = full hand", () => {
+  const table = baseTable(HUMAN_FOUR_ACES, ROBOT_WEAK);
+  const human = table.hand!.players.find((p) => p.uid === 71)!;
+  table.hand!.stage = "bet";
+  human.shown = false;
+  assert.equal(humanVisibleCardCount(table, human), rules.seeCardNo);
+  table.hand!.stage = "show";
+  assert.equal(humanVisibleCardCount(table, human), 5);
+  assert.equal(weakenHumanUnseenHole(table, human), false);
+  table.hand!.stage = "bet";
+  human.shown = true;
+  assert.equal(humanVisibleCardCount(table, human), 5);
+  assert.equal(weakenHumanUnseenHole(table, human), false);
+});
+
+test("PrePay fail with shown robot weakens unseen or only logs; no net cap", async () => {
+  const table = baseTable(HUMAN_FOUR_ACES, ROBOT_WEAK);
+  table.hand!.players.find((p) => p.uid === 72)!.shown = true;
+  assert.equal(findNiuniuRobotUpgrade(table), null);
+  assert.ok(humanNetScore(table) > 0);
+  const pointBefore = table.members.find((m) => m.uid === 71)!.point;
+  const errors: unknown[] = [];
+  await ensureNiuniuReservedOrForceLose(
+    {
+      broadcast() {},
+      log: {
+        error(...args: unknown[]) {
+          errors.push(args[0]);
+        },
+      },
+      wallet: {
+        lotteryFor() {
+          return {
+            identity() {
+              return { roundId: "x", gameId: 1, agent: 1, level: 1, symbol: "x" };
+            },
+          };
+        },
+        async awaitReserveLottery() {
+          throw Object.assign(new Error("pool short"), { code: "NO_ENOUGH_POOL" });
+        },
+      },
+      sessionFor(uid: number) {
+        return { userId: uid, bot: uid !== 71, currency: "CNY" };
+      },
+    },
+    table,
+  );
+  // Four aces sit in seeCardNo prefix → weaken of kicker usually fails → log only.
+  // Never clamp settlement scores / member.point here.
+  assert.equal(
+    (table.hand as { forceHumanNetNonPositive?: boolean } | null)?.forceHumanNetNonPositive,
+    undefined,
+  );
+  assert.equal(table.members.find((m) => m.uid === 71)!.point, pointBefore);
+  assert.ok(
+    humanNetScore(table) <= 0 ||
+      errors.some(
+        (e) =>
+          typeof e === "string" &&
+          (e.includes("broke unseen human cards") ||
+            e.includes("no upgrade/weaken path") ||
+            e.includes("keeping natural")),
+      ),
+  );
+});
+
+test("ensureNiuniuDealControllable redraws extreme human or leaves upgrade path", () => {
+  // Royal flush (diamonds) — often unbeatable from remaining; deal helper should redraw or stay controllable.
+  const ROYAL = [0, 9, 10, 11, 12];
+  const table = baseTable(ROYAL, ROBOT_WEAK);
+  table.hand!.bankerUid = 0;
+  table.hand!.bankerMultiple = 1;
+  const human = table.hand!.players[0]!;
+  const holeBefore = human.hole.slice();
+  const warns: unknown[] = [];
+  ensureNiuniuDealControllable(
+    {
+      broadcast() {},
+      log: {
+        warn(...args: unknown[]) {
+          warns.push(args[0]);
+        },
+      },
+    } as never,
+    table,
+  );
+  assert.ok(
+    isNiuniuHumanDealControllable(table, human) ||
+      warns.some((w) => typeof w === "string" && w.includes("deal not controllable")),
+  );
+  if (isNiuniuHumanDealControllable(table, human)) {
+    const bots = table.hand!.players.filter((p) => p.bot);
+    const alreadyStronger = bots.some((b) => compareHands(b.result, human.result) > 0);
+    const upgrade =
+      alreadyStronger ||
+      findStrongerHole(remainingDeckCards(table), human.result, rules, -1) != null;
+    assert.ok(upgrade);
+    // Either hole redrawn weaker, or upgrade path existed/kept.
+    assert.ok(
+      alreadyStronger ||
+        holeBefore.some((c, i) => c !== human.hole[i]) ||
+        findStrongerHole(remainingDeckCards(table), human.result, rules, -1),
+    );
+  }
 });
 
 test("selectNiuniuControl returns null without lottery route", async () => {

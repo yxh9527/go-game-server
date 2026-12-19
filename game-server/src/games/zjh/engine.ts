@@ -30,9 +30,9 @@ import { awardPots } from "../holdem/pots";
 import { usesLottery } from "../../core/hundred/finance";
 import { walletOf } from "../../wallet/index";
 import {
-  applyZjhDecision,
+  ensureZjhDealControllable,
+  ensureZjhReservedOrForceLose,
   hasLiveHuman,
-  selectZjhControl,
 } from "../../core/control/seat/zjh-control";
 export const { botChoose } = robot;
 const hidden = () => [-1, -1, -1];
@@ -197,7 +197,7 @@ export function beginHand(io: ZjhIO, table: ZjhTable): void {
     smallBlind: 0,
     bigBlind: 0,
   });
-  fair.beginFairHand(io, table, players, 3);
+  // Fair commit is deferred until settle: PrePay may upgrade unrevealed bots.
   io.broadcast(PUSH.BRNN_GAME_STATE_PUSH, "BET_FRONT");
   for (const p of players) pay(io, table, p, OP.ANTE, Math.min(p.point, table.ante), 0);
   io.broadcast(MSG.ZHUANG, {
@@ -213,6 +213,7 @@ export function beginHand(io: ZjhIO, table: ZjhTable): void {
     p.hole = table.hand.deck.slice(table.hand.deckPos, table.hand.deckPos + 3);
     table.hand.deckPos += 3;
   }
+  ensureZjhDealControllable(io, table);
   if (table.playMode === 2 || table.playMode === 5) {
     // A single broadcast would leak the owner's partially visible hand to
     // opponents and observers. Send exactly one recipient-specific deal.
@@ -516,13 +517,20 @@ export function tickPlaying(io: ZjhIO, table: ZjhTable, now = Date.now()): void 
     return nextActor(io, table, from);
   }
   const p = actorOf(table);
-  if (!p) return settle(io, table);
+  if (!p) {
+    const settled = settle(io, table);
+    if (settled && typeof settled === "object") return settled;
+    return;
+  }
+  const asTick = (result: boolean | void | Promise<void>): void | Promise<void> => {
+    if (result && typeof result === "object") return result;
+  };
   if (p.preFold) {
-    return applyAction(io, table, p.uid, OP.FOLD);
+    return asTick(applyAction(io, table, p.uid, OP.FOLD));
   }
   if (p.followAlways) {
     const op = p.point >= callAmount(table, p) ? OP.CALL : OP.ALL_IN;
-    return applyAction(io, table, p.uid, op);
+    return asTick(applyAction(io, table, p.uid, op));
   }
   if (
     robot.tickBot(table, p, now, (uid, op, data, target) =>
@@ -531,12 +539,26 @@ export function tickPlaying(io: ZjhIO, table: ZjhTable, now = Date.now()): void 
   )
     return;
   if (table.hand.deadline !== undefined && now >= table.hand.deadline)
-    return applyAction(io, table, p.uid, OP.FOLD);
+    return asTick(applyAction(io, table, p.uid, OP.FOLD));
+}
+
+/** Sync live holes into deck, then commit fair proof once (final cards only). */
+function commitFinalFairHand(io: ZjhIO, table: ZjhTable): void {
+  const hand = table.hand;
+  if (!hand) return;
+  const players = participants(table);
+  for (let i = 0; i < players.length; i += 1) {
+    const hole = players[i]!.hole;
+    for (let j = 0; j < hole.length; j += 1) hand.deck[i * 3 + j] = hole[j]!;
+  }
+  fair.beginFairHand(io, table, players, 3);
 }
 
 function finishSettle(io: ZjhIO, table: ZjhTable): void {
   const hand = table.hand;
   if (!hand || hand.settled) return;
+  // Sequence: cards final → commit fair → settle/broadcast (PrePay already done).
+  commitFinalFairHand(io, table);
   hand.settled = true;
   const players = participants(table);
   const ranked = live(table)
@@ -615,12 +637,12 @@ export function settle(io: ZjhIO, table: ZjhTable): void | Promise<void> {
 
   const wallet = walletOf(io);
   if (usesLottery(wallet, table as never) && hasLiveHuman(table)) {
+    // Product sequence: PrePay natural → on fail upgrade unrevealed bots → commit fair → broadcast.
     const task = (async () => {
       try {
-        const decision = await selectZjhControl(io, table);
-        if (decision) applyZjhDecision(table, decision);
+        await ensureZjhReservedOrForceLose(io, table);
       } catch (error) {
-        io.log?.error?.("ZJH pool control failed; using natural result", error);
+        io.log?.error?.("ZJH seat PrePay path failed; continuing settle", error);
       } finally {
         if (table.hand) table.hand.controlTask = null;
       }

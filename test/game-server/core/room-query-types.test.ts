@@ -28,6 +28,7 @@ const room: PoolRoomSummary = {
   roomIndex: 0,
   playMode: 0,
   totalPeople: 0,
+  humanPeople: 0,
   maxPeople: 7,
   gameId: "holdem",
   leftTime: 100,

@@ -409,10 +409,16 @@ test("actual wheel game wager, cancellation and zero/winning settlement use one 
   );
   assert.equal(f.session.wallet, original);
   await f.bet();
+  // Direct settleRound skips open-reveal PrePay. This fixture bets area 1 while
+  // the natural wheel result usually excludes it → zero payout, so settlement
+  // may skip the second PrePay (product: only positive payout still PrePays).
+  const winning = f.table.hand.winningAreas.includes(f.area);
   await f.wallet.run(() => game.engine.settleRound(f.ctx), f.runtime);
   assert.deepEqual(
     f.calls.map((c) => c.method),
-    ["bet", "cancelBet", "bet", "prePay", "settlement"],
+    winning
+      ? ["bet", "cancelBet", "bet", "prePay", "settlement"]
+      : ["bet", "cancelBet", "bet", "settlement"],
   );
   assert.equal(f.session.wallet, f.balances.get(42));
   assert.equal(f.table.hand.settled, true);
@@ -420,6 +426,28 @@ test("actual wheel game wager, cancellation and zero/winning settlement use one 
   await f.wallet.run(() => game.engine.settleRound(f.ctx), f.runtime);
   assert.equal(f.session.wallet, final);
   assert.equal(f.calls.filter((c) => c.method === "settlement").length, 1);
+});
+
+test("wheel positive-payout settlement still PrePays before settlement", async () => {
+  const game = games.list.find((game) => game.id === "arcade-bcbm"),
+    f = await fixture(game);
+  assert.ok(game?.kind === "hundred");
+  // Force a win on the wagered area so settlement cannot take the zero-payout skip.
+  f.table.hand.winningAreas = [f.area, ...(f.table.hand.winningAreas || [])].filter(
+    (id, index, all) => all.indexOf(id) === index,
+  );
+  await f.bet();
+  await f.wallet.run(() => game.engine.settleRound(f.ctx), f.runtime);
+  assert.deepEqual(
+    f.calls.map((c) => c.method),
+    ["bet", "prePay", "settlement"],
+  );
+  assert.equal(
+    f.calls.some((c) => c.method === "prePay" && c.request.replaceReservationId),
+    false,
+    "positive payout must not send replaceReservationId",
+  );
+  assert.equal(f.table.hand.settled, true);
 });
 
 test("staged payouts cannot emit success without a complete Lottery settlement", async () => {

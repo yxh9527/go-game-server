@@ -13,7 +13,7 @@ import type { TableIO } from "../../../game-server/src/core/game-types";
 import type { HundredHistoryRow } from "../../../game-server/src/core/hundred/types";
 import * as history from "../../../game-server/src/core/hundred/room-history";
 
-test("hundred Holdem commits the actual nine-card hand before the betting phase", async () => {
+test("hundred Holdem commits the finalized nine-card hand after SHOWDOWN", async () => {
   const game = new HundredHoldemGame();
   const cfg = seedRooms().find((row) => row.game_room_config_id === 100 && row.room_index === 1);
   assert.ok(cfg);
@@ -31,15 +31,20 @@ test("hundred Holdem commits the actual nine-card hand before the betting phase"
     },
   };
   await game.engine.tick(io, table, 1000);
-  const dealing = table.state;
+  assert.equal(writes.length, 0, "opening does not persist a fair proof");
+  for (let i = 0; i < 8 && writes.length === 0; i++) {
+    await game.engine.tick(io, table, (table.phaseEndsAt || 0) + 1);
+  }
+  assert.equal(writes.length, 1, "SHOWDOWN commits the finalized shoe once");
+  const showdown = table.state;
   await game.engine.tick(io, table, 100000);
-  assert.equal(table.state, dealing, "betting waits for proof storage");
-  assert.equal(writes.length, 1);
+  assert.equal(table.state, showdown, "settlement waits for proof storage");
   release();
   await flushFairProof(table);
-  for (let i = 0; i < 12 && !table.hundredHistory?.length; i++)
+  for (let i = 0; i < 12 && !table.hundredHistory?.length; i++) {
     await game.engine.tick(io, table, (table.phaseEndsAt || 0) + 1);
-  await flushFairProof(table);
+    await flushFairProof(table);
+  }
   const proof = fairCodeDetail(table, 42, table.inning, true);
   assert.ok(proof);
   const dealt = proof.pokerList.filter((card) => card.secretKey);
@@ -49,7 +54,7 @@ test("hundred Holdem commits the actual nine-card hand before the betting phase"
 });
 
 for (const game of [new BaccaratGame(), new DragonTigerGame()]) {
-  test(`${game.id} commits the original shoe before betting and only reveals dealt cards in replay`, async () => {
+  test(`${game.id} commits the finalized shoe after cycle4 and only reveals dealt cards in replay`, async () => {
     const table = game.createTable(1400001, game.config.roomTypes[0], { play_mode: 0 }) as
       ReturnType<typeof game.createTable> & { hundredHistory?: HundredHistoryRow[] };
     table.agentId = 7;
@@ -76,7 +81,13 @@ for (const game of [new BaccaratGame(), new DragonTigerGame()]) {
       },
     };
     const engine = game.engine as import("../../../game-server/src/core/hundred/card-shoe/types").CardShoeEngine;
+    // Betting prepares the local hand only; fair proof waits until cycle4 finalizes.
     engine.applyCycle(io, table, 0);
+    assert.equal(writes.length, 0);
+    assert.ok(table.preparedHand);
+    assert.equal(fairCodeDetail(table, 42, table.inning, true), null);
+
+    engine.applyCycle(io, table, 4);
     assert.equal(writes.length, 1);
     assert.equal(writes[0]!.pokerList.length, shoe.length);
     assert.equal(new Set(writes[0]!.pokerList.map(({ encryptedStr }) => encryptedStr.length)).size, 1);
@@ -89,13 +100,12 @@ for (const game of [new BaccaratGame(), new DragonTigerGame()]) {
     assert.deepEqual(notifications, [writes[0]!.notarizationCode]);
     assert.equal(fairCodeDetail(table, 42, table.inning, true), null);
 
-    engine.applyCycle(io, table, 4);
     await engine.applyCycle(io, table, 6);
     await flushFairProof(table);
     const completed = writes.at(-1)!;
     assert.ok(completed.finishedAt);
     assert.equal(completed.notarizationCode, writes[0]!.notarizationCode);
-    const expectedDealt = shoe.slice(8, table.deckPos);
+    const expectedDealt = table.deck.slice(8, table.deckPos);
     assert.ok(expectedDealt.length >= 2);
     assert.deepEqual(history.list(table, 42).list, [table.inning]);
     assert.equal(fairCodeDetail(table, 42, table.inning), null);

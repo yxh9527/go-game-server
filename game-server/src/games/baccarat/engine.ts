@@ -29,8 +29,6 @@ import {
   ensureReservedOrForceLose,
   hasHumanBanker,
   hasHumanBets,
-  selectBaccaratBankerControl,
-  selectBaccaratControl,
 } from "../../core/control/hundred/index";
 
 const gameConfig: BaccaratSettings = config;
@@ -65,11 +63,8 @@ export function prepareHand(io: TableIO, rawTable: BaccaratTable) {
       ? pricing.brightOdds(cards, { other: dealt.player[0], banker: dealt.banker[0] }, config)
       : pricing.configuredOdds(config);
   table.preparedHand = { ...dealt, start: table.deckPos, areaOdds };
-  commitShoeHand(io, table, table.deck, table.deckPos, [
-    "other_1", "other_2", "banker_1", "banker_2",
-    ...(dealt.player.length === 3 ? ["other_3"] : []),
-    ...(dealt.banker.length === 3 ? ["banker_3"] : []),
-  ], table.cutIndex);
+  table.controlNaturalSnapshot = null;
+  // Fair proof commits once after cycle4 control finalizes the hand.
   table.supplyState = 1;
   table.otherSupply = false;
   table.totalBetsByArea = table.totalBetsByArea.map((row) => ({
@@ -170,6 +165,7 @@ function shuffleShoe(io: TableIO, table: BaccaratTable) {
   table.shoeHands = 0;
   table.lastResult = null;
   table.preparedHand = null;
+  table.controlNaturalSnapshot = null;
   io.broadcast(PUSH.SHUFFLING_POKERS, {
     roomType: table.roomType,
     roomId: table.roomId,
@@ -351,6 +347,23 @@ export function applyCycle(io: TableIO, rawTable: BaccaratTable, cycle: number) 
     }
     const natural = table.preparedHand || prepareHand(io, table);
     let dealt = natural;
+    const commitFinalHand = (finalDealt: typeof dealt) => {
+      commitShoeHand(
+        io,
+        table,
+        table.deck,
+        finalDealt.start,
+        [
+          "other_1",
+          "other_2",
+          "banker_1",
+          "banker_2",
+          ...(finalDealt.player.length === 3 ? ["other_3"] : []),
+          ...(finalDealt.banker.length === 3 ? ["banker_3"] : []),
+        ],
+        table.cutIndex,
+      );
+    };
     const setLastResult = (finalDealt: typeof dealt) => {
       const { areas, p, b } = winningAreas(finalDealt.player, finalDealt.banker);
       table.supplyState = supplyState(finalDealt.player, finalDealt.banker);
@@ -399,35 +412,29 @@ export function applyCycle(io: TableIO, rawTable: BaccaratTable, cycle: number) 
       });
     };
     const reveal = (finalDealt: typeof dealt) => {
+      commitFinalHand(finalDealt);
       setLastResult(finalDealt);
       reserveCardBets(io, table, payoutAdapter(table));
       publishShowdown(finalDealt);
     };
     const humanBets = hasHumanBets(table, io);
     const humanBanker = hasHumanBanker(table);
-    // Lottery: human bets (player control) or human banker (rule1 PrePay / rule2 banker control).
+    // Product: PrePay natural/current first; only force-lose rewrite on failure; then commit.
+    // Rule 1: human banker + human bets → PrePay only (no force-lose rewrite).
     if (usesLottery(walletOf(io), table) && (humanBets || humanBanker)) {
       return (async () => {
         const log = (io as { log?: { error?(...args: unknown[]): void } }).log;
-        try {
-          if (humanBanker && humanBets) {
-            // Rule 1: human banker + human bets → no pool control.
-          } else if (humanBanker && !humanBets) {
-            const decision = await selectBaccaratBankerControl(io, table, dealt);
-            if (decision) dealt = applyBaccaratDecision(io, table, dealt, decision);
-          } else {
-            const decision = await selectBaccaratControl(io, table, dealt);
-            if (decision) dealt = applyBaccaratDecision(io, table, dealt, decision);
-          }
-        } catch (error) {
-          log?.error?.("Baccarat pool control failed; using natural result", error);
-        }
+        const skipForceLose = humanBanker && humanBets;
         await ensureReservedOrForceLose({
           tryReserve: async () => {
             setLastResult(dealt);
             await reserveCardBetsAsync(io, table, payoutAdapter(table));
           },
           forceLose: () => {
+            if (skipForceLose) {
+              setLastResult(dealt);
+              return;
+            }
             const lose = humanBanker
               ? buildBaccaratBankerCandidates(table, natural).find((c) => c.id === "lose")
               : buildBaccaratCandidates(table, natural, io).find((c) => c.id === "lose");
@@ -438,12 +445,16 @@ export function applyCycle(io: TableIO, rawTable: BaccaratTable, cycle: number) 
                 "Baccarat PrePay failed; no lose candidate, keeping natural",
               );
             }
+            setLastResult(dealt);
           },
           log,
-          context: humanBanker
+          context: humanBanker && !humanBets
             ? "Baccarat PrePay failed once; forcing banker-lose without retry"
             : "Baccarat PrePay failed once; forcing PLAYER_LOSE without retry",
         });
+        // Commit after PrePay/forceLose so the proof matches final cards.
+        commitFinalHand(dealt);
+        setLastResult(dealt);
         publishShowdown(dealt);
       })();
     }
@@ -481,6 +492,7 @@ export function applyCycle(io: TableIO, rawTable: BaccaratTable, cycle: number) 
     table.playerBets.clear();
     table.lastResult = null;
     table.preparedHand = null;
+    table.controlNaturalSnapshot = null;
     table.baccaratFlying = false;
     owner.beforeRound(io, table);
   } else {

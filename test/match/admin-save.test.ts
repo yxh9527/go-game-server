@@ -226,6 +226,11 @@ test("serialized save handlers reject stale identity and malformed JSON before a
   const x = fixture(),
     factory: typeof createAdminOperationSubmissions = vm.runInNewContext(
       "(" + createAdminOperationSubmissions.toString() + ")",
+      {
+        __name(target: unknown) {
+          return target;
+        },
+      },
     ),
     handlers = factory(x.context);
   x.elements.operationData.value = JSON.stringify({ name: "new ticket", num: 10 });

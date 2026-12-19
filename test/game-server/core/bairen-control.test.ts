@@ -19,6 +19,8 @@ import {
 import type { ControlDecision } from "../../../game-server/src/core/control/types";
 import type { HundredNiuTable, HundredNiuHand } from "../../../game-server/src/games/hundred-niuniu/types";
 import type { BairenEngineTable } from "../../../game-server/src/core/hundred/bairen/types";
+import { createBairenEngine } from "../../../game-server/src/core/hundred/bairen/engine";
+import { beginFairHand } from "../../../game-server/src/core/fair/fair-code";
 import { PUSH } from "../../../game-server/src/messages";
 import blackjackAdapter, {
   createHand as createBlackjackHand,
@@ -148,7 +150,7 @@ test("niuniu resample keeps visibleCount cards per seat", () => {
   assert.equal(new Set(all).size, 20);
 });
 
-test("finance selecting lose replaces table.hand", async () => {
+test("finance selecting lose replaces table.hand without committing fair proof", async () => {
   const table = niuTable(1);
   const natural = createHand(table, () => 0.33);
   natural.areaOdds = Object.fromEntries(adapter.areaIds.map((id) => [id, 1]));
@@ -173,17 +175,23 @@ test("finance selecting lose replaces table.hand", async () => {
       payload: { hand: loseHand } satisfies BairenControlPayload,
     },
   };
+  let writes = 0;
   const io = {
+    env: "prod",
     broadcast() {},
     sendUser() {},
     send() {},
     forEachPlayer() {},
-    writeFairProof() {},
+    writeFairProof() {
+      writes += 1;
+    },
   };
   const applied = applyBairenDecision(io as never, table as BairenEngineTable, adapter, natural, decision);
   assert.equal(applied, loseHand);
   assert.equal(table.hand, loseHand);
   assert.deepEqual(table.hand!.winningAreas, [4, 5, 6]);
+  assert.equal(writes, 0);
+  assert.equal(table.fairCodes?.get(table.inning), undefined);
 });
 
 test("no human bets: selectBairenControl skips finance", async () => {
@@ -220,7 +228,7 @@ test("no human bets: selectBairenControl skips finance", async () => {
   assert.equal(financeCalls, 0);
 });
 
-test("tick SHOWDOWN awaits control before SHOWDOWN_POKERS broadcast", async () => {
+test("tick SHOWDOWN awaits prepay before SHOWDOWN_POKERS broadcast", async () => {
   const table = niuTable(1);
   const natural = createHand(table, () => 0.28);
   natural.areaOdds = Object.fromEntries(adapter.areaIds.map((id) => [id, 1]));
@@ -232,9 +240,9 @@ test("tick SHOWDOWN awaits control before SHOWDOWN_POKERS broadcast", async () =
   table.playerBets.set(71, [{ areaId: 1, total: 10000 }]);
 
   const order: string[] = [];
-  let resolveFinance!: (value: unknown) => void;
-  const financeGate = new Promise((resolve) => {
-    resolveFinance = resolve;
+  let resolvePrepay!: (value: unknown) => void;
+  const prepayGate = new Promise((resolve) => {
+    resolvePrepay = resolve;
   });
 
   const io = {
@@ -244,22 +252,15 @@ test("tick SHOWDOWN awaits control before SHOWDOWN_POKERS broadcast", async () =
           identity() {
             return { roundId: "gg-round", gameId: 92052, agent: 7, level: 1, symbol: "x" };
           },
-          async getPoolControlDecision(request: {
-            candidates: { id: string; mode: string; payout: string }[];
-          }) {
+          async getPoolControlDecision() {
             order.push("finance");
-            await financeGate;
-            const lose = request.candidates.find((c) => c.id === "lose")!;
-            return {
-              code: 0,
-              mode: lose.mode,
-              selectedCandidateId: lose.id,
-              maxPayout: lose.payout,
-              decisionId: "decision-lose",
-              reason: "POOL_TIGHT_FALLBACK_LOSE",
-            };
+            throw new Error("selectBairenControl must not run before PrePay");
           },
         };
+      },
+      async awaitReserveLottery() {
+        order.push("prepay");
+        await prepayGate;
       },
       reserveLottery() {
         order.push("reserve");
@@ -281,15 +282,119 @@ test("tick SHOWDOWN awaits control before SHOWDOWN_POKERS broadcast", async () =
   assert.equal(table.state, engine.PHASE.SHOWDOWN);
   assert.ok(table.hand?.controlTask);
   assert.ok(!order.includes("broadcast"));
-  assert.ok(!order.includes("reserve"));
+  assert.ok(!order.includes("prepay") || order[0] === "prepay");
 
   // Re-entry while controlling must no-op.
   assert.equal(engine.tick(io as never, table, Date.now(), { wallet: io.wallet }), undefined);
 
-  resolveFinance({});
+  resolvePrepay({});
   await task;
-  assert.deepEqual(order.slice(0, 3), ["finance", "reserve", "broadcast"]);
+  assert.deepEqual(order, ["prepay", "broadcast"]);
   assert.equal(table.hand?.controlTask, null);
+});
+
+test("tick SHOWDOWN commits fair proof once after PrePay-fail forceLose", async () => {
+  const table = niuTable(1);
+  const natural = createHand(table, () => 0.28);
+  natural.areaOdds = Object.fromEntries(adapter.areaIds.map((id) => [id, 1]));
+  natural.betReserveFactor = 1;
+  // Force natural to be a player-area win so the lose sample is strictly cheaper.
+  natural.winningAreas = [1, 5, 6];
+  table.hand = natural;
+  table.state = engine.PHASE.BETTING;
+  table.phaseEndsAt = 0;
+  table.playerSessions.set(71, { userId: 71, bot: false, currency: "CNY", agentId: 7 });
+  table.playerBets.set(71, [{ areaId: 1, total: 10000 }]);
+
+  const loseHand = resampleHand(table, natural, () => 0.91);
+  loseHand.winningAreas = [4, 5, 6];
+  const controlled = createBairenEngine({
+    ...adapter,
+    resampleHand: () => loseHand,
+  });
+
+  let writes = 0;
+  const io = {
+    env: "prod",
+    log: { error() {} },
+    wallet: {
+      lotteryFor() {
+        return {
+          identity() {
+            return { roundId: "gg-round", gameId: 92052, agent: 7, level: 1, symbol: "x" };
+          },
+          async getPoolControlDecision() {
+            throw new Error("selectBairenControl must not run before PrePay");
+          },
+        };
+      },
+      async awaitReserveLottery() {
+        throw Object.assign(new Error("pool short"), { code: "NO_ENOUGH_POOL" });
+      },
+      reserveLottery() {
+        throw Object.assign(new Error("pool short"), { code: "NO_ENOUGH_POOL" });
+      },
+    },
+    broadcast() {},
+    sendUser() {},
+    send() {},
+    forEachPlayer(fn: (session: { userId: number; bot?: boolean }) => void) {
+      fn({ userId: 71, bot: false });
+    },
+    writeFairProof() {
+      writes += 1;
+    },
+  };
+
+  assert.equal(table.fairCodes?.get(table.inning), undefined);
+  const task = controlled.tick(io as never, table, Date.now(), { wallet: io.wallet });
+  await task;
+  assert.equal(writes, 1);
+  assert.equal(table.hand, loseHand);
+  const proof = table.fairCodes?.get(table.inning);
+  assert.ok(proof);
+  const deal = loseHand.fairDeal!;
+  assert.equal(JSON.parse(proof!.pokerList[deal.start].pokerInfo).index, deal.cards[deal.start]);
+  assert.equal(
+    JSON.parse(proof!.pokerList[deal.start + 1].pokerInfo).index,
+    deal.cards[deal.start + 1],
+  );
+  assert.deepEqual(deal.cards.slice(deal.start, deal.start + 20), loseHand.dealt);
+  assert.notEqual(loseHand, natural);
+  assert.notDeepEqual(loseHand.dealt, natural.dealt);
+});
+
+test("same proofId replace path is refused after pending", () => {
+  const table = niuTable(1);
+  const natural = createHand(table, () => 0.11);
+  const io = {
+    env: "prod",
+    broadcast() {},
+    writeFairProof() {},
+  };
+  beginFairHand(io as never, table as never, [], 0, undefined, {
+    shoe: {
+      cards: natural.fairDeal!.cards,
+      viewers: [],
+      actions: Object.fromEntries(natural.fairDeal!.actions.map((action, i) => [i, action])),
+    },
+  });
+  const first = table.fairCodes!.get(table.inning)!;
+  assert.ok(first.proofId);
+  const before = first.notarizationCode;
+  const swapped = natural.fairDeal!.cards.slice();
+  swapped[0] = (swapped[0]! + 1) % 52;
+  beginFairHand(io as never, table as never, [], 0, undefined, {
+    replace: true,
+    shoe: {
+      cards: swapped,
+      viewers: [],
+      actions: Object.fromEntries(natural.fairDeal!.actions.map((action, i) => [i, action])),
+    },
+  });
+  const after = table.fairCodes!.get(table.inning)!;
+  assert.equal(after, first);
+  assert.equal(after.notarizationCode, before);
 });
 
 test("buildBairenCandidates returns natural/lose/win with sampling", () => {

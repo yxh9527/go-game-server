@@ -117,6 +117,8 @@ export type ZjhCreatedTable = ZjhTable & SeatCreationState;
 export type ZjhRoomInfo = SeatRoomInfo & ReturnType<typeof extraRoomInfo>;
 export interface ZjhSession {
   userId?: number;
+  currency?: string;
+  bot?: boolean;
   ws?: unknown;
 }
 export interface ZjhIO {

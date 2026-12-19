@@ -105,7 +105,7 @@ export interface SgayIO {
   broadcast(messageId: number, payload?: unknown): void;
   send?(socket: unknown, messageId: number, payload?: unknown): void;
   forEachPlayer?(visit: (session: SgaySession) => void): void;
-  sessionFor?(userId: number): { userId?: number; currency?: string; bot?: boolean };
+  sessionFor?(userId: number): { userId?: number; currency?: string; bot?: boolean } | undefined;
 }
 export interface SgayShowRequest {
   isShow?: unknown;

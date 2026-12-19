@@ -44,9 +44,6 @@ function player(
     bot: opts.bot,
     member,
     openingPoint: point,
-    hole: hole.slice(),
-    result: evaluate(hole),
-    bet,
     shown: opts.shown ?? false,
     actionAt: 0,
     showAt: 0,
@@ -162,12 +159,12 @@ test("shown bots cannot be upgraded; only natural candidate", () => {
   );
 });
 
-test("settle with lottery + human win awaits finance before SETTLE", async () => {
+test("settle with lottery + human win awaits prepay before SETTLE", async () => {
   const table = baseTable(HUMAN_THREE_FACES, ROBOT_WEAK);
   const order: string[] = [];
-  let resolveFinance!: (value: unknown) => void;
-  const financeGate = new Promise((resolve) => {
-    resolveFinance = resolve;
+  let resolvePrepay!: (value: unknown) => void;
+  const prepayGate = new Promise((resolve) => {
+    resolvePrepay = resolve;
   });
 
   const io = {
@@ -178,22 +175,15 @@ test("settle with lottery + human win awaits finance before SETTLE", async () =>
           identity() {
             return { roundId: "gg-sgay-round", gameId: 92032, agent: 7, level: 1, symbol: "x" };
           },
-          async getPoolControlDecision(request: {
-            candidates: { id: string; mode: string; payout: string }[];
-          }) {
+          async getPoolControlDecision() {
             order.push("finance");
-            await financeGate;
-            const lose = request.candidates.find((c) => c.id === "lose")!;
-            return {
-              code: 0,
-              mode: lose.mode,
-              selectedCandidateId: lose.id,
-              maxPayout: lose.payout,
-              decisionId: "decision-sgay-lose",
-              reason: "POOL_TIGHT_FALLBACK_LOSE",
-            };
+            throw new Error("selectSgayControl must not run before PrePay");
           },
         };
+      },
+      async awaitReserveLottery() {
+        order.push("prepay");
+        await prepayGate;
       },
     },
     broadcast(id: number) {
@@ -215,14 +205,13 @@ test("settle with lottery + human win awaits finance before SETTLE", async () =>
   assert.equal(engine.settle(io as never, table), table.hand?.controlTask);
   assert.equal(engine.tick(io as never, table, Date.now()), table.hand?.controlTask);
 
-  resolveFinance({});
+  resolvePrepay({});
   await task;
-  assert.deepEqual(order.slice(0, 2), ["finance", "broadcast"]);
+  assert.deepEqual(order, ["prepay", "broadcast"]);
   assert.equal(table.hand, null);
   const human = table.members.find((m) => m.uid === 71)!;
-  const robot = table.members.find((m) => m.uid === 72)!;
-  assert.ok(human.point <= 5000);
-  assert.ok(robot.point >= 5000);
+  // Natural PrePay success keeps the human win.
+  assert.ok(human.point > 5000);
 });
 
 test("selectSgayControl returns null without lottery route", async () => {

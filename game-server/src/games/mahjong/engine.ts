@@ -513,10 +513,9 @@ export function begin(
     MahjongHand,
     "actorUid" | "stage" | "time" | "deadline"
   > as unknown as MahjongHand);
-  // Commit the entire physical wall before dealing. Repeated faces have
-  // independent keys; only physically revealed indices are disclosed later.
+  // Local fair for fairCodeDetail; persist only after tiles are final.
   features.beginHandStats(table, h.players);
-  fair.beginFairHand(io, table, h.players, 0);
+  fair.beginFairHand(io, table, h.players, 0, undefined, { persist: false });
   const size = r.family === "jsmj" ? 4 : 13;
   for (const p of h.players) {
     while (p.handCards.length < size) add(h, p);
@@ -1411,6 +1410,7 @@ function cancelImminentWin(
       if (p.bot) continue;
       p.passedHu = true;
       if (h.rules.family === "hzxl") p.passedTurnActions = true;
+      // applySelfDrawBreak no-ops when drawn was already shown to the owner.
       if (plan.kind === "cancel_self_draw_break" && plan.replacementCard != null) {
         applySelfDrawBreak(table, p, plan.replacementCard);
       }
@@ -1594,6 +1594,7 @@ function win(
     finishWin(io, table, winners, source, now, extra);
     return;
   }
+  // Product: affordability query first; only then cancel/break unrevealed hu paths.
   const task = (async () => {
     try {
       const decision = await selectMahjongLateWin(io, table, { winners, source, extra });
@@ -1742,6 +1743,8 @@ export function settle(io: MahjongIO, table: MahjongTable, now = Date.now()) {
     midHuFanMap: Object.fromEntries(results.map((p) => [p.uid, p.midHuFan])),
     zhaNiaoHitCountMap: Object.fromEntries(results.map((p) => [p.uid, p.zhaNiaoHitCount])),
   };
+  // Tiles final (incl. late-win rewrite) → persist fair before settle broadcast.
+  fair.beginFairHand(io, table, h.players, 0, undefined, { replace: true, persist: true });
   // Settlement releases all remaining hands, not future wall tiles.
   io.broadcast(proto(table).settle, payload);
   table.taxCollected = (table.taxCollected || 0) + results.reduce((n, p) => n + p.take, 0);

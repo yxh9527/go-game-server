@@ -139,6 +139,7 @@ function dealCashHand(table: typeof cash, seconds: number) {
   assert.ok(game && "startRound" in game && typeof game.startRound === "function");
   let promptSeconds: number | undefined;
   const io = {
+    wallet: runtime.wallet,
     forEachPlayer() {},
     broadcast(id: number, message: { leftTime?: number }) {
       if (id === 3433) promptSeconds = message.leftTime;
@@ -318,17 +319,20 @@ for (const type of [61, 63]) {
             };
           case "allocate":
             return { code: 0, matchedSerials: [serial] };
-          case "issue": {
-            ticket = args.candidates[0].tickets[0];
+          case "issue":
             return {
               code: 0,
               newTickets: [
-                { serialFull: serial, faceValue: 100, gglKind: args.kind.toUpperCase() },
+                {
+                  serialFull: args.refs?.[0] ?? serial,
+                  faceValue: 100,
+                  gglKind: args.kind.toUpperCase(),
+                },
               ],
             };
-          }
           case "reveal": {
             claimed++;
+            ticket = args.candidates[0].tickets[0];
             const hits = ticket.huMask.filter((s) => s === boot.config.winSymbol).length;
             const multiplier = hits ? boot.config.winMultipliers[hits - 1] : 0;
             return {

@@ -17,6 +17,7 @@ import {
   selectDragonTigerControl,
   type DragonTigerControlPayload,
 } from "../../../game-server/src/core/control/hundred/dragon-tiger-candidates";
+import { commitShoeHand } from "../../../game-server/src/core/hundred/card-shoe/fair-proof";
 import type { ControlDecision } from "../../../game-server/src/core/control/types";
 import { PUSH } from "../../../game-server/src/messages";
 
@@ -147,15 +148,69 @@ test("mode3 sampling keeps the publicly exposed dragon card fixed", () => {
   });
   assert.ok(calls > 0);
   assert.equal(candidates.map((c) => c.id).join(","), "natural,lose,win");
+  const remaining = table.deck.slice(natural.next - 2);
+  const remainingKey = [...remaining].sort((a, b) => a - b);
   for (const candidate of candidates) {
     const payload = candidate.payload as DragonTigerControlPayload;
     assert.equal(payload.dragon, 12);
+    assert.deepEqual(
+      [...payload.workTail].sort((a, b) => a - b),
+      remainingKey,
+    );
   }
 });
 
-test("finance selecting lose applies lose payload to prepared hand", () => {
+test("mode3 sampling never duplicates the fixed dragon card in workTail", () => {
+  const table = baseTable({ playMode: 3 });
+  const natural = preparedFrom(table, 12, 25);
+  const start = natural.next - 2;
+  table.deck[start + 2] = 12;
+  table.preparedHand = natural;
+  table.playerSessions!.set(71, { userId: 71, bot: false, currency: "CNY" });
+  table.playerBets.set(71, [{ areaId: 1, total: 1000 }]);
+
+  const remaining = table.deck.slice(start);
+  const remainingKey = [...remaining].sort((a, b) => a - b);
+  const candidates = buildDragonTigerCandidates(table, natural, undefined, {
+    sampleCount: 48,
+    rng: () => 0.17,
+  });
+  for (const candidate of candidates) {
+    const payload = candidate.payload as DragonTigerControlPayload;
+    assert.equal(payload.workTail[0], 12);
+    assert.deepEqual(
+      [...payload.workTail].sort((a, b) => a - b),
+      remainingKey,
+    );
+  }
+});
+
+test("finance selecting lose applies lose payload locally without committing fair proof", () => {
   const table = baseTable();
   const natural = preparedFrom(table, 0, 1);
+  const bankers = [
+    {
+      entry: {
+        uid: 80,
+        name: "banker",
+        icon: "",
+        session: { userId: 80, bot: false, currency: "CNY" },
+        bankerType: 1 as const,
+        amount: 1_000_000,
+        maxWinLoseAmount: 1_000_000,
+        bankerCount: 10,
+        totalBankerCount: 0,
+        totalWinLoseAmount: 0,
+        onBanker: true,
+        order: 1,
+      },
+      cap: 1_000_000,
+      denominator: 1_000_000,
+      bankerType: 1,
+    },
+  ];
+  natural.bankers = bankers;
+  natural.bankerExposure = [400_000, 0];
   table.preparedHand = natural;
   table.playerSessions!.set(71, { userId: 71, bot: false, currency: "CNY", agentId: 7 });
   table.playerBets.set(71, [{ areaId: 1, total: 10000 }]);
@@ -189,11 +244,112 @@ test("finance selecting lose applies lose payload to prepared hand", () => {
     forEachPlayer() {},
     writeFairProof() {},
   };
+
   const applied = applyDragonTigerDecision(io as never, table, natural, decision);
   assert.equal(applied.dragon, 4);
   assert.equal(applied.tiger, 5);
   assert.equal(table.preparedHand, applied);
   assert.deepEqual(table.deck.slice(start, start + 2), [4, 5]);
+  assert.equal(applied.bankers, bankers);
+  assert.deepEqual(applied.bankerExposure, [400_000, 0]);
+  assert.notEqual(applied.bankerExposure, natural.bankerExposure);
+  assert.equal(table.fairCodes?.get(table.inning), undefined);
+
+  commitShoeHand(io as never, table, table.deck, start, ["dragon", "tiger"]);
+  const proof = table.fairCodes?.get(table.inning);
+  assert.ok(proof);
+  assert.equal(JSON.parse(proof!.pokerList[start].pokerInfo).index, 4);
+  assert.equal(JSON.parse(proof!.pokerList[start + 1].pokerInfo).index, 5);
+});
+
+test("natural revert restores preparedHand and shoe workTail", () => {
+  const table = baseTable();
+  const natural = preparedFrom(table, 0, 1);
+  const start = natural.next - 2;
+  const naturalTail = table.deck.slice(start);
+  table.preparedHand = natural;
+  const io = { broadcast() {}, sendUser() {}, send() {}, forEachPlayer() {}, writeFairProof() {} };
+  applyDragonTigerDecision(io as never, table, natural, {
+    mode: "PLAYER_LOSE",
+    selectedCandidateId: "lose",
+    maxPayout: "0",
+    decisionId: "d-lose",
+    reason: "POOL_TIGHT_FALLBACK_LOSE",
+    candidate: {
+      id: "lose",
+      mode: "PLAYER_LOSE",
+      betAmount: "0",
+      payout: "0",
+      payload: {
+        dragon: 4,
+        tiger: 5,
+        start,
+        workTail: [4, 5, ...table.deck.slice(start + 2)],
+        areaOdds: natural.areaOdds,
+      },
+    },
+  });
+  assert.equal(table.preparedHand!.dragon, 4);
+  const restored = applyDragonTigerDecision(io as never, table, natural, {
+    selectedCandidateId: "natural",
+    mode: "NATURAL",
+    maxPayout: "0",
+    decisionId: "reset",
+    reason: "NATURAL",
+    candidate: { id: "natural", mode: "NATURAL", betAmount: "0", payout: "0" },
+  });
+  assert.equal(restored.dragon, 0);
+  assert.equal(restored.tiger, 1);
+  assert.deepEqual(table.deck.slice(start), naturalTail);
+  assert.equal(table.preparedHand, restored);
+});
+
+test("applyCycle commits fair proof once after PrePay (natural kept)", async () => {
+  const table = baseTable();
+  const natural = preparedFrom(table, 0, 1);
+  table.preparedHand = natural;
+  table.playerSessions!.set(71, { userId: 71, bot: false, currency: "CNY", agentId: 7 });
+  table.playerBets.set(71, [{ areaId: 1, total: 10000 }]);
+
+  let writes = 0;
+  const io = {
+    env: "prod",
+    wallet: {
+      lotteryFor() {
+        return {
+          identity() {
+            return { roundId: "gg-round", gameId: 91002, agent: 7, level: 1, symbol: "x" };
+          },
+          async getPoolControlDecision() {
+            throw new Error("selectDragonTigerControl must not run before PrePay");
+          },
+        };
+      },
+      async awaitReserveLottery() {},
+      reserveLottery() {},
+    },
+    broadcast() {},
+    sendUser() {},
+    send() {},
+    forEachPlayer(fn: (session: { userId: number; bot?: boolean }) => void) {
+      fn({ userId: 71, bot: false });
+    },
+    writeFairProof() {
+      writes += 1;
+    },
+  };
+
+  assert.equal(table.fairCodes?.get(table.inning), undefined);
+  await applyCycle(io as never, table, 4);
+  assert.equal(writes, 1);
+  assert.ok(table.lastResult);
+  const start = natural.next - 2;
+  const proof = table.fairCodes?.get(table.inning);
+  assert.ok(proof);
+  assert.equal(JSON.parse(proof!.pokerList[start].pokerInfo).index, natural.dragon);
+  assert.equal(JSON.parse(proof!.pokerList[start + 1].pokerInfo).index, natural.tiger);
+  assert.deepEqual(table.lastResult.showdownPokers.dragon, [natural.dragon]);
+  assert.deepEqual(table.lastResult.showdownPokers.tiger, [natural.tiger]);
 });
 
 test("selectDragonTigerControl asks finance and returns the selected lose candidate payload", async () => {
@@ -303,7 +459,7 @@ test("no human bets: applyCycle stays sync, skips control, keeps natural result"
   assert.equal(financeCalls, 0);
 });
 
-test("applyCycle with human bets awaits finance before SHOWDOWN_POKERS", async () => {
+test("applyCycle with human bets awaits prepay before SHOWDOWN_POKERS", async () => {
   const table = baseTable();
   const natural = preparedFrom(table, 0, 1);
   table.preparedHand = natural;
@@ -318,21 +474,14 @@ test("applyCycle with human bets awaits finance before SHOWDOWN_POKERS", async (
           identity() {
             return { roundId: "gg-round", gameId: 91002, agent: 7, level: 1, symbol: "x" };
           },
-          async getPoolControlDecision(request: {
-            candidates: { id: string; mode: string; payout: string }[];
-          }) {
+          async getPoolControlDecision() {
             order.push("finance");
-            const lose = request.candidates.find((c) => c.id === "lose")!;
-            return {
-              code: 0,
-              mode: lose.mode,
-              selectedCandidateId: lose.id,
-              maxPayout: lose.payout,
-              decisionId: "decision-lose",
-              reason: "POOL_TIGHT_FALLBACK_LOSE",
-            };
+            throw new Error("selectDragonTigerControl must not run before PrePay");
           },
         };
+      },
+      async awaitReserveLottery() {
+        order.push("prepay");
       },
       reserveLottery() {
         order.push("reserve");
@@ -352,8 +501,8 @@ test("applyCycle with human bets awaits finance before SHOWDOWN_POKERS", async (
   const task = applyCycle(io as never, table, 4);
   assert.equal(typeof (task as Promise<unknown>)?.then, "function");
   await task;
-  assert.deepEqual(order, ["finance", "reserve", "broadcast"]);
+  assert.deepEqual(order, ["prepay", "broadcast"]);
   assert.ok(table.lastResult);
-  assert.ok(Number.isInteger(table.lastResult.showdownPokers.dragon[0]));
-  assert.ok(Number.isInteger(table.lastResult.showdownPokers.tiger[0]));
+  assert.equal(table.lastResult.showdownPokers.dragon[0], natural.dragon);
+  assert.equal(table.lastResult.showdownPokers.tiger[0], natural.tiger);
 });

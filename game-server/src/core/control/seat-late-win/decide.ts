@@ -2,8 +2,9 @@ import { selectControlCandidate } from "../orchestrator";
 import type { LateWinDecideInput, LateWinDecision } from "./types";
 
 /**
- * Imminent-win gate: NATURAL alone → allow without RPC; with PLAYER_LOSE,
- * prefer NATURAL (pool can afford → let human win).
+ * Imminent-win affordability gate (product: 够赔查询 before any card rewrite).
+ * NATURAL alone → allow without RPC; with PLAYER_LOSE, prefer NATURAL
+ * (pool can afford → let human win; otherwise return lose for unrevealed rewrite).
  */
 export async function decideLateWin(input: LateWinDecideInput): Promise<LateWinDecision> {
   const lose = input.lose;

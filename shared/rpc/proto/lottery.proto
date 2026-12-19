@@ -360,6 +360,9 @@ message PrePayRequest {
     uint32 timeoutSeconds = 8;
     repeated PrePayItem items = 9;
     string reservationMode = 10;
+    // 显式替换：仅当等于当前 RESERVED 的 reservationId 时才释放旧预留并按本请求重建。
+    // 缺省或与当前不符时，不同 outcomeHash 返回 ROUND_CONFLICT，不释放。
+    string replaceReservationId = 11;
 }
 
 // 赔付预留响应。

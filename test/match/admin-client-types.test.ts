@@ -60,6 +60,9 @@ test("serialized typed admin factories execute independently and retain mutation
     clearTimeout,
     Promise,
     Error,
+    __name(target: unknown) {
+      return target;
+    },
     globalThis: { fetch: () => assert.fail("injected transport required") },
   });
   const requests: typeof createAdminRequests = vm.runInContext(

@@ -19,9 +19,10 @@ export type {
   RobotPolicyTableView,
 } from "./policy-types";
 
-export function defaultRobotPolicy(): RobotPolicy {
+/** Missing Redis policy: local/dev defaults to on; production stays off until admin sets it. */
+export function defaultRobotPolicy(options?: { isDev?: boolean }): RobotPolicy {
   return {
-    mode: "off",
+    mode: options?.isDev ? "on" : "off",
     scope: "global",
     nonHundred: {
       seating: "one_human_n_bots",
@@ -61,9 +62,9 @@ function parseMode(value: unknown): RobotPolicyMode {
   return value === "on" ? "on" : "off";
 }
 
-/** Tolerant parse: bad/missing fields fall back to the safe off default. */
-export function parseRobotPolicy(raw: unknown): RobotPolicy {
-  const base = defaultRobotPolicy();
+/** Tolerant parse: bad/missing fields fall back to defaults (dev→on, else off). */
+export function parseRobotPolicy(raw: unknown, options?: { isDev?: boolean }): RobotPolicy {
+  const base = defaultRobotPolicy(options);
   const data = asObject(raw);
   if (!data) return base;
   const nonHundred = asObject(data.nonHundred) || {};
@@ -178,12 +179,24 @@ export function allowsHumanSeat(
   return policy ? policyAllowsHumanSeat(policy, table, session) : true;
 }
 
-export function createRobotPolicyStore(deps: RobotPolicyStoreDeps): RobotPolicyStore {
-  let current = defaultRobotPolicy();
+const ROBOT_POLICY_RECONCILE_MS = 30_000;
+
+export function createRobotPolicyStore(
+  deps: RobotPolicyStoreDeps,
+  options?: { isDev?: boolean },
+): RobotPolicyStore {
+  const isDev = Boolean(options?.isDev);
+  let current = defaultRobotPolicy({ isDev });
   let started = false;
+  let reconcileTimer: ReturnType<typeof setInterval> | null = null;
 
   const apply = (raw: unknown) => {
-    current = parseRobotPolicy(raw);
+    // Empty Redis → keep env default (dev on / prod off), do not force off.
+    if (raw == null || raw === "") {
+      current = defaultRobotPolicy({ isDev });
+      return;
+    }
+    current = parseRobotPolicy(raw, { isDev });
   };
 
   const refresh = async () => {
@@ -191,6 +204,19 @@ export function createRobotPolicyStore(deps: RobotPolicyStoreDeps): RobotPolicyS
       apply(await deps.get(ROBOT_POLICY_KEY));
     } catch (error) {
       deps.log?.warn?.("robot policy load failed", error);
+    }
+  };
+
+  /** GET Redis and apply only when version differs — covers missed notify. */
+  const reconcile = async () => {
+    try {
+      const raw = await deps.get(ROBOT_POLICY_KEY);
+      const next = parseRobotPolicy(raw);
+      if (next.version !== current.version || next.updatedAt !== current.updatedAt) {
+        current = next;
+      }
+    } catch (error) {
+      deps.log?.warn?.("robot policy reconcile failed", error);
     }
   };
 
@@ -202,6 +228,10 @@ export function createRobotPolicyStore(deps: RobotPolicyStoreDeps): RobotPolicyS
       deps.subscribe(ROBOT_POLICY_NOTIFY, () => {
         void refresh();
       });
+      reconcileTimer = setInterval(() => {
+        void reconcile();
+      }, ROBOT_POLICY_RECONCILE_MS);
+      reconcileTimer.unref?.();
     },
     snapshot() {
       return current;

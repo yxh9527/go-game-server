@@ -401,7 +401,7 @@ test("regression: no human banker + human bets still uses player-side candidates
   assert.equal(candidates[0]!.betAmount, String((naturalLiab.betScore / 100).toFixed(2)));
 });
 
-test("rule2 applyCycle with bot-only + human banker awaits banker finance", async () => {
+test("rule2 applyCycle PrePays first; success path has no getPoolControlDecision", async () => {
   const table = baseTable();
   const botBettor = { userId: 72, bot: true, currency: "CNY" };
   const humanBanker = { userId: 80, bot: false, currency: "CNY" };
@@ -415,6 +415,7 @@ test("rule2 applyCycle with bot-only + human banker awaits banker finance", asyn
 
   const order: string[] = [];
   const messages: number[] = [];
+  let financeCalls = 0;
   const io = {
     wallet: {
       lotteryFor() {
@@ -422,19 +423,10 @@ test("rule2 applyCycle with bot-only + human banker awaits banker finance", asyn
           identity() {
             return { roundId: "gg-round", gameId: 91001, agent: 7, level: 1, symbol: "x" };
           },
-          async getPoolControlDecision(request: {
-            candidates: { id: string; mode: string; payout: string }[];
-          }) {
+          async getPoolControlDecision() {
+            financeCalls += 1;
             order.push("finance");
-            const naturalCand = request.candidates.find((c) => c.id === "natural")!;
-            return {
-              code: 0,
-              mode: naturalCand.mode,
-              selectedCandidateId: naturalCand.id,
-              maxPayout: naturalCand.payout,
-              decisionId: "decision-natural",
-              reason: "PREFERRED_NATURAL",
-            };
+            return { code: 0, mode: "NATURAL", selectedCandidateId: "natural" };
           },
         };
       },
@@ -450,7 +442,7 @@ test("rule2 applyCycle with bot-only + human banker awaits banker finance", asyn
           record: { banker: true, score: item.score, cap: item.cap },
         };
       },
-      reserveLottery() {
+      async awaitReserveLottery() {
         order.push("reserve");
       },
     },
@@ -470,6 +462,74 @@ test("rule2 applyCycle with bot-only + human banker awaits banker finance", asyn
   const result = applyCycle(io as never, table, 4);
   assert.ok(result && typeof (result as Promise<unknown>).then === "function");
   await result;
-  assert.deepEqual(order, ["finance", "reserve", "showdown"]);
+  // Product: PrePay natural first; open-reveal no longer asks pool control on success.
+  assert.deepEqual(order, ["reserve", "showdown"]);
+  assert.equal(financeCalls, 0);
   assert.ok(messages.includes(PUSH.SHOWDOWN_POKERS));
+  assert.deepEqual(table.lastResult?.player, natural.player);
+  assert.deepEqual(table.lastResult?.banker, natural.banker);
+});
+
+test("rule2 applyCycle PrePay failure forceLoses from local banker lose candidate", async () => {
+  const table = baseTable();
+  const botBettor = { userId: 72, bot: true, currency: "CNY" };
+  const humanBanker = { userId: 80, bot: false, currency: "CNY" };
+  table.playerSessions!.set(72, botBettor);
+  table.playerBets.set(72, [{ areaId: 1, total: 50000 }]);
+
+  const natural = preparedFrom(table, [0, 1], [2, 3]);
+  natural.bankers = [bankerAlloc(humanBanker)];
+  table.preparedHand = natural;
+  assert.equal(winningAreas(natural.player, natural.banker).areas[0], 2);
+
+  const order: string[] = [];
+  let financeCalls = 0;
+  const io = {
+    wallet: {
+      lotteryFor() {
+        return {
+          identity() {
+            return { roundId: "gg-round", gameId: 91001, agent: 7, level: 1, symbol: "x" };
+          },
+          async getPoolControlDecision() {
+            financeCalls += 1;
+            return { code: 0, mode: "NATURAL", selectedCandidateId: "natural" };
+          },
+        };
+      },
+      bankerResult(
+        _table: unknown,
+        item: { session: WalletSession; score: number; cap: number },
+      ) {
+        return {
+          session: item.session,
+          netScore: item.score,
+          payout: Math.abs(item.score) + item.score,
+          carry: { token: "t", tableKey: "k", revision: 1 },
+          record: { banker: true, score: item.score, cap: item.cap },
+        };
+      },
+      async awaitReserveLottery() {
+        order.push("reserve");
+        throw Object.assign(new Error("prepay failed"), { code: 8 });
+      },
+    },
+    broadcast(id: number) {
+      if (id === PUSH.SHOWDOWN_POKERS) order.push("showdown");
+    },
+    sendUser() {},
+    send() {},
+    forEachPlayer(fn: (session: { userId: number; bot?: boolean }) => void) {
+      fn({ userId: 72, bot: true });
+    },
+    writeFairProof() {},
+    log: { error() {}, warn() {} },
+  };
+
+  await applyCycle(io as never, table, 4);
+  assert.deepEqual(order, ["reserve", "showdown"]);
+  assert.equal(financeCalls, 0);
+  assert.ok(table.lastResult);
+  // Local lose candidate: banker loses to player (area 1), no finance rewrite.
+  assert.equal(table.lastResult!.areas[0], 1);
 });

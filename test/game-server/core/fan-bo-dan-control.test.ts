@@ -28,7 +28,7 @@ import type { BairenAdapter, BairenEngineTable } from "../../../game-server/src/
 import type { ControlCandidate } from "../../../game-server/src/core/control/types";
 
 function arcadeTable(
-  config: typeof fqzsConfig,
+  config: TurntableTable["config"],
   roomType: number,
   gameRoomConfigId: number,
   overrides: Partial<TurntableTable> = {},

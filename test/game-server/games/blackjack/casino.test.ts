@@ -541,7 +541,8 @@ test("native casino seat joining during betting can bet and top up the same hand
   f.table.members = [{ uid: 2, pos: 1, point: 5000 }];
   engine.begin(f.io, f.table);
   const inning = f.table.currentInning;
-  const commitment = f.table.fairCodes.get(inning).notarizationCode;
+  // Fair commit is deferred until dealer reveal / PrePay settles.
+  assert.equal(f.table.fairCodes?.get(inning), undefined);
   const deadline = f.table.hand.deadline;
   f.game.onSitDown(fixtureGameContext({ ...f.ctx, body: { position: 6 } }));
   f.game.onMessage(fixtureGameContext(f.ctx), SEND.BET, { targetPos: 6, betAmount: 100 });
@@ -560,10 +561,12 @@ test("native casino seat joining during betting can bet and top up the same hand
   assert.equal(f.table.hand.statsPlayers.filter((p) => p.uid === 1).length, 1);
   assert.equal(f.table.hand.deadline, deadline);
   assert.equal(f.table.currentInning, inning);
-  assert.equal(f.table.fairCodes.get(inning).notarizationCode, commitment);
   for (let i = 0; i < 80 && !f.table.hand.settled; i++)
     engine.tick(f.io, f.table, f.table.hand.deadline);
   assert.equal(f.table.hand.state, STATE.SETTLE);
+  const proof = f.table.fairCodes.get(inning);
+  assert.ok(proof?.notarizationCode);
+  assert.ok(Object.keys(proof.dealtCards || {}).length >= 4);
   assert.equal(f.table.roomFeatures.players.get(1).totalHands, 1);
   assert.equal(
     f.session.wallet + f.table.members.reduce((sum, m) => sum + m.point, 0) + f.table.houseNetScore,
@@ -576,6 +579,10 @@ test("casino round broadcasts its verification commitment and exposes only the c
   f.game.watch(f.table, f.session);
   f.table.members = [{ uid: 2, pos: 1, point: 5000 }];
   assert.equal(engine.begin(f.io, f.table), true);
+  assert.equal(engine.act(f.io, f.table, 2, SEND.BET, { betAmount: 100 }), true);
+  for (let i = 0; i < 80 && f.table.hand && f.table.hand.state < STATE.DEALER; i++)
+    engine.tick(f.io, f.table, f.table.hand.deadline);
+  assert.ok(f.table.hand && f.table.hand.state >= STATE.DEALER);
   const proof = f.table.fairCodes!.get(f.table.currentInning)!,
     notification = f.messages.find((message) => message.id === 3456)?.data;
   assert.ok(notification);
@@ -599,11 +606,12 @@ test("casino verification details map committed shoe cards to dealer and casino 
   f.table.members = [{ uid: 2, pos: 1, point: 5000, totalBet: 0 }];
   assert.equal(engine.begin(f.io, f.table, 1000), true);
   assert.equal(engine.act(f.io, f.table, 2, SEND.BET, { betAmount: 100 }, 1001), true);
-  engine.tick(f.io, f.table, f.table.hand!.deadline);
+  for (let i = 0; i < 80 && f.table.hand && f.table.hand.state < STATE.DEALER; i++)
+    engine.tick(f.io, f.table, f.table.hand!.deadline);
   const hand = f.table.hand!,
     proof = f.table.fairCodes!.get(f.table.currentInning)!;
-  assert.equal(hand.state, STATE.DEAL);
-  assert.equal(Object.keys(proof.dealtCards || {}).length, 4);
+  assert.ok(hand.state >= STATE.DEALER);
+  assert.ok(Object.keys(proof.dealtCards || {}).length >= 4);
   finishFairHand(f.table, [{ uid: 2, publicDeckIndices: hand.dealtIndices }]);
 
   const detail = fairCodeDetail(f.table, 1, f.table.currentInning)!;
@@ -612,18 +620,13 @@ test("casino verification details map committed shoe cards to dealer and casino 
   const cards = detail.pokerList
     .map((entry) => ({ entry, info: JSON.parse(entry.pokerInfo) }))
     .filter(({ info }) => info.playerId != null);
-  assert.equal(cards.length, 4);
+  assert.ok(cards.length >= 4);
   assert.deepEqual(
-    cards.filter(({ info }) => info.playerId === 0).map(({ info }) => info.seatPos),
+    cards.filter(({ info }) => info.playerId === 0).map(({ info }) => info.seatPos).slice(0, 2),
     [-1, -1],
   );
-  assert.deepEqual(
-    cards.filter(({ info }) => info.playerId === 2).map(({ info }) => info.seatPos),
-    [1, 1],
-  );
-  assert.deepEqual(
-    cards.map(({ entry }) => entry.position),
-    [1, 2, 3, 4],
+  assert.ok(
+    cards.filter(({ info }) => info.playerId === 2).every(({ info }) => info.seatPos === 1),
   );
   assert.ok(cards.every(({ entry }) => entry.secretKey.length > 0));
 });

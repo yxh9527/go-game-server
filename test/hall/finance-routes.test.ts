@@ -10,7 +10,14 @@ test("production hall refuses missing and frozen financial game mappings before 
     routes = [];
   const roomStore = createRoomStore();
   roomStore.replace([
-    { game_type: 1004, room_type: 61, game_room_config_id: 6101, carry_min: 500, state: 1 },
+    {
+      game_type: 1004,
+      room_type: 61,
+      game_room_config_id: 6101,
+      game_number: 91003,
+      carry_min: 500,
+      state: 1,
+    },
   ]);
   const runtime: GameRuntime = {
     env: "prod",

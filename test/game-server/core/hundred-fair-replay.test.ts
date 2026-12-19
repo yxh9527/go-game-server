@@ -96,17 +96,22 @@ for (const { game, modes, deckSize } of cases)
       }
 
       const inning = table.inning;
+      // Opening only deals locally; fair proof waits until SHOWDOWN finalizes.
       await game.engine.tick(io, table);
-      assert.equal(writes.length, 1);
+      assert.equal(writes.length, 0);
+      assert.ok(messages.includes(PUSH.DEAL_CARDS_AND_ODDS));
+      const opened = game.enterSnapshot(table, { userId: 42, wallet: 10000 });
+      assert.notEqual(opened.state, game.engine.PHASE.IDLE);
+      assert.ok(table.hand);
+
+      for (let i = 0; i < 8 && writes.length === 0; i++) {
+        await game.engine.tick(io, table, table.phaseEndsAt + 1);
+      }
+      assert.equal(writes.length, 1, "SHOWDOWN commits the finalized shoe once");
       assert.equal(writes[0].pokerList.length, deckSize);
-      assert.deepEqual(
-        messages,
-        [],
-        "no commitment, cards, or odds broadcast before acknowledgement",
-      );
-      const masked = game.enterSnapshot(table, { userId: 42, wallet: 10000 });
-      assert.equal(masked.state, game.engine.PHASE.IDLE);
-      assert.deepEqual(masked.areaOdds, {});
+      assert.equal(table.state, game.engine.PHASE.SHOWDOWN);
+      assert.equal(fairCodeDetail(table, 42, inning, true), null);
+
       const checkLateViewers = type === 51 && mode === 1;
       if (checkLateViewers) {
         game.enter(table, { userId: 43, wallet: 10000 });
@@ -114,18 +119,19 @@ for (const { game, modes, deckSize } of cases)
       }
       const blockedState = table.state;
       await game.engine.tick(io, table, table.phaseEndsAt + 1);
-      assert.equal(table.state, blockedState, "the betting clock cannot advance");
-      assert.equal(fairCodeDetail(table, 42, inning, true), null);
+      assert.equal(table.state, blockedState, "the showdown clock cannot advance");
+      const notifyBefore = messages.filter((id) => id === PUSH.DZPK_PUSH_BLOCKCHAIN_NOTIFY).length;
       release();
       await flushFairProof(table);
       if (checkLateViewers) {
-        assert.deepEqual(messages, [], "including a new viewer waits for the newer stored version");
+        assert.equal(
+          messages.filter((id) => id === PUSH.DZPK_PUSH_BLOCKCHAIN_NOTIFY).length,
+          notifyBefore,
+          "including a new viewer waits for the newer stored version",
+        );
         await flushFairProof(table);
       }
-      assert.deepEqual(messages.slice(0, 2), [
-        PUSH.DZPK_PUSH_BLOCKCHAIN_NOTIFY,
-        PUSH.DEAL_CARDS_AND_ODDS,
-      ]);
+      assert.ok(messages.includes(PUSH.DZPK_PUSH_BLOCKCHAIN_NOTIFY));
       assert.equal(
         fairCodeDetail(table, 42, inning)?.pokerList.length,
         privateReplay ? 0 : undefined,
@@ -136,8 +142,7 @@ for (const { game, modes, deckSize } of cases)
         await flushFairProof(table);
         for (const uid of [43, 44]) table.playerSessions.delete(uid);
       }
-      // Capture the audience at the beginning of the hand even if they leave
-      // before settlement; a previously watched hand must not become public.
+      // Capture the audience at SHOWDOWN commit even if they leave before settlement.
       viewing = false;
       for (let i = 0; i < 16 && !game.engine.historyDetail(table, 42, inning); i++) {
         await game.engine.tick(io, table, table.phaseEndsAt + 1);

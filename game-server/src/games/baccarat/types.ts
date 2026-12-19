@@ -40,6 +40,11 @@ export interface BaccaratPrepared extends BaccaratDraw, HundredBankerHand {
   start: number;
   areaOdds: CardShoePrices;
 }
+/** Shoe fragment + prepared cards before control mutates; restored on natural revert. */
+export interface BaccaratNaturalSnapshot {
+  workTail: number[];
+  prepared: BaccaratPrepared;
+}
 export interface BaccaratPayment {
   realScore: number;
   payout: number;
@@ -69,6 +74,7 @@ export interface BaccaratTable
   config: BaccaratSettings;
   cfg: CardShoeTable["cfg"] & Pick<RoomConfig, "play_mode" | "room_index" | "game_room_config_id">;
   preparedHand?: BaccaratPrepared | null;
+  controlNaturalSnapshot?: BaccaratNaturalSnapshot | null;
   lastResult: BaccaratResult | null;
   ways: {
     1: BaccaratRoadEntry[] | { max: number; ways: BaccaratRoadEntry[] };

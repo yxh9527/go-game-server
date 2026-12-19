@@ -33,9 +33,8 @@ import * as fair from "../../core/fair/fair-code";
 import { walletOf } from "../../wallet/index";
 import { usesLottery } from "../../core/hundred/finance";
 import {
-  applyBlackjackDecision,
+  ensureBlackjackReservedOrForceLose,
   hasLiveHuman,
-  selectBlackjackControl,
 } from "../../core/control/seat/blackjack-control";
 export const gameState = (table: BlackjackTable): BlackjackState => table.hand?.state || STATE.NONE;
 const player = (table: BlackjackTable, uid: number | undefined) =>
@@ -80,7 +79,11 @@ function draw(table: BlackjackTable, assignment?: { playerId: number; seatPos: n
   if (index >= h.deck.length) throw new Error("Blackjack shoe exhausted");
   table.shoe!.cursor++;
   h.dealtIndices.push(index);
-  if (casino.isCasino(table) && assignment) fair.assignFairCard(table, index, assignment);
+  if (casino.isCasino(table) && assignment) {
+    // Fair commit is deferred until PrePay settles; cache ownership until then.
+    (h.pendingDealtCards ||= {})[index] = { ...assignment };
+    fair.assignFairCard(table, index, assignment);
+  }
   return h.deck[index];
 }
 function newHand(list: number[], bet: number, splitHand = false): BlackjackBetHand {
@@ -333,13 +336,7 @@ export function begin(
   banker.freeze(table);
   banker.registerFinance(io, table);
   features.beginHandStats(table, table.hand.players);
-  // Variable length hands commit the real remaining shoe, without assigning
-  // undealt cards to any player. Only actually issued indices are disclosed.
-  fair.beginFairHand(io, table, table.hand.players, 0, undefined, {
-    ...(casino.isCasino(table)
-      ? { cutPos: table.shoe!.cutIndex - (table.shoe!.cursor - table.hand.cursor) }
-      : {}),
-  });
+  // Fair commit is deferred until enterDealer: PrePay may rewrite undealt hole/hits.
   broadcast(io, table);
   return true;
 }
@@ -489,13 +486,39 @@ function deal(io: BlackjackIO, table: BlackjackTable, now: number): void {
     actionRow(table, p, ACTION.DEAL);
   }
   h.deadline = now + h.rules.dealTime;
+  // Local fair record for fairCodeDetail while hole stays masked; flush later.
+  fair.beginFairHand(io, table, h.players, 0, undefined, {
+    persist: false,
+    ...(casino.isCasino(table)
+      ? { cutPos: table.shoe!.cutIndex - (table.shoe!.cursor - h.cursor) }
+      : {}),
+  });
   // Initial deal contains the player actions but never the dealer's hole.
   const state = snapshot(table);
   state.actionList = h.actionList.filter((a) => a.actionType === ACTION.DEAL);
   emit(io, table, PUSH.STATE, state);
 }
+function commitFinalFairHand(io: BlackjackIO, table: BlackjackTable): void {
+  const h = table.hand;
+  if (!h) return;
+  // Replace local deal-time record after PrePay/forceLose with the final shoe.
+  fair.beginFairHand(io, table, h.players, 0, undefined, {
+    replace: true,
+    ...(casino.isCasino(table)
+      ? { cutPos: table.shoe!.cutIndex - (table.shoe!.cursor - h.cursor) }
+      : {}),
+  });
+  // Backfill ownership recorded while fair was not yet created / was replaced.
+  if (casino.isCasino(table) && h.pendingDealtCards) {
+    for (const [deckIndex, assignment] of Object.entries(h.pendingDealtCards)) {
+      fair.assignFairCard(table, Number(deckIndex), assignment);
+    }
+  }
+}
+
 function revealDealer(io: BlackjackIO, table: BlackjackTable, now: number): void {
   const h = table.hand!;
+  commitFinalFairHand(io, table);
   h.state = STATE.DEALER;
   h.deadline = now + 2000;
   h.stateStart = now;
@@ -503,7 +526,7 @@ function revealDealer(io: BlackjackIO, table: BlackjackTable, now: number): void
   broadcast(io, table, PUSH.ACTION, a);
 }
 
-/** Enter DEALER after optional pool control; hole must stay private until revealDealer. */
+/** Enter DEALER after PrePay; hole must stay private until revealDealer. */
 function enterDealer(
   io: BlackjackIO,
   table: BlackjackTable,
@@ -513,12 +536,12 @@ function enterDealer(
   if (h.controlTask) return h.controlTask;
   const wallet = walletOf(io);
   if (usesLottery(wallet, table as never) && hasLiveHuman(table)) {
+    // Product sequence: PrePay natural → on fail rewrite undealt dealer → commit fair → reveal.
     const task = (async () => {
       try {
-        const decision = await selectBlackjackControl(io, table);
-        if (decision) applyBlackjackDecision(table, decision);
+        await ensureBlackjackReservedOrForceLose(io, table);
       } catch (error) {
-        io.log?.error?.("Blackjack pool control failed; using natural result", error);
+        io.log?.error?.("Blackjack seat PrePay path failed; continuing dealer reveal", error);
       } finally {
         if (table.hand) table.hand.controlTask = null;
       }
@@ -881,7 +904,7 @@ export function tick(io: BlackjackIO, table: BlackjackTable, now: number): void 
         decision === "SPLIT"
       ) {
         const acted = act(io, table, p.uid, SEND[decision], {}, now, true);
-        if (acted && typeof acted.then === "function") return acted;
+        if (acted && typeof acted === "object") return acted;
       }
     }
   } else if (h.state === STATE.DEALER && now >= h.deadline) {

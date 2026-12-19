@@ -11,8 +11,14 @@ import { temporaryRedis } from "../../fixtures/temporary-redis";
 import type { ModuleTypeName } from "../../../shared/types";
 
 test("both RPC modes select the original service objects and unknown names retain their original rejection", async () => {
-  const previous = env.config;
+  const previous = {
+    config: env.config,
+    GOGAME_ENV: process.env.GOGAME_ENV,
+    IS_DEV: process.env.IS_DEV,
+    NODE_ENV: process.env.NODE_ENV,
+  };
   try {
+    for (const key of ["GOGAME_ENV", "IS_DEV", "NODE_ENV"] as const) delete process.env[key];
     for (const mode of ["dev", "prod"] as const) {
       loadEnv({ env: mode });
       const rpc = new RpcAdapter();
@@ -23,14 +29,24 @@ test("both RPC modes select the original service objects and unknown names retai
         assert.equal(rpc.common, rpc.commonService);
         assert.equal(rpc.lobby, rpc.lobbyService);
         assert.equal(rpc.bus, rpc.busService);
-        assert.equal(rpc.bus instanceof (mode === "dev" ? BusRpcDev : BusRpcProd), true);
+        // Dev classes are loaded via createRequire inside RpcAdapter; name avoids tsx dual copies.
+        assert.equal(
+          rpc.bus.constructor.name,
+          mode === "dev" ? "BusRpcDev" : "BusRpcProd",
+        );
+        if (mode === "prod") assert.equal(rpc.bus instanceof BusRpcProd, true);
         assert.throws(() => rpc.getService("unknown" as ModuleTypeName), /Unknown rpc module type/);
       } finally {
         await rpc.bus.close();
       }
     }
   } finally {
-    loadEnv(previous);
+    for (const key of ["GOGAME_ENV", "IS_DEV", "NODE_ENV"] as const) {
+      const value = previous[key];
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    loadEnv(previous.config);
   }
 });
 

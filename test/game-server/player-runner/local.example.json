@@ -1,0 +1,95 @@
+{
+  "hall": "http://127.0.0.1:11042",
+  "seed": 42,
+  "parallel": 12,
+  "minRounds": 1,
+  "maxRounds": 1,
+  "visits": 1,
+  "summarySeconds": 60,
+  "timeoutSeconds": 240,
+  "output": "dist/player-runner",
+  "limits": { "maxSingle": 20000, "maxTotal": 400000, "maxLoss": 20000 },
+  "accounts": [
+    {
+      "alias": "holdem-a",
+      "uid": 88300001,
+      "game": "holdem",
+      "configs": [1],
+      "carry": [5000, 10000]
+    },
+    {
+      "alias": "holdem-b",
+      "uid": 88300002,
+      "game": "holdem",
+      "configs": [1],
+      "carry": [5000, 10000]
+    },
+    { "alias": "zjh-a", "uid": 88300003, "game": "zjh", "configs": [2501], "carry": [5000, 10000] },
+    { "alias": "zjh-b", "uid": 88300004, "game": "zjh", "configs": [2501], "carry": [5000, 10000] },
+    {
+      "alias": "niuniu-a",
+      "uid": 88300005,
+      "game": "niuniu",
+      "configs": [2406],
+      "carry": [5000, 10000]
+    },
+    {
+      "alias": "niuniu-b",
+      "uid": 88300006,
+      "game": "niuniu",
+      "configs": [2406],
+      "carry": [5000, 10000]
+    },
+    {
+      "alias": "blackjack-a",
+      "uid": 88300007,
+      "game": "blackjack",
+      "configs": [3101],
+      "carry": [5000, 10000]
+    },
+    {
+      "alias": "sgay-a",
+      "uid": 88300008,
+      "game": "sgay",
+      "configs": [3201],
+      "carry": [5000, 10000]
+    },
+    {
+      "alias": "sgay-b",
+      "uid": 88300009,
+      "game": "sgay",
+      "configs": [3201],
+      "carry": [5000, 10000]
+    },
+    {
+      "alias": "mahjong-a",
+      "uid": 88300010,
+      "game": "mahjong",
+      "configs": [2604],
+      "carry": [5000, 10000]
+    },
+    {
+      "alias": "mahjong-b",
+      "uid": 88300011,
+      "game": "mahjong",
+      "configs": [2604],
+      "carry": [5000, 10000]
+    },
+    { "alias": "sss-a", "uid": 88300012, "game": "sss", "configs": [2701], "carry": [5000, 10000] },
+    { "alias": "sss-b", "uid": 88300013, "game": "sss", "configs": [2701], "carry": [5000, 10000] },
+    { "alias": "baccarat", "uid": 88300014, "game": "baccarat" },
+    { "alias": "dragon-tiger", "uid": 88300015, "game": "dragon-tiger" },
+    { "alias": "hundred-holdem", "uid": 88300016, "game": "hundred-holdem" },
+    { "alias": "hundred-zjh", "uid": 88300017, "game": "hundred-zjh" },
+    { "alias": "hundred-niuniu", "uid": 88300018, "game": "hundred-niuniu" },
+    { "alias": "hundred-blackjack", "uid": 88300019, "game": "hundred-blackjack" },
+    { "alias": "hundred-mahjong", "uid": 88300020, "game": "hundred-mahjong" },
+    { "alias": "arcade-bcbm", "uid": 88300021, "game": "arcade-bcbm" },
+    { "alias": "arcade-slwh", "uid": 88300022, "game": "arcade-slwh" },
+    { "alias": "arcade-fqzs", "uid": 88300023, "game": "arcade-fqzs" },
+    { "alias": "arcade-mjzl", "uid": 88300024, "game": "arcade-mjzl" },
+    { "alias": "arcade-qwby", "uid": 88300025, "game": "arcade-qwby" },
+    { "alias": "ggl-mjhl", "uid": 88300026, "game": "ggl-mjhl" },
+    { "alias": "ggl-queen", "uid": 88300027, "game": "ggl-queen" }
+  ]
+}

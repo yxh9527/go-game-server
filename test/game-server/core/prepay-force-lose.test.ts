@@ -12,6 +12,7 @@ import {
   decisionFromLoseCandidate,
   ensureReservedOrForceLose,
 } from "../../../game-server/src/core/control/hundred/prepay-force-lose";
+import { isPrepayBusinessValidationReject } from "../../../game-server/src/core/control/seat/blackjack-control";
 import { PUSH } from "../../../game-server/src/messages";
 
 function areaOdds() {
@@ -102,6 +103,22 @@ test("ensureReservedOrForceLose: PrePay once; on fail forceLose without retry", 
   assert.equal(errors[0], "prepay-once-failed");
 });
 
+test("ensureReservedOrForceLose: any PrePay failure (timeout/uncertain) forces lose", async () => {
+  let forced = 0;
+  await ensureReservedOrForceLose({
+    tryReserve: async () => {
+      throw Object.assign(new Error("deadline after commit"), {
+        code: 4,
+        uncertain: true,
+      });
+    },
+    forceLose: () => {
+      forced += 1;
+    },
+  });
+  assert.equal(forced, 1);
+});
+
 test("ensureReservedOrForceLose: success does not forceLose", async () => {
   let forced = 0;
   await ensureReservedOrForceLose({
@@ -110,6 +127,52 @@ test("ensureReservedOrForceLose: success does not forceLose", async () => {
       forced += 1;
     },
   });
+  assert.equal(forced, 0);
+});
+
+test("ensureReservedOrForceLose: validation errors do not forceLose and rethrow", async () => {
+  let forced = 0;
+  const errors: unknown[] = [];
+  await assert.rejects(
+    () =>
+      ensureReservedOrForceLose({
+        tryReserve: async () => {
+          throw Object.assign(
+            new Error("Settlement must cover every active account exactly once"),
+            { code: "FINANCE_REJECTED" },
+          );
+        },
+        forceLose: () => {
+          forced += 1;
+        },
+        log: {
+          error(...args: unknown[]) {
+            errors.push(args[0]);
+          },
+        },
+        shouldForceLose: () => false,
+      }),
+    /Settlement must cover every active account/,
+  );
+  assert.equal(forced, 0);
+  assert.equal(errors[0], "PrePay validation/params failed; not forcing lose");
+});
+
+test("ensureReservedOrForceLose: BET_MISMATCH via shouldForceLose does not rewrite", async () => {
+  let forced = 0;
+  await assert.rejects(
+    () =>
+      ensureReservedOrForceLose({
+        tryReserve: async () => {
+          throw Object.assign(new Error("BET_MISMATCH"), { code: "FINANCE_REJECTED" });
+        },
+        forceLose: () => {
+          forced += 1;
+        },
+        shouldForceLose: (error) => !isPrepayBusinessValidationReject(error),
+      }),
+    /BET_MISMATCH/,
+  );
   assert.equal(forced, 0);
 });
 
@@ -141,9 +204,17 @@ test("PrePay fails once → force lose and broadcast without second PrePay", asy
   ).payoutScore;
 
   let reserves = 0;
+  let fairWrites = 0;
   const errors: unknown[] = [];
   const order: string[] = [];
+  let broadcastPayload:
+    | {
+        showdownPokers?: { other: number[]; banker: number[] };
+        winningAreas?: number[];
+      }
+    | undefined;
   const io = {
+    env: "prod",
     log: {
       error(...args: unknown[]) {
         errors.push(args[0]);
@@ -155,19 +226,9 @@ test("PrePay fails once → force lose and broadcast without second PrePay", asy
           identity() {
             return { roundId: "gg-round", gameId: 91001, agent: 7, level: 1, symbol: "x" };
           },
-          async getPoolControlDecision(request: {
-            candidates: { id: string; mode: string; payout: string }[];
-          }) {
+          async getPoolControlDecision() {
             order.push("finance");
-            const naturalCand = request.candidates.find((c) => c.id === "natural")!;
-            return {
-              code: 0,
-              mode: naturalCand.mode,
-              selectedCandidateId: naturalCand.id,
-              maxPayout: naturalCand.payout,
-              decisionId: "decision-natural",
-              reason: "PREFERRED_AFFORDABLE",
-            };
+            throw new Error("selectBaccaratControl must not run before PrePay");
           },
         };
       },
@@ -180,19 +241,25 @@ test("PrePay fails once → force lose and broadcast without second PrePay", asy
         order.push("queued-reserve");
       },
     },
-    broadcast(id: number) {
-      if (id === PUSH.SHOWDOWN_POKERS) order.push("broadcast");
+    broadcast(id: number, payload?: unknown) {
+      if (id === PUSH.SHOWDOWN_POKERS) {
+        order.push("broadcast");
+        broadcastPayload = payload as typeof broadcastPayload;
+      }
     },
     sendUser() {},
     send() {},
     forEachPlayer(fn: (session: { userId: number; bot?: boolean }) => void) {
       fn({ userId: 71, bot: false });
     },
-    writeFairProof() {},
+    writeFairProof() {
+      fairWrites += 1;
+    },
   };
 
   await applyCycle(io as never, table, 4);
-  assert.deepEqual(order, ["finance", "reserve", "broadcast"]);
+  // Product: PrePay natural first; no proactive finance control before reserve.
+  assert.deepEqual(order, ["reserve", "broadcast"]);
   assert.equal(reserves, 1);
   assert.ok(table.lastResult);
   const finalPayout = humanLiability(
@@ -206,6 +273,20 @@ test("PrePay fails once → force lose and broadcast without second PrePay", asy
     errors.some(
       (e) => typeof e === "string" && e.includes("forcing PLAYER_LOSE without retry"),
     ),
+  );
+  // lastResult cards === broadcast cards === winningAreas
+  assert.ok(broadcastPayload?.showdownPokers);
+  assert.deepEqual(broadcastPayload!.showdownPokers!.other, table.lastResult.player);
+  assert.deepEqual(broadcastPayload!.showdownPokers!.banker, table.lastResult.banker);
+  assert.deepEqual(broadcastPayload!.winningAreas, table.lastResult.areas);
+  assert.equal(fairWrites, 1);
+  const proof = table.fairCodes?.get(table.inning);
+  assert.ok(proof);
+  const start = table.preparedHand!.start;
+  assert.equal(JSON.parse(proof.pokerList[start].pokerInfo).index, table.lastResult.player[0]);
+  assert.equal(
+    JSON.parse(proof.pokerList[start + 2].pokerInfo).index,
+    table.lastResult.banker[0],
   );
 });
 

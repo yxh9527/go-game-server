@@ -164,6 +164,10 @@ export function adminBrowser({
     structuredClone,
     setTimeout,
     clearTimeout,
+    // tsx/esbuild may inject __name into function.toString() output.
+    __name(target: unknown) {
+      return target;
+    },
     fetch: (url: string, options: AdminRequestOptions) => {
       requests.push({ url, options });
       return transport(url, options);

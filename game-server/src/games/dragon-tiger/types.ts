@@ -39,6 +39,11 @@ export interface DragonTigerPrepared extends HundredBankerHand {
   next: number;
   areaOdds: DragonTigerPrices;
 }
+/** Shoe fragment + prepared cards before control mutates; restored on natural revert. */
+export interface DragonTigerNaturalSnapshot {
+  workTail: number[];
+  prepared: DragonTigerPrepared;
+}
 export interface DragonTigerPayment {
   realScore: number;
   payout: number;
@@ -66,6 +71,7 @@ export interface DragonTigerTable
   config: DragonTigerSettings;
   cfg: CardShoeTable["cfg"] & Pick<RoomConfig, "play_mode" | "room_index" | "game_room_config_id">;
   preparedHand?: DragonTigerPrepared | null;
+  controlNaturalSnapshot?: DragonTigerNaturalSnapshot | null;
   lastResult: DragonTigerResult | null;
   ways: {
     1: DragonTigerRoadEntry[] | { max?: number; ways?: DragonTigerRoadEntry[] } | undefined;

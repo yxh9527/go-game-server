@@ -4,6 +4,7 @@ import { walletOf } from "../../../wallet/index";
 import { usesLottery } from "../../hundred/finance";
 import { evaluate } from "../../../games/mahjong/hand";
 import type { HuResult } from "../../../games/mahjong/hand";
+import { OP } from "../../../games/mahjong/messages";
 import * as tiles from "../../../games/mahjong/tiles";
 import type {
   MahjongIO,
@@ -169,8 +170,26 @@ export function findSelfDrawBreakCard(
 }
 
 /**
+ * True when this seat's drawn tile was already broadcast to its owner via DRAW.
+ * A visible drawn tile must not be silently swapped — only PASS / passedHu.
+ */
+export function isDrawnVisibleToOwner(table: MahjongTable, p: MahjongPlayer): boolean {
+  const h = table.hand;
+  if (!h) return false;
+  const drawn = p.drawn ?? p.handCards.at(-1);
+  if (drawn == null) return false;
+  return h.events.some(
+    (e) =>
+      e.uid === p.uid &&
+      e.type === OP.DRAW &&
+      (e.card === drawn || e.drawCard === drawn),
+  );
+}
+
+/**
  * Swap the human's drawn tile with an undealt wall card. Updates handCards/drawn
  * and the underlying deck slots; indices stay attached to the physical seats.
+ * Caller must ensure the drawn tile is not yet visible to the owner.
  */
 export function applySelfDrawBreak(
   table: MahjongTable,
@@ -179,6 +198,7 @@ export function applySelfDrawBreak(
 ): boolean {
   const h = table.hand;
   if (!h) return false;
+  if (isDrawnVisibleToOwner(table, p)) return false;
   const drawn = p.drawn ?? p.handCards.at(-1);
   if (drawn == null) return false;
   const handIdx = p.handCards.lastIndexOf(drawn);
@@ -212,9 +232,12 @@ export function findMahjongLosePlan(
   if (!humans.length) return null;
   if (!target.source) {
     const human = humans[0]!;
-    const replacementCard = findSelfDrawBreakCard(table, human, target.extra);
-    if (replacementCard != null) {
-      return { kind: "cancel_self_draw_break", replacementCard };
+    // Visible drawn: PASS only — never rewrite a card the human already saw.
+    if (!isDrawnVisibleToOwner(table, human)) {
+      const replacementCard = findSelfDrawBreakCard(table, human, target.extra);
+      if (replacementCard != null) {
+        return { kind: "cancel_self_draw_break", replacementCard };
+      }
     }
     return { kind: "cancel_self_draw" };
   }

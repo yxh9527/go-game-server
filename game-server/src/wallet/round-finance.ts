@@ -27,8 +27,11 @@ import { scoreToMoney, moneyToScore } from "./money-format";
 import { authorizedSeatFundingMode } from "../core/seat/funding-policy";
 export { scoreToMoney, moneyToScore };
 
-/** Room types that forward SEAT_NET liability via LIABILITY_CAP at hand start. */
-export const SEAT_LIABILITY_CAP_ROOM_TYPES = new Set([24, 27]);
+/** Room types that forward SEAT_NET liability via LIABILITY_CAP at hand start. Empty: seat games use post-decision exact PrePay. */
+export const SEAT_LIABILITY_CAP_ROOM_TYPES = new Set<number>();
+
+/** Seat short-hand reserve/renew window: covers SSS arrange (90s) + extensions + buffer. */
+export const SEAT_LIABILITY_CAP_TIMEOUT_SECONDS = 180;
 
 /** Conservative max system net payout: sum of non-bot opening chips. */
 export function estimateSeatLiabilityScore(
@@ -76,6 +79,46 @@ function canonical(value: unknown): string {
 }
 const hash = (value: unknown): string =>
   createHash("sha256").update(canonical(value)).digest("hex");
+/** NORMAL/BANKER_NET: every item.payout is money zero ("0" / "0.00"). */
+function isZeroPayoutItems(items: readonly FinanceItem[]): boolean {
+  if (!items.length) return false;
+  for (const item of items) {
+    try {
+      if (moneyToScore(item.payout) !== 0) return false;
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+/** Parse signed wire money ("-1.00") to integer score; invalid → throw. */
+function signedMoneyToScore(value: string): number {
+  if (typeof value !== "string" || !/^-?\d+(\.\d{1,2})?$/.test(value))
+    throw fail("Invalid financial balance");
+  if (value.startsWith("-")) return -moneyToScore(value.slice(1));
+  return moneyToScore(value);
+}
+/**
+ * Align with B seatNetNeedsPositivePoolFunding: positive CNY totalNet needs pool.
+ * Same-currency sum only (no exchange table on A); mixed/invalid → needs pool.
+ */
+function seatNetNeedsPositivePoolFunding(items: readonly FinanceItem[]): boolean {
+  if (!items.length) return true;
+  let total = 0;
+  let currency: string | undefined;
+  for (const item of items) {
+    if (!item.netScore) return true;
+    if (currency === undefined) currency = item.currencyType;
+    else if (currency !== item.currencyType) return true;
+    try {
+      total += signedMoneyToScore(item.netScore);
+    } catch {
+      return true;
+    }
+    if (!Number.isSafeInteger(total)) return true;
+  }
+  return total > 0;
+}
 function errorFields(error: unknown): { uncertain?: unknown; code?: unknown; status?: unknown } {
   return error !== null && (typeof error === "object" || typeof error === "function") ? error : {};
 }
@@ -141,7 +184,9 @@ export function createRoundFinance(
     s: RoundState,
     method: FinanceMethod,
     request: FinanceRequest,
+    options: { retryUncertain?: boolean } = {},
   ): Promise<FinanceResponse> {
+    const retryUncertain = options.retryUncertain !== false;
     s.lastOperation = {
       method,
       requestId:
@@ -163,6 +208,9 @@ export function createRoundFinance(
         uncertain: Boolean(isUncertain(error)),
       };
       if (!isUncertain(error)) throw error;
+      // Open-reveal PrePay: timeout/uncertain = fail = force PLAYER_LOSE.
+      // Do not re-send the same requestId (would keep the original win outcome).
+      if (!retryUncertain) throw error;
       // Query before an identical retry. Never invent a second bet/settlement
       // ID after a timeout. The backend owns persistence and deduplication.
       let snapshot;
@@ -272,11 +320,70 @@ export function createRoundFinance(
       throw fail("Settlement must cover every active account exactly once");
     return items;
   }
+  function adoptReservation(
+    s: RoundState,
+    outcomeHash: string,
+    signature: string,
+    reservationMode: string,
+    reserved: {
+      reservationId?: string;
+      expiresAt?: string | number;
+      outcomeHash?: string;
+      betDigest?: string;
+      state?: string;
+      success?: boolean;
+    },
+  ): boolean {
+    if (
+      reserved.state !== "RESERVED" ||
+      !reserved.reservationId ||
+      reserved.outcomeHash !== outcomeHash ||
+      Number(reserved.expiresAt) <= Math.floor(clock() / 1000)
+    )
+      return false;
+    if (reserved.betDigest != null && reserved.betDigest !== "" && reserved.betDigest !== s.digest)
+      return false;
+    s.reservation = {
+      id: reserved.reservationId,
+      expiresAt: Number(reserved.expiresAt),
+      outcomeHash,
+      signature,
+      ...(reservationMode ? { mode: reservationMode } : {}),
+    };
+    s.phase = "RESERVED";
+    return true;
+  }
+
+  async function adoptReservationFromState(
+    s: RoundState,
+    outcomeHash: string,
+    signature: string,
+    reservationMode: string,
+  ): Promise<boolean> {
+    let snapshot: FinanceResponse;
+    try {
+      snapshot = await common.finance("getRoundFinanceState", { roundId: s.roundId }, s.agent);
+    } catch {
+      return false;
+    }
+    if (!snapshot || snapshot.code !== 0) return false;
+    return adoptReservation(s, outcomeHash, signature, reservationMode, {
+      state: snapshot.state,
+      reservationId: snapshot.reservationId,
+      expiresAt: snapshot.expiresAt,
+      outcomeHash: snapshot.outcomeHash,
+      betDigest: snapshot.betDigest,
+      success: true,
+    });
+  }
+
   async function reserveNow(
     s: RoundState,
     items: readonly FinanceItem[],
     outcomeHash: string,
     reservationMode = "",
+    adoptIfUncertain = true,
+    retryUncertain = adoptIfUncertain,
   ): Promise<void> {
     // A display report is captured only when the actual hand settles. It may
     // be attached after card revelation; the original game result and all
@@ -300,18 +407,27 @@ export function createRoundFinance(
     });
     const signature = hash({ items: reservedItems, outcomeHash, reservationMode });
     if (s.reservation) {
-      if (s.reservation.signature !== signature) throw fail("Reserved game outcome changed");
+      // LIABILITY_CAP locks a payout ceiling, not a final outcomeHash.
+      // Exact reserves still reject distinct economic outcomes.
+      if (
+        s.reservation.mode !== "LIABILITY_CAP" &&
+        s.reservation.outcomeHash !== outcomeHash
+      )
+        throw fail("Reserved game outcome changed");
       if (s.reservation.expiresAt <= Math.floor(clock() / 1000))
         throw fail("Reservation expired", "FINANCE_RESERVATION_EXPIRED");
       return;
     }
     if (!items.length) return;
+    // Product: never send replaceReservationId. Stale remote reserves expire on B;
+    // a conflicting PrePay is a hard failure (open-reveal already force-lost).
     const request = {
       ...routeOf(s),
       requestId: randomUUID(),
       betDigest: s.digest,
       outcomeHash,
-      timeoutSeconds: 60,
+      timeoutSeconds:
+        reservationMode === "LIABILITY_CAP" ? SEAT_LIABILITY_CAP_TIMEOUT_SECONDS : 60,
       ...(reservationMode ? { reservationMode } : {}),
       items: items.map(({ userId, currencyType, payout, netScore }) => ({
         userId,
@@ -319,25 +435,30 @@ export function createRoundFinance(
         payout: netScore !== undefined ? (netScore.startsWith("-") ? "0.00" : netScore) : payout,
       })),
     };
-    const reserved = check(await invoke(s, "prePay", request));
-    validateHeader(s, reserved);
-    if (
-      reserved.success !== true ||
-      reserved.state !== "RESERVED" ||
-      !reserved.reservationId ||
-      reserved.betDigest !== s.digest ||
-      reserved.outcomeHash !== outcomeHash ||
-      Number(reserved.expiresAt) <= Math.floor(clock() / 1000)
-    )
-      throw fail("Reservation response mismatch", "FINANCE_RESPONSE_INVALID");
-    s.reservation = {
-      id: reserved.reservationId,
-      expiresAt: Number(reserved.expiresAt),
-      outcomeHash,
-      signature,
-      ...(reservationMode ? { mode: reservationMode } : {}),
-    };
-    s.phase = "RESERVED";
+    try {
+      const reserved = check(await invoke(s, "prePay", request, { retryUncertain }));
+      validateHeader(s, reserved);
+      if (
+        reserved.success !== true ||
+        !adoptReservation(s, outcomeHash, signature, reservationMode, reserved)
+      )
+        throw fail("Reservation response mismatch", "FINANCE_RESPONSE_INVALID");
+    } catch (error) {
+      // Seat LIABILITY_CAP / non-reveal reserves may recover a lost ack.
+      // Open-reveal pool control passes adoptIfUncertain=false: any failure
+      // means "not reserved" → caller forces PLAYER_LOSE.
+      if (adoptIfUncertain) {
+        const code = errorCode(error);
+        if (
+          isUncertain(error) ||
+          code === "FINANCE_CONFIRMATION_REQUIRED" ||
+          /ROUND_CONFLICT/i.test(String((error as { message?: string })?.message || ""))
+        ) {
+          if (await adoptReservationFromState(s, outcomeHash, signature, reservationMode)) return;
+        }
+      }
+      throw error;
+    }
   }
   return Object.freeze({
     identity(table: FinanceTable, round: object) {
@@ -349,11 +470,18 @@ export function createRoundFinance(
       round: object,
       results: readonly FinanceSettlementInput[],
       outcome: unknown,
+      options: { adoptIfUncertain?: boolean; retryUncertain?: boolean } = {},
     ): Promise<void> {
       const s = state(table, round),
         items = settlementItems(s, results, outcome),
         outcomeHash = hash(outcome);
-      return enqueue(s, () => reserveNow(s, items, outcomeHash));
+      const adoptIfUncertain = options.adoptIfUncertain !== false;
+      // Open-reveal: adoptIfUncertain=false also disables same-ID PrePay retry.
+      const retryUncertain =
+        options.retryUncertain !== undefined ? options.retryUncertain : adoptIfUncertain;
+      return enqueue(s, () =>
+        reserveNow(s, items, outcomeHash, undefined, adoptIfUncertain, retryUncertain),
+      );
     },
     reserveLiabilityCap(
       table: FinanceTable,
@@ -415,8 +543,54 @@ export function createRoundFinance(
           s.phase = "SETTLED";
           return { ok: true, balances: new Map<number, number>() };
         }
-        const reservationId =
-          s.reservation?.mode === "LIABILITY_CAP" ? s.reservation.id || "" : "";
+        // Exact PrePay: never REPLACE. totalNet>0 needs a matching reserve (or
+        // fresh PrePay); conflict with a stale remote reserve is fatal.
+        // totalNet≤0: settle without second PrePay; B defers old reserve expire.
+        // LIABILITY_CAP: settle hash may differ; B enforces payout ≤ cap.
+        let reservationId = s.reservation?.id || "";
+        const localIsCap = s.reservation?.mode === "LIABILITY_CAP";
+        const needsPool = seatNetNeedsPositivePoolFunding(items);
+        if (needsPool && !localIsCap) {
+          if (
+            s.reservation?.outcomeHash &&
+            s.reservation.outcomeHash !== outcomeHash
+          )
+            throw fail("Reserved game outcome changed");
+          await reserveNow(s, items, outcomeHash, "", true, true);
+          reservationId = s.reservation?.id || "";
+        } else if (!localIsCap) {
+          try {
+            const snapshot = await common.finance(
+              "getRoundFinanceState",
+              { roundId: s.roundId },
+              s.agent,
+            );
+            if (
+              snapshot &&
+              snapshot.code === 0 &&
+              snapshot.state === "RESERVED" &&
+              snapshot.reservationId
+            ) {
+              const remoteHash = snapshot.outcomeHash ? String(snapshot.outcomeHash) : "";
+              const remoteIsCap = snapshot.reservationMode === "LIABILITY_CAP";
+              // Adopt id for ≤0 path (hash may differ); never REPLACE.
+              reservationId = reservationId || String(snapshot.reservationId);
+              if (!s.reservation && reservationId) {
+                s.reservation = {
+                  id: reservationId,
+                  expiresAt:
+                    Number(snapshot.expiresAt) || Math.floor(clock() / 1000) + 60,
+                  outcomeHash: remoteHash || outcomeHash,
+                  signature,
+                  ...(remoteIsCap ? { mode: "LIABILITY_CAP" } : {}),
+                };
+                s.phase = "RESERVED";
+              }
+            }
+          } catch {
+            // B may still adopt the unique RESERVED row by roundId when hashes match.
+          }
+        }
         const response = check(
           await invoke(s, "settlement", {
             ...routeOf(s),
@@ -614,7 +788,17 @@ export function createRoundFinance(
           s.phase = "SETTLED";
           return { ok: true, balances: new Map<number, number>() };
         }
-        if (mode === "NORMAL" || mode === "BANKER_NET") await reserveNow(s, items, outcomeHash);
+        // Settlement PrePay for the final outcomeHash (may follow open-reveal
+        // force-lose). Distinct from retrying a failed pre-reveal PrePay.
+        // Zero payout (all item.payout == 0): skip second PrePay; B settles
+        // without matching the old reserve (NORMAL). Positive payout still
+        // reserves the final result only — never replaceReservationId.
+        if (
+          (mode === "NORMAL" || mode === "BANKER_NET") &&
+          !isZeroPayoutItems(items)
+        ) {
+          await reserveNow(s, items, outcomeHash, "", true, true);
+        }
         const response = check(
           await invoke(s, "settlement", {
             ...routeOf(s),
@@ -665,7 +849,10 @@ export function createRoundFinance(
             reservationId: s.reservation.id,
             betDigest: s.digest,
             outcomeHash: s.reservation.outcomeHash,
-            extendSeconds: 60,
+            extendSeconds:
+              s.reservation.mode === "LIABILITY_CAP"
+                ? SEAT_LIABILITY_CAP_TIMEOUT_SECONDS
+                : 60,
           }),
         );
         validateHeader(s, response);

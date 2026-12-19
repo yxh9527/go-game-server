@@ -66,6 +66,10 @@ export interface NiuniuHand {
   botActAt: number;
   settled?: boolean;
   controlTask?: Promise<void> | null;
+  /** SEAT_NET finance round fields (hand === AuthorityRound). */
+  lotterySeatBooks?: Map<number, { session?: unknown; member?: unknown }>;
+  seatLiabilityReservationId?: string;
+  statsPlayers?: NiuniuPlayer[];
 }
 /** Engine-owned state, independent of the legacy RoomState extension index. */
 export interface NiuniuTable {
@@ -101,7 +105,7 @@ export interface NiuniuIO {
   send?(socket: unknown, messageId: number, payload?: unknown): void;
   sendUser?(userId: number, messageId: number, payload?: unknown): void;
   forEachPlayer?(visit: (session: NiuniuSession) => void): void;
-  sessionFor?(userId: number): { userId?: number; currency?: string; bot?: boolean };
+  sessionFor?(userId: number): { userId?: number; currency?: string; bot?: boolean } | undefined;
 }
 export type NiuniuGameContext = Omit<GameContext, "table"> & { table: NiuniuTable };
 export type NiuniuTableContext = Omit<TableContext, "table"> & { table: NiuniuTable };

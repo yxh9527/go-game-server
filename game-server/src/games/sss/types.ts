@@ -55,6 +55,10 @@ export interface SssHand {
   results?: SssSettlement[];
   pot?: number;
   controlTask?: Promise<void> | null;
+  /** SEAT_NET finance round fields (hand === AuthorityRound). */
+  lotterySeatBooks?: Map<number, { session?: unknown; member?: unknown }>;
+  seatLiabilityReservationId?: string;
+  statsPlayers?: SssPlayer[];
 }
 /** Concrete room state used by engine operations; no any extension index. */
 export interface SssTable {
@@ -87,7 +91,7 @@ export interface SssIO {
   broadcast(messageId: number, payload?: unknown): void;
   send?(socket: unknown, messageId: number, payload?: unknown): void;
   forEachPlayer?(visit: (session: SssSession) => void): void;
-  sessionFor?(userId: number): { userId?: number; currency?: string; bot?: boolean };
+  sessionFor?(userId: number): { userId?: number; currency?: string; bot?: boolean } | undefined;
 }
 export type SssGameContext = Omit<GameContext, "table"> & { table: SssTable };
 export type SssTableContext = Omit<TableContext, "table"> & { table: SssTable };

@@ -34,14 +34,18 @@ export function proofFixture(count = 2) {
   return { table, io, messages };
 }
 
-test("commitments precede betting and dealing, and live proof never discloses keys", () => {
+test("local fair exists before betting; sealed replace is refused mid-hand", () => {
   const { table, messages } = proofFixture();
-  const codeAt = messages.findIndex(
-    (message) => message.msgid === PUSH.DZPK_PUSH_BLOCKCHAIN_NOTIFY,
+  // Defer persistence: no blockchain notify until settle commits the final hand.
+  assert.equal(
+    messages.findIndex((message) => message.msgid === PUSH.DZPK_PUSH_BLOCKCHAIN_NOTIFY),
+    -1,
   );
   const betAt = messages.findIndex((message) => message.msgid === PUSH.DZPK_ACTION_BET_PUSH);
-  assert.ok(codeAt >= 0 && codeAt < betAt);
-  const code = messages[codeAt].payload.notarizationCode;
+  assert.ok(betAt >= 0);
+  const local = table.fairCodes.get(1);
+  assert.ok(local);
+  const code = local.notarizationCode;
   for (const uid of [1, 99]) {
     const detail = fairCodeDetail(table, uid, 1);
     assert.equal(detail.pokerList.length, 52);
@@ -56,7 +60,7 @@ test("commitments precede betting and dealing, and live proof never discloses ke
   beginFairHand(
     {
       broadcast() {
-        assert.fail("cannot publish a replacement commitment");
+        assert.fail("cannot publish a replacement commitment without replace");
       },
     },
     table,
@@ -67,12 +71,14 @@ test("commitments precede betting and dealing, and live proof never discloses ke
   assert.equal(currentFairCode(table, 99).notarizationCode, code);
 });
 
-test("normal and all-in runouts match committed burn/flop/turn/river positions", () => {
+test("normal and all-in runouts: final fair matches board and precedes remaining-street broadcasts", () => {
   for (const allIn of [false, true]) {
-    const { table, io } = proofFixture();
-    const record = table.fairCodes.get(1);
+    const { table, io, messages } = proofFixture();
+    messages.length = 0;
+    const local = table.fairCodes.get(1);
+    assert.ok(local);
     const expectedBoard = [5, 6, 7, 9, 11].map(
-      (index) => JSON.parse(record.pokerList[index].pokerInfo).index,
+      (index) => JSON.parse(local.pokerList[index].pokerInfo).index,
     );
     let turns = 0;
     while (table.phase === "playing" && turns++ < 30) {
@@ -92,6 +98,7 @@ test("normal and all-in runouts match committed burn/flop/turn/river positions",
     assert.ok(turns < 30);
     assert.deepEqual(table.history[0].firstGameList[0].commonPoker, expectedBoard);
     const detail = fairCodeDetail(table, 99, 1);
+    assert.ok(detail);
     for (const card of detail.pokerList.filter((row) => row.secretKey)) {
       const decipher = createDecipheriv("aes-256-ecb", Buffer.from(card.secretKey, "utf8"), null);
       const decoded = Buffer.concat([
@@ -100,14 +107,19 @@ test("normal and all-in runouts match committed burn/flop/turn/river positions",
       ]).toString("utf8");
       assert.equal(decoded, card.pokerInfo);
     }
+    // Final commitment covers holes + burns/board used in the runout.
     assert.equal(detail.pokerList.filter((row) => row.secretKey).length, 9);
-    assert.equal(
-      detail.pokerList.map((card) => card.encryptedStr).join(""),
-      record.notarizationCode,
-    );
+    if (allIn) {
+      const notifyAt = messages.findIndex(
+        (message) => message.msgid === PUSH.DZPK_PUSH_BLOCKCHAIN_NOTIFY,
+      );
+      const flopAt = messages.findIndex((message) => message.msgid === PUSH.DZPK_DEAL_FAN_PUSH);
+      assert.ok(notifyAt >= 0, "final fair notify must publish");
+      assert.ok(flopAt >= 0, "all-in runout must broadcast flop");
+      assert.ok(notifyAt < flopAt, "fair commit must precede remaining board broadcast");
+    }
   }
 });
-
 test("folded opponent holes, undealt board, and all remaining deck keys stay private", () => {
   const { table, io } = proofFixture();
   const folded = table.hand.actorUid;

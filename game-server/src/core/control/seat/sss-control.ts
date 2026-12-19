@@ -1,12 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { scoreToMoney } from "../../../wallet/money-format";
 import { walletOf } from "../../../wallet/index";
+import type { AuthorityRound, FinanceSettlementInput } from "../../../wallet/types";
 import { usesLottery } from "../../hundred/finance";
-import { comparison } from "../../../games/sss/engine";
+import { comparison } from "../../../games/sss/comparison";
 import * as handLogic from "../../../games/sss/hand";
 import * as robot from "../../../games/sss/robot";
 import type { Arrangement, HandResult } from "../../../games/sss/hand";
 import type { SssIO, SssPlayer, SssTable } from "../../../games/sss/types";
+import { ensureReservedOrForceLose, decisionFromLoseCandidate } from "../hundred/prepay-force-lose";
 import { selectControlCandidate } from "../orchestrator";
 import type {
   ControlCandidate,
@@ -15,6 +17,7 @@ import type {
   PoolControlFinance,
 } from "../types";
 import type { HumanLiability } from "./zjh-control";
+import { buildSeatPrepayOutcome } from "./prepay-outcome";
 
 const SAMPLE_TRIES = 24;
 const ARRANGE_LIMIT = 4;
@@ -92,9 +95,10 @@ export function humanStake(table: SssTable): number {
 
 export function humanLiability(table: SssTable, score: number): HumanLiability {
   const betScore = humanStake(table);
+  // SEAT_NET PrePay reserves system net payout = human net win, not stake+win.
   return {
     betScore,
-    payoutScore: betScore + Math.max(0, score),
+    payoutScore: Math.max(0, score),
   };
 }
 
@@ -366,10 +370,7 @@ function seatFinanceRound(table: SssTable): { inning: number } {
   return holder.lotteryRound;
 }
 
-function humanSession(
-  table: SssTable,
-  io?: SssIO & { sessionFor?(userId: number): { userId?: number; currency?: string; bot?: boolean } },
-) {
+function humanSession(table: SssTable, io?: SssIO) {
   const human = primaryHuman(table);
   if (!human) return undefined;
   return io?.sessionFor?.(human.uid) || {
@@ -380,11 +381,7 @@ function humanSession(
 }
 
 export async function selectSssControl(
-  io: SssIO & {
-    wallet?: unknown;
-    log?: { warn?(...args: unknown[]): void; error?(...args: unknown[]): void };
-    sessionFor?(userId: number): { userId?: number; currency?: string; bot?: boolean };
-  },
+  io: SssIO,
   table: SssTable,
 ): Promise<ControlDecision | null> {
   if (!hasLiveHuman(table)) return null;
@@ -432,4 +429,213 @@ export async function selectSssControl(
       tableId: table.roomId,
     },
   );
+}
+
+export function humanNetScore(table: SssTable, scores?: Map<number, number>): number {
+  const resolved = scores || computeSssPayouts(table);
+  let total = 0;
+  for (const player of players(table)) {
+    if (!isHuman(player)) continue;
+    total += resolved.get(player.uid) || 0;
+  }
+  return total;
+}
+
+/** PrePay items: every registered human, payout aligned with humanLiability. */
+export function buildSssPrepayItems(
+  table: SssTable,
+  io?: SssIO,
+  scores?: Map<number, number>,
+): FinanceSettlementInput[] {
+  const resolved = scores || computeSssPayouts(table);
+  const books = (
+    table.hand as { lotterySeatBooks?: Map<number, { session?: FinanceSettlementInput["session"] }> } | null | undefined
+  )?.lotterySeatBooks;
+  const items: FinanceSettlementInput[] = [];
+  for (const player of players(table)) {
+    if (!isHuman(player)) continue;
+    const book = books?.get(Number(player.uid));
+    const session =
+      book?.session ||
+      io?.sessionFor?.(player.uid) ||
+      ({ userId: player.uid, currency: "CNY", bot: false } as FinanceSettlementInput["session"]);
+    const score = resolved.get(player.uid) || 0;
+    items.push({
+      session,
+      payout: humanLiability(table, score).payoutScore,
+    });
+  }
+  return items;
+}
+
+const DEAL_REDRAW_ATTEMPTS = 40;
+
+function shuffleInPlace(cards: number[]): void {
+  for (let i = cards.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = cards[i]!;
+    cards[i] = cards[j]!;
+    cards[j] = tmp;
+  }
+}
+
+function syncSssDeck(table: SssTable): void {
+  const hand = table.hand;
+  if (!hand) return;
+  const holes = players(table).flatMap((p) => (Array.isArray(p.hole) ? p.hole : []));
+  const used = new Map<number, number>();
+  for (const card of holes) used.set(card, (used.get(card) || 0) + 1);
+  const rest: number[] = [];
+  for (const card of handLogic.deckFor(table.playMode)) {
+    const n = used.get(card) || 0;
+    if (n > 0) used.set(card, n - 1);
+    else rest.push(card);
+  }
+  shuffleInPlace(rest);
+  hand.deck = holes.concat(rest);
+}
+
+function withProvisionalArrangements(table: SssTable, run: () => boolean): boolean {
+  const snaps: { player: SssPlayer; snap: Snapshot }[] = [];
+  for (const player of players(table)) {
+    snaps.push({ player, snap: capture(player) });
+    if (player.result) continue;
+    const plan = player.options[0];
+    if (!plan) continue;
+    player.front = plan.front.slice();
+    player.middle = plan.middle.slice();
+    player.back = plan.back.slice();
+    player.result = handLogic.evaluate(plan.front, plan.middle, plan.back);
+  }
+  try {
+    return run();
+  } finally {
+    for (const { player, snap } of snaps) restore(player, snap);
+  }
+}
+
+/** Deal-time: human already ≤0 under provisional arrange, or bot upgrades can force ≤0. */
+export function isSssDealControllable(
+  table: SssTable,
+  random: () => number = Math.random,
+): boolean {
+  if (!hasLiveHuman(table)) return true;
+  if (!controllableRobots(table).length) return true;
+  return withProvisionalArrangements(table, () => {
+    if (humanNetScore(table) <= 0) return true;
+    const upgrades = findSssRobotUpgrades(table, random);
+    if (!upgrades.length) return false;
+    let score = Number.POSITIVE_INFINITY;
+    withUpgrades(table, upgrades, () => {
+      score = humanNetScore(table);
+    });
+    return score <= 0;
+  });
+}
+
+function redrawSssHumanHole(table: SssTable, human: SssPlayer): void {
+  const others = players(table).filter((p) => p.uid !== human.uid);
+  const used = new Map<number, number>();
+  for (const p of others) {
+    for (const card of p.hole || []) used.set(card, (used.get(card) || 0) + 1);
+  }
+  const pool: number[] = [];
+  for (const card of handLogic.deckFor(table.playMode)) {
+    const n = used.get(card) || 0;
+    if (n > 0) used.set(card, n - 1);
+    else pool.push(card);
+  }
+  if (pool.length < 13) return;
+  shuffleInPlace(pool);
+  human.hole = pool.slice(0, 13);
+  human.options = handLogic.arrange(human.hole, 3);
+  human.result = null;
+  human.front = undefined;
+  human.middle = undefined;
+  human.back = undefined;
+  syncSssDeck(table);
+}
+
+/**
+ * After deal/arrange options, before beginHandStats: redraw extreme human holes
+ * until bot upgrade can make human net ≤0. Failure → warn only.
+ */
+export function ensureSssDealControllable(
+  io: SssIO,
+  table: SssTable,
+  attempts = DEAL_REDRAW_ATTEMPTS,
+  random: () => number = Math.random,
+): void {
+  if (!table.hand || !hasLiveHuman(table)) return;
+  if (!controllableRobots(table).length) return;
+  for (const human of players(table).filter(isHuman)) {
+    if (isSssDealControllable(table, random)) continue;
+    let ok = false;
+    for (let n = 0; n < attempts; n += 1) {
+      redrawSssHumanHole(table, human);
+      if (isSssDealControllable(table, random)) {
+        ok = true;
+        break;
+      }
+    }
+    if (!ok) {
+      io.log?.warn?.(
+        "Sss deal not controllable after redraws; later PrePay fail may only log",
+        table.roomId,
+        human.uid,
+      );
+    }
+  }
+}
+
+function forceSssHumanLose(io: SssIO, table: SssTable): void {
+  const lose = buildSssCandidates(table).find((c) => c.id === "lose");
+  if (lose) {
+    applySssDecision(table, decisionFromLoseCandidate(lose));
+    if (humanNetScore(table) <= 0) return;
+  }
+  // SSS holes are fully visible after deal — never rewrite human cards or clamp scores.
+  io.log?.error?.(
+    "Sss PrePay failed; no unshown robot upgrade, keeping natural (no net cap)",
+    table.roomId,
+  );
+}
+
+/**
+ * Sequence (product): PrePay natural first → on failure upgrade unshown bots
+ * → then settle commits fair once. SSS hands are fully visible to the owner
+ * after deal, so do not rewrite human cards or clamp net scores.
+ */
+export async function ensureSssReservedOrForceLose(
+  io: SssIO,
+  table: SssTable,
+): Promise<void> {
+  const hand = table.hand;
+  if (!hand || !hasLiveHuman(table)) return;
+  const wallet = walletOf(io);
+  if (!usesLottery(wallet, table as never)) return;
+  if (!wallet.awaitReserveLottery && !wallet.reserveLottery) return;
+
+  const scores = computeSssPayouts(table);
+  if (humanNetScore(table, scores) <= 0) return;
+
+  const items = buildSssPrepayItems(table, io, scores);
+  if (!items.length) return;
+
+  const outcome = buildSeatPrepayOutcome(table.roomId, table.currentInning, items);
+  // Hand is the SEAT_NET finance round (same object beginSeatFinance binds).
+  const round = hand as unknown as AuthorityRound;
+  await ensureReservedOrForceLose({
+    tryReserve: async () => {
+      if (wallet.awaitReserveLottery) {
+        await wallet.awaitReserveLottery(table as never, round, items, outcome);
+      } else {
+        await Promise.resolve(wallet.reserveLottery!(table as never, round, items, outcome));
+      }
+      round.seatReserveOutcome = outcome;
+    },
+    forceLose: () => forceSssHumanLose(io, table),
+    log: io.log,
+    context: "Sss PrePay failed once; forcing PLAYER_LOSE without retry",
+  });
 }

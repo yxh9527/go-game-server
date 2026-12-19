@@ -590,7 +590,7 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
             record: JSON.parse(JSON.stringify(result)),
           });
         }
-        const outcome = {
+        const outcome = hand.seatReserveOutcome || {
           roomId: table.roomId,
           inning: table.currentInning,
           results: JSON.parse(JSON.stringify(results)),
@@ -627,12 +627,17 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
           record: JSON.parse(JSON.stringify(result)),
         });
       }
-      wallet.settleLottery(table, hand, financial, {
-        roomId: table.roomId,
-        inning: table.currentInning,
-        results: JSON.parse(JSON.stringify(results)),
-        publicResult: publicResult == null ? null : JSON.parse(JSON.stringify(publicResult)),
-      });
+      wallet.settleLottery(
+        table,
+        hand,
+        financial,
+        hand.seatReserveOutcome || {
+          roomId: table.roomId,
+          inning: table.currentInning,
+          results: JSON.parse(JSON.stringify(results)),
+          publicResult: publicResult == null ? null : JSON.parse(JSON.stringify(publicResult)),
+        },
+      );
     };
   }
   function deliverCommitted(t: CashTransaction): void {
@@ -1152,7 +1157,12 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
         round,
       });
     },
-    /** Await PrePay immediately (before SHOWDOWN). Does not queue a second reserve. */
+    /**
+     * Await PrePay before SHOWDOWN.
+     * Pool-control path: any failure means not reserved → force PLAYER_LOSE.
+     * Do not treat lost-ack as success, and do not retry the same PrePay ID
+     * (adoptIfUncertain=false implies retryUncertain=false).
+     */
     awaitReserveLottery(
       table: AuthorityTable,
       round: AuthorityRound,
@@ -1165,12 +1175,26 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
         view(item.session);
         markAccount(t, item.session);
       }
-      return financeController().reserve(table, round, results, outcome);
+      return financeController().reserve(table, round, results, outcome, {
+        adoptIfUncertain: false,
+        retryUncertain: false,
+      });
     },
     renewLottery(table: AuthorityTable): void {
-      const controller = this.lotteryFor(table),
-        round = table.lotteryRound;
-      if (!controller || !round) return;
+      const controller = this.lotteryFor(table);
+      if (!controller) return;
+      const rounds: object[] = [];
+      if (table.lotteryRound) rounds.push(table.lotteryRound);
+      // Seat LIABILITY_CAP is reserved against the live hand object.
+      if (
+        table.hand &&
+        SEAT_LIABILITY_CAP_ROOM_TYPES.has(Number(table.roomType)) &&
+        table.hand.seatLiabilityReservationId &&
+        table.hand !== table.lotteryRound
+      ) {
+        rounds.push(table.hand);
+      }
+      if (!rounds.length) return;
       requireTransaction();
       const t = tx()!;
       for (const [uid, bets] of table.playerBets || []) {
@@ -1180,11 +1204,21 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
           markAccount(t, session);
         }
       }
-      queueFinance(() => controller.renew(table, round), undefined, {
-        operation: "renew",
-        table,
-        round,
-      });
+      if (table.hand?.lotterySeatBooks) {
+        for (const book of table.hand.lotterySeatBooks.values()) {
+          if (book.session && !book.session.bot) {
+            view(book.session);
+            markAccount(t, book.session);
+          }
+        }
+      }
+      for (const round of rounds) {
+        queueFinance(() => controller.renew(table, round), undefined, {
+          operation: "renew",
+          table,
+          round,
+        });
+      }
     },
     managed(): boolean {
       return Boolean(tx());

@@ -2,10 +2,12 @@ import { randomUUID } from "node:crypto";
 import { makeDeck } from "../../cards/deck";
 import { scoreToMoney } from "../../../wallet/money-format";
 import { walletOf } from "../../../wallet/index";
+import type { AuthorityRound, FinanceSettlementInput } from "../../../wallet/types";
 import { usesLottery } from "../../hundred/finance";
 import { compareHands, evaluate } from "../../../games/sgay/hand";
 import { payouts } from "../../../games/sgay/scoring";
 import type { SgayIO, SgayPlayer, SgayTable } from "../../../games/sgay/types";
+import { ensureReservedOrForceLose, decisionFromLoseCandidate } from "../hundred/prepay-force-lose";
 import { selectControlCandidate } from "../orchestrator";
 import type {
   ControlCandidate,
@@ -14,6 +16,7 @@ import type {
   PoolControlFinance,
 } from "../types";
 import type { HumanLiability } from "./zjh-control";
+import { buildSeatPrepayOutcome } from "./prepay-outcome";
 
 export interface SgayRobotUpgrade {
   robotUid: number;
@@ -240,10 +243,7 @@ function seatFinanceRound(table: SgayTable): { inning: number } {
   return holder.lotteryRound;
 }
 
-function humanSession(
-  table: SgayTable,
-  io?: SgayIO & { sessionFor?(userId: number): { userId?: number; currency?: string; bot?: boolean } },
-) {
+function humanSession(table: SgayTable, io?: SgayIO) {
   const human = primaryHuman(table);
   if (!human) return undefined;
   return io?.sessionFor?.(human.uid) || {
@@ -254,11 +254,7 @@ function humanSession(
 }
 
 export async function selectSgayControl(
-  io: SgayIO & {
-    wallet?: unknown;
-    log?: { warn?(...args: unknown[]): void; error?(...args: unknown[]): void };
-    sessionFor?(userId: number): { userId?: number; currency?: string; bot?: boolean };
-  },
+  io: SgayIO,
   table: SgayTable,
 ): Promise<ControlDecision | null> {
   if (!hasLiveHuman(table)) return null;
@@ -306,4 +302,152 @@ export async function selectSgayControl(
       tableId: table.roomId,
     },
   );
+}
+
+export function humanNetScore(table: SgayTable, scores?: Map<number, number>): number {
+  const resolved = scores || computeSgayPayouts(table);
+  let total = 0;
+  for (const player of players(table)) {
+    if (!isHuman(player)) continue;
+    total += resolved.get(player.uid) || 0;
+  }
+  return total;
+}
+
+export function buildSgayPrepayItems(
+  table: SgayTable,
+  io?: SgayIO,
+  scores?: Map<number, number>,
+): FinanceSettlementInput[] {
+  const resolved = scores || computeSgayPayouts(table);
+  const books = (
+    table.hand as { lotterySeatBooks?: Map<number, { session?: FinanceSettlementInput["session"] }> } | null | undefined
+  )?.lotterySeatBooks;
+  const items: FinanceSettlementInput[] = [];
+  for (const player of players(table)) {
+    if (!isHuman(player)) continue;
+    const book = books?.get(Number(player.uid));
+    const session =
+      book?.session ||
+      io?.sessionFor?.(player.uid) ||
+      ({ userId: player.uid, currency: "CNY", bot: false } as FinanceSettlementInput["session"]);
+    const score = resolved.get(player.uid) || 0;
+    items.push({
+      session,
+      payout: humanLiability(player, score).payoutScore,
+    });
+  }
+  return items;
+}
+
+const DEAL_REDRAW_ATTEMPTS = 40;
+
+function shuffleInPlace(cards: number[]): void {
+  for (let i = cards.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = cards[i]!;
+    cards[i] = cards[j]!;
+    cards[j] = tmp;
+  }
+}
+
+/** Deal-time (bets may be unset): bot already stronger, or remaining shoe can upgrade one. */
+export function isSgayDealControllable(table: SgayTable): boolean {
+  const human = primaryHuman(table);
+  if (!human || !Array.isArray(human.hole) || human.hole.length !== 3) return true;
+  const bots = players(table).filter(
+    (p) => isBot(p) && Array.isArray(p.hole) && p.hole.length === 3 && p.result,
+  );
+  if (!bots.length) return true;
+  if (bots.some((bot) => compareHands(bot.result, human.result) > 0)) return true;
+  return findStrongerHole(remainingDeckCards(table), human.result) != null;
+}
+
+function redrawSgayHumanHole(table: SgayTable, human: SgayPlayer): void {
+  const others = players(table).filter((p) => p.uid !== human.uid);
+  const used = new Set(others.flatMap((p) => (Array.isArray(p.hole) ? p.hole : [])));
+  const pool = makeDeck().filter((card) => !used.has(card));
+  if (pool.length < 3) return;
+  shuffleInPlace(pool);
+  human.hole = pool.slice(0, 3);
+  human.result = evaluate(human.hole);
+}
+
+/**
+ * After deal/evaluate, before beginHandStats: redraw extreme human holes until a
+ * bot upgrade path exists. Failure → warn only.
+ */
+export function ensureSgayDealControllable(
+  io: SgayIO,
+  table: SgayTable,
+  attempts = DEAL_REDRAW_ATTEMPTS,
+): void {
+  if (!table.hand || !hasLiveHuman(table)) return;
+  if (!players(table).some(isBot)) return;
+  for (const human of players(table).filter(isHuman)) {
+    if (isSgayDealControllable(table)) continue;
+    let ok = false;
+    for (let n = 0; n < attempts; n += 1) {
+      redrawSgayHumanHole(table, human);
+      if (isSgayDealControllable(table)) {
+        ok = true;
+        break;
+      }
+    }
+    if (!ok) {
+      io.log?.warn?.(
+        "Sgay deal not controllable after redraws; later PrePay fail may only log",
+        table.roomId,
+        human.uid,
+      );
+    }
+  }
+}
+
+function forceSgayHumanLose(io: SgayIO, table: SgayTable): void {
+  const lose = buildSgayCandidates(table).find((c) => c.id === "lose");
+  if (lose) {
+    applySgayDecision(table, decisionFromLoseCandidate(lose));
+    return;
+  }
+  io.log?.error?.(
+    "Sgay PrePay failed; no unshown robot upgrade, keeping natural (no net cap)",
+    table.roomId,
+  );
+}
+
+/**
+ * Sequence (product): PrePay natural first → on failure upgrade unshown bots
+ * → settle commits fair once. Do not control/break before PrePay.
+ */
+export async function ensureSgayReservedOrForceLose(
+  io: SgayIO,
+  table: SgayTable,
+): Promise<void> {
+  const hand = table.hand;
+  if (!hand || !hasLiveHuman(table)) return;
+  const wallet = walletOf(io);
+  if (!usesLottery(wallet, table as never)) return;
+  if (!wallet.awaitReserveLottery && !wallet.reserveLottery) return;
+
+  const scores = computeSgayPayouts(table);
+  if (humanNetScore(table, scores) <= 0) return;
+
+  const items = buildSgayPrepayItems(table, io, scores);
+  if (!items.length) return;
+  const outcome = buildSeatPrepayOutcome(table.roomId, table.currentInning, items);
+  const round = hand as unknown as AuthorityRound;
+  await ensureReservedOrForceLose({
+    tryReserve: async () => {
+      if (wallet.awaitReserveLottery) {
+        await wallet.awaitReserveLottery(table as never, round, items, outcome);
+      } else {
+        await Promise.resolve(wallet.reserveLottery!(table as never, round, items, outcome));
+      }
+      round.seatReserveOutcome = outcome;
+    },
+    forceLose: () => forceSgayHumanLose(io, table),
+    log: io.log,
+    context: "Sgay PrePay failed once; forcing PLAYER_LOSE without retry",
+  });
 }

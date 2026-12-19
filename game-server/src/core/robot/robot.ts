@@ -253,6 +253,7 @@ export function tickHundredRoom(
     changed = settings.initialRobots > 0;
   }
   for (const [uid, profile] of state.profiles) {
+    // mode=off / bots disabled: leave as soon as there is no unsettled bet.
     if (
       profile.inRoom &&
       !hasPendingHundredBet(table, uid) &&
@@ -271,8 +272,9 @@ export function tickHundredRoom(
       if (
         profile.inRoom &&
         !hasPendingHundredBet(table, profile.session.userId) &&
-        now - profile.joinedAt! >= settings.minStayMs &&
-        rng() < settings.leaveProbability
+        (settings.enabled
+          ? now - profile.joinedAt! >= settings.minStayMs && rng() < settings.leaveProbability
+          : true)
       ) {
         leave(profile);
         changed = true;
@@ -460,9 +462,12 @@ export function tickRoom(
     state.lastLeaveInning = table.currentInning;
     for (const [uid, profile] of state.profiles) {
       const member = seated(uid);
-      if (!member || member.carryDeadline! > 0 || now - profile.seatedAt < settings.minStayMs)
-        continue;
-      if (rng() >= settings.leaveProbability) continue;
+      if (!member || member.carryDeadline! > 0) continue;
+      // mode=off: stand after the current hand; do not wait out minStay.
+      if (botsOn) {
+        if (now - profile.seatedAt < settings.minStayMs) continue;
+        if (rng() >= settings.leaveProbability) continue;
+      }
       game.onStandUp(roomContext(profile));
       waitToRejoin(profile);
     }

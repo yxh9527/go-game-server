@@ -66,7 +66,9 @@ async function main() {
     gateway: rpc.gateway,
     env: env.isDev ? "dev" : "prod",
   };
-  const robotPolicy = createRobotPolicyStore(robotPolicyBusDeps(rpc.bus, log));
+  const robotPolicy = createRobotPolicyStore(robotPolicyBusDeps(rpc.bus, log), {
+    isDev: env.isDev,
+  });
   runtime.robotPolicy = robotPolicy;
   setRobotPolicyProvider(() => robotPolicy.snapshot());
   await robotPolicy.start();

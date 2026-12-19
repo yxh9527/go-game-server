@@ -26,6 +26,10 @@ function fixture() {
           code: 0,
           roundId: request.roundId,
           state: settlement ? "SETTLED" : reservation ? "RESERVED" : "BETTING",
+          reservationId: reservation?.reservationId,
+          outcomeHash: reservation?.outcomeHash,
+          expiresAt: reservation?.expiresAt,
+          betDigest: reservation?.betDigest,
         };
       }
       let response;
@@ -68,7 +72,22 @@ function fixture() {
           betRevision: String(++revision),
         };
       }
-      if (method === "prePay")
+      if (method === "prePay") {
+        if (
+          reservation &&
+          reservation.outcomeHash &&
+          reservation.outcomeHash !== request.outcomeHash &&
+          !request.replaceReservationId
+        ) {
+          return {
+            code: 3,
+            roundId: request.roundId,
+            success: false,
+            reason: "ROUND_CONFLICT",
+            reservationId: reservation.reservationId,
+            outcomeHash: reservation.outcomeHash,
+          };
+        }
         response = reservation ||= {
           ...header,
           state: "RESERVED",
@@ -78,6 +97,10 @@ function fixture() {
           betDigest: request.betDigest,
           expiresAt: String(Math.floor(now / 1000) + 60),
         };
+        if (reservation && request.outcomeHash) {
+          reservation.outcomeHash = request.outcomeHash;
+        }
+      }
       if (method === "renewReservation")
         response = {
           ...header,
@@ -164,6 +187,36 @@ test("final display metadata may attach after reservation while economic and ori
     { winner: 42 },
   );
   assert.equal(f.calls.filter((c) => c.method === "prePay").length, 1);
+  // Same outcomeHash, richer settle record (carry/display) must not block settlement.
+  const shaped = fixture();
+  await shaped.controller.bet(shaped.table, shaped.round, shaped.session, [{ amount: 100 }]);
+  const seatOutcome = {
+    kind: "seat-prepay",
+    roomId: 1,
+    inning: 1,
+    payouts: [{ uid: 42, payout: 200 }],
+  };
+  await shaped.controller.reserve(
+    shaped.table,
+    shaped.round,
+    [{ session: shaped.session, payout: 200 }],
+    seatOutcome,
+  );
+  await shaped.controller.settle(
+    shaped.table,
+    shaped.round,
+    [
+      {
+        session: shaped.session,
+        payout: 200,
+        carry: { token: "t", tableKey: "k", revision: 1 },
+        record: { uid: 42, score: 100, xiaZhuData: 100, note: "settle-shape" },
+      },
+    ],
+    seatOutcome,
+  );
+  assert.equal(shaped.calls.filter((c) => c.method === "settlement").length, 1);
+  // True economic outcome change still rejects.
   const changed = fixture();
   await changed.controller.bet(changed.table, changed.round, changed.session, [{ amount: 100 }]);
   await changed.controller.reserve(
@@ -177,14 +230,8 @@ test("final display metadata may attach after reservation while economic and ori
       changed.controller.settle(
         changed.table,
         changed.round,
-        [
-          {
-            session: changed.session,
-            payout: 200,
-            record: { ...original, result: "changed", completedDisplayReport: { id: "report" } },
-          },
-        ],
-        { winner: 42 },
+        [{ session: changed.session, payout: 200, record: original }],
+        { winner: 43 },
       ),
     /outcome changed/,
   );
@@ -313,6 +360,83 @@ test("reservations renew with RenewReservation, preserve the adopted outcome and
   assert.equal(f.calls.find((c) => c.method === "settlement").request.reservationId, "res-one");
 });
 
+test("default reserve may adopt RESERVED snapshot after lost PrePay receipt", async () => {
+  const f = fixture();
+  await f.controller.bet(f.table, f.round, f.session, [{ amount: 100 }]);
+  const outcome = { winner: 42 };
+  let prepayAttempts = 0;
+  const original = f.common.finance.bind(f.common);
+  f.common.finance = async (method, request, agent) => {
+    if (method === "prePay") {
+      prepayAttempts += 1;
+      if (prepayAttempts === 1) {
+        // Commit succeeded server-side; only the reply is lost.
+        await original(method, request, agent);
+        throw Object.assign(new Error("deadline after commit"), { code: 4 });
+      }
+      throw Object.assign(new Error("retry unavailable"), { code: 14, uncertain: true });
+    }
+    return original(method, request, agent);
+  };
+  // Seat / non-reveal reserves still recover lost ack by default.
+  await f.controller.reserve(f.table, f.round, [{ session: f.session, payout: 200 }], outcome);
+  assert.ok(f.calls.some((c) => c.method === "getRoundFinanceState"));
+  await f.controller.settle(f.table, f.round, [{ session: f.session, payout: 200 }], outcome);
+  assert.equal(f.calls.filter((c) => c.method === "settlement").length, 1);
+});
+
+test("open-reveal reserve (adoptIfUncertain=false) fails hard on lost PrePay receipt", async () => {
+  const f = fixture();
+  await f.controller.bet(f.table, f.round, f.session, [{ amount: 100 }]);
+  const outcome = { winner: 42 };
+  let prepayAttempts = 0;
+  const original = f.common.finance.bind(f.common);
+  f.common.finance = async (method, request, agent) => {
+    if (method === "prePay") {
+      prepayAttempts += 1;
+      await original(method, request, agent);
+      throw Object.assign(new Error("deadline after commit"), { code: 4, uncertain: true });
+    }
+    return original(method, request, agent);
+  };
+  await assert.rejects(
+    () =>
+      f.controller.reserve(f.table, f.round, [{ session: f.session, payout: 200 }], outcome, {
+        adoptIfUncertain: false,
+        retryUncertain: false,
+      }),
+    /deadline after commit|requires confirmation|FINANCE_CONFIRMATION/,
+  );
+  // Strict open-reveal: uncertain PrePay must not retry the same requestId.
+  assert.equal(prepayAttempts, 1);
+  assert.equal(f.calls.filter((c) => c.method === "getRoundFinanceState").length, 0);
+});
+
+test("open-reveal reserve does not retry PrePay when retryUncertain=false", async () => {
+  const f = fixture();
+  await f.controller.bet(f.table, f.round, f.session, [{ amount: 100 }]);
+  let prepayAttempts = 0;
+  f.common.finance = async (method) => {
+    if (method === "prePay") {
+      prepayAttempts += 1;
+      throw Object.assign(new Error("gateway timeout"), { code: 4, uncertain: true });
+    }
+    throw new Error(`unexpected ${method}`);
+  };
+  await assert.rejects(
+    () =>
+      f.controller.reserve(
+        f.table,
+        f.round,
+        [{ session: f.session, payout: 200 }],
+        { winner: 1 },
+        { adoptIfUncertain: false },
+      ),
+    /gateway timeout/,
+  );
+  assert.equal(prepayAttempts, 1);
+});
+
 test("a reservation cannot be reused for a changed complete game result", async () => {
   const f = fixture();
   await f.controller.bet(f.table, f.round, f.session, [{ amount: 100 }]);
@@ -328,4 +452,88 @@ test("a reservation cannot be reused for a changed complete game result", async 
     f.calls.some((c) => c.method === "settlement"),
     false,
   );
+});
+
+test("zero-payout settle after stale PrePay skips second prePay and REPLACE", async () => {
+  const f = fixture();
+  await f.controller.bet(f.table, f.round, f.session, [{ amount: 100 }]);
+  const bet = f.calls.find((c) => c.method === "bet");
+  assert.ok(bet?.request.roundId);
+  // B holds a win reserve; A never adopted (PrePay timeout / forceLose path).
+  await f.common.finance(
+    "prePay",
+    {
+      roundId: bet.request.roundId,
+      requestId: "plant-stale-win",
+      betDigest: "digest-1",
+      outcomeHash: "stale-win-hash",
+      items: [{ userId: 42, currencyType: "CNY", payout: "200.00" }],
+    },
+    7,
+  );
+  assert.equal(f.calls.filter((c) => c.method === "prePay").length, 1);
+  await f.controller.settle(f.table, f.round, [{ session: f.session, payout: 0 }], {
+    lose: true,
+  });
+  const prepays = f.calls.filter((c) => c.method === "prePay");
+  assert.equal(prepays.length, 1, "forceLose zero payout must not issue a second PrePay");
+  assert.equal(
+    prepays.some((c) => c.request.replaceReservationId),
+    false,
+    "zero payout must not send replaceReservationId",
+  );
+  const settlement = f.calls.find((c) => c.method === "settlement");
+  assert.ok(settlement);
+  assert.equal(settlement.request.reservationId, "");
+  assert.equal(settlement.request.items[0].payout, "0.00");
+});
+
+test("positive-payout settle still issues PrePay without REPLACE", async () => {
+  const f = fixture();
+  await f.controller.bet(f.table, f.round, f.session, [{ amount: 100 }]);
+  await f.controller.settle(f.table, f.round, [{ session: f.session, payout: 200 }], {
+    winner: 42,
+  });
+  const prepays = f.calls.filter((c) => c.method === "prePay");
+  assert.equal(prepays.length, 1);
+  assert.equal(
+    prepays.some((c) => c.request.replaceReservationId),
+    false,
+    "positive payout must not send replaceReservationId",
+  );
+  assert.equal(f.calls.filter((c) => c.method === "settlement").length, 1);
+  assert.ok(f.calls.find((c) => c.method === "settlement").request.reservationId);
+});
+
+test("positive-payout settle with stale remote PrePay fails without REPLACE", async () => {
+  const f = fixture();
+  await f.controller.bet(f.table, f.round, f.session, [{ amount: 100 }]);
+  const bet = f.calls.find((c) => c.method === "bet");
+  assert.ok(bet?.request.roundId);
+  await f.common.finance(
+    "prePay",
+    {
+      roundId: bet.request.roundId,
+      requestId: "plant-stale-win",
+      betDigest: "digest-1",
+      outcomeHash: "stale-win-hash",
+      items: [{ userId: 42, currencyType: "CNY", payout: "200.00" }],
+    },
+    7,
+  );
+  await assert.rejects(
+    () =>
+      f.controller.settle(f.table, f.round, [{ session: f.session, payout: 200 }], {
+        winner: 42,
+      }),
+    /ROUND_CONFLICT|Financial business request rejected/,
+  );
+  const prepays = f.calls.filter((c) => c.method === "prePay");
+  assert.ok(prepays.length >= 2, "settlement attempts a final PrePay");
+  assert.equal(
+    prepays.some((c) => c.request.replaceReservationId),
+    false,
+    "must not send replaceReservationId on conflict",
+  );
+  assert.equal(f.calls.filter((c) => c.method === "settlement").length, 0);
 });

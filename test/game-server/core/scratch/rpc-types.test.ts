@@ -26,7 +26,14 @@ function fixture(config: typeof mj | typeof queen, roomType: number) {
       if (operation === "state")
         return {
           code: 0,
-          pendingTickets: [],
+          // SPECIFIED reveal loads faceValue from the owned pending ticket.
+          pendingTickets: [
+            {
+              serialFull: "original-owned",
+              faceValue: 100,
+              gglKind: roomType === 63 ? "GGL2" : "GGL1",
+            },
+          ],
           denominations: config.denominations,
           winMultipliers: config.winMultipliers,
         };
@@ -51,9 +58,15 @@ function fixture(config: typeof mj | typeof queen, roomType: number) {
       return claimed.get(serial)!;
     },
   };
-  const table = createScratchTable(61010026, roomType, { game_type: 1004 }, config, roomType === 61 ? mjRules : queenRules);
+  const table = createScratchTable(
+    61010026,
+    roomType,
+    { game_type: 1004, game_number: 91000 + roomType },
+    config,
+    roomType === 61 ? mjRules : queenRules,
+  );
   const ctx: ScratchRpcContext = {
-    table: { ...table, cfg: { ...table.cfg, finance_level: 1 } },
+    table: { ...table, cfg: { ...table.cfg, finance_level: 1, game_number: 91000 + roomType } },
     session: { agentId: 7, userId: 42, currency: "CNY", wallet: 1000 },
     runtime: { env: "prod", wallet: { guardExternalMoney() {}, async load() {} } },
   };
@@ -110,7 +123,9 @@ for (const [name, config, roomType] of [
           }
           return result;
         };
-        const body = { revealMode: "SPECIFIED", serialFull: "original-owned" };
+        // faceValue is required so reveal reaches the authority RPC (and the
+        // lost-ack gate) without a prior state lookup for the owned ticket.
+        const body = { revealMode: "SPECIFIED", serialFull: "original-owned", faceValue: 100 };
         const original = a.reveal(x.ctx, body);
         await paid;
         assert.equal(x.payments(), 1);
@@ -131,12 +146,13 @@ for (const [name, config, roomType] of [
         assert.equal(result.serialFull, "original-owned");
         assert.equal(result.finalReportStored, true);
         assert.equal(x.payments(), 1);
+        // SPECIFIED reveal loads owned faceValue via state before authority reveal.
         assert.deepEqual(
           x.calls.map((call) => call.operation),
-          ["reveal", "state", "reveal", "state"],
+          ["state", "reveal", "state", "reveal", "state"],
         );
-        assert.deepEqual(x.calls[0].input, x.calls[2].input);
-        assert.equal("serialFull" in x.calls[1].input, false);
+        assert.deepEqual(x.calls[1].input, x.calls[3].input);
+        assert.equal("serialFull" in x.calls[0].input, false);
         assert.equal(owner.pendingTotal, 0);
         assert.equal(owner.tasks.size, 0);
         assert.equal(owner.pendingCounts.size, 0);

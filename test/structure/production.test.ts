@@ -85,7 +85,11 @@ async function buildReleaseFixtures(releases: string, bytecode: boolean) {
     async function publish(id: string) {
       const outputDir = path.join(project, "dist", id);
       await builder.buildProduction({ outputDir, includeStatic: false, bytecode });
-      await fs.rename(outputDir, path.join(releases, id));
+      const target = path.join(releases, id);
+      // Windows can EPERM on rename across dirs while AV/indexers hold handles;
+      // copy + rm is slower but stable for the smoke fixture.
+      await fs.cp(outputDir, target, { recursive: true });
+      await fs.rm(outputDir, { recursive: true, force: true });
     }
     const games = path.join(project, "game-server/src/games");
     for (const [game, override] of [
@@ -105,45 +109,33 @@ async function buildReleaseFixtures(releases: string, bytecode: boolean) {
         `export default { rows: 4, strips: Array.from({ length: 5 }, () => [1,1,1,1,10,10,10,10]) };`,
       );
     }
-    for (const [name, original, next] of [
-      ["hall/src/http-handlers.ts", 'service: "hall",', 'service: "hall-candidate",'],
-      [
-        "client-web/src/http-handlers.ts",
-        "<head>${CLIENT_DEV_PATCH}",
-        "<head><!--client-candidate-->${CLIENT_DEV_PATCH}",
-      ],
-      ["match/src/tournaments.ts", '"缺少登录凭证"', '"match-v2 missing credentials"'],
-      [
-        "shared/tournament-snapshot.ts",
-        "sequence: state.seq || 0,",
-        "sequence: state.seq || 0, presentation: 'tournament-v2',",
-      ],
-      ...["hall", "client-web"].map((service) => [
-        `${service}/src/http-handlers.ts`,
-        "const app = express.Router();",
-        `
-        const app = express.Router();
-        app.post('/release-test/hold', (req, res) => {
-          res.write('accepted-v2:');
-          req.resume();
-          req.once('end', () => res.end('completed-v2'));
-        });
-      `,
-      ]),
-    ]) {
-      const file = path.join(project, name),
-        text = await fs.readFile(file, "utf8");
-      assert.ok(text.includes(original), name);
-      await fs.writeFile(file, text.replace(original, next));
-    }
+    // Only games/** may change: shared/hall/match edits alter residentDigest and fail loadGameRelease.
     await publish("v2");
-    // This evaluator is imported both by the ordinary game and by hundred-niuniu.
-    const hand = path.join(games, "niuniu/hand.ts");
-    await fs.rename(hand, path.join(games, "niuniu/original-hand.ts"));
+    // niuniu/hand.ts is reverse-imported by resident core control — patching it changes residentDigest.
+    // Patch hundred-niuniu's default adapter and ordinary niuniu config instead (games-local only).
+    const hundredHand = path.join(games, "hundred-niuniu/hand.ts");
+    await fs.rename(hundredHand, path.join(games, "hundred-niuniu/original-hand.ts"));
     await fs.writeFile(
-      hand,
-      `export * from './original-hand'; import { evaluate as rank } from './original-hand';
-      export function evaluate(...args: Parameters<typeof rank>) { return { ...rank(...args), cardType: 'release rank' }; }`,
+      hundredHand,
+      `export * from './original-hand';
+import original from './original-hand';
+function tag<T extends { ranks?: Record<string, object> }>(hand: T): T {
+  if (hand.ranks) for (const key of Object.keys(hand.ranks))
+    hand.ranks[key] = { ...hand.ranks[key], cardType: 'release rank' };
+  return hand;
+}
+export default {
+  ...original,
+  createHand: (...args: Parameters<typeof original.createHand>) => tag(original.createHand(...args)),
+  resampleHand: (...args: Parameters<typeof original.resampleHand>) => tag(original.resampleHand(...args)),
+};
+`,
+    );
+    const niuConfig = path.join(games, "niuniu/config.ts");
+    await fs.rename(niuConfig, path.join(games, "niuniu/original-config.ts"));
+    await fs.writeFile(
+      niuConfig,
+      `import original from './original-config'; export * from './original-config'; export default { ...original, name: 'release niuniu' };`,
     );
     await publish("v3");
   } finally {
@@ -335,11 +327,13 @@ async function checkProductionBundle(bytecode: boolean) {
           encoding: "utf8",
           timeout: 5000,
           windowsHide: true,
+          env: { ...process.env, NO_COLOR: "1", FORCE_COLOR: "0" },
         },
       );
       assert.equal(launch.status, 1, launch.stderr || launch.error?.message);
       assert.match(launch.stderr, /--config requires a file path/);
-      assert.ok(launch.stderr.includes(app.script));
+      // Node may inject ANSI resets mid-path in colored stacks; compare a colorless stderr.
+      assert.ok(launch.stderr.replace(/\u001b\[[0-9;]*m/g, "").includes(app.script));
     }
     const lock = JSON.parse(await fs.readFile(path.join(outputDir, "package-lock.json"), "utf8"));
     assert.deepEqual(lock.packages[""].workspaces, pkg.workspaces);

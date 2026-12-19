@@ -27,8 +27,6 @@ import {
   buildDragonTigerBankerCandidates,
   buildDragonTigerCandidates,
   hasHumanBets,
-  selectDragonTigerBankerControl,
-  selectDragonTigerControl,
 } from "../../core/control/hundred/dragon-tiger-candidates";
 import { hasHumanBanker } from "../../core/control/hundred/banker-liability";
 import {
@@ -85,7 +83,8 @@ export function prepareHand(io: TableIO, rawTable: DragonTigerTable) {
       ? pricing.brightOdds(table.deck.slice(table.deckPos), dragon)
       : pricing.configuredOdds(table.config, table.playMode);
   table.preparedHand = { dragon, tiger, next: table.deckPos + 2, areaOdds };
-  commitShoeHand(io, table, table.deck, table.deckPos, ["dragon", "tiger"]);
+  table.controlNaturalSnapshot = null;
+  // Fair proof commits once after cycle4 control finalizes the hand.
   table.totalBetsByArea = emptyAreas(table.config.odds, table.playMode).map((row) => ({
     ...row,
     total: table.totalBetsByArea.find((old) => old.areaId === row.areaId)?.total || 0,
@@ -239,6 +238,9 @@ export function applyCycle(io: TableIO, rawTable: DragonTigerTable, cycle: numbe
     if (table.lastResult) return;
     const natural = table.preparedHand || prepareHand(io, table);
     let hand = natural;
+    const commitFinalHand = (finalHand: typeof hand) => {
+      commitShoeHand(io, table, table.deck, finalHand.next - 2, ["dragon", "tiger"]);
+    };
     const setLastResult = (finalHand: typeof hand) => {
       const result = winningAreas(finalHand.dragon, finalHand.tiger, table.playMode);
       table.lastResult = {
@@ -274,35 +276,29 @@ export function applyCycle(io: TableIO, rawTable: DragonTigerTable, cycle: numbe
       });
     };
     const reveal = (finalHand: typeof hand) => {
+      commitFinalHand(finalHand);
       setLastResult(finalHand);
       reserveCardBets(io, table, payoutAdapter(table));
       publishShowdown(finalHand);
     };
     const humanBets = hasHumanBets(table, io);
     const humanBanker = hasHumanBanker(table);
-    // Lottery: human bets (player control) or human banker (rule1 PrePay / rule2 banker control).
+    // Product: PrePay natural/current first; only force-lose rewrite on failure; then commit.
+    // Rule 1: human banker + human bets → PrePay only (no force-lose rewrite).
     if (usesLottery(walletOf(io), table) && (humanBets || humanBanker)) {
       return (async () => {
         const log = (io as { log?: { error?(...args: unknown[]): void } }).log;
-        try {
-          if (humanBanker && humanBets) {
-            // Rule 1: human banker + human bets → no pool control.
-          } else if (humanBanker && !humanBets) {
-            const decision = await selectDragonTigerBankerControl(io, table, hand);
-            if (decision) hand = applyDragonTigerDecision(io, table, hand, decision);
-          } else {
-            const decision = await selectDragonTigerControl(io, table, hand);
-            if (decision) hand = applyDragonTigerDecision(io, table, hand, decision);
-          }
-        } catch (error) {
-          log?.error?.("Dragon-tiger pool control failed; using natural result", error);
-        }
+        const skipForceLose = humanBanker && humanBets;
         await ensureReservedOrForceLose({
           tryReserve: async () => {
             setLastResult(hand);
             await reserveCardBetsAsync(io, table, payoutAdapter(table));
           },
           forceLose: () => {
+            if (skipForceLose) {
+              setLastResult(hand);
+              return;
+            }
             const lose = humanBanker
               ? buildDragonTigerBankerCandidates(table, natural).find((c) => c.id === "lose")
               : buildDragonTigerCandidates(table, natural, io).find((c) => c.id === "lose");
@@ -313,12 +309,16 @@ export function applyCycle(io: TableIO, rawTable: DragonTigerTable, cycle: numbe
                 "Dragon-tiger PrePay failed; no lose candidate, keeping natural",
               );
             }
+            setLastResult(hand);
           },
           log,
-          context: humanBanker
+          context: humanBanker && !humanBets
             ? "Dragon-tiger PrePay failed once; forcing banker-lose without retry"
             : "Dragon-tiger PrePay failed once; forcing PLAYER_LOSE without retry",
         });
+        // Commit after PrePay/forceLose so the proof matches final cards.
+        commitFinalHand(hand);
+        setLastResult(hand);
         publishShowdown(hand);
       })();
     }
@@ -362,6 +362,7 @@ export function applyCycle(io: TableIO, rawTable: DragonTigerTable, cycle: numbe
     table.state = 0;
     table.inning++;
     table.preparedHand = null;
+    table.controlNaturalSnapshot = null;
     table.lastResult = null;
     table.totalBetsByArea = emptyAreas(table.config.odds, table.playMode);
     table.playerBets.clear();

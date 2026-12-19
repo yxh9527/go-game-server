@@ -3,9 +3,9 @@ import { shuffle } from "../../cards/deck";
 import { scoreToMoney } from "../../../wallet/money-format";
 import { walletOf } from "../../../wallet/index";
 import { financeRound } from "../../hundred/finance";
-import { commitShoeHand } from "../../hundred/card-shoe/fair-proof";
 import { drawBaccarat, winningAreas, winningOdds } from "../../../games/baccarat/rules";
 import type {
+  BaccaratNaturalSnapshot,
   BaccaratPrepared,
   BaccaratPayment,
   BaccaratResult,
@@ -215,6 +215,29 @@ function payloadFrom(
   };
 }
 
+/** Mingpai keeps player0/banker0 fixed at draw indices 0/2 without duplicating them. */
+function sampleBaccaratWork(
+  remaining: readonly number[],
+  fixFirst: boolean,
+  player0: number,
+  banker0: number,
+  rng: () => number,
+): number[] {
+  if (!fixFirst) return shuffle(remaining, rng);
+  const pool = remaining.slice();
+  const removeOne = (card: number) => {
+    const index = pool.indexOf(card);
+    if (index >= 0) pool.splice(index, 1);
+  };
+  removeOne(player0);
+  removeOne(banker0);
+  const shuffled = shuffle(pool, rng);
+  const work = shuffled.slice();
+  work.splice(0, 0, player0);
+  work.splice(2, 0, banker0);
+  return work;
+}
+
 export function buildBaccaratCandidates(
   table: BaccaratTable,
   natural: BaccaratPrepared,
@@ -255,11 +278,7 @@ export function buildBaccaratCandidates(
   const fixFirst = table.playMode === 3;
 
   for (let i = 0; i < sampleCount; i += 1) {
-    const work = shuffle(remaining, rng);
-    if (fixFirst) {
-      work[0] = player0;
-      work[2] = banker0;
-    }
+    const work = sampleBaccaratWork(remaining, fixFirst, player0, banker0, rng);
     if (work.length < 6) continue;
     const dealt = drawBaccarat(work, 0);
     const liability = systemLiability(table, dealt.player, dealt.banker, natural.areaOdds, io);
@@ -326,11 +345,7 @@ export function buildBaccaratBankerCandidates(
   const stakeHint = tableStakeHint(table);
 
   for (let i = 0; i < sampleCount; i += 1) {
-    const work = shuffle(remaining, rng);
-    if (fixFirst) {
-      work[0] = player0;
-      work[2] = banker0;
-    }
+    const work = sampleBaccaratWork(remaining, fixFirst, player0, banker0, rng);
     if (work.length < 6) continue;
     const dealt = drawBaccarat(work, 0);
     const settlements = settlementsFor(table, dealt.player, dealt.banker, natural.areaOdds);
@@ -360,16 +375,55 @@ function sameHands(
   );
 }
 
+function captureNaturalShoe(table: BaccaratTable, natural: BaccaratPrepared) {
+  if (table.controlNaturalSnapshot) return;
+  const snap: BaccaratNaturalSnapshot = {
+    workTail: table.deck.slice(natural.start),
+    prepared: {
+      player: natural.player.slice(),
+      banker: natural.banker.slice(),
+      start: natural.start,
+      next: natural.next,
+      areaOdds: natural.areaOdds,
+      bankers: natural.bankers,
+      bankerExposure: natural.bankerExposure?.slice(),
+    },
+  };
+  table.controlNaturalSnapshot = snap;
+}
+
+function restoreNaturalShoe(table: BaccaratTable, natural: BaccaratPrepared): BaccaratPrepared {
+  const snap = table.controlNaturalSnapshot;
+  if (!snap) {
+    table.preparedHand = natural;
+    return natural;
+  }
+  table.deck = table.deck.slice(0, snap.prepared.start).concat(snap.workTail);
+  const prepared: BaccaratPrepared = {
+    player: snap.prepared.player.slice(),
+    banker: snap.prepared.banker.slice(),
+    start: snap.prepared.start,
+    next: snap.prepared.next,
+    areaOdds: snap.prepared.areaOdds,
+    bankers: natural.bankers,
+    bankerExposure: natural.bankerExposure?.slice(),
+  };
+  table.preparedHand = prepared;
+  return prepared;
+}
+
+/** Local shoe/hand only; fair proof is committed once after cycle4 finalizes. */
 export function applyBaccaratDecision(
-  io: TableIO,
+  _io: TableIO,
   table: BaccaratTable,
   natural: BaccaratPrepared,
   decision: ControlDecision,
 ): BaccaratPrepared {
   const payload = decision.candidate.payload as BaccaratControlPayload | undefined;
   if (!payload || decision.selectedCandidateId === "natural" || sameHands(payload, natural)) {
-    return natural;
+    return restoreNaturalShoe(table, natural);
   }
+  captureNaturalShoe(table, natural);
   const { player, banker, start, consumed, workTail, areaOdds } = payload;
   table.deck = table.deck.slice(0, start).concat(workTail);
   const prepared: BaccaratPrepared = {
@@ -378,23 +432,10 @@ export function applyBaccaratDecision(
     start,
     next: start + consumed,
     areaOdds,
+    bankers: natural.bankers,
+    bankerExposure: natural.bankerExposure?.slice(),
   };
   table.preparedHand = prepared;
-  commitShoeHand(
-    io,
-    table,
-    table.deck,
-    start,
-    [
-      "other_1",
-      "other_2",
-      "banker_1",
-      "banker_2",
-      ...(player.length === 3 ? ["other_3"] : []),
-      ...(banker.length === 3 ? ["banker_3"] : []),
-    ],
-    table.cutIndex,
-  );
   return prepared;
 }
 
@@ -422,11 +463,15 @@ function controlRoute(table: BaccaratTable): {
   level: number;
   agent: number;
 } | null {
-  const gameId = Number(table.cfg?.game_number);
-  const level = Number(table.cfg?.finance_level);
+  const cfg = table.cfg as BaccaratTable["cfg"] & {
+    game_number?: unknown;
+    finance_level?: unknown;
+  };
+  const gameId = Number(cfg?.game_number);
+  const level = Number(cfg?.finance_level);
   const agent = Number(table.agentId);
   if (!Number.isSafeInteger(gameId) || gameId <= 0) return null;
-  if (table.cfg?.finance_level == null || table.cfg.finance_level === "") return null;
+  if (cfg?.finance_level == null || cfg.finance_level === "") return null;
   if (!Number.isInteger(level) || level < 0 || level > 0xffffffff) return null;
   if (!Number.isInteger(agent) || agent < 0 || agent > 0xffffffff) return null;
   return { gameId, level, agent };

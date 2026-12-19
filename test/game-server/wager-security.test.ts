@@ -259,6 +259,77 @@ test("holdem invalid and unaffordable raises never clamp into a real bet", async
   assert.equal(table.members[0].streetBet, 100);
 });
 
+test("holdem FOLLOW accepts client display-unit operationData (non-integer)", () => {
+  // Client stores transformLmCoinTrue(toCall) as _follow and sends it back.
+  // toCall=20 score units → display "0.2"; old validation treated that as NaN and no-oped.
+  const table = holdem.createTexasTable(700001, 19, {
+    small_blind: 10,
+    big_blind: 20,
+    carry_min: 500,
+  });
+  const participants = [
+    {
+      uid: 1,
+      pos: 0,
+      point: 1000,
+      streetBet: 0,
+      totalBet: 0,
+      hole: [0, 1],
+      folded: false,
+      openingPoint: 1000,
+      lastOperation: 0,
+      allIn: false,
+    },
+    {
+      uid: 2,
+      pos: 1,
+      point: 1000,
+      streetBet: 20,
+      totalBet: 20,
+      hole: [2, 3],
+      folded: false,
+      openingPoint: 1020,
+      lastOperation: 0,
+      allIn: false,
+    },
+  ];
+  table.members = participants;
+  table.phase = "playing";
+  table.hand = {
+    startTime: Date.now(),
+    deck: Array.from({ length: 52 }, (_, i) => i),
+    deckPos: 10,
+    board: [4, 5, 6],
+    street: "BET_FLOP",
+    pot: 40,
+    currentBet: 20,
+    minRaise: 20,
+    actorUid: 1,
+    lastRaiseUid: 2,
+    acted: new Set([2]),
+    deadline: Date.now() + 60_000,
+    smallBlindId: 1,
+    bigBlindId: 2,
+    bankerId: 1,
+    underTheGunUid: 1,
+    replayActions: [],
+    replayEvents: [],
+    participants,
+  };
+  const io = { broadcast() {}, sendUser() {}, forEachPlayer() {} };
+  holdem.onTexasAction(
+    io,
+    table,
+    { userId: 1 },
+    { operation: OP.FOLLOW, operationData: 0.2 },
+  );
+  // FOLLOW ignores client display amount and pays toCall; street may advance after.
+  assert.equal(table.members[0].point, 980);
+  assert.equal(table.members[0].totalBet, 20);
+  assert.equal(table.hand!.pot, 60);
+  assert.ok([OP.FOLLOW, OP.ALL_IN].includes(table.members[0].lastOperation!));
+});
+
 test("zjh rejects invalid client amounts before changing chips or turn", async () => {
   covered.add("zjh");
   const game = games.list.find((game) => game.id === "zjh"),

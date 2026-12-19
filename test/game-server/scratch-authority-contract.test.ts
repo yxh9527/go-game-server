@@ -413,6 +413,13 @@ test("search and reveal snapshots cannot be redirected by changing the caller re
       searches.push(structuredClone(input));
       return { code: 0, matchedSerials: [] };
     }
+    if (operation === "state")
+      return {
+        code: 0,
+        pendingTickets: [{ serialFull: "original-owned", faceValue: 100, gglKind: "GGL1" }],
+        denominations: config.denominations,
+        winMultipliers: config.winMultipliers,
+      };
     return invoke(operation, input);
   };
   const search = { searchType: "BOOK_TAIL", bookTail: "789", ticketTail: "" };

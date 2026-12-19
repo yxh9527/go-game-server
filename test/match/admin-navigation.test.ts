@@ -117,7 +117,12 @@ test("serialized identity reset clears the original complete data scope and adva
   const x = fixture(),
     factory: typeof createAdminNavigation = vm.runInNewContext(
       "(" + createAdminNavigation.toString() + ")",
-      { Date: { now: () => 1000 } },
+      {
+        Date: { now: () => 1000 },
+        __name(target: unknown) {
+          return target;
+        },
+      },
     ),
     navigation = factory(x.context),
     ticket = x.refresh.foreground();

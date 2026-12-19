@@ -7,31 +7,29 @@ import type {
   SssPlan,
   SssArrangeRequest,
   SssDealRow,
-  SssComparison,
-  SssPlayerStats,
   SssSettlement,
   SssHistoryRequest,
   SssHistoryPayload,
 } from "./types";
 import type { GameSend } from "../../core/game-types";
 import type { HandResult } from "./hand";
-import type { SssPair } from "./scoring";
 import { shuffle } from "../../core/cards/deck";
 import * as history from "./room-history";
 import { PUSH } from "./messages";
 import * as handLogic from "./hand";
 import * as robot from "./robot";
-import { pair } from "./scoring";
+import { comparison } from "./comparison";
 import * as features from "../../core/room/features";
 import * as fair from "../../core/fair/fair-code";
 import { publicSeat } from "../../core/room/member";
 import { walletOf } from "../../wallet/index";
 import { usesLottery } from "../../core/hundred/finance";
 import {
-  applySssDecision,
+  ensureSssDealControllable,
+  ensureSssReservedOrForceLose,
   hasLiveHuman,
-  selectSssControl,
 } from "../../core/control/seat/sss-control";
+export { comparison } from "./comparison";
 const rules = (table: SssTable) => table.hand?.rules || table.roomRules;
 const owner = (table: SssTable, uid: number | undefined) =>
   table.hand?.players.find((p) => p.uid === Number(uid));
@@ -165,8 +163,10 @@ export function begin(io: SssIO, table: SssTable, now = Date.now(), deckOverride
       actAt: now + robot.thinkTime(),
     };
   });
+  ensureSssDealControllable(io, table);
   features.beginHandStats(table, table.hand.players);
-  fair.beginFairHand(io, table, table.hand.players, 13);
+  // Fair commit is deferred until settle: PrePay may force-lose and rewrite
+  // unshown bot holes; commit once with final cards (same as hundred games).
   io.broadcast(PUSH.BEGIN, {
     currentInning: table.currentInning,
     roomStart: true,
@@ -243,140 +243,26 @@ export function addTime(
   });
   return true;
 }
-interface ComparisonPlayer {
-  uid: number;
-  openingPoint: number;
-  result: HandResult;
-}
-export function comparison(table: {
-  ante: number;
-  hand: { players: readonly ComparisonPlayer[] };
-}): SssComparison {
-  const players = table.hand.players,
-    pairs: SssPair<ComparisonPlayer, ComparisonPlayer>[] = [];
-  for (let i = 0; i < players.length; i++)
-    for (let j = i + 1; j < players.length; j++) pairs.push(pair(players[i], players[j]));
-  const homeRunPlayerIds =
-    players.length >= 3
-      ? players
-          .filter((p) =>
-            pairs
-              .filter((x) => x.a === p || x.b === p)
-              .every((x) => (x.a === p ? x.oneScoop : x.twoScoop)),
-          )
-          .map((p) => p.uid)
-      : [];
-  const compareResults: SssComparison["compareResults"] = {},
-    playerResults: Record<number, HandResult> = {},
-    playerStatsMap: Record<number, SssPlayerStats> = {},
-    scoreMap: Record<number, number> = {},
-    totalWaterMap: Record<number, number> = {};
-  for (const p of players) {
-    compareResults[p.uid] = {};
-    playerResults[p.uid] = structuredClone(p.result);
-    playerStatsMap[p.uid] = {
-      frontTotalWater: 0,
-      middleTotalWater: 0,
-      backTotalWater: 0,
-      totalWater: 0,
-      score: 0,
-      hasHomeRun: homeRunPlayerIds.includes(p.uid),
-    };
-  }
-  const scoredPairs = pairs.map((x) => {
-    const gun = x.oneScoop || x.twoScoop;
-    const home = x.oneScoop
-      ? homeRunPlayerIds.includes(x.a.uid)
-      : x.twoScoop && homeRunPlayerIds.includes(x.b.uid);
-    const multiple = (x.horse ? 2 : 1) * (home ? 4 : gun ? 2 : 1);
-    const totalWater = (x.water.reduce((s, n) => s + n, 0) + x.specialWater) * multiple;
-    return Object.assign(x, {
-      totalWater,
-      amount: Math.min(Math.abs(totalWater * table.ante), x.a.openingPoint, x.b.openingPoint),
-      debtor: totalWater >= 0 ? x.b : x.a,
-    });
-  });
-  // Allocate each debtor's opening bankroll across pair liabilities, so
-  // simultaneous losses cannot spend more than the funded seat owns.
-  for (const p of players) {
-    const debts = scoredPairs.filter((x) => x.debtor === p && x.amount > 0);
-    const total = debts.reduce((s, x) => s + x.amount, 0);
-    if (total <= p.openingPoint) continue;
-    let left = p.openingPoint;
-    debts.forEach((x, i) => {
-      x.amount =
-        i === debts.length - 1
-          ? left
-          : Number((BigInt(x.amount) * BigInt(p.openingPoint)) / BigInt(total));
-      left -= x.amount;
-    });
-  }
-  const scoopRelations: SssComparison["scoopRelations"] = [],
-    specialResults: SssComparison["specialResults"] = [];
-  for (const x of scoredPairs) {
-    const score = Math.sign(x.totalWater) * x.amount;
-    const make = (sign: number) => ({
-      player1Score: score * sign,
-      player2Score: -score * sign,
-      frontWin: x.water[0] * sign > 0,
-      middleWin: x.water[1] * sign > 0,
-      backWin: x.water[2] * sign > 0,
-      frontWater: x.water[0] * sign,
-      middleWater: x.water[1] * sign,
-      backWater: x.water[2] * sign,
-      specialWater: x.specialWater * sign,
-      totalWater: x.totalWater * sign,
-      hasHorseCard: x.horse,
-      player1Scoop: sign > 0 ? x.oneScoop : x.twoScoop,
-      player2Scoop: sign > 0 ? x.twoScoop : x.oneScoop,
-      isScoop: sign > 0 ? x.oneScoop : x.twoScoop,
-      isScooped: sign > 0 ? x.twoScoop : x.oneScoop,
-    });
-    compareResults[x.a.uid][x.b.uid] = make(1);
-    compareResults[x.b.uid][x.a.uid] = make(-1);
-    for (const [p, sign] of [
-      [x.a, 1],
-      [x.b, -1],
-    ] as const) {
-      const stats = playerStatsMap[p.uid];
-      (["frontTotalWater", "middleTotalWater", "backTotalWater"] as const).forEach(
-        (k, i) => (stats[k] += x.water[i] * sign),
-      );
-      stats.totalWater += x.totalWater * sign;
-      stats.score += score * sign;
-    }
-    if (x.oneScoop || x.twoScoop)
-      scoopRelations.push([x.oneScoop ? x.a.uid : x.b.uid, x.oneScoop ? x.b.uid : x.a.uid, 0, 0]);
-  }
-  for (const p of players) {
-    scoreMap[p.uid] = playerStatsMap[p.uid].score;
-    totalWaterMap[p.uid] = playerStatsMap[p.uid].totalWater;
-    playerResults[p.uid].totalWater = totalWaterMap[p.uid];
-    if (p.result.hasSpecialType)
-      specialResults.push({ playerId: p.uid, specialScore: { ...scoreMap } });
-  }
-  for (const row of specialResults) row.specialScore = { ...scoreMap };
-  for (const row of scoopRelations) {
-    row[2] = scoreMap[row[0]];
-    row[3] = scoreMap[row[1]];
-  }
-  return {
-    compareResults,
-    playerResults,
-    playerStatsMap,
-    totalWaterMap,
-    scoreMap,
-    scoopRelations,
-    homeRunPlayerIds,
-    specialResults,
-  };
-}
 function allArranged(players: SssPlayer[]): players is ArrangedSssPlayer[] {
   return players.every((player) => Boolean(player.result));
 }
+/** Sync live holes into deck, then commit fair proof once (final cards only). */
+function commitFinalFairHand(io: SssIO, table: SssTable): void {
+  const hand = table.hand;
+  if (!hand) return;
+  const holeCount = 13;
+  for (let i = 0; i < hand.players.length; i += 1) {
+    const hole = hand.players[i]!.hole;
+    for (let j = 0; j < hole.length; j += 1) hand.deck[i * holeCount + j] = hole[j]!;
+  }
+  fair.beginFairHand(io, table, hand.players, holeCount);
+}
+
 function finishSettle(io: SssIO, table: SssTable, now = Date.now()): boolean {
   const hand = table.hand;
   if (!hand || hand.settled || !allArranged(hand.players)) return false;
+  // Sequence: cards final → commit fair → settle/broadcast (PrePay already done).
+  commitFinalFairHand(io, table);
   const result = comparison({ ante: table.ante, hand: { players: hand.players } });
   const specialPlayers = hand.players.filter((p) => p.result.hasSpecialType).length;
   const animationTime =
@@ -432,12 +318,13 @@ export function settle(
 
   const wallet = walletOf(io);
   if (usesLottery(wallet, table as never) && hasLiveHuman(table)) {
+    // Product sequence: PrePay natural → on fail upgrade bot / clamp → commit fair → broadcast.
+    // Do not run pool-control card swaps before PrePay.
     const task = (async () => {
       try {
-        const decision = await selectSssControl(io, table);
-        if (decision) applySssDecision(table, decision);
+        await ensureSssReservedOrForceLose(io, table);
       } catch (error) {
-        io.log?.error?.("Sss pool control failed; using natural result", error);
+        io.log?.error?.("Sss seat PrePay path failed; continuing settle", error);
       } finally {
         if (table.hand) table.hand.controlTask = null;
       }
@@ -474,7 +361,10 @@ export function tick(io: SssIO, table: SssTable, now: number): void | Promise<vo
       );
       if (option) arrange(io, table, p.uid, option, true);
     }
-  if (now >= hand.earliest && hand.players.every((p) => p.result)) return settle(io, table, now);
+  if (now >= hand.earliest && hand.players.every((p) => p.result)) {
+    const settled = settle(io, table, now);
+    if (settled && typeof settled === "object") return settled;
+  }
 }
 export function historyPayload(
   table: SssTable,

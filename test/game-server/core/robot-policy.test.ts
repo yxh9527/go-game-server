@@ -16,13 +16,15 @@ import {
   setRobotPolicyProvider,
 } from "../../../game-server/src/core/robot/policy";
 
-test("defaultRobotPolicy is mode=off and parse falls back safely", () => {
+test("defaultRobotPolicy is mode=off in prod and mode=on in dev when Redis is empty", () => {
   const defaults = defaultRobotPolicy();
   assert.equal(defaults.mode, "off");
+  assert.equal(defaultRobotPolicy({ isDev: true }).mode, "on");
   assert.equal(defaults.nonHundred.maxHumansPerTable, 1);
   assert.equal(defaults.hundred.botsEnabled, true);
   assert.equal(defaults.exemptions.mtt, true);
   assert.equal(parseRobotPolicy(null).mode, "off");
+  assert.equal(parseRobotPolicy(null, { isDev: true }).mode, "on");
   assert.equal(parseRobotPolicy("not-json").mode, "off");
   assert.equal(parseRobotPolicy({ mode: "on" }).mode, "on");
   assert.equal(parseRobotPolicy({ mode: "on" }).nonHundred.maxHumansPerTable, 1);
@@ -95,6 +97,44 @@ test("createRobotPolicyStore loads redis, refreshes on notify, and exposes helpe
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(store.snapshot().mode, "off");
   assert.equal(store.snapshot().version, 4);
+  assert.equal(store.robotsEnabled(), false);
+
+});
+
+test("createRobotPolicyStore reconciles Redis version without notify", async (t) => {
+  let tick: (() => void) | null = null;
+  const handles: ReturnType<typeof setInterval>[] = [];
+  t.mock.method(
+    global,
+    "setInterval",
+    ((fn: () => void, ms?: number) => {
+      tick = fn;
+      const handle = setTimeout(() => {}, 1 << 30) as unknown as ReturnType<typeof setInterval>;
+      handles.push(handle);
+      assert.equal(ms, 30_000);
+      return handle;
+    }) as typeof setInterval,
+  );
+  t.after(() => {
+    for (const handle of handles) clearTimeout(handle as unknown as ReturnType<typeof setTimeout>);
+    t.mock.restoreAll();
+  });
+
+  let raw: string | null = JSON.stringify({ mode: "on", version: 1, updatedAt: 1 });
+  const store = createRobotPolicyStore({
+    async get() {
+      return raw;
+    },
+    subscribe() {},
+  });
+  await store.start();
+  assert.equal(store.snapshot().version, 1);
+  raw = JSON.stringify({ mode: "off", version: 2, updatedAt: 2 });
+  assert.ok(tick);
+  tick!();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(store.snapshot().mode, "off");
+  assert.equal(store.snapshot().version, 2);
   assert.equal(store.robotsEnabled(), false);
 });
 

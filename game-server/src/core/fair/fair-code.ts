@@ -56,8 +56,21 @@ export function beginFairHand(
   const deck = options.shoe?.cards ?? table.hand?.deck;
   if (!deck?.length) return;
   const currentInning = fairInning(table);
+  const persist = options.persist !== false;
   const existing = records(table).get(currentInning);
-  if (existing) return; // Never replace a commitment already published to players.
+  let carriedViewers: Set<number> | undefined;
+  if (existing) {
+    const pending = table.fairPersistence?.pending.has(currentInning);
+    // Local-only unfinished records may be replaced before persistence starts.
+    // Once pending/written (proofId) or finished, refuse same-inning recommit —
+    // especially same proofId commitment swaps that would hit data-center.
+    const sealed =
+      Boolean(existing.finishedAt) || Boolean(existing.proofId) || Boolean(pending);
+    if (!options.replace || sealed) return;
+    // Mid-hand watchers stay on the replaced commitment.
+    carriedViewers = existing.viewers;
+    records(table).delete(currentInning);
+  }
   const holeEnd = players.length * holeCount;
   const pokerList = deck.map((card, index) => {
     const owner = index < holeEnd ? players[Math.floor(index / holeCount)] : null;
@@ -92,7 +105,11 @@ export function beginFairHand(
     finishedAt: 0,
     holeCount,
     playerIds: players.map((member) => Number(member.uid)),
-    viewers: new Set(options.shoe?.viewers ?? [...(table.observers || []), ...players].map((member) => Number(member.uid))),
+    viewers: new Set([
+      ...(carriedViewers || []),
+      ...(options.shoe?.viewers ??
+        [...(table.observers || []), ...players].map((member) => Number(member.uid))),
+    ]),
     revealed: new Set(),
     boardCount: 0,
     pokerList,
@@ -100,14 +117,14 @@ export function beginFairHand(
     ...(options.cutPos !== undefined ? { cutPos: options.cutPos } : {}),
     ...(table.roomType === 31 ? { dealtCards: {} } : {}),
   };
-  if (io.env === "prod") {
+  if (persist && io.env === "prod") {
     const proof: FairPersistence = (table.fairPersistence ||= {
       pending: new Map(),
       messages: [],
       bytes: 0,
       task: null,
     });
-    record.proofId = createHash("sha256")
+    record.proofId ||= createHash("sha256")
       .update(
         [
           table.agentId,
@@ -120,12 +137,15 @@ export function beginFairHand(
       .digest("hex");
     record.agentId = Number(table.agentId);
     record.gameId = table.gameId;
-    record.version = 1;
+    record.version = record.version || 1;
     proof.write = io.writeFairProof;
     proof.pending.set(currentInning, record);
-    if (options.shoe) {
+    if (options.shoe && proof.openingInning !== currentInning) {
       proof.openingInning = currentInning;
-      proof.messages.push(() => io.broadcast(PUSH.DZPK_PUSH_BLOCKCHAIN_NOTIFY, notify(record)));
+      proof.messages.push(() => {
+        const current = records(table).get(currentInning);
+        if (current) io.broadcast(PUSH.DZPK_PUSH_BLOCKCHAIN_NOTIFY, notify(current));
+      });
     }
     const start = (): void => void flushFairProof(table);
     // The IO wallet is installed by the host; only its delivery hook is used here.
@@ -135,7 +155,8 @@ export function beginFairHand(
   }
   records(table).set(currentInning, record);
   records(table);
-  if (!options.shoe || io.env !== "prod")
+  // Local-only records stay queryable via fairCodeDetail but do not notify yet.
+  if (persist && (!options.shoe || io.env !== "prod"))
     io.broadcast(PUSH.DZPK_PUSH_BLOCKCHAIN_NOTIFY, notify(record));
 }
 

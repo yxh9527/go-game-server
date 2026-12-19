@@ -198,7 +198,16 @@ test("form merging preserves unchanged JSON, ignores disabled fields and clears 
 
 test("serialized field factory runs without module globals and keeps date, numeric and unknown metadata contracts", () => {
   const x = fixture(),
-    context = vm.createContext({ Date, Number, String, Boolean, Error }),
+    context = vm.createContext({
+      Date,
+      Number,
+      String,
+      Boolean,
+      Error,
+      __name(target: unknown) {
+        return target;
+      },
+    }),
     factory: typeof createAdminFields = vm.runInContext(
       "(" + createAdminFields.toString() + ")",
       context,

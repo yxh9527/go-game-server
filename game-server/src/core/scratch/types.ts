@@ -248,7 +248,7 @@ export interface ScratchRpcScope {
 export interface ScratchRpcCandidate {
   id: ScratchCandidateId;
   mode: ScratchCandidateMode;
-  tickets: {
+  tickets: readonly {
     roundId: string;
     serialFull: string;
     huMask: readonly number[];

@@ -14,6 +14,8 @@ import {
   selectBaccaratControl,
   type BaccaratControlPayload,
 } from "../../../game-server/src/core/control/hundred/index";
+import { commitShoeHand } from "../../../game-server/src/core/hundred/card-shoe/fair-proof";
+import { beginFairHand } from "../../../game-server/src/core/fair/fair-code";
 import type { ControlDecision } from "../../../game-server/src/core/control/types";
 import { PUSH } from "../../../game-server/src/messages";
 
@@ -145,16 +147,74 @@ test("mode3 sampling keeps the publicly exposed first cards fixed", () => {
   });
   assert.ok(calls > 0);
   assert.equal(candidates.map((c) => c.id).join(","), "natural,lose,win");
+  const remaining = table.deck.slice(natural.start);
+  const remainingKey = [...remaining].sort((a, b) => a - b);
   for (const candidate of candidates) {
     const payload = candidate.payload as BaccaratControlPayload;
     assert.equal(payload.player[0], 12);
     assert.equal(payload.banker[0], 25);
+    // Fixed cards must not duplicate physical shoe cards in the sample.
+    assert.deepEqual(
+      [...payload.workTail].sort((a, b) => a - b),
+      remainingKey,
+    );
   }
 });
 
-test("finance selecting lose applies lose payload to prepared hand", async () => {
+test("mode3 sampling never duplicates fixed visible cards in workTail", () => {
+  const table = baseTable({ playMode: 3 });
+  // Place the same ranks elsewhere so a naive overwrite would create duplicates.
+  const natural = preparedFrom(table, [12, 3], [25, 8]);
+  const start = natural.start;
+  table.deck[start + 4] = 12;
+  table.deck[start + 5] = 25;
+  table.preparedHand = natural;
+  table.playerSessions!.set(71, { userId: 71, bot: false, currency: "CNY" });
+  table.playerBets.set(71, [{ areaId: 1, total: 1000 }]);
+
+  const remaining = table.deck.slice(start);
+  const remainingKey = [...remaining].sort((a, b) => a - b);
+  const candidates = buildBaccaratCandidates(table, natural, undefined, {
+    sampleCount: 48,
+    rng: () => 0.17,
+  });
+  for (const candidate of candidates) {
+    const payload = candidate.payload as BaccaratControlPayload;
+    assert.equal(payload.workTail[0], 12);
+    assert.equal(payload.workTail[2], 25);
+    assert.deepEqual(
+      [...payload.workTail].sort((a, b) => a - b),
+      remainingKey,
+    );
+  }
+});
+
+test("finance selecting lose applies lose payload locally without committing fair proof", () => {
   const table = baseTable();
   const natural = preparedFrom(table, [0, 1], [2, 3]);
+  const bankers = [
+    {
+      entry: {
+        uid: 80,
+        name: "banker",
+        icon: "",
+        session: { userId: 80, bot: false, currency: "CNY" },
+        bankerType: 1 as const,
+        amount: 1_000_000,
+        maxWinLoseAmount: 1_000_000,
+        bankerCount: 10,
+        totalBankerCount: 0,
+        totalWinLoseAmount: 0,
+        onBanker: true,
+        order: 1,
+      },
+      cap: 1_000_000,
+      denominator: 1_000_000,
+      bankerType: 1,
+    },
+  ];
+  natural.bankers = bankers;
+  natural.bankerExposure = [500_000, 0];
   table.preparedHand = natural;
   table.playerSessions!.set(71, { userId: 71, bot: false, currency: "CNY", agentId: 7 });
   table.playerBets.set(71, [{ areaId: 1, total: 10000 }]);
@@ -188,11 +248,153 @@ test("finance selecting lose applies lose payload to prepared hand", async () =>
     forEachPlayer() {},
     writeFairProof() {},
   };
+
   const applied = applyBaccaratDecision(io as never, table, natural, decision);
   assert.deepEqual(applied.player, [4, 5]);
   assert.deepEqual(applied.banker, [6, 7]);
   assert.equal(table.preparedHand, applied);
   assert.deepEqual(table.deck.slice(natural.start, natural.start + 4), [4, 5, 6, 7]);
+  assert.equal(applied.bankers, bankers);
+  assert.deepEqual(applied.bankerExposure, [500_000, 0]);
+  assert.notEqual(applied.bankerExposure, natural.bankerExposure);
+  assert.equal(table.fairCodes?.get(table.inning), undefined);
+
+  commitShoeHand(io as never, table, table.deck, natural.start, [
+    "other_1",
+    "other_2",
+    "banker_1",
+    "banker_2",
+  ]);
+  const proof = table.fairCodes?.get(table.inning);
+  assert.ok(proof);
+  assert.equal(JSON.parse(proof!.pokerList[natural.start].pokerInfo).index, 4);
+  assert.equal(JSON.parse(proof!.pokerList[natural.start + 1].pokerInfo).index, 5);
+  assert.equal(JSON.parse(proof!.pokerList[natural.start + 2].pokerInfo).index, 6);
+  assert.equal(JSON.parse(proof!.pokerList[natural.start + 3].pokerInfo).index, 7);
+});
+
+test("natural revert restores preparedHand and shoe workTail", () => {
+  const table = baseTable();
+  const natural = preparedFrom(table, [0, 1], [2, 3]);
+  const naturalTail = table.deck.slice(natural.start);
+  table.preparedHand = natural;
+  const losePayload: BaccaratControlPayload = {
+    player: [4, 5],
+    banker: [6, 7],
+    start: natural.start,
+    consumed: 4,
+    workTail: [4, 5, 6, 7, ...table.deck.slice(natural.start + 4)],
+    areaOdds: natural.areaOdds,
+  };
+  const io = { broadcast() {}, sendUser() {}, send() {}, forEachPlayer() {}, writeFairProof() {} };
+  applyBaccaratDecision(io as never, table, natural, {
+    mode: "PLAYER_LOSE",
+    selectedCandidateId: "lose",
+    maxPayout: "0",
+    decisionId: "d-lose",
+    reason: "POOL_TIGHT_FALLBACK_LOSE",
+    candidate: {
+      id: "lose",
+      mode: "PLAYER_LOSE",
+      betAmount: "0",
+      payout: "0",
+      payload: losePayload,
+    },
+  });
+  assert.deepEqual(table.preparedHand!.player, [4, 5]);
+  const restored = applyBaccaratDecision(io as never, table, natural, {
+    selectedCandidateId: "natural",
+    mode: "NATURAL",
+    maxPayout: "0",
+    decisionId: "reset",
+    reason: "NATURAL",
+    candidate: { id: "natural", mode: "NATURAL", betAmount: "0", payout: "0" },
+  });
+  assert.deepEqual(restored.player, [0, 1]);
+  assert.deepEqual(restored.banker, [2, 3]);
+  assert.deepEqual(table.deck.slice(natural.start), naturalTail);
+  assert.equal(table.preparedHand, restored);
+});
+
+test("applyCycle commits fair proof once after PrePay (natural kept)", async () => {
+  const table = baseTable();
+  const natural = preparedFrom(table, [0, 1], [2, 3]);
+  table.preparedHand = natural;
+  table.playerSessions!.set(71, { userId: 71, bot: false, currency: "CNY", agentId: 7 });
+  table.playerBets.set(71, [{ areaId: 1, total: 10000 }]);
+
+  let writes = 0;
+  const io = {
+    env: "prod",
+    wallet: {
+      lotteryFor() {
+        return {
+          identity() {
+            return { roundId: "gg-round", gameId: 91001, agent: 7, level: 1, symbol: "x" };
+          },
+          async getPoolControlDecision() {
+            throw new Error("selectBaccaratControl must not run before PrePay");
+          },
+        };
+      },
+      async awaitReserveLottery() {},
+      reserveLottery() {},
+    },
+    broadcast() {},
+    sendUser() {},
+    send() {},
+    forEachPlayer(fn: (session: { userId: number; bot?: boolean }) => void) {
+      fn({ userId: 71, bot: false });
+    },
+    writeFairProof() {
+      writes += 1;
+    },
+  };
+
+  assert.equal(table.fairCodes?.get(table.inning), undefined);
+  await applyCycle(io as never, table, 4);
+  assert.equal(writes, 1);
+  assert.ok(table.lastResult);
+  const proof = table.fairCodes?.get(table.inning);
+  assert.ok(proof);
+  assert.equal(
+    JSON.parse(proof!.pokerList[table.lastResult!.player.length ? natural.start : 0].pokerInfo)
+      .index,
+    table.deck[natural.start],
+  );
+  assert.deepEqual(table.lastResult.player, natural.player);
+  assert.deepEqual(table.lastResult.banker, natural.banker);
+});
+
+test("same proofId replace path is refused after pending", () => {
+  const table = baseTable();
+  const io = {
+    env: "prod",
+    broadcast() {},
+    writeFairProof() {},
+  };
+  beginFairHand(io as never, table, [], 0, undefined, {
+    shoe: {
+      cards: table.deck,
+      viewers: [],
+      actions: { 0: "other_1" },
+    },
+  });
+  const first = table.fairCodes!.get(table.inning)!;
+  assert.ok(first.proofId);
+  const before = first.notarizationCode;
+  table.deck[0] = (table.deck[0] + 1) % 52;
+  beginFairHand(io as never, table, [], 0, undefined, {
+    replace: true,
+    shoe: {
+      cards: table.deck,
+      viewers: [],
+      actions: { 0: "other_1" },
+    },
+  });
+  const after = table.fairCodes!.get(table.inning)!;
+  assert.equal(after, first);
+  assert.equal(after.notarizationCode, before);
 });
 
 test("selectBaccaratControl asks finance and returns the selected lose candidate payload", async () => {
@@ -300,7 +502,7 @@ test("no human bets: applyCycle stays sync, skips control, keeps natural result"
   assert.equal(financeCalls, 0);
 });
 
-test("applyCycle with human bets awaits finance before SHOWDOWN_POKERS", async () => {
+test("applyCycle with human bets awaits prepay before SHOWDOWN_POKERS", async () => {
   const table = baseTable();
   const natural = preparedFrom(table, [0, 1], [2, 3]);
   table.preparedHand = natural;
@@ -315,21 +517,14 @@ test("applyCycle with human bets awaits finance before SHOWDOWN_POKERS", async (
           identity() {
             return { roundId: "gg-round", gameId: 91001, agent: 7, level: 1, symbol: "x" };
           },
-          async getPoolControlDecision(request: {
-            candidates: { id: string; mode: string; payout: string }[];
-          }) {
+          async getPoolControlDecision() {
             order.push("finance");
-            const lose = request.candidates.find((c) => c.id === "lose")!;
-            return {
-              code: 0,
-              mode: lose.mode,
-              selectedCandidateId: lose.id,
-              maxPayout: lose.payout,
-              decisionId: "decision-lose",
-              reason: "POOL_TIGHT_FALLBACK_LOSE",
-            };
+            throw new Error("selectBaccaratControl must not run before PrePay");
           },
         };
+      },
+      async awaitReserveLottery() {
+        order.push("prepay");
       },
       reserveLottery() {
         order.push("reserve");
@@ -349,8 +544,8 @@ test("applyCycle with human bets awaits finance before SHOWDOWN_POKERS", async (
   const task = applyCycle(io as never, table, 4);
   assert.equal(typeof (task as Promise<unknown>)?.then, "function");
   await task;
-  assert.deepEqual(order, ["finance", "reserve", "broadcast"]);
+  assert.deepEqual(order, ["prepay", "broadcast"]);
   assert.ok(table.lastResult);
-  assert.ok(table.lastResult.player.length >= 2);
-  assert.ok(table.lastResult.banker.length >= 2);
+  assert.deepEqual(table.lastResult.player, natural.player);
+  assert.deepEqual(table.lastResult.banker, natural.banker);
 });

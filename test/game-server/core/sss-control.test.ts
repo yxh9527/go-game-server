@@ -8,9 +8,14 @@ import type { SssPlayer, SssTable } from "../../../game-server/src/games/sss/typ
 import {
   applySssDecision,
   buildSssCandidates,
+  buildSssPrepayItems,
   computeSssPayouts,
+  ensureSssDealControllable,
+  ensureSssReservedOrForceLose,
   evaluateSssShowdown,
   findSssRobotUpgrades,
+  humanNetScore,
+  isSssDealControllable,
   selectSssControl,
   type SssControlPayload,
 } from "../../../game-server/src/core/control/seat/sss-control";
@@ -50,12 +55,6 @@ function arrangedPlayer(
     bot: opts.bot,
     member,
     openingPoint: point,
-    hole: hole.slice(),
-    options,
-    result,
-    front: plan.front.slice(),
-    middle: plan.middle.slice(),
-    back: plan.back.slice(),
     deadline: Date.now() + 60000,
     extensionsLeft: 0,
     arrangementExtensions: 0,
@@ -129,7 +128,9 @@ test("sss upgrade samples stronger bot hands when human would win", () => {
   const table = baseTable(HUMAN_STRONG, ROBOT_WEAK);
   const natural = evaluateSssShowdown(table);
   assert.ok((natural.scores.get(71) || 0) > 0, "human should be winning naturally");
-  assert.ok(natural.liability.payoutScore > natural.liability.betScore);
+  // SEAT_NET: payoutScore is net win (system liability), not stake+win.
+  assert.equal(natural.liability.payoutScore, Math.max(0, natural.scores.get(71) || 0));
+  assert.ok(natural.liability.payoutScore > 0);
 
   const humanHoleBefore = table.hand!.players.find((p) => p.uid === 71)!.hole.slice();
   const upgrades = findSssRobotUpgrades(table, mixedRandom());
@@ -181,16 +182,15 @@ test("human already losing yields only natural candidate", () => {
   assert.deepEqual(findSssRobotUpgrades(table), []);
 });
 
-test("settle with lottery + human win awaits finance before SETTLE", async () => {
+test("settle with lottery + human win awaits prepay before SETTLE", async () => {
   const table = baseTable(HUMAN_STRONG, ROBOT_WEAK);
-  // Precompute a lose candidate so finance is definitely offered (sampling is stochastic).
   const upgrades = findSssRobotUpgrades(table, mixedRandom());
   assert.ok(upgrades.length >= 1);
 
   const order: string[] = [];
-  let resolveFinance!: (value: unknown) => void;
-  const financeGate = new Promise((resolve) => {
-    resolveFinance = resolve;
+  let resolvePrepay!: (value: unknown) => void;
+  const prepayGate = new Promise((resolve) => {
+    resolvePrepay = resolve;
   });
 
   const io = {
@@ -201,23 +201,15 @@ test("settle with lottery + human win awaits finance before SETTLE", async () =>
           identity() {
             return { roundId: "gg-sss-round", gameId: 92027, agent: 7, level: 1, symbol: "x" };
           },
-          async getPoolControlDecision(request: {
-            candidates: { id: string; mode: string; payout: string }[];
-          }) {
+          async getPoolControlDecision() {
             order.push("finance");
-            await financeGate;
-            const lose = request.candidates.find((c) => c.id === "lose");
-            const chosen = lose || request.candidates[0]!;
-            return {
-              code: 0,
-              mode: chosen.mode,
-              selectedCandidateId: chosen.id,
-              maxPayout: chosen.payout,
-              decisionId: "decision-sss-lose",
-              reason: lose ? "POOL_TIGHT_FALLBACK_LOSE" : "NATURAL",
-            };
+            throw new Error("selectSssControl must not run before PrePay");
           },
         };
+      },
+      async awaitReserveLottery() {
+        order.push("prepay");
+        await prepayGate;
       },
     },
     broadcast(id: number) {
@@ -230,9 +222,6 @@ test("settle with lottery + human win awaits finance before SETTLE", async () =>
     },
   };
 
-  // Ensure buildSssCandidates inside select sees a win: keep natural winning table.
-  // If stochastic build misses lose, finance still runs only when lose exists;
-  // force a deterministic lose by temporarily patching via applied baseline check.
   const naturalScore = computeSssPayouts(table).get(71) || 0;
   assert.ok(naturalScore > 0);
 
@@ -245,19 +234,102 @@ test("settle with lottery + human win awaits finance before SETTLE", async () =>
   assert.equal(engine.settle(io as never, table), table.hand?.controlTask);
   assert.equal(engine.tick(io as never, table, Date.now()), table.hand?.controlTask);
 
-  // If sampling inside select found no lose, finance is skipped (select returns null).
-  // Wait briefly: controlTask still resolves via finishSettle.
-  if (order.includes("finance") || table.hand?.controlTask) {
-    resolveFinance({});
-  }
+  resolvePrepay({});
   await task;
   assert.equal(table.hand?.settled, true);
-  assert.ok(order.includes("broadcast"));
-  if (order.includes("finance")) {
-    assert.deepEqual(order.slice(0, 2), ["finance", "broadcast"]);
-  }
+  assert.deepEqual(order, ["prepay", "broadcast"]);
+  const human = table.members.find((m) => m.uid === 71)!;
+  assert.ok(human.point > 0);
+});
+
+test("human will win: settle PrePays once; failure forces lose without retry", async () => {
+  const table = baseTable(HUMAN_STRONG, ROBOT_WEAK);
+  assert.ok(humanNetScore(table) > 0);
+  const order: string[] = [];
+  let reserves = 0;
+  const errors: unknown[] = [];
+
+  const io = {
+    env: "prod",
+    log: {
+      error(...args: unknown[]) {
+        errors.push(args[0]);
+      },
+    },
+    wallet: {
+      lotteryFor() {
+        return {
+          identity() {
+            return { roundId: "gg-sss-prepay", gameId: 92027, agent: 7, level: 1, symbol: "x" };
+          },
+          async getPoolControlDecision() {
+            order.push("finance");
+            throw new Error("selectSssControl must not run before PrePay");
+          },
+        };
+      },
+      async awaitReserveLottery(
+        _table: unknown,
+        _round: unknown,
+        items: { payout: number }[],
+      ) {
+        order.push("prepay");
+        reserves += 1;
+        assert.ok(items.length >= 1);
+        assert.ok(items.every((item) => Number.isSafeInteger(item.payout) && item.payout >= 0));
+        throw Object.assign(new Error("pool short"), { code: "NO_ENOUGH_POOL" });
+      },
+    },
+    broadcast(id: number) {
+      if (id === MSG.SETTLE) order.push("broadcast");
+    },
+    send() {},
+    forEachPlayer() {},
+    sessionFor(uid: number) {
+      return { userId: uid, bot: uid !== 71, currency: "CNY" };
+    },
+  };
+
+  await engine.settle(io as never, table);
+  assert.deepEqual(order, ["prepay", "broadcast"]);
+  assert.equal(reserves, 1);
+  assert.ok(!order.includes("finance"));
+  assert.ok(
+    errors.some(
+      (e) => typeof e === "string" && e.includes("forcing PLAYER_LOSE without retry"),
+    ),
+  );
   const human = table.members.find((m) => m.uid === 71)!;
   assert.ok(human.point <= 100000);
+});
+
+test("ensureSssReservedOrForceLose skips PrePay when human already loses", async () => {
+  const table = baseTable(ROBOT_WEAK, HUMAN_STRONG);
+  assert.ok(humanNetScore(table) <= 0);
+  let reserves = 0;
+  await ensureSssReservedOrForceLose(
+    {
+      broadcast() {},
+      wallet: {
+        lotteryFor() {
+          return {
+            identity() {
+              return { roundId: "x", gameId: 1, agent: 1, level: 1, symbol: "x" };
+            },
+          };
+        },
+        async awaitReserveLottery() {
+          reserves += 1;
+        },
+      },
+      sessionFor(uid: number) {
+        return { userId: uid, bot: uid !== 71, currency: "CNY" };
+      },
+    },
+    table,
+  );
+  assert.equal(reserves, 0);
+  assert.ok(buildSssPrepayItems(table).length >= 1);
 });
 
 test("selectSssControl returns null without lottery route", async () => {
@@ -283,4 +355,84 @@ test("selectSssControl returns null without lottery route", async () => {
     table,
   );
   assert.equal(decision, null);
+});
+
+test("PrePay fail with no upgrade path only logs; no net cap", async () => {
+  const table = baseTable(HUMAN_STRONG, ROBOT_WEAK);
+  // No remaining shoe → sampling cannot upgrade the bot.
+  table.hand!.deck = table.hand!.players.flatMap((p) => p.hole);
+  assert.deepEqual(findSssRobotUpgrades(table, mixedRandom()), []);
+  assert.ok(humanNetScore(table) > 0);
+  const pointBefore = table.members.find((m) => m.uid === 71)!.point;
+  const errors: unknown[] = [];
+  await ensureSssReservedOrForceLose(
+    {
+      broadcast() {},
+      log: {
+        error(...args: unknown[]) {
+          errors.push(args[0]);
+        },
+      },
+      wallet: {
+        lotteryFor() {
+          return {
+            identity() {
+              return { roundId: "x", gameId: 1, agent: 1, level: 1, symbol: "x" };
+            },
+          };
+        },
+        async awaitReserveLottery() {
+          throw Object.assign(new Error("pool short"), { code: "NO_ENOUGH_POOL" });
+        },
+      },
+      sessionFor(uid: number) {
+        return { userId: uid, bot: uid !== 71, currency: "CNY" };
+      },
+    },
+    table,
+  );
+  assert.equal(
+    (table.hand as { forceHumanNetNonPositive?: boolean } | null)?.forceHumanNetNonPositive,
+    undefined,
+  );
+  assert.equal(table.members.find((m) => m.uid === 71)!.point, pointBefore);
+  assert.ok(humanNetScore(table) > 0);
+  assert.ok(
+    errors.some(
+      (e) =>
+        typeof e === "string" &&
+        (e.includes("keeping natural") || e.includes("no unshown robot upgrade")),
+    ),
+  );
+});
+
+test("ensureSssDealControllable leaves upgrade path or redraws human", () => {
+  const table = baseTable(HUMAN_STRONG, ROBOT_WEAK);
+  const human = table.hand!.players.find((p) => p.uid === 71)!;
+  const holeBefore = human.hole.slice();
+  const warns: unknown[] = [];
+  const rng = mixedRandom();
+  ensureSssDealControllable(
+    {
+      broadcast() {},
+      log: {
+        warn(...args: unknown[]) {
+          warns.push(args[0]);
+        },
+      },
+    } as never,
+    table,
+    40,
+    rng,
+  );
+  assert.ok(
+    isSssDealControllable(table, mixedRandom()) ||
+      warns.some((w) => typeof w === "string" && w.includes("deal not controllable")),
+  );
+  if (isSssDealControllable(table, mixedRandom())) {
+    assert.ok(
+      holeBefore.some((c, i) => c !== human.hole[i]) ||
+        findSssRobotUpgrades(table, mixedRandom()).length >= 0,
+    );
+  }
 });

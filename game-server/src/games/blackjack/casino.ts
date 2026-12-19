@@ -1,6 +1,7 @@
 import type {
   BlackjackTable,
   BlackjackMember,
+  BlackjackPlayer,
   BlackjackSession,
   BlackjackIO,
   BlackjackSettlement,
@@ -116,21 +117,42 @@ export function pairOdds([first, second]: readonly number[]): number {
   if (first === second) return 25;
   return Math.floor(first / 13) % 2 === Math.floor(second / 13) % 2 ? 12 : 6;
 }
+/** Pure side-stake net for a known main-hand gameScore (no insurance). */
+export function sideStakeProfit(
+  stake: CasinoSideStake,
+  target: Pick<BlackjackPlayer, "hole" | "hands">,
+  mainGameScore: number,
+): { anteProfit: number; pairProfit: number; notPairProfit: number; total: number } {
+  const odds = pairOdds(target.hole);
+  const risk = target.hands.reduce((sum, h) => sum + h.betAmount, 0);
+  // Scale the side stake by the net result per point actually played.
+  // The follower's stake stays fixed when the seat splits or doubles.
+  const anteProfit =
+    stake.ante && risk
+      ? Number((BigInt(stake.ante) * BigInt(mainGameScore)) / BigInt(risk))
+      : 0;
+  const pairProfit = stake.pair ? stake.pair * (odds || -1) : 0;
+  const notPairProfit = stake.notPair
+    ? odds
+      ? -stake.notPair
+      : Math.floor((stake.notPair * 7) / 100)
+    : 0;
+  return {
+    anteProfit,
+    pairProfit,
+    notPairProfit,
+    total: anteProfit + pairProfit + notPairProfit,
+  };
+}
+
 export function settleSideWagers(hand: BlackjackRound, results: readonly BlackjackSettlement[]) {
   const main = new Map(results.map((result) => [result.uid, result.gameScore]));
   for (const { seats } of hand.sideWagers?.values() || []) {
     for (const [target, stake] of seats) {
-      const odds = pairOdds(target.hole);
-      const risk = target.hands.reduce((sum, h) => sum + h.betAmount, 0);
-      // Scale the side stake by the net result per point actually played.
-      // The follower's stake stays fixed when the seat splits or doubles.
-      if (stake.ante)
-        stake.anteProfit = Number(
-          (BigInt(stake.ante) * BigInt(main.get(target.uid)!)) / BigInt(risk),
-        );
-      if (stake.pair) stake.pairProfit = stake.pair * (odds || -1);
-      if (stake.notPair)
-        stake.notPairProfit = odds ? -stake.notPair : Math.floor((stake.notPair * 7) / 100);
+      const profit = sideStakeProfit(stake, target, main.get(target.uid)!);
+      if (stake.ante) stake.anteProfit = profit.anteProfit;
+      if (stake.pair) stake.pairProfit = profit.pairProfit;
+      if (stake.notPair) stake.notPairProfit = profit.notPairProfit;
     }
   }
 }
@@ -264,13 +286,21 @@ export function settleFinance(
   }
   // The Lottery branch uses the configured authoritative provider's methods.
   for (const value of byUid.values()) financial.push(wallet.bankerResult!(table, value, true));
-  wallet.settleLottery!(table, table.hand!, financial, {
-    roomId: table.roomId,
-    inning: table.currentInning,
-    playMode: 1,
-    results: JSON.parse(JSON.stringify([...combined.values()])),
-    bankers: JSON.parse(JSON.stringify(bankerResults)),
-  });
+  // Wallet-mode casino settles here (finishSeatFinance no-ops). Reuse the
+  // PrePay outcome so settleLottery outcomeHash matches the reservation.
+  const reserved = (hand as { seatReserveOutcome?: unknown }).seatReserveOutcome;
+  wallet.settleLottery!(
+    table,
+    hand,
+    financial,
+    reserved ?? {
+      roomId: table.roomId,
+      inning: table.currentInning,
+      playMode: 1,
+      results: JSON.parse(JSON.stringify([...combined.values()])),
+      bankers: JSON.parse(JSON.stringify(bankerResults)),
+    },
+  );
   return [...combined.values()];
 }
 export function flushWalletFunding(ctx: CasinoContext): Promise<void> | void {

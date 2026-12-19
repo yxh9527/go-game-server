@@ -7,6 +7,10 @@ import test from "node:test";
 import { HoldemGame } from "../../../game-server/src/games/holdem/HoldemGame";
 import { ZjhGame } from "../../../game-server/src/games/zjh/ZjhGame";
 import * as robot from "../../../game-server/src/core/robot/robot";
+import {
+  parseRobotPolicy,
+  setRobotPolicyProvider,
+} from "../../../game-server/src/core/robot/policy";
 import { SeatGame } from "../../../game-server/src/core/seat/SeatGame";
 import { PUSH } from "../../../game-server/src/messages";
 import { OP } from "../../../game-server/src/games/holdem/op";
@@ -560,6 +564,24 @@ test("robot traffic honors arrival timers, bankroll, minimum stay and cooldown",
   next.tick(ctx);
   assert.equal(profile.canSitAt, until);
   assert.equal(f.table.createdAt, 1_800_000_000_000);
+});
+
+test("mode=off stands seat bots after the current hand without waiting minStay", async (t) => {
+  t.after(() => setRobotPolicyProvider(null));
+  setRobotPolicyProvider(() => parseRobotPolicy({ mode: "on" }));
+  const f = fixture(t, 19, { minStayMs: 60_000, leaveProbability: 0, joinProbability: 1 });
+  f.table.botTarget = 1;
+  f.traffic();
+  f.traffic(1000);
+  f.traffic(1000);
+  assert.equal(f.table.members.filter((m) => m.bot).length, 1);
+  f.table.hand = null;
+  f.table.phase = "idle";
+  f.table.currentInning = 1;
+  setRobotPolicyProvider(() => parseRobotPolicy({ mode: "off" }));
+  (f.table.cfg.robot_behavior as Record<string, unknown>).joinProbability = 1;
+  f.traffic(1000);
+  assert.equal(f.table.members.filter((m) => m.bot).length, 0);
 });
 
 test("observer retirement releases profiles without reusing ranking identities", (t) => {

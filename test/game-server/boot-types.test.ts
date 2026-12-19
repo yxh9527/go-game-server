@@ -147,6 +147,8 @@ async function boot(
     createRobotPolicyStore: () => robotPolicy,
     robotPolicyBusDeps: () => ({}),
     setRobotPolicyProvider() {},
+    createTurntableFanBoDanAdapter: () => ({ id: "test-fan-bo-dan" }),
+    setFanBoDanAdapter() {},
     validateProductionFinance,
     gameServerSlot: () => ({ id: "test-node" }),
     acquireGameServerLease: async () => lease,

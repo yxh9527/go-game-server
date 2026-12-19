@@ -17,6 +17,7 @@ import {
   type HoldemLateWinPayload,
 } from "../../../game-server/src/core/control/seat-late-win";
 import type { ControlDecision } from "../../../game-server/src/core/control/types";
+import { beginFairHand } from "../../../game-server/src/core/fair/fair-code";
 
 function player(
   uid: number,
@@ -31,15 +32,13 @@ function player(
     point: 900,
     bot: opts.bot,
     streetBet: totalBet,
-    totalBet,
-    hole: hole.slice(),
     openingPoint: 1000,
     lastOperation: 1,
     folded: false,
     allIn: true,
     ...opts,
     hole: hole.slice(),
-    totalBet,
+    totalBet: opts.totalBet ?? totalBet,
   };
 }
 
@@ -268,6 +267,11 @@ test("settle awaits finance before SETTLE / INNING_RESULT when human would win",
     },
   };
 
+  beginFairHand(io as never, table, table.hand!.participants!, 2, undefined, {
+    persist: false,
+  });
+  const naturalRobotHole = table.hand!.participants!.find((p) => p.uid === 72)!.hole.slice();
+
   const task = engine.settle(io as never, table, table.hand!.participants!);
   assert.ok(task && typeof (task as Promise<void>).then === "function");
   assert.ok(table.hand?.controlTask);
@@ -286,6 +290,22 @@ test("settle awaits finance before SETTLE / INNING_RESULT when human would win",
   const robot = table.members.find((m) => m.uid === 72)!;
   assert.ok(human.point <= human.openingPoint!);
   assert.ok(robot.point >= robot.openingPoint!);
+  assert.notDeepEqual(robot.hole, naturalRobotHole, "late-win must rewrite robot hole");
+  const fair = table.fairCodes?.get(table.currentInning);
+  assert.ok(fair, "final fair record must exist after settle");
+  const playerIds = fair.playerIds;
+  for (let i = 0; i < playerIds.length; i += 1) {
+    const member = table.members.find((m) => m.uid === playerIds[i])!;
+    const committed = [
+      JSON.parse(fair.pokerList[i * 2]!.pokerInfo).index,
+      JSON.parse(fair.pokerList[i * 2 + 1]!.pokerInfo).index,
+    ];
+    assert.deepEqual(
+      committed,
+      member.hole,
+      `fairCodeDetail holes for uid ${member.uid} must equal final hole`,
+    );
+  }
 });
 
 test("selectHoldemLateWin returns null without lottery route", async () => {

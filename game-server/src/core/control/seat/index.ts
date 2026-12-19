@@ -6,6 +6,11 @@ export {
   buildZjhCandidates,
   applyZjhDecision,
   selectZjhControl,
+  humanNetWin as zjhHumanNetWin,
+  buildZjhPrepayItems,
+  isZjhDealControllable,
+  ensureZjhDealControllable,
+  ensureZjhReservedOrForceLose,
 } from "./zjh-control";
 export type {
   HumanLiability,
@@ -27,12 +32,23 @@ export {
   buildNiuniuCandidates,
   applyNiuniuDecision,
   selectNiuniuControl,
+  humanNetScore,
+  buildNiuniuPrepayItems,
+  humanVisibleCardCount,
+  isNiuniuHumanDealControllable,
+  ensureNiuniuDealControllable,
+  ensureNiuniuReservedOrForceLose,
+  weakenHumanUnseenHole,
+  forceNiuniuHumanLose,
 } from "./niuniu-control";
 export type {
   NiuniuRobotUpgrade,
   NiuniuControlPayload,
   NiuniuShowdownEval,
 } from "./niuniu-control";
+
+export { buildSeatPrepayOutcome } from "./prepay-outcome";
+export type { SeatPrepayOutcome } from "./prepay-outcome";
 
 export {
   hasLiveHuman as hasSgayLiveHuman,
@@ -45,6 +61,11 @@ export {
   buildSgayCandidates,
   applySgayDecision,
   selectSgayControl,
+  humanNetScore as sgayHumanNetScore,
+  buildSgayPrepayItems,
+  isSgayDealControllable,
+  ensureSgayDealControllable,
+  ensureSgayReservedOrForceLose,
 } from "./sgay-control";
 export type {
   SgayRobotUpgrade,
@@ -64,6 +85,11 @@ export {
   buildSssCandidates,
   applySssDecision,
   selectSssControl,
+  humanNetScore as sssHumanNetScore,
+  buildSssPrepayItems,
+  isSssDealControllable,
+  ensureSssDealControllable,
+  ensureSssReservedOrForceLose,
 } from "./sss-control";
 export type {
   SssRobotUpgrade,
@@ -83,6 +109,11 @@ export {
   buildBlackjackCandidates,
   applyBlackjackDecision,
   selectBlackjackControl,
+  buildBlackjackPrepayItems,
+  blackjackItemsNeedPrepay,
+  isPrepayBusinessValidationReject,
+  isBlackjackPrepayValidationError,
+  ensureBlackjackReservedOrForceLose,
 } from "./blackjack-control";
 export type {
   BlackjackDealerPlan,

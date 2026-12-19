@@ -22,9 +22,9 @@ import { userInfoOf, publicSeat } from "../../core/room/member";
 import { walletOf } from "../../wallet/index";
 import { usesLottery } from "../../core/hundred/finance";
 import {
-  applyNiuniuDecision,
+  ensureNiuniuDealControllable,
+  ensureNiuniuReservedOrForceLose,
   hasLiveHuman,
-  selectNiuniuControl,
 } from "../../core/control/seat/niuniu-control";
 
 const rules = (table: NiuniuTable) => table.hand?.rules || table.roomRules;
@@ -210,8 +210,10 @@ export function begin(
       result: evaluate(hole, rules(table), laiZi),
     };
   });
+  ensureNiuniuDealControllable(io, table);
   features.beginHandStats(table, table.hand.players);
-  fair.beginFairHand(io, table, table.hand.players, 5);
+  // Fair commit is deferred until settle: PrePay may force-lose and rewrite
+  // unshown cards; commit once with final cards (same as hundred games).
   io.forEachPlayer?.((session: NiuniuSession) => {
     if ((session.niuniuHydrateUntil ?? 0) > now) {
       io.send!(session.ws, PUSH.NIUNIU_INNING_BEGIN_INFO, snapshot(table, session));
@@ -431,9 +433,23 @@ export function payouts(table: NiuniuTable): Map<number, number> {
   }
   return scores;
 }
+/** Sync live holes into deck, then commit fair proof once (final cards only). */
+function commitFinalFairHand(io: NiuniuIO, table: NiuniuTable): void {
+  const hand = table.hand;
+  if (!hand) return;
+  const holeCount = 5;
+  for (let i = 0; i < hand.players.length; i += 1) {
+    const hole = hand.players[i]!.hole;
+    for (let j = 0; j < hole.length; j += 1) hand.deck[i * holeCount + j] = hole[j]!;
+  }
+  fair.beginFairHand(io, table, hand.players, holeCount);
+}
+
 function finishSettle(io: NiuniuIO, table: NiuniuTable, now = Date.now()): void {
   const hand = table.hand;
   if (!hand || hand.settled) return;
+  // Sequence: cards final → commit fair → settle/broadcast (PrePay already done).
+  commitFinalFairHand(io, table);
   hand.settled = true;
   const scores = payouts(table);
   const results = hand.players.map((p): NiuniuSettlement => {
@@ -486,12 +502,13 @@ export function settle(io: NiuniuIO, table: NiuniuTable, now = Date.now()): void
 
   const wallet = walletOf(io);
   if (usesLottery(wallet, table as never) && hasLiveHuman(table)) {
+    // Product sequence: PrePay natural → on fail break unseen cards → commit fair → broadcast.
+    // Do not run pool-control card swaps before PrePay.
     const task = (async () => {
       try {
-        const decision = await selectNiuniuControl(io, table);
-        if (decision) applyNiuniuDecision(table, decision);
+        await ensureNiuniuReservedOrForceLose(io, table);
       } catch (error) {
-        io.log?.error?.("Niuniu pool control failed; using natural result", error);
+        io.log?.error?.("Niuniu seat PrePay path failed; continuing settle", error);
       } finally {
         if (table.hand) table.hand.controlTask = null;
       }
