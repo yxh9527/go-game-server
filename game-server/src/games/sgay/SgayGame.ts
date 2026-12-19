@@ -98,7 +98,8 @@ export class SgayGame extends SeatGame<SgayTable> {
     id: number,
     body: Record<string, unknown> = {},
   ): boolean | Promise<boolean> {
-    if (super.onMessage(ctx, id, body)) return true;
+    const common = super.onMessage(ctx, id, body);
+    if (common) return common;
     if (id === SEND.ACTION) {
       if ((body.uid != null && Number(body.uid) !== ctx.session.userId) || body.operation !== 1)
         return false;

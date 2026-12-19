@@ -234,6 +234,12 @@ export function beginHand(io: ZjhIO, table: ZjhTable): void {
     );
   io.broadcast(MSG.ROUND_INFO, 1);
   io.broadcast(PUSH.BRNN_GAME_STATE_PUSH, "BET_PERFLOP");
+  if (players.every((p) => p.point <= 0)) {
+    // The opening wallet transaction still has to commit the antes. The next
+    // managed tick sees no actor and owns the entire showdown.
+    table.hand.actorUid = 0;
+    return;
+  }
   prompt(io, table);
 }
 
@@ -386,6 +392,7 @@ export function onZjhAction(
     table.closing ||
     table.hand?.settled ||
     table.hand?.controlTask ||
+    table.hand?.advanceAfterDeparture !== undefined ||
     !beforeWagerDeadline(table.hand?.deadline)
   )
     return false;
@@ -509,6 +516,12 @@ function nextActor(io: ZjhIO, table: ZjhTable, from: ZjhPlayer): void | Promise<
 export function tickPlaying(io: ZjhIO, table: ZjhTable, now = Date.now()): void | Promise<void> {
   if (table.phase !== "playing" || !table.hand) return;
   if (table.hand.controlTask) return table.hand.controlTask;
+  const departure = table.hand.advanceAfterDeparture;
+  if (departure !== undefined) {
+    delete table.hand.advanceAfterDeparture;
+    const from = participants(table).find((p) => p.uid === departure);
+    return from ? nextActor(io, table, from) : settle(io, table);
+  }
   const pause = table.hand.comparisonPause;
   if (pause) {
     if (now < pause.until) return;
@@ -532,12 +545,13 @@ export function tickPlaying(io: ZjhIO, table: ZjhTable, now = Date.now()): void 
     const op = p.point >= callAmount(table, p) ? OP.CALL : OP.ALL_IN;
     return asTick(applyAction(io, table, p.uid, op));
   }
+  let botAction: boolean | void | Promise<void> = undefined;
   if (
-    robot.tickBot(table, p, now, (uid, op, data, target) =>
-      applyAction(io, table, uid, op, data, target),
-    )
+    robot.tickBot(table, p, now, (uid, op, data, target) => {
+      botAction = applyAction(io, table, uid, op, data, target);
+    })
   )
-    return;
+    return asTick(botAction);
   if (table.hand.deadline !== undefined && now >= table.hand.deadline)
     return asTick(applyAction(io, table, p.uid, OP.FOLD));
 }
@@ -654,13 +668,25 @@ export function settle(io: ZjhIO, table: ZjhTable): void | Promise<void> {
   finishSettle(io, table);
 }
 
-export function foldIfPlaying(io: ZjhIO, table: ZjhTable, uid: number): void | Promise<void> {
+export function foldIfPlaying(io: ZjhIO, table: ZjhTable, uid: number, deferAdvance = false): void | Promise<void> {
   const p = live(table).find((m) => m.uid === uid);
   if (!p || !table.hand || table.hand.controlTask) return;
   // Leaving cannot undo the winner of a completed comparison and erase its pot.
   if (table.hand.comparisonPause && live(table).length === 1) return;
   discard(io, table, p, OP.FOLD);
   if (table.hand.comparisonPause) return;
+  if (
+    deferAdvance &&
+    (live(table).length < 2 || table.hand.actorUid === uid) &&
+    usesLottery(walletOf(io), table as never) &&
+    hasLiveHuman(table)
+  ) {
+    // Shared seat departure is synchronous. The carry remains bound to this
+    // hand; only the next managed tick may start its asynchronous settlement.
+    table.hand.advanceAfterDeparture ??= uid;
+    table.hand.actorUid = 0;
+    return;
+  }
   if (live(table).length < 2) return settle(io, table);
   if (table.hand.actorUid === uid) return nextActor(io, table, p);
 }
@@ -747,7 +773,7 @@ export function pushPlayingSnapshot(send: GameSend, table: ZjhTable, session: Zj
     send(PUSH.DZPK_HAND_CARD_RES, { handCard: ownerCards(table, self), commonCard: [] });
   }
   send(MSG.ROUND_INFO, hand.round);
-  if (hand.comparisonPause) return;
+  if (hand.comparisonPause || hand.advanceAfterDeparture !== undefined) return;
   send(MSG.OPERATION_PLAYER, turnPayload(table));
   if (Number(session.userId) === hand.actorUid)
     send(MSG.OPERATION, actionOptions(table, actorOf(table)!));

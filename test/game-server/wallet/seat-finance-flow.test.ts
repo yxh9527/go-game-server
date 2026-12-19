@@ -21,7 +21,7 @@ import { OP } from "../../../game-server/src/games/holdem/op";
 import { SEND as HOLDEM_SEND } from "../../../game-server/src/messages";
 import { fixtureGameContext } from "../../fixtures/game-context";
 import { ZJH_OP } from "../../../game-server/src/games/zjh/messages";
-import { SEND as BJ_SEND } from "../../../game-server/src/games/blackjack/messages";
+import { SEND as BJ_SEND, STATE as BJ_STATE } from "../../../game-server/src/games/blackjack/messages";
 import { evaluate as evaluateSgay } from "../../../game-server/src/games/sgay/hand";
 import { installUserCenter } from "../../../game-server/src/core/history/user-center";
 import type { HoldemTable } from "../../../game-server/src/games/holdem/types";
@@ -358,6 +358,71 @@ test("actual blackjack raw-score wager settles insurance/hands into the same sea
   assert.equal(f.table.members[0].point, f.authority.account(42).carry.amount);
 });
 
+test("blackjack player message awaits dealer PrePay inside the original wallet transaction", async () => {
+  const f = await fixture(31, 1);
+  const table = f.engineTable;
+  const now = Date.now();
+  await f.run(() => blackjack.begin(f.io, table, now));
+  await f.run(() => blackjack.act(f.io, table, 42, BJ_SEND.BET, { betAmount: 100 }, now + 1));
+  const hand = table.hand!;
+  await f.run(() => blackjack.tick(f.io, table, hand.deadline));
+  // Fix a 20 vs 17 after the real wager; the winning natural result requires PrePay.
+  hand.players[0].hands[0].cards = [9, 22];
+  hand.players[0].hands[0].stood = false;
+  hand.dealer = [10, 6];
+  hand.state = BJ_STATE.PLAYER;
+  hand.turn = 0;
+  hand.deadline = Date.now() + 10_000;
+
+  await f.run(async () => {
+    const result = f.game.onMessage(
+      fixtureGameContext({ runtime: f.runtime, table, session: f.sessions[0], io: f.io, send() {} }),
+      BJ_SEND.STAND,
+      {},
+    );
+    const control = hand.controlTask;
+    try {
+      assert.ok(control, "standing on the last hand must start dealer control");
+      assert.equal(typeof (result as PromiseLike<unknown>)?.then, "function");
+      assert.equal(await result, true);
+      assert.equal(hand.state, BJ_STATE.DEALER);
+    } finally {
+      await control;
+    }
+  });
+  assert.equal(f.authority.calls.filter((call) => call.method === "prePay").length, 1);
+  await f.run(() => blackjack.tick(f.io, table, hand.deadline));
+  assert.equal(f.authority.calls.filter((call) => call.method === "settlement").length, 1);
+  assert.equal(table.members[0].point, f.authority.account(42).carry.amount);
+});
+
+for (const type of [19, 24, 25, 26, 27, 28, 30, 31, 32] as const) {
+  test(`${type}: the game message forwards the shared partial cash-out task`, async () => {
+    const f = await fixture(type, 1);
+    f.table.carryMin = 9000;
+    await f.run(async () => {
+      const result = f.game.onMessage(
+        fixtureGameContext({
+          runtime: f.runtime, table: f.table, session: f.sessions[0], io: f.io, send() {},
+        }),
+        HOLDEM_SEND.CARRY_OUT_REQ,
+        { carryOutAmount: 100 },
+      );
+      const task = f.table.partialCarryOutTask;
+      try {
+        assert.ok(task, "a valid partial cash-out must start the admission task");
+        assert.equal(typeof (result as PromiseLike<unknown>)?.then, "function");
+        assert.equal(await result, true);
+      } finally {
+        await task;
+      }
+    });
+    assert.equal(f.authority.account(42).carry.amount, 9900);
+    assert.equal(f.table.members[0].point, 9900);
+    assert.equal(f.table.partialCarryOut, undefined);
+  });
+}
+
 for (const type of [24, 27, 26, 28, 30] as const)
   test(
     type + ": actual net-score game records abs(profit) and transfers money only once",
@@ -400,8 +465,9 @@ for (const type of [24, 27, 26, 28, 30] as const)
         )
           await f.run(() => {
             const deadline = f.table.hand.deadline;
-            if (f.type === 24) niuniu.tick(f.io, f.engineTable, deadline);
-            else sss.tick(f.io, f.engineTable, deadline);
+            return f.type === 24
+              ? niuniu.tick(f.io, f.engineTable, deadline)
+              : sss.tick(f.io, f.engineTable, deadline);
           });
       const settlements = f.authority.calls.filter((c) => c.method === "settlement");
       assert.equal(settlements.length, 1);
@@ -511,6 +577,73 @@ for (const trigger of ["message", "timeout"] as const) {
     }
   });
 }
+
+test("niuniu deadline tick returns the original settlement task to the wallet", async () => {
+  const f = await fixture(24, 2);
+  const table = f.engineTable;
+  await f.run(() => niuniu.begin(f.io, table, 1000));
+  for (let step = 0; step < 6 && table.hand?.stage !== "show"; step++) {
+    const hand = table.hand!;
+    await f.run(() => niuniu.tick(f.io, table, Math.max(hand.deadline, hand.earliest)));
+  }
+  const hand = table.hand!;
+  assert.equal(hand.stage, "show");
+  await f.run(async () => {
+    const task = niuniu.tick(f.io, table, Math.max(hand.deadline, hand.earliest));
+    const original = hand.controlTask;
+    try {
+      assert.ok(original, "the show deadline must start asynchronous settlement");
+      assert.equal(task, original, "the room tick must not detach the wallet task");
+      await task;
+      assert.equal(table.hand, null);
+    } finally {
+      await original;
+    }
+  });
+  const settlements = f.authority.calls.filter((call) => call.method === "settlement");
+  assert.equal(settlements.length, 1);
+  for (const member of table.members) assert.equal(member.point, f.authority.account(member.uid).carry.amount);
+});
+
+test("zjh forced departure leaves settlement to the managed tick and releases the original carry", async () => {
+  const f = await fixture(25, 2);
+  const table = f.engineTable;
+  await f.run(() => zjh.beginHand(f.io, table));
+  const session = f.sessions.find((s) => s.userId === table.hand!.actorUid)!;
+  await f.run(() => f.game.onLeave(
+    fixtureGameContext({ runtime: f.runtime, table, session, io: f.io, send() {} }),
+  ));
+  assert.ok(table.hand, "synchronous departure must not start detached settlement");
+  assert.equal(table.hand.controlTask, undefined);
+  assert.ok(!table.members.some((member) => member.uid === session.userId));
+  await f.run(() => zjh.tickPlaying(f.io, table, table.hand!.deadline));
+  assert.equal(f.authority.calls.filter((c) => c.method === "settlement").length, 1);
+  assert.equal(table.hand, null);
+  await f.run(() => f.game.afterRound({ runtime: f.runtime, table: f.table, io: f.io }));
+  assert.equal(f.authority.account(session.userId).carry, null);
+});
+
+test("zjh opening all-ins commit their antes before the managed showdown tick", async () => {
+  const f = await fixture(25, 2);
+  const table = f.engineTable;
+  table.ante = table.members[0].point;
+  await f.run(async () => {
+    zjh.beginHand(f.io, table);
+    const task = table.hand?.controlTask;
+    try {
+      assert.equal(task, undefined, "no showdown task until the ante transaction commits");
+    } finally {
+      await task;
+    }
+  });
+  assert.ok(table.hand);
+  assert.equal(f.authority.calls.filter((call) => call.method === "settlement").length, 0);
+  assert.equal(f.authority.calls.filter((call) => call.method === "bet").length, 2);
+  await f.run(() => zjh.tickPlaying(f.io, table));
+  assert.equal(table.hand, null);
+  assert.equal(f.authority.calls.filter((call) => call.method === "settlement").length, 1);
+  for (const member of table.members) assert.equal(member.point, f.authority.account(member.uid).carry.amount);
+});
 
 test("a committed SEAT_NET timeout retries the original settlement without another transfer", async () => {
   const f = await fixture(24);

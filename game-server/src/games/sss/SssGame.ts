@@ -80,7 +80,8 @@ export class SssGame extends SeatGame<SssTable> {
     id: number,
     body: Record<string, unknown> = {},
   ): boolean | Promise<boolean> {
-    if (super.onMessage(ctx, id, body)) return true;
+    const common = super.onMessage(ctx, id, body);
+    if (common) return common;
     if (id === SEND.ARRANGE) return engine.arrange(ctx.io, ctx.table, ctx.session.userId, body);
     if (id === SEND.START) {
       this.queueStart(ctx.table);

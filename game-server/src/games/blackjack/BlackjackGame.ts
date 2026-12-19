@@ -237,7 +237,8 @@ export class BlackjackGame extends SeatGame<BlackjackTable> {
     body: Record<string, unknown> = {},
   ): boolean | Promise<boolean> {
     if (banker.request(ctx, id, body)) return true;
-    if (super.onMessage(ctx, id, body)) return true;
+    const common = super.onMessage(ctx, id, body);
+    if (common) return common;
     if (id === SEND.START) {
       this.queueStart(ctx.table);
       return true;
@@ -258,6 +259,8 @@ export class BlackjackGame extends SeatGame<BlackjackTable> {
         false,
         ctx.session,
       );
+      // The last player action may start dealer PrePay. Keep it in this wallet transaction.
+      if (typeof ok === "object") return ok;
       if (!ok && id === SEND.BET && casino.isCasino(ctx.table))
         casino.betResponse(
           ctx.io,

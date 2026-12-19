@@ -148,8 +148,8 @@ export class ZjhGame extends SeatGame<ZjhTable> {
     return engine.tickPlaying(ctx.io, ctx.table, now);
   }
 
-  abandonIfPlaying(ctx: ZjhGameContext, member: Pick<ZjhSeat, "uid">): void | Promise<void> {
-    return engine.foldIfPlaying(ctx.io, ctx.table, member.uid);
+  abandonIfPlaying(ctx: ZjhGameContext, member: Pick<ZjhSeat, "uid">): void {
+    engine.foldIfPlaying(ctx.io, ctx.table, member.uid, true);
   }
 }
 

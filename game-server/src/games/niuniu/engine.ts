@@ -592,7 +592,7 @@ export function tick(io: NiuniuIO, table: NiuniuTable, now: number): void | Prom
       reveal(io, table, now);
   } else if (hand.stage === "show") {
     if (expired) for (const p of hand.players) show(io, table, p.uid);
-    if (now >= hand.earliest && hand.players.every((p) => p.shown)) settle(io, table, now);
+    if (now >= hand.earliest && hand.players.every((p) => p.shown)) return settle(io, table, now);
   }
 }
 

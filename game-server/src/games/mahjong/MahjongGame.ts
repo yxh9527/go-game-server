@@ -91,7 +91,8 @@ export class MahjongGame extends SeatGame<MahjongTable> {
     id: number,
     body: MahjongMessage = {},
   ): boolean | Promise<boolean> {
-    if (super.onMessage(ctx, id, body)) return true;
+    const common = super.onMessage(ctx, id, body);
+    if (common) return common;
     const r = ctx.table.roomRules,
       msg = PROTOCOL[r.family];
     if (id === msg.action) {

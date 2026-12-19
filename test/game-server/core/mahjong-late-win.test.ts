@@ -390,6 +390,46 @@ test("enough pool keeps NATURAL and broadcasts HU", async () => {
   assert.ok(human.huRecord.length > 0);
 });
 
+test("mahjong timeout closing a live response window returns the showdown task", async () => {
+  const { table, human, bots } = selfDrawTable();
+  const source = bots[0]!;
+  const hand = table.hand!;
+  human.handCards = [18, 19, 20, 28];
+  human.indices = [0, 1, 2, 3];
+  human.drawn = null;
+  hand.stage = "response";
+  hand.lastOut = { uid: source.uid, card: 28 };
+  hand.offers = {
+    [human.uid]: [{ type: OP.HU, card: 28 }],
+    [source.uid]: [{ type: OP.PASS }],
+  };
+  hand.responses = { [human.uid]: { type: OP.HU, card: 28 } };
+  const io = {
+    env: "dev",
+    wallet: {
+      lotteryFor: () => ({
+        identity: () => ({ roundId: "mj-timeout", gameId: 92026, agent: 7, level: 1 }),
+        async getPoolControlDecision(request: { candidates: { id: string; mode: string; payout: string }[] }) {
+          const natural = request.candidates.find((c) => c.id === "natural")!;
+          return { code: 0, mode: natural.mode, selectedCandidateId: natural.id, maxPayout: natural.payout, decisionId: "mj-timeout", reason: "NATURAL" };
+        },
+      }),
+    },
+    broadcast() {}, send() {}, sendUser() {}, forEachPlayer() {},
+    sessionFor: (uid: number) => ({ userId: uid, bot: uid !== human.uid, currency: "CNY" }),
+  };
+  const result = engine.tick(io as never, table, hand.deadline);
+  const task = hand.controlTask;
+  try {
+    assert.ok(task);
+    assert.equal(result, task, "the automatic response must not detach the final hu");
+    await result;
+    assert.ok(human.huRecord.length > 0);
+  } finally {
+    await task;
+  }
+});
+
 test("selectMahjongLateWin returns null without lottery route", async () => {
   const { table, human } = selfDrawTable();
   delete table.cfg!.finance_level;

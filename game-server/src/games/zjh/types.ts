@@ -85,6 +85,7 @@ export interface ZjhHand {
   botActAt?: number;
   settled?: boolean;
   controlTask?: Promise<void> | null;
+  advanceAfterDeparture?: number;
   comparisonPause?: { fromUid: number; until: number };
 }
 export interface ZjhTable {

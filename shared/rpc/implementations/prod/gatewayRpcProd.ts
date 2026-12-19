@@ -1,5 +1,6 @@
 import { getDataCenterClient } from "../../utils/dataCenterGrpc";
 import { getGogameStorageClient } from "../../utils/gogameStorageGrpc";
+import { createFairProofBatch } from "../../utils/fairProofBatch";
 import { playerPanelPersistedRecords } from "../../../player-panel";
 import type {
   AuthResult,
@@ -29,17 +30,19 @@ function check<T extends GatewayEnvelope>(response: T | null | undefined): T {
 }
 
 export class GatewayRpcProd implements GatewayRpcService {
+  private readonly writeFairProof = createFairProofBatch(async (records) =>
+    (await getGogameStorageClient()).call("fairProofWriteBatch", { records }),
+  );
+
   async getScratchHistory(query: unknown) {
     return (await getGogameStorageClient()).call<{ records?: unknown }>("scratchHistory", query);
   }
   async fairProof(action: string, input: unknown) {
-    const result = await (await getGogameStorageClient()).call(
+    if (action === "write") return this.writeFairProof((input as { record?: unknown } | null)?.record);
+    return (await getGogameStorageClient()).call(
       "fairProof" + action[0].toUpperCase() + action.slice(1),
       input,
     );
-    if (action === "write" && (result as { stored?: boolean } | null)?.stored !== true)
-      throw Object.assign(new Error("Fair proof storage was not confirmed"), { status: 503 });
-    return result;
   }
   async smartTask(action: string, input: unknown) {
     return (await getGogameStorageClient()).call(

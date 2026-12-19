@@ -1176,6 +1176,21 @@ export function action(
   now = Date.now(),
   automatic = false,
 ): boolean | void | Promise<void> {
+  const hand = table.hand;
+  const accepted = applyAction(io, table, uid, body, now, automatic);
+  // Some actions delegate through synchronous draw/response helpers. Keep
+  // any showdown they started attached to the wallet transaction as well.
+  return hand?.controlTask || accepted;
+}
+
+function applyAction(
+  io: MahjongIO,
+  table: MahjongTable,
+  uid: unknown,
+  body: MahjongMessage = {},
+  now = Date.now(),
+  automatic = false,
+): boolean | void | Promise<void> {
   // Keep the original validation/order. type passes Number.isInteger below;
   // card is interpreted only by the existing offered-action/pile checks.
   const h = table.hand!,
@@ -1807,7 +1822,8 @@ export function tick(io: MahjongIO, table: MahjongTable, now = Date.now()) {
             forceRobotWinSoon: !!h.forceRobotWinSoon && !!p.bot,
           })
         : { type: OP.PASS };
-      action(io, table, p.uid, chosen as MahjongMessage, at, true);
+      const result = action(io, table, p.uid, chosen as MahjongMessage, at, true);
+      if (result && typeof result === "object") return result;
     } else if (
       (h.stage === "response" || h.stage === "first") &&
       h.offers[p.uid] &&
@@ -1822,7 +1838,8 @@ export function tick(io: MahjongIO, table: MahjongTable, now = Date.now()) {
             forceRobotWinSoon: !!h.forceRobotWinSoon && !!p.bot,
           })
         : { type: OP.PASS };
-      action(io, table, p.uid, { ...chosen, isAuto: true }, at, true);
+      const result = action(io, table, p.uid, { ...chosen, isAuto: true }, at, true);
+      if (result && typeof result === "object") return result;
     } else if (h.stage === "turn" && h.actorUid === p.uid) {
       const chosen =
         lockedHand && (due || autoDiscard) && p.handCards.includes(p.drawn!)
@@ -1845,8 +1862,9 @@ export function tick(io: MahjongIO, table: MahjongTable, now = Date.now()) {
       // entire list of candidate discards returned with the hint.
       if (([OP.TING, OP.FIRST] as readonly number[]).includes(chosen.type) && chosen.card == null)
         chosen.card = (chosen as MahjongOption).cards?.[0] as number | undefined;
-      action(io, table, p.uid, { ...chosen, isAuto: true }, at, true);
+      const result = action(io, table, p.uid, { ...chosen, isAuto: true }, at, true);
       p.actionAt = now + Math.min(robot.thinkTime(), Math.max(100, h.deadline - now - 250));
+      if (result && typeof result === "object") return result;
     }
   }
 }
