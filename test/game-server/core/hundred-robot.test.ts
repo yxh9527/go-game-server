@@ -209,13 +209,20 @@ test("unvisited and disabled hundred rooms do not create robot traffic", (t) => 
   assert.equal(f.table.hundredRobots, undefined);
 });
 
-test("mode=off kicks hundred bots without pending bets and blocks new joins", (t) => {
+test("disabling an agent protects pending hundred bets and then removes the bots", (t) => {
   t.after(() => setRobotPolicyProvider(null));
-  setRobotPolicyProvider(() => parseRobotPolicy({ mode: "on" }));
+  setRobotPolicyProvider(() => parseRobotPolicy({ mode: "off", agents: { 7: "on" } }));
   const f = fixture(t);
+  f.table.agentId = 7;
   f.game.tickRobots(f.ctx);
-  assert.equal([...f.table.hundredRobots.profiles.values()].filter((p) => p.inRoom).length, 2);
-  setRobotPolicyProvider(() => parseRobotPolicy({ mode: "off" }));
+  const profiles = [...f.table.hundredRobots.profiles.values()];
+  assert.equal(profiles.filter((p) => p.inRoom).length, 2);
+  f.table.playerBets = new Map([[profiles[0].session.userId, [{ amount: 100 }]]]);
+  f.table.hundredSettledInning = undefined;
+  setRobotPolicyProvider(() => parseRobotPolicy({ mode: "on", agents: { 7: "off" } }));
+  f.advance(1000);
+  f.game.tickRobots(f.ctx);
+  assert.deepEqual(profiles.filter((p) => p.inRoom), [profiles[0]]);
   f.table.playerBets = new Map();
   f.table.hundredSettledInning = f.table.inning;
   f.advance(1000);

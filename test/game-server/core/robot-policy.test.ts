@@ -48,6 +48,29 @@ test("robotsEnabled and hundredBotsEnabled follow mode and hundred.botsEnabled",
   assert.equal(policyHundredBotsEnabled(onBlocked), false);
 });
 
+test("agent overrides take priority over either default and invalid entries inherit", () => {
+  const offByDefault = parseRobotPolicy({ mode: "off", agents: { 7: "on", 8: "invalid" } });
+  const onByDefault = parseRobotPolicy({ mode: "on", agents: { 7: "off", 8: "invalid" } });
+  assert.equal(policyRobotsEnabled(offByDefault, 7), true);
+  assert.equal(policyHundredBotsEnabled(offByDefault, 7), true);
+  assert.equal(policyRobotsEnabled(offByDefault, 8), false);
+  assert.equal(policyRobotsEnabled(onByDefault, 7), false);
+  assert.equal(policyHundredBotsEnabled(onByDefault, 7), false);
+  assert.equal(policyRobotsEnabled(onByDefault, 8), true);
+  assert.equal(policyRobotsEnabled(onByDefault), true);
+  assert.equal(
+    policyHundredBotsEnabled(parseRobotPolicy({
+      mode: "off", agents: { 7: "on" }, hundred: { botsEnabled: false },
+    }), 7),
+    false,
+  );
+
+  const table = { agentId: 7, members: [{ uid: 1 }] };
+  assert.equal(policyAllowsHumanSeat(offByDefault, table, { userId: 2 }), false);
+  assert.equal(policyAllowsHumanSeat(onByDefault, table, { userId: 2 }), true);
+  assert.equal(policyMaxHumansPerTable(offByDefault, { ...table, mtt: true }), Infinity);
+});
+
 test("allowsHumanSeat rejects a second human, allows bots, and exempts mtt", () => {
   const policy = parseRobotPolicy({
     mode: "on",
@@ -92,12 +115,14 @@ test("createRobotPolicyStore loads redis, refreshes on notify, and exposes helpe
   assert.equal(store.maxHumansPerTable({}), 1);
   assert.equal(store.allowsHumanSeat({ members: [{ uid: 1 }] }, { userId: 2 }), false);
 
-  raw = JSON.stringify({ mode: "off", version: 4 });
+  raw = JSON.stringify({ mode: "off", agents: { 7: "on" }, version: 4 });
   listeners[0]("4");
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(store.snapshot().mode, "off");
   assert.equal(store.snapshot().version, 4);
   assert.equal(store.robotsEnabled(), false);
+  assert.equal(store.robotsEnabled(7), true);
+  assert.equal(store.hundredBotsEnabled(7), true);
 
 });
 

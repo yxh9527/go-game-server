@@ -16,6 +16,7 @@ export interface HundredRobotProfile {
   nextBetAt?: number;
 }
 export interface HundredRobotTable {
+  agentId?: number;
   roomId: number;
   roomType: number;
   inning: number;

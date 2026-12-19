@@ -19,7 +19,7 @@ import { applyCredit, applyDebit } from "../../wallet/WalletAdapter";
 
 import { PUSH } from "../../messages";
 import * as lifecycle from "../room/lifecycle";
-import { hundredBotsEnabled, robotsEnabled } from "./policy";
+import { hundredBotsEnabled, seatRobotsEnabled } from "./policy";
 
 // Simulated bankrolls never use the human RPC wallet. The same SeatGame
 // sit/carry/stand handlers still validate seats, amounts and record statistics.
@@ -118,7 +118,7 @@ function hundredSettings(game: HundredRobotGame, table: HundredRobotTable) {
       );
   }
   settings.enabled =
-    overrides.enabled !== false && overrides.enabled !== 0 && hundredBotsEnabled();
+    overrides.enabled !== false && overrides.enabled !== 0 && hundredBotsEnabled(table.agentId);
   for (const key of ["joinProbability", "leaveProbability", "participationProbability"] as const) {
     settings[key] = Math.max(0, Math.min(1, settings[key]));
   }
@@ -362,7 +362,7 @@ export function tickRoom(
   settings.minStayMs = Math.max(0, settings.minStayMs);
   settings.observerLifetimeMs = Math.max(1000, settings.observerLifetimeMs);
   settings.walletBuyIns = Math.max(1, Math.min(10, settings.walletBuyIns));
-  const botsOn = robotsEnabled();
+  const botsOn = seatRobotsEnabled(table);
   if (!botsOn) settings.joinProbability = 0;
   const capacity = game.maxPeople(table);
   const limit = botsOn

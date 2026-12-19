@@ -566,10 +566,11 @@ test("robot traffic honors arrival timers, bankroll, minimum stay and cooldown",
   assert.equal(f.table.createdAt, 1_800_000_000_000);
 });
 
-test("mode=off stands seat bots after the current hand without waiting minStay", async (t) => {
+test("disabling an agent stands seat bots after the hand without waiting minStay", (t) => {
   t.after(() => setRobotPolicyProvider(null));
-  setRobotPolicyProvider(() => parseRobotPolicy({ mode: "on" }));
+  setRobotPolicyProvider(() => parseRobotPolicy({ mode: "off", agents: { 7: "on" } }));
   const f = fixture(t, 19, { minStayMs: 60_000, leaveProbability: 0, joinProbability: 1 });
+  f.table.agentId = 7;
   f.table.botTarget = 1;
   f.traffic();
   f.traffic(1000);
@@ -578,7 +579,7 @@ test("mode=off stands seat bots after the current hand without waiting minStay",
   f.table.hand = null;
   f.table.phase = "idle";
   f.table.currentInning = 1;
-  setRobotPolicyProvider(() => parseRobotPolicy({ mode: "off" }));
+  setRobotPolicyProvider(() => parseRobotPolicy({ mode: "on", agents: { 7: "off" } }));
   (f.table.cfg.robot_behavior as Record<string, unknown>).joinProbability = 1;
   f.traffic(1000);
   assert.equal(f.table.members.filter((m) => m.bot).length, 0);

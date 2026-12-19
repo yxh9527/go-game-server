@@ -236,7 +236,7 @@ return redis.call('INCRBY',KEYS[1],ARGV[1])`;
     if (lifecycle.capacitySnapshot([table], capacityOf).occupied >= capacityOf(table)) return false;
     // mode=on: non-hundred seat pool keeps independent tables — at most one human.
     // Hundred games never enter this pool. MTT roomType 101 is also excluded upstream.
-    if (!independentHumanRooms()) return true;
+    if (!independentHumanRooms(table.agentId)) return true;
     const humans = humanMembers(table);
     if (humans.length === 0) return true;
     const uid = Number(userId);

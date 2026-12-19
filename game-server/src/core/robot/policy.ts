@@ -24,6 +24,7 @@ export function defaultRobotPolicy(options?: { isDev?: boolean }): RobotPolicy {
   return {
     mode: options?.isDev ? "on" : "off",
     scope: "global",
+    agents: {},
     nonHundred: {
       seating: "one_human_n_bots",
       maxHumansPerTable: 1,
@@ -70,8 +71,13 @@ export function parseRobotPolicy(raw: unknown, options?: { isDev?: boolean }): R
   const nonHundred = asObject(data.nonHundred) || {};
   const hundred = asObject(data.hundred) || {};
   const exemptions = asObject(data.exemptions) || {};
+  const agents: Record<string, RobotPolicyMode> = {};
+  for (const [id, mode] of Object.entries(asObject(data.agents) || {})) {
+    if (/^[1-9][0-9]*$/.test(id) && (mode === "on" || mode === "off")) agents[id] = mode;
+  }
   return {
     mode: parseMode(data.mode),
+    agents,
     scope: typeof data.scope === "string" && data.scope ? data.scope : base.scope,
     nonHundred: {
       seating:
@@ -99,19 +105,22 @@ export function parseRobotPolicy(raw: unknown, options?: { isDev?: boolean }): R
   };
 }
 
-export function policyRobotsEnabled(policy: RobotPolicy): boolean {
-  return policy.mode === "on";
+export function policyRobotsEnabled(policy: RobotPolicy, agentId?: number): boolean {
+  const mode = agentId !== undefined && Number.isSafeInteger(agentId) && agentId > 0
+    ? policy.agents[agentId]
+    : undefined;
+  return (mode ?? policy.mode) === "on";
 }
 
-export function policyHundredBotsEnabled(policy: RobotPolicy): boolean {
-  return policy.mode === "on" && policy.hundred.botsEnabled !== false;
+export function policyHundredBotsEnabled(policy: RobotPolicy, agentId?: number): boolean {
+  return policyRobotsEnabled(policy, agentId) && policy.hundred.botsEnabled !== false;
 }
 
 export function policyMaxHumansPerTable(
   policy: RobotPolicy,
   table: RobotPolicyTableView,
 ): number {
-  if (policy.mode !== "on") return Number.POSITIVE_INFINITY;
+  if (!policyRobotsEnabled(policy, table.agentId)) return Number.POSITIVE_INFINITY;
   if (table.mtt && policy.exemptions.mtt) return Number.POSITIVE_INFINITY;
   return policy.nonHundred.maxHumansPerTable || 1;
 }
@@ -146,9 +155,9 @@ export function getRobotPolicy(): RobotPolicy | null {
   return provider ? provider() : null;
 }
 
-export function robotsEnabled(): boolean {
+export function robotsEnabled(agentId?: number): boolean {
   const policy = getRobotPolicy();
-  return policy ? policyRobotsEnabled(policy) : true;
+  return policy ? policyRobotsEnabled(policy, agentId) : true;
 }
 
 /**
@@ -156,14 +165,22 @@ export function robotsEnabled(): boolean {
  * Unset provider keeps legacy multi-human packing for unit tests.
  * Hundred games never use the seat room pool.
  */
-export function independentHumanRooms(): boolean {
+export function independentHumanRooms(agentId?: number): boolean {
   const policy = getRobotPolicy();
-  return policy ? policyRobotsEnabled(policy) : false;
+  return policy ? policyRobotsEnabled(policy, agentId) : false;
 }
 
-export function hundredBotsEnabled(): boolean {
+// A table packed while robots were off can finish playing with its existing humans.
+export function seatRobotsEnabled(table: RobotPolicyTableView): boolean {
+  if (!robotsEnabled(table.agentId)) return false;
+  const members = table.members || [];
+  const max = maxHumansPerTable(table);
+  return members.length <= max || members.filter((member) => !member.bot).length <= max;
+}
+
+export function hundredBotsEnabled(agentId?: number): boolean {
   const policy = getRobotPolicy();
-  return policy ? policyHundredBotsEnabled(policy) : true;
+  return policy ? policyHundredBotsEnabled(policy, agentId) : true;
 }
 
 export function maxHumansPerTable(table: RobotPolicyTableView): number {
@@ -236,11 +253,11 @@ export function createRobotPolicyStore(
     snapshot() {
       return current;
     },
-    robotsEnabled() {
-      return policyRobotsEnabled(current);
+    robotsEnabled(agentId) {
+      return policyRobotsEnabled(current, agentId);
     },
-    hundredBotsEnabled() {
-      return policyHundredBotsEnabled(current);
+    hundredBotsEnabled(agentId) {
+      return policyHundredBotsEnabled(current, agentId);
     },
     maxHumansPerTable(table) {
       return policyMaxHumansPerTable(current, table);

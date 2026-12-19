@@ -18,6 +18,7 @@ export interface RobotPolicyExemptions {
 export interface RobotPolicy {
   mode: RobotPolicyMode;
   scope: string;
+  agents: Readonly<Record<string, RobotPolicyMode>>;
   nonHundred: RobotPolicyNonHundred;
   hundred: RobotPolicyHundred;
   exemptions: RobotPolicyExemptions;
@@ -27,6 +28,7 @@ export interface RobotPolicy {
 }
 
 export interface RobotPolicyTableView {
+  agentId?: number;
   mtt?: unknown;
   members?: readonly { uid?: number; bot?: boolean }[];
 }
@@ -56,8 +58,8 @@ export interface RobotPolicyStoreDeps {
 export interface RobotPolicyStore {
   start(): Promise<void>;
   snapshot(): RobotPolicy;
-  robotsEnabled(): boolean;
-  hundredBotsEnabled(): boolean;
+  robotsEnabled(agentId?: number): boolean;
+  hundredBotsEnabled(agentId?: number): boolean;
   maxHumansPerTable(table: RobotPolicyTableView): number;
   allowsHumanSeat(table: RobotPolicyTableView, session: RobotPolicySessionView): boolean;
 }

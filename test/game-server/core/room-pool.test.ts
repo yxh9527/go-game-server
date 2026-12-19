@@ -162,6 +162,19 @@ test("mode=on allocates independent seat rooms and never packs a second human", 
   }
 });
 
+test("agent overrides control table allocation without mixing agents", (t) => {
+  t.after(() => setRobotPolicyProvider(null));
+  setRobotPolicyProvider(() => parseRobotPolicy({ mode: "on", agents: { 2: "off" } }));
+  const { pool, cfg, registry } = fixture();
+  for (const agentId of [1, 2]) {
+    const first = pool.allocate(agentId, cfg, 0, 1000, { userId: 101 });
+    const table = registry.getTable(first.roomId, agentId, first.gameId);
+    table.members = [{ uid: 101, pos: 0, point: 100 }];
+    const second = pool.allocate(agentId, cfg, 0, 2000, { userId: 202 });
+    assert.equal(second.roomId === first.roomId, agentId === 2);
+  }
+});
+
 test("mode=off still packs humans onto the same seat table when seats remain", () => {
   const { pool, cfg, fill, registry } = fixture();
   setRobotPolicyProvider(() => parseRobotPolicy({ mode: "off" }));

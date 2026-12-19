@@ -162,6 +162,27 @@ test("robots off clears seated bots before startRound without waiting robot.tick
   assert.equal(f.counts().starts, 1);
 });
 
+test("enabling robots for an agent lets already-seated humans start a hand together", (t) => {
+  t.after(() => setRobotPolicyProvider(null));
+  setRobotPolicyProvider(() => parseRobotPolicy({ mode: "off", agents: { 7: "on" } }));
+  const f = fixture();
+  Object.assign(f.table, {
+    agentId: 7,
+    phase: "idle",
+    hand: null,
+    members: [
+      { uid: 42, pos: 0, point: 200, bot: false },
+      { uid: 43, pos: 1, point: 200, bot: false },
+    ],
+  });
+  f.game.minPeople = () => 2;
+  admission.queueStart(f.game, f.table);
+  assert.equal(f.table.phase, "starting");
+  f.table.startAt = Date.now() - 1;
+  assert.equal(admission.tick(f.game, f.ctx), true);
+  assert.equal(f.table.members.some((member) => member.bot), false);
+});
+
 test("cash payout barriers, standby rooms and suspended rooms cannot advance or start an engine", () => {
   for (const barrier of [
     "admissionTask",
