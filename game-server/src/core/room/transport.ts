@@ -29,6 +29,19 @@ export function createRoomTransport({
     PUSH.DZPK_PUSH_BLOCKCHAIN_NOTIFY,
     6233, 6234, 6235, 6236, 6237, 6238, 6240, 6241, 6242, 6243, 6244,
   ]);
+  // Phase/animation packets must not wait on fair proof IO. Holding them until
+  // flush makes settle UI show shuffle cues, then the real shuffle phase is empty.
+  const fairImmediatePushes = new Set([
+    PUSH.GAME_STATE,
+    PUSH.SHOWDOWN_POKERS,
+    PUSH.SHUFFLING_POKERS,
+    PUSH.MB_ROOM_BET_SETTLE,
+    PUSH.DEAL_CARDS_AND_ODDS,
+    PUSH.BET_BROADCAST,
+    PUSH.BET_RESPONSE,
+    PUSH.PLAYER_BALANCE_UPDATE,
+    PUSH.PLAYER_NUM_CHANGE,
+  ]);
 
   // Both the publishing table and the socket's current table must authorize a private control.
   function permitsRecipient(table: RoomTransportTable, msgid: number, uid: unknown) {
@@ -71,12 +84,23 @@ export function createRoomTransport({
     const deliver = () => {
       const proofTable = source?.table ?? table;
       const held = Boolean(proofTable?.fairPersistence?.pending.size);
-      fair.deliverAfterFairProof(proofTable, ws, frame, () => {
+      const sendFrame = () => {
         if (held && runtime.registry.session(ws) !== session) return;
         if (held && source && !source.active()) return;
-        if (held && !source && table && runtime.registry.getTable(session?.roomId, session?.agentId, session?.gameId) !== table) return;
+        if (
+          held &&
+          !source &&
+          table &&
+          runtime.registry.getTable(session?.roomId, session?.agentId, session?.gameId) !== table
+        )
+          return;
         if (ws.readyState === 1) ws.send(frame);
-      });
+      };
+      if (held && fairImmediatePushes.has(msgid)) {
+        sendFrame();
+        return;
+      }
+      fair.deliverAfterFairProof(proofTable, ws, frame, sendFrame);
     };
     if (runtime.wallet.deliver) runtime.wallet.deliver(deliver);
     else deliver();

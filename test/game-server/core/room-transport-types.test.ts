@@ -223,6 +223,50 @@ test("hundred selected pushes and independent panel contexts retain their origin
   assert.ok(f.delivered.every((row) => row.socket !== foreign.socket));
 });
 
+test("phase animation pushes bypass fair-proof hold so settle and shuffle stay in order", () => {
+  const f = fixture("hundred");
+  f.table.gameId = "dragon-tiger";
+  f.table.roomType = 59;
+  f.table.kind = "hundred";
+  const peer = f.peer({
+    hundredInRoom: true,
+    hundredRoomId: f.table.roomId,
+    hundredGameId: f.table.gameId,
+  });
+  const held: (() => void)[] = [];
+  f.table.fairPersistence = {
+    pending: new Map([[1, {} as FairProof]]),
+    messages: [],
+    bytes: 0,
+    task: null,
+  };
+  f.context.fair.deliverAfterFairProof = (_table, _ws, _frame, send) => {
+    held.push(send);
+  };
+  const transport = createRoomTransport(f.context);
+  const io = transport.tableIo(f.table);
+  io.broadcast(PUSH.GAME_STATE, { state: 6, roomId: f.table.roomId });
+  io.broadcast(PUSH.SHUFFLING_POKERS, { roomId: f.table.roomId, cardColor: 1 });
+  io.broadcast(PUSH.MB_SNC_ROOM_STATE, { roomId: f.table.roomId, customData: 2 });
+  assert.ok(
+    f.delivered.some((row) => row.id === PUSH.GAME_STATE),
+    "GAME_STATE must send while fair pending",
+  );
+  assert.ok(
+    f.delivered.some((row) => row.id === PUSH.SHUFFLING_POKERS),
+    "SHUFFLING_POKERS must send while fair pending",
+  );
+  assert.equal(
+    f.delivered.some((row) => row.id === PUSH.MB_SNC_ROOM_STATE),
+    false,
+    "MB_SNC_ROOM_STATE still waits on fair proof",
+  );
+  assert.ok(held.length >= 1, "multi-room snapshot contexts stay queued");
+  for (const release of held) release();
+  assert.ok(f.delivered.some((row) => row.id === PUSH.MB_SNC_ROOM_STATE));
+  void peer;
+});
+
 test("real transport replacement retains old encoded delivery and drops held frames after socket rebinding or table replacement", async () => {
   const f = fixture(),
     peer = f.peer(),
