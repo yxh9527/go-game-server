@@ -741,8 +741,10 @@ export function queueStart(game: SeatTickGame, table: SeatTickTable): void {
   const hasHuman = ready.some((item) => !item.bot);
   const humanCount = ready.filter((item) => !item.bot).length;
   const maxHumans = maxHumansPerTable(table);
+  // Robots on: 0 humans (all-bot table keeps playing) or up to maxHumans.
+  // All-bot hands skip pool control / memory pre-deal and just deal naturally.
   const humanOk = botsOn && Number.isFinite(maxHumans)
-    ? humanCount === 1
+    ? humanCount <= maxHumans
     : Number(table.roomType) !== 101 || hasHuman;
   if (table.phase === "idle" && humanOk && ready.length >= game.minPeople(table)) {
     table.phase = "starting";

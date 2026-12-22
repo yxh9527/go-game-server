@@ -33,6 +33,7 @@ import { scoreAmount, validWager, beforeWagerDeadline } from "../../core/wager";
 import { memberListSeats, publicObserver, publicSeat } from "../../core/room/member";
 import { PUSH } from "../../messages";
 import * as robot from "./robot";
+import { maxHumansPerTable, seatRobotsEnabled } from "../../core/robot/policy";
 import * as features from "../../core/room/features";
 import * as fair from "../../core/fair/fair-code";
 import * as lifecycle from "../../core/room/lifecycle";
@@ -266,8 +267,22 @@ export function onGtoReq(send: HoldemSend, payload: { tipsListStr?: unknown }) {
   send(PUSH.GTO_RES, res);
 }
 
+/**
+ * Same gate as admission.queueStart: robots on → 0..maxHumans funded humans.
+ * All-bot tables keep dealing/playing with no memory pre-deal control.
+ */
+function holdemStartReady(table: HoldemTable): boolean {
+  const botsOn = seatRobotsEnabled(table);
+  const ready = seated(table).filter((m) => botsOn || !m.bot);
+  if (ready.length < gameConfig.minPeople) return false;
+  const humanCount = ready.filter((m) => !m.bot).length;
+  const maxHumans = maxHumansPerTable(table);
+  if (botsOn && Number.isFinite(maxHumans)) return humanCount <= maxHumans;
+  return Number(table.roomType) !== 101 || humanCount > 0;
+}
+
 function maybeQueueStart(table: HoldemTable) {
-  if (table.phase === "idle" && seated(table).length >= gameConfig.minPeople) {
+  if (table.phase === "idle" && holdemStartReady(table)) {
     table.phase = "starting";
     table.startAt = Date.now() + gameConfig.startDelayMs;
   }
@@ -1235,8 +1250,14 @@ function finishSettle(io: HoldemIO, table: PlayingHoldemTable, contenders: Holde
   // running actions and resets the table. The result payload already carries
   // each player's new point, so do not interrupt the settlement animation.
   (table as HoldemTable).hand = null;
-  table.phase = seated(table).length >= 2 ? "starting" : "idle";
-  table.startAt = Date.now() + gameConfig.nextHandDelayMs;
+  // All-bot OK: keep dealing without control. Human+bots also continue.
+  if (holdemStartReady(table)) {
+    table.phase = "starting";
+    table.startAt = Date.now() + gameConfig.nextHandDelayMs;
+  } else {
+    table.phase = "idle";
+    table.startAt = 0;
+  }
 }
 
 function holdemLotteryMayFinish(table: PlayingHoldemTable): boolean {

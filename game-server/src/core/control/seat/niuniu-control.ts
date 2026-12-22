@@ -710,6 +710,7 @@ export function dealNiuniuInitialHoles(table: NiuniuTable, deck: number[]): void
  * After deal/evaluate, before beginHandStats: each retry rebuilds + shuffles a full
  * deck and redeals every seat. Exhaust → warn only; keep last deal.
  */
+/** Skip when no live human — all-bot tables deal the natural shoe immediately. */
 export function ensureNiuniuDealControllable(
   io: NiuniuIO,
   table: NiuniuTable,

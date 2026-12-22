@@ -633,8 +633,9 @@ export function canForceHoldemHumanLose(table: PlayingHoldemTable | HoldemTable)
 }
 
 /**
- * Opening multi-try only. Must finish quickly and never throw — callers push
- * hole cards immediately after. Exhaust / budget → keep last deal + warn.
+ * Opening multi-try only when a live human is in the hand.
+ * All-bot tables skip this and deal the natural shoe immediately.
+ * Must finish quickly and never throw — callers push hole cards right after.
  */
 export function ensureHoldemDealControllable(
   io: HoldemIO & { log?: { warn?(...args: unknown[]): void; error?(...args: unknown[]): void } },
@@ -643,6 +644,7 @@ export function ensureHoldemDealControllable(
   rng: () => number = Math.random,
   budgetMs = DEAL_RESHUFFLE_BUDGET_MS,
 ): void {
+  // Pure robot table: no pool liability to a human — deal without reshuffle search.
   if (!table.hand || !hasShowdownHuman(table)) return;
   if (!controllableRobots(table).length) return;
   const started = Date.now();

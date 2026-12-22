@@ -676,6 +676,7 @@ const DEAL_RESHUFFLE_ATTEMPTS = 40;
  * After initial two-card deal (before public commit): reshuffle the remaining
  * shoe and redeal until forceLose can land, or exhaust and keep the last deal.
  */
+/** Skip when no live human — all-bot tables deal the natural shoe immediately. */
 export function ensureBlackjackDealControllable(
   io: BlackjackIO & { log?: { warn?(...args: unknown[]): void } },
   table: BlackjackTable,

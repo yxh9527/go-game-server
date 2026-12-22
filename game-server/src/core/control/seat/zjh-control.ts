@@ -382,6 +382,7 @@ export function isZjhDealControllable(table: ZjhTable): boolean {
  * After initial deal: each retry rebuilds + shuffles a full deck and redeals every seat.
  * Exhaust → warn only; keep last deal (no score clamp).
  */
+/** Skip when no live human — all-bot tables deal the natural shoe immediately. */
 export function ensureZjhDealControllable(
   io: ZjhIO,
   table: ZjhTable,

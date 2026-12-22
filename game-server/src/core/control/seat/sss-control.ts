@@ -531,6 +531,7 @@ export function dealSssInitialHoles(table: SssTable, deck: number[]): void {
  * After deal/arrange options, before beginHandStats: each retry rebuilds + shuffles
  * a full deck and redeals every seat. Exhaust → warn only; keep last deal.
  */
+/** Skip when no live human — all-bot tables deal the natural shoe immediately. */
 export function ensureSssDealControllable(
   io: SssIO,
   table: SssTable,
