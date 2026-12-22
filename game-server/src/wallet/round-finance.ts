@@ -384,6 +384,7 @@ export function createRoundFinance(
     reservationMode = "",
     adoptIfUncertain = true,
     retryUncertain = adoptIfUncertain,
+    timeoutSeconds?: number,
   ): Promise<void> {
     // A display report is captured only when the actual hand settles. It may
     // be attached after card revelation; the original game result and all
@@ -421,13 +422,19 @@ export function createRoundFinance(
     if (!items.length) return;
     // Product: never send replaceReservationId. Stale remote reserves expire on B;
     // a conflicting PrePay is a hard failure (open-reveal already force-lost).
+    const defaultTimeout =
+      reservationMode === "LIABILITY_CAP" ? SEAT_LIABILITY_CAP_TIMEOUT_SECONDS : 60;
     const request = {
       ...routeOf(s),
       requestId: randomUUID(),
       betDigest: s.digest,
       outcomeHash,
       timeoutSeconds:
-        reservationMode === "LIABILITY_CAP" ? SEAT_LIABILITY_CAP_TIMEOUT_SECONDS : 60,
+        typeof timeoutSeconds === "number" &&
+        Number.isSafeInteger(timeoutSeconds) &&
+        timeoutSeconds > 0
+          ? timeoutSeconds
+          : defaultTimeout,
       ...(reservationMode ? { reservationMode } : {}),
       items: items.map(({ userId, currencyType, payout, netScore }) => ({
         userId,
@@ -470,7 +477,12 @@ export function createRoundFinance(
       round: object,
       results: readonly FinanceSettlementInput[],
       outcome: unknown,
-      options: { adoptIfUncertain?: boolean; retryUncertain?: boolean } = {},
+      options: {
+        adoptIfUncertain?: boolean;
+        retryUncertain?: boolean;
+        /** Short-lived offer locks (e.g. mahjong 可胡 window). */
+        timeoutSeconds?: number;
+      } = {},
     ): Promise<void> {
       const s = state(table, round),
         items = settlementItems(s, results, outcome),
@@ -480,7 +492,15 @@ export function createRoundFinance(
       const retryUncertain =
         options.retryUncertain !== undefined ? options.retryUncertain : adoptIfUncertain;
       return enqueue(s, () =>
-        reserveNow(s, items, outcomeHash, undefined, adoptIfUncertain, retryUncertain),
+        reserveNow(
+          s,
+          items,
+          outcomeHash,
+          undefined,
+          adoptIfUncertain,
+          retryUncertain,
+          options.timeoutSeconds,
+        ),
       );
     },
     reserveLiabilityCap(
@@ -556,6 +576,10 @@ export function createRoundFinance(
             s.reservation.outcomeHash !== outcomeHash
           )
             throw fail("Reserved game outcome changed");
+          // Open-reveal already refused this economic outcome: never PrePay it again.
+          const rejected = (round as { seatRejectedPrepayOutcome?: unknown }).seatRejectedPrepayOutcome;
+          if (rejected != null && hash(rejected) === outcomeHash && !s.reservation)
+            throw fail("Open-reveal PrePay already refused this outcome", "INSUFFICIENT_POOL");
           await reserveNow(s, items, outcomeHash, "", true, true);
           reservationId = s.reservation?.id || "";
         } else if (!localIsCap) {
@@ -797,6 +821,9 @@ export function createRoundFinance(
           (mode === "NORMAL" || mode === "BANKER_NET") &&
           !isZeroPayoutItems(items)
         ) {
+          const rejected = (round as { seatRejectedPrepayOutcome?: unknown }).seatRejectedPrepayOutcome;
+          if (rejected != null && hash(rejected) === outcomeHash && !s.reservation)
+            throw fail("Open-reveal PrePay already refused this outcome", "INSUFFICIENT_POOL");
           await reserveNow(s, items, outcomeHash, "", true, true);
         }
         const response = check(

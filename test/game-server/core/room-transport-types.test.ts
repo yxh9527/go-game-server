@@ -80,6 +80,18 @@ function fixture(kind: RoomTransportTable["kind"] = "normal") {
   };
 }
 
+test("room IO forwards the existing service logger without creating a room logger", () => {
+  const f = fixture();
+  const events: unknown[][] = [];
+  const logger = { error: (...args: unknown[]) => events.push(args) };
+  f.runtime.log = logger;
+  const io = createRoomTransport(f.context).tableIo(f.table);
+  assert.equal(io.log, logger);
+  const error = new Error("INSUFFICIENT_POOL");
+  io.log!.error("PrePay failed", error);
+  assert.deepEqual(events, [["PrePay failed", error]]);
+});
+
 test("transport contracts keep unknown payloads and hydration acknowledgements, notes and host configuration retain original projection behavior", () => {
   const f = fixture(),
     transport = createRoomTransport(f.context),

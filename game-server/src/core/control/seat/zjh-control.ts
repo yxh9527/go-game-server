@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { makeDeck } from "../../cards/deck";
+import { makeDeck, shuffle } from "../../cards/deck";
 import { scoreToMoney } from "../../../wallet/money-format";
 import { walletOf } from "../../../wallet/index";
 import type { AuthorityRound, FinanceSettlementInput } from "../../../wallet/types";
@@ -347,14 +347,17 @@ export function buildZjhPrepayItems(table: ZjhTable, io?: ZjhIO): FinanceSettlem
   return items;
 }
 
-const DEAL_REDRAW_ATTEMPTS = 40;
+const DEAL_RESHUFFLE_ATTEMPTS = 40;
 
-function shuffleInPlace(cards: number[]): void {
-  for (let i = cards.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    const tmp = cards[i]!;
-    cards[i] = cards[j]!;
-    cards[j] = tmp;
+/** Deal 3 hole cards to every seated participant from `deck` (same order as beginHand). */
+export function dealZjhInitialHoles(table: ZjhTable, deck: number[]): void {
+  const hand = table.hand;
+  if (!hand) return;
+  hand.deck = deck.slice();
+  hand.deckPos = 0;
+  for (const p of participants(table)) {
+    p.hole = hand.deck.slice(hand.deckPos, hand.deckPos + 3);
+    hand.deckPos += 3;
   }
 }
 
@@ -375,47 +378,27 @@ export function isZjhDealControllable(table: ZjhTable): boolean {
   return findStrongerRobotUpgrade(table, strongest) != null;
 }
 
-function redrawZjhHumanHole(table: ZjhTable, human: ZjhPlayer): void {
-  const others = participants(table).filter((p) => p.uid !== human.uid);
-  const used = new Set(others.flatMap((p) => (Array.isArray(p.hole) ? p.hole : [])));
-  const pool = makeDeck().filter((card) => !used.has(card));
-  if (pool.length < 3) return;
-  shuffleInPlace(pool);
-  human.hole = pool.slice(0, 3);
-}
-
 /**
- * After deal: redraw extreme human holes until findStrongerRobotUpgrade is feasible.
- * Failure → warn only (no score clamp).
+ * After initial deal: each retry rebuilds + shuffles a full deck and redeals every seat.
+ * Exhaust → warn only; keep last deal (no score clamp).
  */
 export function ensureZjhDealControllable(
   io: ZjhIO,
   table: ZjhTable,
-  attempts = DEAL_REDRAW_ATTEMPTS,
+  attempts = DEAL_RESHUFFLE_ATTEMPTS,
+  rng: () => number = Math.random,
 ): void {
   if (!table.hand || !hasLiveHuman(table)) return;
   if (!controllableRobots(table).length) return;
   if (isZjhDealControllable(table)) return;
-  const humans = livePlayers(table).filter(
-    (p) => isHuman(p) && Array.isArray(p.hole) && p.hole.length === 3,
-  );
-  for (const human of humans) {
-    let ok = false;
-    for (let n = 0; n < attempts; n += 1) {
-      redrawZjhHumanHole(table, human);
-      if (isZjhDealControllable(table)) {
-        ok = true;
-        break;
-      }
-    }
-    if (!ok) {
-      io.log?.warn?.(
-        "ZJH deal not controllable after redraws; later PrePay fail may only log",
-        table.roomId,
-        human.uid,
-      );
-    }
+  for (let n = 0; n < attempts; n += 1) {
+    dealZjhInitialHoles(table, shuffle(makeDeck(), rng));
+    if (isZjhDealControllable(table)) return;
   }
+  io.log?.warn?.(
+    "ZJH deal not controllable after reshuffles; later PrePay fail may only log",
+    table.roomId,
+  );
 }
 
 function forceZjhHumanLose(io: ZjhIO, table: ZjhTable): void {
@@ -457,8 +440,12 @@ export async function ensureZjhReservedOrForceLose(
         await Promise.resolve(wallet.reserveLottery!(table as never, round, items, outcome));
       }
       round.seatReserveOutcome = outcome;
+      delete round.seatRejectedPrepayOutcome;
     },
-    forceLose: () => forceZjhHumanLose(io, table),
+    forceLose: () => {
+      round.seatRejectedPrepayOutcome = outcome;
+      forceZjhHumanLose(io, table);
+    },
     log: io.log,
     context: "ZJH PrePay failed once; forcing PLAYER_LOSE without retry",
   });

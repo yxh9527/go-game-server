@@ -69,6 +69,8 @@ export interface NiuniuHand {
   /** SEAT_NET finance round fields (hand === AuthorityRound). */
   lotterySeatBooks?: Map<number, { session?: unknown; member?: unknown }>;
   seatLiabilityReservationId?: string;
+  seatReserveOutcome?: unknown;
+  seatRejectedPrepayOutcome?: unknown;
   statsPlayers?: NiuniuPlayer[];
 }
 /** Engine-owned state, independent of the legacy RoomState extension index. */

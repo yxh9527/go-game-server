@@ -9,11 +9,15 @@ import {
   applySgayDecision,
   buildSgayCandidates,
   computeSgayPayouts,
+  dealSgayInitialHoles,
+  ensureSgayDealControllable,
   evaluateSgayShowdown,
   findSgayRobotUpgrade,
+  isSgayDealControllable,
   selectSgayControl,
   type SgayControlPayload,
 } from "../../../game-server/src/core/control/seat/sgay-control";
+import { shuffle } from "../../../game-server/src/core/cards/deck";
 import type { ControlDecision } from "../../../game-server/src/core/control/types";
 
 const rules = roomRules({ ante: 500, tax_percent: 500, carry_min: 5000 });
@@ -237,4 +241,48 @@ test("selectSgayControl returns null without lottery route", async () => {
     table,
   );
   assert.equal(decision, null);
+});
+
+// Triple aces — top type; remaining shoe cannot form a stronger hand.
+const HUMAN_TRIPLE_ACES = [0, 13, 26];
+
+test("dealSgayInitialHoles after shuffle redeals every seat including bots", () => {
+  const table = baseTable(HUMAN_TRIPLE_ACES, ROBOT_WEAK);
+  const human = table.hand!.players.find((p) => !p.bot)!;
+  const bot = table.hand!.players.find((p) => p.bot)!;
+  const humanBefore = human.hole.slice();
+  const botBefore = bot.hole.slice();
+  let rngCalls = 0;
+  dealSgayInitialHoles(
+    table,
+    shuffle(
+      Array.from({ length: 52 }, (_, i) => i),
+      () => {
+        rngCalls += 1;
+        return Math.random();
+      },
+    ),
+  );
+  assert.ok(rngCalls >= 1);
+  assert.equal(human.hole.length, 3);
+  assert.equal(bot.hole.length, 3);
+  assert.ok(
+    humanBefore.some((c, i) => c !== human.hole[i]) || botBefore.some((c, i) => c !== bot.hole[i]),
+  );
+});
+
+test("ensureSgayDealControllable skips when no bot", () => {
+  const table = baseTable(HUMAN_TRIPLE_ACES, ROBOT_WEAK);
+  for (const p of table.hand!.players) p.bot = false;
+  let rngCalls = 0;
+  ensureSgayDealControllable(
+    { broadcast() {}, log: { warn() {} } } as never,
+    table,
+    40,
+    () => {
+      rngCalls += 1;
+      return 0;
+    },
+  );
+  assert.equal(rngCalls, 0);
 });

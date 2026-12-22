@@ -33,6 +33,9 @@ import * as fair from "../../core/fair/fair-code";
 import { walletOf } from "../../wallet/index";
 import { usesLottery } from "../../core/hundred/finance";
 import {
+  blackjackItemsNeedPrepay,
+  buildBlackjackPrepayItems,
+  ensureBlackjackDealControllable,
   ensureBlackjackReservedOrForceLose,
   hasLiveHuman,
 } from "../../core/control/seat/blackjack-control";
@@ -461,12 +464,9 @@ function setPhase(
   table.hand!.stateStart = now;
   broadcast(io, table);
 }
-function deal(io: BlackjackIO, table: BlackjackTable, now: number): void {
+/** Draw the opening dealer + player holes from the live shoe. */
+function dealOpeningCards(table: BlackjackTable, now: number): void {
   const h = table.hand!;
-  // A seated funded player defaults to the minimum bet at the deadline.
-  for (const p of h.players)
-    if (!p.mainBet) act(io, table, p.uid, SEND.BET, { betAmount: h.rules.ante }, now, true);
-  banker.lock(io, table);
   h.dealer = casino.isCasino(table)
     ? [draw(table, { playerId: 0, seatPos: -1 }), draw(table, { playerId: 0, seatPos: -1 })]
     : [draw(table), draw(table)];
@@ -483,9 +483,47 @@ function deal(io: BlackjackIO, table: BlackjackTable, now: number): void {
       p.mainBet,
     );
     p.hole = p.hands[0].cards.slice();
+    p.currentHandIndex = 0;
     actionRow(table, p, ACTION.DEAL);
   }
   h.deadline = now + h.rules.dealTime;
+}
+
+/**
+ * Undo an unpublished opening deal, reshuffle only the remaining shoe cards,
+ * and redraw. Consumed shoe prefix stays intact (continuous shoe rule).
+ */
+function redealOpeningCards(table: BlackjackTable, now: number, rng: () => number): void {
+  const h = table.hand!;
+  const drawn = h.cursor;
+  if (drawn > 0) {
+    table.shoe!.cursor -= drawn;
+    h.cursor = 0;
+  }
+  h.dealtIndices = [];
+  h.dealer = [];
+  h.pendingDealtCards = undefined;
+  h.actionList = h.actionList.filter((a) => a.actionType !== ACTION.DEAL);
+  const shoe = table.shoe!;
+  const remaining = shoe.cards.slice(shoe.cursor);
+  shoe.cards = shoe.cards.slice(0, shoe.cursor).concat(shuffle(remaining, rng));
+  h.deck = shoe.cards.slice(shoe.cursor);
+  for (const p of h.players) {
+    p.hands = [newHand([], p.mainBet)];
+    p.hole = [];
+  }
+  dealOpeningCards(table, now);
+}
+
+function deal(io: BlackjackIO, table: BlackjackTable, now: number): void {
+  const h = table.hand!;
+  // A seated funded player defaults to the minimum bet at the deadline.
+  for (const p of h.players)
+    if (!p.mainBet) act(io, table, p.uid, SEND.BET, { betAmount: h.rules.ante }, now, true);
+  banker.lock(io, table);
+  dealOpeningCards(table, now);
+  // Before any public deal broadcast: multi-try remaining-shoe reshuffle + redeal.
+  ensureBlackjackDealControllable(io, table, (rng) => redealOpeningCards(table, now, rng));
   // Local fair record for fairCodeDetail while hole stays masked; flush later.
   fair.beginFairHand(io, table, h.players, 0, undefined, {
     persist: false,
@@ -526,6 +564,23 @@ function revealDealer(io: BlackjackIO, table: BlackjackTable, now: number): void
   broadcast(io, table, PUSH.ACTION, a);
 }
 
+/**
+ * After open-reveal PrePay: proceed only when reserved, or forceLose removed the
+ * pool need. Unfunded natural wins keep the hand before dealer reveal.
+ */
+function blackjackLotteryMayReveal(table: BlackjackTable, io: BlackjackIO): boolean {
+  const hand = table.hand;
+  if (!hand) return false;
+  if (hand.seatReserveOutcome != null) return true;
+  if (!hand.seatRejectedPrepayOutcome) return true;
+  try {
+    const items = buildBlackjackPrepayItems(table, io);
+    return !blackjackItemsNeedPrepay(items);
+  } catch {
+    return false;
+  }
+}
+
 /** Enter DEALER after PrePay; hole must stay private until revealDealer. */
 function enterDealer(
   io: BlackjackIO,
@@ -541,11 +596,27 @@ function enterDealer(
       try {
         await ensureBlackjackReservedOrForceLose(io, table);
       } catch (error) {
-        io.log?.error?.("Blackjack seat PrePay path failed; continuing dealer reveal", error);
+        io.log?.error?.("Blackjack seat PrePay path failed; holding hand without dealer reveal", error);
+        if (table.hand) table.hand.controlTask = null;
+        throw error;
+      }
+      try {
+        if (!table.hand || table.hand.state >= STATE.DEALER) return;
+        if (!blackjackLotteryMayReveal(table, io)) {
+          io.log?.error?.(
+            "Blackjack PrePay refused and forceLose failed; keeping hand (no duplicate PrePay, no next hand)",
+            table.roomId,
+            table.currentInning,
+          );
+          throw Object.assign(new Error("INSUFFICIENT_POOL"), {
+            code: "INSUFFICIENT_POOL",
+            reason: "INSUFFICIENT_POOL",
+          });
+        }
+        revealDealer(io, table, now);
       } finally {
         if (table.hand) table.hand.controlTask = null;
       }
-      if (table.hand && table.hand.state < STATE.DEALER) revealDealer(io, table, now);
     })();
     h.controlTask = task;
     return task;

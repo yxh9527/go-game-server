@@ -33,7 +33,14 @@ import { usesLottery } from "../../core/hundred/finance";
 import {
   applyMahjongLateWinDecision,
   applySelfDrawBreak,
+  clearMahjongHuOfferFinance,
+  commitMahjongHuOffer,
+  humanHuTargetFromOffers,
+  reserveMahjongHuOffer,
   selectMahjongLateWin,
+  selfDrawHuTarget,
+  voidMahjongActiveHuOffers,
+  voidMahjongHuOffer,
   type MahjongLosePlan,
 } from "../../core/control/seat-late-win";
 const rule = (table: MahjongTable) => table.hand?.rules || table.roomRules;
@@ -240,7 +247,15 @@ function takeSea(io: MahjongIO, table: MahjongTable, p: MahjongPlayer, now: numb
   p.drawn = null;
   h.lastOut = { uid: p.uid, card: tile.card };
   event(io, table, p, OP.DRAW, { card: tile.card, isHaiDiCard: true, isHaiDiKeepSelf: false });
-  if (!openResponse(io, table, p, tile.card, now)) settle(io, table, now);
+  const opened = openResponse(io, table, p, tile.card, now);
+  if (opened && typeof (opened as Promise<boolean>).then === "function") {
+    const task = (opened as Promise<boolean>).then((ok) => {
+      if (!ok) settle(io, table, now);
+    });
+    h.controlTask = task.then(() => undefined);
+    return;
+  }
+  if (!opened) settle(io, table, now);
 }
 function drawGangTail(io: MahjongIO, table: MahjongTable, p: MahjongPlayer, now: number) {
   const h = table.hand!;
@@ -285,11 +300,19 @@ function discardGangTail(io: MahjongIO, table: MahjongTable, p: MahjongPlayer, n
       }
     }
   for (const uid of Object.keys(offers)) offers[uid].push({ type: OP.PASS });
-  if (!openResponse(io, table, p, cards[0], now, false, offers)) {
+  const opened = openResponse(io, table, p, cards[0], now, false, offers);
+  const onEmpty = () => {
     h.batchOut = null;
     h.gangTail = null;
     startTurn(io, table, next(h, p), now);
+  };
+  if (opened && typeof (opened as Promise<boolean>).then === "function") {
+    h.controlTask = (opened as Promise<boolean>).then((ok) => {
+      if (!ok) onEmpty();
+    });
+    return;
   }
+  if (!opened) onEmpty();
 }
 function groupsFor(p: MahjongPlayer, uid: number | string | undefined) {
   return p.groupCards.map((g) =>
@@ -653,6 +676,30 @@ function startTurn(io: MahjongIO, table: MahjongTable, p: MahjongPlayer, now: nu
     io.broadcast(proto(table).turn, { opUids: [p.uid], opTime: r.opTime * 1000, cursorUid: p.uid });
   // The blood-flow operation panel listens to 3868, independently of the
   // operatorList carried by the draw animation in 3853.
+  const selfHu = selfDrawHuTarget(table, p);
+  const wallet = walletOf(io);
+  if (selfHu && usesLottery(wallet, table as never)) {
+    const timeoutSeconds = Math.max(10, Number(r.opTime) + 5);
+    const task = (async () => {
+      try {
+        await reserveMahjongHuOffer(io, table, selfHu, timeoutSeconds);
+      } catch (error) {
+        (io as MahjongIO & { log?: { error?(...a: unknown[]): void } }).log?.error?.(
+          "Mahjong self-draw hu-offer PrePay failed; marking passedHu",
+          table.roomId,
+          error,
+        );
+        p.passedHu = true;
+        clearMahjongHuOfferFinance(table);
+      } finally {
+        if (table.hand) table.hand.controlTask = null;
+      }
+      pushOperationHint(io, table, p);
+      if (r.family === "csmj") pushTingState(io, table, p);
+    })();
+    h.controlTask = task;
+    return;
+  }
   pushOperationHint(io, table, p);
   if (r.family === "csmj") pushTingState(io, table, p);
 }
@@ -888,19 +935,14 @@ function responseOffers(
   }
   return offers;
 }
-function openResponse(
+function publishResponseOffers(
   io: MahjongIO,
   table: MahjongTable,
   source: MahjongPlayer,
   card: number,
   now: number,
-  robKong = false,
-  offers?: Record<number, MahjongOption[]>,
 ) {
   const h = table.hand!;
-  h.offers = offers || responseOffers(table, source, card, robKong);
-  h.responses = {};
-  if (!Object.keys(h.offers).length) return false;
   setClock(h, "response", now, h.rules.responseTime * 1000);
   io.broadcast(
     proto(table).turn,
@@ -931,7 +973,70 @@ function openResponse(
     if (h.rules.family === "hzxl")
       privateSend(io, p.uid, 3868, { uid: p.uid, operatorList: h.offers[uid] });
   }
+}
+
+/**
+ * Strip HU buttons for humans when the short offer PrePay cannot lock the pool.
+ * Keep peng/gang/chi so the discard response window can continue.
+ */
+function stripHumanHuOffers(table: MahjongTable): void {
+  const h = table.hand!;
+  for (const uid of Object.keys(h.offers)) {
+    const p = player(table, uid);
+    if (!p || p.bot) continue;
+    const next = h.offers[uid].filter((o) => o.type !== OP.HU);
+    if (!next.length) delete h.offers[uid];
+    else h.offers[uid] = next;
+  }
+}
+
+function openResponse(
+  io: MahjongIO,
+  table: MahjongTable,
+  source: MahjongPlayer,
+  card: number,
+  now: number,
+  robKong = false,
+  offers?: Record<number, MahjongOption[]>,
+): boolean | Promise<boolean> {
+  const h = table.hand!;
+  if (h.controlTask) return h.controlTask.then(() => Boolean(Object.keys(h.offers).length));
+  h.offers = offers || responseOffers(table, source, card, robKong);
+  h.responses = {};
+  if (!Object.keys(h.offers).length) return false;
+
+  const huTarget = humanHuTargetFromOffers(table, h.offers);
+  const wallet = walletOf(io);
+  if (huTarget && usesLottery(wallet, table as never) && hasLiveHumanForOffers(huTarget)) {
+    const timeoutSeconds = Math.max(10, Number(h.rules.responseTime) + 5);
+    const task = (async () => {
+      try {
+        await reserveMahjongHuOffer(io, table, huTarget, timeoutSeconds);
+      } catch (error) {
+        (io as MahjongIO & { log?: { error?(...a: unknown[]): void } }).log?.error?.(
+          "Mahjong hu-offer PrePay failed; stripping human HU buttons",
+          table.roomId,
+          error,
+        );
+        stripHumanHuOffers(table);
+        clearMahjongHuOfferFinance(table);
+      } finally {
+        if (table.hand) table.hand.controlTask = null;
+      }
+      if (!table.hand || !Object.keys(table.hand.offers).length) return false;
+      publishResponseOffers(io, table, source, card, now);
+      return true;
+    })();
+    h.controlTask = task.then(() => undefined);
+    return task;
+  }
+
+  publishResponseOffers(io, table, source, card, now);
   return true;
+}
+
+function hasLiveHumanForOffers(target: { winners: { bot?: boolean }[] }): boolean {
+  return target.winners.some((p) => !p.bot);
 }
 function closeOp(io: MahjongIO, table: MahjongTable, p: MahjongPlayer, type: number, auto = false) {
   if (rule(table).family === "csmj")
@@ -1266,7 +1371,22 @@ function applyAction(
       // Changsha declarations are paid after all players choose, so the
       // multi-winner dice anchor cannot depend on response arrival order.
     }
-    if (type === OP.PASS && offered.some((o) => o.type === OP.HU)) p.passedHu = true;
+    if (type === OP.PASS && offered.some((o) => o.type === OP.HU)) {
+      p.passedHu = true;
+      h.responses[p.uid] = { type, card, chiUseCards: use };
+      closeOp(io, table, p, type, body.isAuto as boolean);
+      // 过胡：VOID 可胡子局，释放短预留后再推进应答。
+      const task = (async () => {
+        try {
+          await voidMahjongHuOffer(io, table);
+          await finishResponses(io, table, now);
+        } finally {
+          if (table.hand) table.hand.controlTask = null;
+        }
+      })();
+      h.controlTask = task;
+      return task;
+    }
     h.responses[p.uid] = { type, card, chiUseCards: use };
     closeOp(io, table, p, type, body.isAuto as boolean);
     return finishResponses(io, table, now) || true;
@@ -1280,7 +1400,20 @@ function applyAction(
   )
     return false;
   if (type === OP.PASS) {
-    if (offered.some((o) => o.type === OP.HU)) p.passedHu = true;
+    if (offered.some((o) => o.type === OP.HU)) {
+      p.passedHu = true;
+      if (r.family === "hzxl") p.passedTurnActions = true;
+      closeOp(io, table, p, type);
+      const task = (async () => {
+        try {
+          await voidMahjongHuOffer(io, table);
+        } finally {
+          if (table.hand) table.hand.controlTask = null;
+        }
+      })();
+      h.controlTask = task;
+      return task;
+    }
     if (r.family === "hzxl") p.passedTurnActions = true;
     closeOp(io, table, p, type);
     return true;
@@ -1299,7 +1432,15 @@ function applyAction(
     if (type === OP.BU_GANG && r.family === "csmj") {
       h.lastOut = { uid: p.uid, card };
       h.pendingKong = { p, card };
-      if (openResponse(io, table, p, card, now, true)) return true;
+      const opened = openResponse(io, table, p, card, now, true);
+      if (opened && typeof (opened as Promise<boolean>).then === "function") {
+        const task = (opened as Promise<boolean>).then((ok) => {
+          if (!ok && table.hand) performKong(io, table, p, type, card, now);
+        });
+        h.controlTask = task;
+        return task;
+      }
+      if (opened) return true;
     }
     performKong(io, table, p, type, card, now);
     return true;
@@ -1336,10 +1477,19 @@ function applyAction(
     startTurn(io, table, p, now, true);
     return true;
   }
-  if (!openResponse(io, table, p, card, now)) {
+  const opened = openResponse(io, table, p, card, now);
+  const onEmpty = () => {
     p.afterKong = false;
     startTurn(io, table, next(h, p), now);
+  };
+  if (opened && typeof (opened as Promise<boolean>).then === "function") {
+    const task = (opened as Promise<boolean>).then((ok) => {
+      if (!ok) onEmpty();
+    });
+    h.controlTask = task;
+    return task;
   }
+  if (!opened) onEmpty();
   return true;
 }
 /** After cancelling all hus on a discard, resume peng/chi/next-turn resolution. */
@@ -1420,6 +1570,8 @@ function cancelImminentWin(
   extra: MahjongWinContext = {},
 ) {
   const h = table.hand!;
+  // Cancelled hu: VOID offer child if any (sync clear; async void best-effort).
+  void voidMahjongHuOffer(io, table);
   if (plan.kind === "cancel_self_draw" || plan.kind === "cancel_self_draw_break") {
     for (const p of winners) {
       if (p.bot) continue;
@@ -1462,6 +1614,8 @@ function finishWin(
   now: number,
   extra: MahjongWinContext = {},
 ) {
+  // 确认胡且够赔：子局预留转入 active，心跳 renew 到终局（不在此处 VOID）。
+  commitMahjongHuOffer(table);
   const h = table.hand!,
     r = h.rules,
     claims: (MahjongClaim & { record: MahjongHuRecord })[] = [],
@@ -1609,7 +1763,9 @@ function win(
     finishWin(io, table, winners, source, now, extra);
     return;
   }
-  // Product: affordability query first; only then cancel/break unrevealed hu paths.
+  // Product: no deal-time reshuffle. Only at 胡/自摸 win points:
+  // affordability → NATURAL finishWin, or PLAYER_LOSE cancel + forceRobotWinSoon.
+  // Child PrePay (if any) already locked at 可胡; confirm may still decide lose.
   const task = (async () => {
     try {
       const decision = await selectMahjongLateWin(io, table, { winners, source, extra });
@@ -1633,7 +1789,38 @@ function win(
   h.controlTask = task;
   return task;
 }
-export function settle(io: MahjongIO, table: MahjongTable, now = Date.now()) {
+export function settle(io: MahjongIO, table: MahjongTable, now = Date.now()): boolean | Promise<boolean> {
+  const h = table.hand!;
+  if (!h || h.settled) return false;
+  if (h.controlTask) return h.controlTask.then(() => settle(io, table, now));
+
+  // Release confirmed-hu child PrePays before SEAT_NET hand settle / clear desk.
+  const wallet = walletOf(io);
+  if (
+    usesLottery(wallet, table as never) &&
+    (h.mahjongHuOffer || (h.mahjongHuOffersActive && h.mahjongHuOffersActive.length))
+  ) {
+    const task = (async () => {
+      try {
+        await voidMahjongActiveHuOffers(io, table);
+      } catch (error) {
+        (io as MahjongIO & { log?: { error?(...a: unknown[]): void } }).log?.error?.(
+          "Mahjong active hu-offer VOID before settle failed",
+          table.roomId,
+          error,
+        );
+      } finally {
+        if (table.hand) table.hand.controlTask = null;
+      }
+      return finishHandSettle(io, table, now);
+    })();
+    h.controlTask = task.then(() => undefined);
+    return task;
+  }
+  return finishHandSettle(io, table, now);
+}
+
+function finishHandSettle(io: MahjongIO, table: MahjongTable, now = Date.now()) {
   const h = table.hand!;
   if (!h || h.settled) return false;
   const r = h.rules;

@@ -11,6 +11,8 @@ import type {
 import {
   applyHoldemLateWinDecision,
   buildHoldemLateWinCandidates,
+  canForceHoldemHumanLose,
+  ensureHoldemDealControllable,
   evaluateHoldemShowdown,
   findHoldemLosePlan,
   selectHoldemLateWin,
@@ -221,13 +223,14 @@ test("holdem uncontested pot does not forge an opponent", () => {
   assert.equal(findHoldemLosePlan(table), null);
 });
 
-test("settle awaits finance before SETTLE / INNING_RESULT when human would win", async () => {
+test("settle awaits PrePay before SETTLE / INNING_RESULT; fail forces lose without retry", async () => {
   const table = baseTable();
   const order: string[] = [];
-  let resolveFinance!: (value: unknown) => void;
-  const financeGate = new Promise((resolve) => {
-    resolveFinance = resolve;
+  let resolvePrepay!: (value?: unknown) => void;
+  const prepayGate = new Promise((resolve) => {
+    resolvePrepay = resolve;
   });
+  let prepays = 0;
 
   const io = {
     env: "dev",
@@ -237,22 +240,19 @@ test("settle awaits finance before SETTLE / INNING_RESULT when human would win",
           identity() {
             return { roundId: "gg-holdem-round", gameId: 92010, agent: 7, level: 1, symbol: "x" };
           },
-          async getPoolControlDecision(request: {
-            candidates: { id: string; mode: string; payout: string }[];
-          }) {
-            order.push("finance");
-            await financeGate;
-            const lose = request.candidates.find((c) => c.id === "lose")!;
-            return {
-              code: 0,
-              mode: lose.mode,
-              selectedCandidateId: lose.id,
-              maxPayout: lose.payout,
-              decisionId: "decision-holdem-lose",
-              reason: "POOL_TIGHT_FALLBACK_LOSE",
-            };
+          async getPoolControlDecision() {
+            throw new Error("selectHoldemLateWin must not run on PrePay settle path");
           },
         };
+      },
+      async awaitReserveLottery() {
+        prepays += 1;
+        order.push("prepay");
+        await prepayGate;
+        throw Object.assign(new Error("INSUFFICIENT_POOL"), {
+          code: "INSUFFICIENT_POOL",
+          reason: "INSUFFICIENT_POOL",
+        });
       },
     },
     broadcast(id: number) {
@@ -262,6 +262,7 @@ test("settle awaits finance before SETTLE / INNING_RESULT when human would win",
     sendUser() {},
     send() {},
     forEachPlayer() {},
+    log: { error() {} },
     sessionFor(uid: number) {
       return { userId: uid, bot: uid !== 71, currency: "CNY" };
     },
@@ -281,16 +282,17 @@ test("settle awaits finance before SETTLE / INNING_RESULT when human would win",
   assert.equal(engine.settle(io as never, table, table.hand!.participants!), table.hand?.controlTask);
   assert.equal(engine.tickPlaying(io as never, table), table.hand?.controlTask);
 
-  resolveFinance({});
+  resolvePrepay();
   await task;
-  assert.ok(order.indexOf("finance") < order.indexOf("settle-state"));
+  assert.equal(prepays, 1, "natural win PrePay only once");
+  assert.ok(order.indexOf("prepay") < order.indexOf("settle-state"));
   assert.ok(order.indexOf("settle-state") < order.indexOf("broadcast"));
   assert.equal(table.hand, null);
   const human = table.members.find((m) => m.uid === 71)!;
   const robot = table.members.find((m) => m.uid === 72)!;
   assert.ok(human.point <= human.openingPoint!);
   assert.ok(robot.point >= robot.openingPoint!);
-  assert.notDeepEqual(robot.hole, naturalRobotHole, "late-win must rewrite robot hole");
+  assert.notDeepEqual(robot.hole, naturalRobotHole, "forceLose must rewrite robot hole");
   const fair = table.fairCodes?.get(table.currentInning);
   assert.ok(fair, "final fair record must exist after settle");
   const playerIds = fair.playerIds;
@@ -332,3 +334,31 @@ test("selectHoldemLateWin returns null without lottery route", async () => {
   );
   assert.equal(decision, null);
 });
+
+test("canForceHoldemHumanLose is true when a lose plan zeros human payout", () => {
+  const table = baseTable();
+  const natural = evaluateHoldemShowdown(table);
+  assert.ok(natural.liability.payoutScore > natural.liability.betScore);
+  assert.equal(canForceHoldemHumanLose(table), true);
+});
+
+test("ensureHoldemDealControllable skips reshuffle when already controllable", () => {
+  const table = baseTable();
+  // River already dealt: deal ensure only reshuffles when not controllable.
+  // Mark as preflop empty board with live bots so ensure can run, then force controllable.
+  const warnings: unknown[] = [];
+  let rngCalls = 0;
+  ensureHoldemDealControllable(
+    { log: { warn: (...args: unknown[]) => warnings.push(args) } } as never,
+    table,
+    5,
+    () => {
+      rngCalls += 1;
+      return 0;
+    },
+  );
+  assert.equal(rngCalls, 0);
+  assert.equal(warnings.length, 0);
+});
+
+

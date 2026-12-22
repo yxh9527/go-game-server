@@ -94,6 +94,8 @@ export interface HoldemHand {
   controlTask?: Promise<void> | null;
   /** A synchronous departure closed betting; resume inside the next wallet tick. */
   advanceStreetAfterDeparture?: boolean;
+  seatReserveOutcome?: unknown;
+  seatRejectedPrepayOutcome?: unknown;
 }
 export interface CriticalTable {
   criticalFlag?: boolean;

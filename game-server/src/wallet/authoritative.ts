@@ -4,6 +4,7 @@ import type {
   WalletBalanceResult,
   FinanceCarry,
   FinanceSettlementInput,
+  FinanceSettlementResult,
   FinanceNetInput,
   CashIdentity,
   CashCarry,
@@ -1168,6 +1169,7 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
       round: AuthorityRound,
       results: readonly FinanceSettlementInput[],
       outcome: unknown,
+      options: { timeoutSeconds?: number } = {},
     ): Promise<void> {
       requireTransaction();
       const t = tx()!;
@@ -1178,6 +1180,54 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
       return financeController().reserve(table, round, results, outcome, {
         adoptIfUncertain: false,
         retryUncertain: false,
+        timeoutSeconds: options.timeoutSeconds,
+      });
+    },
+    /**
+     * VOID_REFUND a finance round (e.g. mahjong 可胡 child offer after 过胡).
+     * Releases the reservation without treating it as a paid settle.
+     */
+    voidLottery(
+      table: AuthorityTable,
+      round: AuthorityRound,
+      results: readonly FinanceSettlementInput[],
+      outcome: unknown,
+    ): void {
+      requireTransaction();
+      const t = tx()!;
+      for (const item of results) {
+        view(item.session);
+        markAccount(t, item.session);
+      }
+      t.financeSettlement = true;
+      queueFinance(
+        () =>
+          financeController().settle(
+            table,
+            round,
+            withFinalReports(table, results),
+            outcome,
+            { mode: "VOID_REFUND" },
+          ),
+        undefined,
+        { operation: "void", table, round },
+      );
+    },
+    awaitVoidLottery(
+      table: AuthorityTable,
+      round: AuthorityRound,
+      results: readonly FinanceSettlementInput[],
+      outcome: unknown,
+    ): Promise<FinanceSettlementResult | void> {
+      requireTransaction();
+      const t = tx()!;
+      for (const item of results) {
+        view(item.session);
+        markAccount(t, item.session);
+      }
+      t.financeSettlement = true;
+      return financeController().settle(table, round, withFinalReports(table, results), outcome, {
+        mode: "VOID_REFUND",
       });
     },
     renewLottery(table: AuthorityTable): void {
@@ -1185,16 +1235,31 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
       if (!controller) return;
       const rounds: object[] = [];
       if (table.lotteryRound) rounds.push(table.lotteryRound);
-      // Seat LIABILITY_CAP is reserved against the live hand object.
-      if (
-        table.hand &&
-        SEAT_LIABILITY_CAP_ROOM_TYPES.has(Number(table.roomType)) &&
-        table.hand.seatLiabilityReservationId &&
-        table.hand !== table.lotteryRound
-      ) {
-        rounds.push(table.hand);
+      // Live seat hand: renew if RESERVED (no-op otherwise). Covers seat PrePay
+      // still open mid-hand without changing non-reserved games.
+      if (table.hand && table.hand !== table.lotteryRound) rounds.push(table.hand);
+      // Mahjong 可胡/已确认胡 child PrePays (independent rounds). Field names
+      // are mahjong-only; other games simply omit them.
+      const handExtras = table.hand as
+        | (AuthorityRound & {
+            mahjongHuOffer?: { round?: object } | null;
+            mahjongHuOffersActive?: { round?: object }[];
+          })
+        | null
+        | undefined;
+      if (handExtras?.mahjongHuOffer?.round) rounds.push(handExtras.mahjongHuOffer.round);
+      for (const offer of handExtras?.mahjongHuOffersActive || []) {
+        if (offer?.round) rounds.push(offer.round);
       }
-      if (!rounds.length) return;
+      // Dedupe by identity (same object twice is harmless but wasteful).
+      const unique: object[] = [];
+      const seen = new Set<object>();
+      for (const round of rounds) {
+        if (seen.has(round)) continue;
+        seen.add(round);
+        unique.push(round);
+      }
+      if (!unique.length) return;
       requireTransaction();
       const t = tx()!;
       for (const [uid, bets] of table.playerBets || []) {
@@ -1212,7 +1277,7 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
           }
         }
       }
-      for (const round of rounds) {
+      for (const round of unique) {
         queueFinance(() => controller.renew(table, round), undefined, {
           operation: "renew",
           table,

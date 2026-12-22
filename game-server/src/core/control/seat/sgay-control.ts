@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { makeDeck } from "../../cards/deck";
+import { makeDeck, shuffle } from "../../cards/deck";
 import { scoreToMoney } from "../../../wallet/money-format";
 import { walletOf } from "../../../wallet/index";
 import type { AuthorityRound, FinanceSettlementInput } from "../../../wallet/types";
@@ -340,14 +340,18 @@ export function buildSgayPrepayItems(
   return items;
 }
 
-const DEAL_REDRAW_ATTEMPTS = 40;
+const DEAL_RESHUFFLE_ATTEMPTS = 40;
 
-function shuffleInPlace(cards: number[]): void {
-  for (let i = cards.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    const tmp = cards[i]!;
-    cards[i] = cards[j]!;
-    cards[j] = tmp;
+/** Deal 3 hole cards to every seated player from `deck` (same order as beginHand). */
+export function dealSgayInitialHoles(table: SgayTable, deck: number[]): void {
+  const hand = table.hand;
+  if (!hand) return;
+  hand.deck = deck.slice();
+  const list = players(table);
+  for (let i = 0; i < list.length; i += 1) {
+    const p = list[i]!;
+    p.hole = deck.slice(i * 3, i * 3 + 3);
+    p.result = evaluate(p.hole);
   }
 }
 
@@ -363,45 +367,27 @@ export function isSgayDealControllable(table: SgayTable): boolean {
   return findStrongerHole(remainingDeckCards(table), human.result) != null;
 }
 
-function redrawSgayHumanHole(table: SgayTable, human: SgayPlayer): void {
-  const others = players(table).filter((p) => p.uid !== human.uid);
-  const used = new Set(others.flatMap((p) => (Array.isArray(p.hole) ? p.hole : [])));
-  const pool = makeDeck().filter((card) => !used.has(card));
-  if (pool.length < 3) return;
-  shuffleInPlace(pool);
-  human.hole = pool.slice(0, 3);
-  human.result = evaluate(human.hole);
-}
-
 /**
- * After deal/evaluate, before beginHandStats: redraw extreme human holes until a
- * bot upgrade path exists. Failure → warn only.
+ * After deal/evaluate, before beginHandStats: each retry rebuilds + shuffles a full
+ * deck and redeals every seat. Exhaust → warn only; keep last deal.
  */
 export function ensureSgayDealControllable(
   io: SgayIO,
   table: SgayTable,
-  attempts = DEAL_REDRAW_ATTEMPTS,
+  attempts = DEAL_RESHUFFLE_ATTEMPTS,
+  rng: () => number = Math.random,
 ): void {
   if (!table.hand || !hasLiveHuman(table)) return;
   if (!players(table).some(isBot)) return;
-  for (const human of players(table).filter(isHuman)) {
-    if (isSgayDealControllable(table)) continue;
-    let ok = false;
-    for (let n = 0; n < attempts; n += 1) {
-      redrawSgayHumanHole(table, human);
-      if (isSgayDealControllable(table)) {
-        ok = true;
-        break;
-      }
-    }
-    if (!ok) {
-      io.log?.warn?.(
-        "Sgay deal not controllable after redraws; later PrePay fail may only log",
-        table.roomId,
-        human.uid,
-      );
-    }
+  if (isSgayDealControllable(table)) return;
+  for (let n = 0; n < attempts; n += 1) {
+    dealSgayInitialHoles(table, shuffle(makeDeck(), rng));
+    if (isSgayDealControllable(table)) return;
   }
+  io.log?.warn?.(
+    "Sgay deal not controllable after reshuffles; later PrePay fail may only log",
+    table.roomId,
+  );
 }
 
 function forceSgayHumanLose(io: SgayIO, table: SgayTable): void {
@@ -445,8 +431,12 @@ export async function ensureSgayReservedOrForceLose(
         await Promise.resolve(wallet.reserveLottery!(table as never, round, items, outcome));
       }
       round.seatReserveOutcome = outcome;
+      delete round.seatRejectedPrepayOutcome;
     },
-    forceLose: () => forceSgayHumanLose(io, table),
+    forceLose: () => {
+      round.seatRejectedPrepayOutcome = outcome;
+      forceSgayHumanLose(io, table);
+    },
     log: io.log,
     context: "Sgay PrePay failed once; forcing PLAYER_LOSE without retry",
   });

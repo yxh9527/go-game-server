@@ -23,6 +23,7 @@ import { fixtureGameContext } from "../../fixtures/game-context";
 import { ZJH_OP } from "../../../game-server/src/games/zjh/messages";
 import { SEND as BJ_SEND, STATE as BJ_STATE } from "../../../game-server/src/games/blackjack/messages";
 import { evaluate as evaluateSgay } from "../../../game-server/src/games/sgay/hand";
+import { evaluate as evaluateNiuniu } from "../../../game-server/src/games/niuniu/hand";
 import { installUserCenter } from "../../../game-server/src/core/history/user-center";
 import type { HoldemTable } from "../../../game-server/src/games/holdem/types";
 import type { ZjhTable } from "../../../game-server/src/games/zjh/types";
@@ -395,6 +396,78 @@ test("blackjack player message awaits dealer PrePay inside the original wallet t
   assert.equal(f.authority.calls.filter((call) => call.method === "settlement").length, 1);
   assert.equal(table.members[0].point, f.authority.account(42).carry.amount);
 });
+
+// Incident fixtures: open-reveal PrePay refused with no legal forceLose path.
+// Must PrePay the natural win once only, keep the hand/inning, and never settle.
+for (const type of [24, 31] as const) {
+  test(`low-pool incident: room type ${type} refuses once, keeps hand, and does not re-PrePay`, async () => {
+    const f = await fixture(type, 1);
+    const requests: { roundId: string; payouts: string[] }[] = [];
+    const messages: unknown[][] = [];
+    const io = { ...f.io, log: { error: (...args: unknown[]) => messages.push(args) } };
+    const invoke = f.authority.common.finance;
+    const wager = type === 31 ? 1 : 0;
+    const payable = type === 31 ? 0.9603 : 0;
+    f.authority.common.finance = async (method, request) => {
+      if (method === "prePay") {
+        const payouts = request.items.map((item: { payout: string }) => item.payout);
+        requests.push({ roundId: request.roundId, payouts });
+        if (payouts.reduce((sum: number, value: string) => sum + Number(value), 0) - wager > payable)
+          return { code: 3, success: false, reason: "INSUFFICIENT_POOL" };
+      }
+      return invoke(method, request);
+    };
+    if (f.type === 24) {
+      const table = f.engineTable;
+      table.members.push({ uid: 90000001, pos: 1, name: "bot", point: 10000, state: 2, bot: true });
+      table.ante = 4; // Winning hand pays 5x, yielding the logged 0.20.
+      await f.run(() => niuniu.begin(io, table, 1000));
+      const inning = table.currentInning;
+      const hand = table.hand!;
+      const [human, bot] = hand.players;
+      hand.stage = "show";
+      hand.bankerUid = bot.uid;
+      hand.bankerMultiple = 1;
+      human.bet = 1;
+      for (const [p, hole] of [[human, [9, 23, 8, 20, 32]], [bot, [0, 14, 2, 16, 4]]] as const) {
+        p.hole = [...hole];
+        p.result = evaluateNiuniu(p.hole, hand.rules, hand.laiZi);
+        p.shown = true;
+      }
+      assert.equal(niuniu.payouts(table).get(human.uid), 20);
+      await assert.rejects(f.run(() => niuniu.settle(io, table)), /INSUFFICIENT_POOL/);
+      assert.ok(messages.some(([what]) => String(what).includes("no upgrade/weaken path")));
+      assert.ok(table.hand, "unfunded natural win must keep the hand");
+      assert.equal(table.hand!.settled, undefined);
+      assert.equal(table.phase, "playing");
+      assert.equal(table.currentInning, inning);
+      assert.ok(table.hand!.seatRejectedPrepayOutcome);
+    } else {
+      const table = f.engineTable;
+      const now = Date.now();
+      await f.run(() => blackjack.begin(io, table, now));
+      const inning = table.currentInning;
+      await f.run(() => blackjack.act(io, table, 42, BJ_SEND.BET, { betAmount: 100 }, now + 1));
+      const hand = table.hand!;
+      await f.run(() => blackjack.tick(io, table, hand.deadline));
+      hand.players[0].hands[0].cards = [0, 12]; // Natural blackjack already visible.
+      hand.players[0].hands[0].stood = true;
+      hand.dealer = [9, 6]; // Dealer check found no blackjack.
+      hand.state = BJ_STATE.CHECK;
+      hand.turn = 0;
+      await assert.rejects(f.run(() => blackjack.tick(io, table, hand.deadline)), /INSUFFICIENT_POOL/);
+      assert.ok(messages.some(([what]) => String(what).includes("no undealt dealer plan")));
+      assert.ok(table.hand, "unfunded natural win must keep the hand");
+      assert.equal(table.hand!.state, BJ_STATE.CHECK);
+      assert.equal(table.currentInning, inning);
+      assert.ok(table.hand!.seatRejectedPrepayOutcome);
+    }
+    const payout = type === 24 ? "0.20" : "2.50";
+    assert.deepEqual(requests.map((r) => r.payouts), [[payout]]);
+    assert.equal(f.authority.calls.filter((call) => call.method === "settlement").length, 0);
+    assert.equal(f.authority.account(42).balance, type === 24 ? 100000 : 99900);
+  });
+}
 
 for (const type of [19, 24, 25, 26, 27, 28, 30, 31, 32] as const) {
   test(`${type}: the game message forwards the shared partial cash-out task`, async () => {

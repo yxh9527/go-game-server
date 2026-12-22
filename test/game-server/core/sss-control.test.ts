@@ -406,12 +406,16 @@ test("PrePay fail with no upgrade path only logs; no net cap", async () => {
   );
 });
 
-test("ensureSssDealControllable leaves upgrade path or redraws human", () => {
+test("ensureSssDealControllable reshuffles full deck and may change bot holes", () => {
   const table = baseTable(HUMAN_STRONG, ROBOT_WEAK);
-  const human = table.hand!.players.find((p) => p.uid === 71)!;
-  const holeBefore = human.hole.slice();
+  // Strip undealt shoe so bot upgrades cannot sample a stronger 13 — forces reshuffle.
+  table.hand!.deck = table.hand!.players.flatMap((p) => p.hole.slice());
+  assert.equal(isSssDealControllable(table, () => 0), false);
+  const bot = table.hand!.players.find((p) => p.uid === 72)!;
+  const botBefore = bot.hole.slice();
+  let rngCalls = 0;
   const warns: unknown[] = [];
-  const rng = mixedRandom();
+  const deckSize = deckFor(0).length;
   ensureSssDealControllable(
     {
       broadcast() {},
@@ -422,17 +426,65 @@ test("ensureSssDealControllable leaves upgrade path or redraws human", () => {
       },
     } as never,
     table,
-    40,
-    rng,
+    2,
+    () => {
+      rngCalls += 1;
+      return Math.random();
+    },
   );
+  assert.ok(rngCalls >= deckSize - 1);
+  assert.ok(rngCalls >= 2 * (deckSize - 1) || isSssDealControllable(table, mixedRandom()));
   assert.ok(
     isSssDealControllable(table, mixedRandom()) ||
       warns.some((w) => typeof w === "string" && w.includes("deal not controllable")),
   );
-  if (isSssDealControllable(table, mixedRandom())) {
-    assert.ok(
-      holeBefore.some((c, i) => c !== human.hole[i]) ||
-        findSssRobotUpgrades(table, mixedRandom()).length >= 0,
-    );
+  if (rngCalls >= deckSize - 1) {
+    assert.ok(botBefore.some((c, i) => c !== bot.hole[i]), "bot hole should change on full redeal");
   }
+});
+
+test("ensureSssDealControllable exhaust keeps last deal and warns", () => {
+  const table = baseTable(HUMAN_STRONG, ROBOT_WEAK);
+  table.hand!.deck = table.hand!.players.flatMap((p) => p.hole.slice());
+  assert.equal(isSssDealControllable(table, () => 0), false);
+  const human = table.hand!.players.find((p) => p.uid === 71)!;
+  const bot = table.hand!.players.find((p) => p.uid === 72)!;
+  const humanBefore = human.hole.slice();
+  const botBefore = bot.hole.slice();
+  const warns: unknown[] = [];
+  ensureSssDealControllable(
+    {
+      broadcast() {},
+      log: {
+        warn(...args: unknown[]) {
+          warns.push(args[0]);
+        },
+      },
+    } as never,
+    table,
+    0,
+    () => 0,
+  );
+  assert.ok(warns.some((w) => typeof w === "string" && w.includes("deal not controllable")));
+  assert.deepEqual(human.hole, humanBefore);
+  assert.deepEqual(bot.hole, botBefore);
+});
+
+test("ensureSssDealControllable skips when no bot", () => {
+  const table = baseTable(HUMAN_STRONG, ROBOT_WEAK);
+  for (const p of table.hand!.players) {
+    p.bot = false;
+    p.member.bot = false;
+  }
+  let rngCalls = 0;
+  ensureSssDealControllable(
+    { broadcast() {}, log: { warn() {} } } as never,
+    table,
+    40,
+    () => {
+      rngCalls += 1;
+      return 0;
+    },
+  );
+  assert.equal(rngCalls, 0);
 });

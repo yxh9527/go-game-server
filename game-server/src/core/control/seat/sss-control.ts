@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { shuffle } from "../../cards/deck";
 import { scoreToMoney } from "../../../wallet/money-format";
 import { walletOf } from "../../../wallet/index";
 import type { AuthorityRound, FinanceSettlementInput } from "../../../wallet/types";
@@ -468,32 +469,7 @@ export function buildSssPrepayItems(
   return items;
 }
 
-const DEAL_REDRAW_ATTEMPTS = 40;
-
-function shuffleInPlace(cards: number[]): void {
-  for (let i = cards.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    const tmp = cards[i]!;
-    cards[i] = cards[j]!;
-    cards[j] = tmp;
-  }
-}
-
-function syncSssDeck(table: SssTable): void {
-  const hand = table.hand;
-  if (!hand) return;
-  const holes = players(table).flatMap((p) => (Array.isArray(p.hole) ? p.hole : []));
-  const used = new Map<number, number>();
-  for (const card of holes) used.set(card, (used.get(card) || 0) + 1);
-  const rest: number[] = [];
-  for (const card of handLogic.deckFor(table.playMode)) {
-    const n = used.get(card) || 0;
-    if (n > 0) used.set(card, n - 1);
-    else rest.push(card);
-  }
-  shuffleInPlace(rest);
-  hand.deck = holes.concat(rest);
-}
+const DEAL_RESHUFFLE_ATTEMPTS = 40;
 
 function withProvisionalArrangements(table: SssTable, run: () => boolean): boolean {
   const snaps: { player: SssPlayer; snap: Snapshot }[] = [];
@@ -533,59 +509,45 @@ export function isSssDealControllable(
   });
 }
 
-function redrawSssHumanHole(table: SssTable, human: SssPlayer): void {
-  const others = players(table).filter((p) => p.uid !== human.uid);
-  const used = new Map<number, number>();
-  for (const p of others) {
-    for (const card of p.hole || []) used.set(card, (used.get(card) || 0) + 1);
+/** Deal 13 hole cards to every seated player from `deck` (same order as beginHand). */
+export function dealSssInitialHoles(table: SssTable, deck: number[]): void {
+  const hand = table.hand;
+  if (!hand) return;
+  hand.deck = deck.slice();
+  const list = players(table);
+  for (let i = 0; i < list.length; i += 1) {
+    const p = list[i]!;
+    const hole = deck.slice(i * 13, i * 13 + 13);
+    p.hole = hole;
+    p.options = handLogic.arrange(hole, p.bot ? 12 : 3);
+    p.result = null;
+    p.front = undefined;
+    p.middle = undefined;
+    p.back = undefined;
   }
-  const pool: number[] = [];
-  for (const card of handLogic.deckFor(table.playMode)) {
-    const n = used.get(card) || 0;
-    if (n > 0) used.set(card, n - 1);
-    else pool.push(card);
-  }
-  if (pool.length < 13) return;
-  shuffleInPlace(pool);
-  human.hole = pool.slice(0, 13);
-  human.options = handLogic.arrange(human.hole, 3);
-  human.result = null;
-  human.front = undefined;
-  human.middle = undefined;
-  human.back = undefined;
-  syncSssDeck(table);
 }
 
 /**
- * After deal/arrange options, before beginHandStats: redraw extreme human holes
- * until bot upgrade can make human net ≤0. Failure → warn only.
+ * After deal/arrange options, before beginHandStats: each retry rebuilds + shuffles
+ * a full deck and redeals every seat. Exhaust → warn only; keep last deal.
  */
 export function ensureSssDealControllable(
   io: SssIO,
   table: SssTable,
-  attempts = DEAL_REDRAW_ATTEMPTS,
+  attempts = DEAL_RESHUFFLE_ATTEMPTS,
   random: () => number = Math.random,
 ): void {
   if (!table.hand || !hasLiveHuman(table)) return;
   if (!controllableRobots(table).length) return;
-  for (const human of players(table).filter(isHuman)) {
-    if (isSssDealControllable(table, random)) continue;
-    let ok = false;
-    for (let n = 0; n < attempts; n += 1) {
-      redrawSssHumanHole(table, human);
-      if (isSssDealControllable(table, random)) {
-        ok = true;
-        break;
-      }
-    }
-    if (!ok) {
-      io.log?.warn?.(
-        "Sss deal not controllable after redraws; later PrePay fail may only log",
-        table.roomId,
-        human.uid,
-      );
-    }
+  if (isSssDealControllable(table, random)) return;
+  for (let n = 0; n < attempts; n += 1) {
+    dealSssInitialHoles(table, shuffle(handLogic.deckFor(table.playMode), random));
+    if (isSssDealControllable(table, random)) return;
   }
+  io.log?.warn?.(
+    "Sss deal not controllable after reshuffles; later PrePay fail may only log",
+    table.roomId,
+  );
 }
 
 function forceSssHumanLose(io: SssIO, table: SssTable): void {
@@ -633,8 +595,12 @@ export async function ensureSssReservedOrForceLose(
         await Promise.resolve(wallet.reserveLottery!(table as never, round, items, outcome));
       }
       round.seatReserveOutcome = outcome;
+      delete round.seatRejectedPrepayOutcome;
     },
-    forceLose: () => forceSssHumanLose(io, table),
+    forceLose: () => {
+      round.seatRejectedPrepayOutcome = outcome;
+      forceSssHumanLose(io, table);
+    },
     log: io.log,
     context: "Sss PrePay failed once; forcing PLAYER_LOSE without retry",
   });

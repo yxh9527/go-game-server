@@ -514,6 +514,11 @@ export interface AuthorityRound {
   seatLiabilityReservationId?: string;
   /** Locked PrePay economic outcome; settle must reuse the same hash input. */
   seatReserveOutcome?: unknown;
+  /**
+   * Open-reveal PrePay refused this economic outcome (no successful reserve).
+   * Settlement must not PrePay the same outcome again.
+   */
+  seatRejectedPrepayOutcome?: unknown;
 }
 export interface RetainedBankers {
   entries?: {

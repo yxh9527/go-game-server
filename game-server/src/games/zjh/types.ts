@@ -87,6 +87,8 @@ export interface ZjhHand {
   controlTask?: Promise<void> | null;
   advanceAfterDeparture?: number;
   comparisonPause?: { fromUid: number; until: number };
+  seatReserveOutcome?: unknown;
+  seatRejectedPrepayOutcome?: unknown;
 }
 export interface ZjhTable {
   roomId: number;

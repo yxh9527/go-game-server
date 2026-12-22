@@ -72,6 +72,8 @@ export interface SgayHand {
   earliest?: number;
   settled?: boolean;
   controlTask?: Promise<void> | null;
+  seatReserveOutcome?: unknown;
+  seatRejectedPrepayOutcome?: unknown;
 }
 /** Concrete engine state: no index signature or Partial<GameTable> fallback. */
 export interface SgayTable {

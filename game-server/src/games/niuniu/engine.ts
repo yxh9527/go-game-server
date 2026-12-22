@@ -22,9 +22,11 @@ import { userInfoOf, publicSeat } from "../../core/room/member";
 import { walletOf } from "../../wallet/index";
 import { usesLottery } from "../../core/hundred/finance";
 import {
+  dealNiuniuInitialHoles,
   ensureNiuniuDealControllable,
   ensureNiuniuReservedOrForceLose,
   hasLiveHuman,
+  humanNetScore,
 } from "../../core/control/seat/niuniu-control";
 
 const rules = (table: NiuniuTable) => table.hand?.rules || table.roomRules;
@@ -190,8 +192,7 @@ export function begin(
     earliest: now + 1000,
     botActAt: now + 1500,
   };
-  table.hand.players = members.map((member, i) => {
-    const hole = deck.slice(i * 5, i * 5 + 5);
+  table.hand.players = members.map((member) => {
     member.state = 4;
     member.totalBet = 0;
     return {
@@ -201,15 +202,16 @@ export function begin(
       icon: member.icon,
       bot: member.bot,
       member,
-      hole,
+      hole: [] as number[],
       openingPoint: member.point,
       grab: null,
       bet: null,
       shown: false,
       combined: false,
-      result: evaluate(hole, rules(table), laiZi),
+      result: undefined as unknown as ReturnType<typeof evaluate>,
     };
   });
+  dealNiuniuInitialHoles(table, deck);
   ensureNiuniuDealControllable(io, table);
   features.beginHandStats(table, table.hand.players);
   // Fair commit is deferred until settle: PrePay may force-lose and rewrite
@@ -495,6 +497,18 @@ function finishSettle(io: NiuniuIO, table: NiuniuTable, now = Date.now()): void 
   features.pushRanking({ table, io });
 }
 
+/**
+ * Lottery path may finish only when the natural win is reserved, or the human
+ * no longer needs pool funding (natural lose / successful forceLose).
+ * Unfunded natural wins keep the hand and inning for reconciliation.
+ */
+function niuniuLotteryMayFinish(table: NiuniuTable): boolean {
+  const hand = table.hand;
+  if (!hand) return false;
+  if (humanNetScore(table) <= 0) return true;
+  return hand.seatReserveOutcome != null;
+}
+
 export function settle(io: NiuniuIO, table: NiuniuTable, now = Date.now()): void | Promise<void> {
   const hand = table.hand;
   if (!hand || hand.settled) return;
@@ -508,11 +522,27 @@ export function settle(io: NiuniuIO, table: NiuniuTable, now = Date.now()): void
       try {
         await ensureNiuniuReservedOrForceLose(io, table);
       } catch (error) {
-        io.log?.error?.("Niuniu seat PrePay path failed; continuing settle", error);
+        io.log?.error?.("Niuniu seat PrePay path failed; holding hand without settle", error);
+        if (table.hand) table.hand.controlTask = null;
+        throw error;
+      }
+      try {
+        if (!table.hand || table.hand.settled) return;
+        if (!niuniuLotteryMayFinish(table)) {
+          io.log?.error?.(
+            "Niuniu PrePay refused and forceLose failed; keeping hand (no duplicate PrePay, no next hand)",
+            table.roomId,
+            table.currentInning,
+          );
+          throw Object.assign(new Error("INSUFFICIENT_POOL"), {
+            code: "INSUFFICIENT_POOL",
+            reason: "INSUFFICIENT_POOL",
+          });
+        }
+        finishSettle(io, table, now);
       } finally {
         if (table.hand) table.hand.controlTask = null;
       }
-      finishSettle(io, table, now);
     })();
     hand.controlTask = task;
     return task;

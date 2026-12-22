@@ -43,9 +43,11 @@ import { initializeCritical, nextHandRules } from "./critical";
 import { pruneRoomHistory, recordRoomHistory } from "./history";
 import { usesLottery } from "../../core/hundred/finance";
 import {
-  applyHoldemLateWinDecision,
+  dealHoldemInitialHoles,
+  ensureHoldemDealControllable,
+  ensureHoldemReservedOrForceLose,
   hasShowdownHuman,
-  selectHoldemLateWin,
+  holdemHumanNetWin,
 } from "../../core/control/seat-late-win";
 export function texasHistoryPayload(
   table: ReplayFormatTable,
@@ -455,8 +457,6 @@ export function beginHand(io: HoldemIO, table: HoldemTable) {
   };
   const active = table as PlayingHoldemTable;
   features.beginHandStats(table, players);
-  // Local fair for fairCodeDetail; persist only after cards are final.
-  fair.beginFairHand(io, table, players, 2, boardDeal, { persist: false });
   io.broadcast(PUSH.NIUNIU_CURRENT_INNING_BEGIN_INFO, {
     currentInning: table.currentInning,
     uidList: players.map((p) => p.uid),
@@ -502,10 +502,11 @@ export function beginHand(io: HoldemIO, table: HoldemTable) {
     postBlind(io, active, bb, table.bigBlind, OP.BLIND);
   }
   io.broadcast(PUSH.BRNN_GAME_STATE_PUSH, "DEAL_PERFLOP");
-  for (const p of players) {
-    p.hole = [deck[table.hand.deckPos], deck[table.hand.deckPos + 1]];
-    table.hand.deckPos += 2;
-  }
+  dealHoldemInitialHoles(active, deck);
+  // Before private hole broadcast: multi-try full reshuffle + redeal.
+  ensureHoldemDealControllable(io, active);
+  // Local fair for fairCodeDetail after opening holes are locked; persist at settle.
+  fair.beginFairHand(io, table, players, 2, boardDeal, { persist: false });
   io.forEachPlayer!((session: HoldemSession) => {
     io.send!(
       session.ws,
@@ -875,6 +876,8 @@ function nextStreet(io: HoldemIO, table: PlayingHoldemTable): void | Promise<voi
     // Remaining board cards are published only after final proof is queued.
     return settle(io, table, livePlayers);
   }
+  // No mid-street remaining reshuffle: opening fair (persist:false) stays aligned
+  // with the natural deck until settle forceLose + final replace.
   if (hand.street === "BET_PERFLOP") {
     hand.deckPos += 1;
     hand.board.push(
@@ -924,6 +927,7 @@ function advanceRemainingBoard(table: PlayingHoldemTable): {
   river?: number;
 } {
   const hand = table.hand;
+  // Do not reshuffle remaining here — would desync opening fair / wipe forceLose slots.
   const dealt: { flop?: number[]; turn?: number; river?: number } = {};
   if (hand.board.length < 3) {
     hand.deckPos += 1;
@@ -1227,6 +1231,13 @@ function finishSettle(io: HoldemIO, table: PlayingHoldemTable, contenders: Holde
   table.startAt = Date.now() + gameConfig.nextHandDelayMs;
 }
 
+function holdemLotteryMayFinish(table: PlayingHoldemTable): boolean {
+  const hand = table.hand;
+  if (!hand) return false;
+  if (holdemHumanNetWin(table) <= 0) return true;
+  return hand.seatReserveOutcome != null;
+}
+
 export function settle(
   io: HoldemIO,
   table: PlayingHoldemTable,
@@ -1247,20 +1258,36 @@ export function settle(
     usesLottery(wallet, table as never) &&
     hasShowdownHuman(table)
   ) {
-    // Product: affordability query first; only then rewrite unrevealed holes/board.
+    // Product: PrePay natural → on fail rewrite unrevealed holes/board → commit fair.
+    // No mid-hand deck reshuffle (keeps opening fair consistent until settle replace).
     const task = (async () => {
       try {
-        const decision = await selectHoldemLateWin(io, table);
-        if (decision) applyHoldemLateWinDecision(table, decision);
+        await ensureHoldemReservedOrForceLose(io, table);
       } catch (error) {
         (io as HoldemIO & { log?: { error?(...args: unknown[]): void } }).log?.error?.(
-          "Holdem late-win control failed; using natural result",
+          "Holdem seat PrePay path failed; holding hand without settle",
           error,
         );
+        if (table.hand) table.hand.controlTask = null;
+        throw error;
+      }
+      try {
+        if (!table.hand || table.hand.settled) return;
+        if (!holdemLotteryMayFinish(table)) {
+          (io as HoldemIO & { log?: { error?(...args: unknown[]): void } }).log?.error?.(
+            "Holdem PrePay refused and forceLose failed; keeping hand (no duplicate PrePay, no next hand)",
+            table.roomId,
+            table.currentInning,
+          );
+          throw Object.assign(new Error("INSUFFICIENT_POOL"), {
+            code: "INSUFFICIENT_POOL",
+            reason: "INSUFFICIENT_POOL",
+          });
+        }
+        finishSettle(io, table, contenders);
       } finally {
         if (table.hand) table.hand.controlTask = null;
       }
-      if (table.hand) finishSettle(io, table, contenders);
     })();
     hand.controlTask = task;
     return task;

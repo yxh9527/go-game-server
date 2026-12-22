@@ -14,11 +14,17 @@ import {
   applyMahjongLateWinDecision,
   applySelfDrawBreak,
   buildMahjongLateWinCandidates,
+  clearMahjongHuOfferFinance,
   estimateMahjongWinLiability,
   findMahjongLosePlan,
   findSelfDrawBreakCard,
   isDrawnVisibleToOwner,
+  commitMahjongHuOffer,
+  mahjongActiveFinanceRounds,
+  reserveMahjongHuOffer,
   selectMahjongLateWin,
+  voidMahjongActiveHuOffers,
+  voidMahjongHuOffer,
 } from "../../../game-server/src/core/control/seat-late-win";
 import type { ControlDecision } from "../../../game-server/src/core/control/types";
 
@@ -303,6 +309,190 @@ test("cancel_self_draw_break replaces drawn so hand is no longer hu", () => {
     }),
     null,
   );
+});
+
+test("clearMahjongHuOfferFinance drops mistaken mid-hand PrePay markers on pass", () => {
+  const { table } = selfDrawTable();
+  table.hand!.seatReserveOutcome = { kind: "seat-prepay", roomId: 1, inning: 1, payouts: [] };
+  table.hand!.seatRejectedPrepayOutcome = { kind: "seat-prepay", roomId: 1, inning: 1, payouts: [] };
+  clearMahjongHuOfferFinance(table);
+  assert.equal(table.hand!.seatReserveOutcome, undefined);
+  assert.equal(table.hand!.seatRejectedPrepayOutcome, undefined);
+});
+
+test("PASS on HU offer clears mid-hand PrePay markers so later funding can run", async () => {
+  const { table, human } = selfDrawTable();
+  const h = table.hand!;
+  h.stage = "turn";
+  h.actorUid = human.uid;
+  h.offers = {};
+  h.seatReserveOutcome = { kind: "leak", payout: "1.00" };
+  h.seatRejectedPrepayOutcome = { kind: "leak", payout: "1.00" };
+  // Turn-stage self-draw options include HU + PASS when evaluate wins.
+  const io = {
+    broadcast() {},
+    send() {},
+    sendUser() {},
+    forEachPlayer() {},
+    sessionFor(uid: number) {
+      return { userId: uid, bot: uid !== 71, currency: "CNY" };
+    },
+  };
+  await engine.action(io as never, table, human.uid, { type: OP.PASS }, h.time);
+  assert.equal(human.passedHu, true);
+  assert.equal(h.seatReserveOutcome, undefined);
+  assert.equal(h.seatRejectedPrepayOutcome, undefined);
+  assert.equal(h.mahjongHuOffer ?? null, null);
+});
+
+test("selectMahjongLateWin confirm path queries pool and does not PrePay the main hand", async () => {
+  const { table, human } = selfDrawTable();
+  const methods: string[] = [];
+  const decision = await selectMahjongLateWin(
+    {
+      broadcast() {},
+      wallet: {
+        lotteryFor() {
+          return {
+            identity() {
+              return { roundId: "gg-mj", gameId: 92026, agent: 7, level: 1, symbol: "x" };
+            },
+            async getPoolControlDecision(request: {
+              candidates: { id: string; mode: string; payout: string }[];
+            }) {
+              methods.push("getPoolControlDecision");
+              const natural = request.candidates.find((c) => c.id === "natural")!;
+              return {
+                code: 0,
+                mode: natural.mode,
+                selectedCandidateId: natural.id,
+                maxPayout: natural.payout,
+                decisionId: "ok",
+                reason: "POOL_OK_NATURAL",
+              };
+            },
+          };
+        },
+        async awaitReserveLottery() {
+          methods.push("awaitReserveLottery");
+          throw new Error("confirm-hu path must not PrePay main hand");
+        },
+      },
+      sessionFor(uid: number) {
+        return { userId: uid, bot: uid !== 71, currency: "CNY" };
+      },
+    },
+    table,
+    { winners: [human], source: null, extra: {} },
+  );
+  assert.ok(decision);
+  assert.equal(decision!.selectedCandidateId, "natural");
+  assert.deepEqual(methods, ["getPoolControlDecision"]);
+});
+
+test("reserveMahjongHuOffer locks a child round; voidMahjongHuOffer VOIDs only that child", async () => {
+  const { table, human } = selfDrawTable();
+  const methods: string[] = [];
+  const rounds = new Set<object>();
+  const io = {
+    broadcast() {},
+    wallet: {
+      lotteryFor() {
+        return {
+          identity(_t: unknown, round: object) {
+            rounds.add(round);
+            return { roundId: "child-" + rounds.size, gameId: 92026, agent: 7, level: 1, symbol: "x" };
+          },
+          async bet(_t: unknown, round: object) {
+            methods.push("bet");
+            rounds.add(round);
+            return { ok: true, balance: 0, betDigest: "d" };
+          },
+          async reserve(_t: unknown, round: object, _items: unknown, _outcome: unknown, opts: { timeoutSeconds?: number }) {
+            methods.push("reserve:" + (opts?.timeoutSeconds || 0));
+            rounds.add(round);
+          },
+          async settle(_t: unknown, round: object, _items: unknown, _outcome: unknown, opts: { mode?: string }) {
+            methods.push("settle:" + (opts?.mode || ""));
+            rounds.add(round);
+            return { ok: true, balances: new Map() };
+          },
+          async getPoolControlDecision() {
+            throw new Error("offer path must PrePay, not query");
+          },
+        };
+      },
+      async awaitReserveLottery(
+        _t: unknown,
+        round: object,
+        _items: unknown,
+        _outcome: unknown,
+        opts: { timeoutSeconds?: number },
+      ) {
+        methods.push("awaitReserve:" + (opts?.timeoutSeconds || 0));
+        rounds.add(round);
+      },
+      async awaitVoidLottery(_t: unknown, round: object) {
+        methods.push("awaitVoid");
+        rounds.add(round);
+      },
+    },
+    sessionFor(uid: number) {
+      return { userId: uid, bot: uid !== 71, currency: "CNY" };
+    },
+    log: { error() {} },
+  };
+  await reserveMahjongHuOffer(io as never, table, { winners: [human], source: null, extra: {} }, 15);
+  assert.ok(table.hand!.mahjongHuOffer);
+  assert.ok(methods.some((m) => m.startsWith("awaitReserve:") || m.startsWith("reserve:")));
+  const child = table.hand!.mahjongHuOffer!.round;
+  await voidMahjongHuOffer(io as never, table);
+  assert.equal(table.hand!.mahjongHuOffer, null);
+  assert.ok(methods.includes("awaitVoid") || methods.some((m) => m === "settle:VOID_REFUND"));
+  assert.ok(rounds.has(child));
+});
+
+test("confirm-hu keeps child reserve active for renew; settle voids active offers", async () => {
+  const { table, human } = selfDrawTable();
+  const voids: object[] = [];
+  const io = {
+    broadcast() {},
+    wallet: {
+      lotteryFor() {
+        return {
+          identity() {
+            return { roundId: "c", gameId: 92026, agent: 7, level: 1, symbol: "x" };
+          },
+          async bet() {
+            return { ok: true, balance: 0, betDigest: "d" };
+          },
+          async reserve() {},
+          async settle(_t: unknown, round: object) {
+            voids.push(round);
+            return { ok: true, balances: new Map() };
+          },
+        };
+      },
+      async awaitReserveLottery() {},
+      async awaitVoidLottery(_t: unknown, round: object) {
+        voids.push(round);
+      },
+    },
+    sessionFor(uid: number) {
+      return { userId: uid, bot: uid !== 71, currency: "CNY" };
+    },
+    log: { error() {} },
+  };
+  await reserveMahjongHuOffer(io as never, table, { winners: [human], source: null, extra: {} }, 15);
+  const child = table.hand!.mahjongHuOffer!.round;
+  commitMahjongHuOffer(table);
+  assert.equal(table.hand!.mahjongHuOffer, null);
+  assert.equal(table.hand!.mahjongHuOffersActive?.length, 1);
+  assert.ok(mahjongActiveFinanceRounds(table).includes(child));
+  assert.ok(mahjongActiveFinanceRounds(table).includes(table.hand!));
+  await voidMahjongActiveHuOffers(io as never, table);
+  assert.equal(table.hand!.mahjongHuOffersActive?.length || 0, 0);
+  assert.ok(voids.includes(child));
 });
 
 test("forceRobotWinSoon makes bot choose HU over PASS", () => {

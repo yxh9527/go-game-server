@@ -114,6 +114,7 @@ export function createRoomTransport({
     }
     return {
       env: runtime.env,
+      log: runtime.log,
       lotteryTable: table,
       wallet: runtime.wallet,
       writeFairProof: (record: StoredFairProof) =>

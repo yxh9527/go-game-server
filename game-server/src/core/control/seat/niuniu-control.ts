@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { shuffle } from "../../cards/deck";
 import { scoreToMoney } from "../../../wallet/money-format";
 import { walletOf } from "../../../wallet/index";
 import type { AuthorityRound, FinanceSettlementInput } from "../../../wallet/types";
@@ -585,90 +586,147 @@ export function weakenHumanUnseenHole(table: NiuniuTable, human: NiuniuPlayer, a
   return false;
 }
 
-const DEAL_REDRAW_ATTEMPTS = 40;
+const DEAL_RESHUFFLE_ATTEMPTS = 40;
 
-function shuffleInPlace(cards: number[]): void {
-  for (let i = cards.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    const tmp = cards[i]!;
-    cards[i] = cards[j]!;
-    cards[j] = tmp;
+type HoleSnapshot = {
+  uid: number;
+  hole: number[];
+  result: NiuHand;
+  shown: boolean;
+  bet: number | null;
+};
+
+function snapshotHoles(table: NiuniuTable): HoleSnapshot[] {
+  return players(table).map((p) => ({
+    uid: p.uid,
+    hole: p.hole.slice(),
+    result: p.result,
+    shown: p.shown,
+    bet: p.bet,
+  }));
+}
+
+function restoreHoles(table: NiuniuTable, snapshot: readonly HoleSnapshot[]): void {
+  for (const row of snapshot) {
+    const p = players(table).find((player) => player.uid === row.uid);
+    if (!p) continue;
+    p.hole = row.hole.slice();
+    p.result = row.result;
+    p.shown = row.shown;
+    p.bet = row.bet;
   }
 }
 
-function syncNiuniuDeck(table: NiuniuTable): void {
+/**
+ * Dry-run the same paths as forceNiuniuHumanLose (upgrade unshown bot / weaken
+ * unseen human suffix). Restores holes before returning.
+ */
+export function canForceNiuniuHumanLose(table: NiuniuTable): boolean {
+  if (!hasLiveHuman(table) || !players(table).some(isBot)) return true;
   const hand = table.hand;
-  if (!hand) return;
-  const holes = players(table).flatMap((p) => (Array.isArray(p.hole) ? p.hole : []));
-  const used = new Set(holes);
-  const rest = fullDeck(table.playMode).filter((card) => !used.has(card));
-  shuffleInPlace(rest);
-  hand.deck = holes.concat(rest);
+  if (!hand) return true;
+  if (humanNetScore(table) <= 0) return true;
+
+  const snapshot = snapshotHoles(table);
+  try {
+    const lose = buildNiuniuCandidates(table).find((c) => c.id === "lose");
+    if (lose) {
+      applyNiuniuDecision(table, decisionFromLoseCandidate(lose));
+      if (humanNetScore(table) <= 0) return true;
+      restoreHoles(table, snapshot);
+    }
+    for (const human of players(table).filter(isHuman)) {
+      if (weakenHumanUnseenHole(table, human) && humanNetScore(table) <= 0) return true;
+      restoreHoles(table, snapshot);
+    }
+    return false;
+  } finally {
+    restoreHoles(table, snapshot);
+  }
 }
 
-/** Deal-time (banker may be unset): some bot already stronger, or remaining shoe can upgrade one. */
+/**
+ * Deal-time (banker may be unset): prove PrePay-fail forceLose can land.
+ * When banker is already set, dry-run forceLose on the live seating.
+ * Before banker: try each bot as provisional banker with unit bets.
+ */
 export function isNiuniuHumanDealControllable(table: NiuniuTable, human: NiuniuPlayer): boolean {
   if (!Array.isArray(human.hole) || human.hole.length !== 5 || !human.result) return true;
   const bots = players(table).filter(
     (p) => isBot(p) && Array.isArray(p.hole) && p.hole.length === 5 && p.result,
   );
   if (!bots.length) return true;
-  if (bots.some((bot) => compareHands(bot.result, human.result) > 0)) return true;
 
-  const rules = handRules(table);
-  const laiZi = laiZiOf(table);
-  if (findStrongerHole(remainingDeckCards(table), human.result, rules, laiZi)) return true;
-
-  for (const bot of bots) {
-    const used = new Set(
-      players(table).flatMap((p) => (p.uid === bot.uid ? [] : Array.isArray(p.hole) ? p.hole : [])),
-    );
-    const pool = fullDeck(table.playMode).filter((card) => !used.has(card) && !bot.hole.includes(card));
-    if (findStrongerHole(pool, human.result, rules, laiZi)) return true;
+  const hand = table.hand;
+  if (!hand) return true;
+  if (hand.bankerUid && players(table).some((p) => p.uid === hand.bankerUid)) {
+    return canForceNiuniuHumanLose(table);
   }
-  return false;
+
+  const snapshot = snapshotHoles(table);
+  const savedBanker = hand.bankerUid;
+  const savedMultiple = hand.bankerMultiple;
+  try {
+    for (const bot of bots) {
+      hand.bankerUid = bot.uid;
+      hand.bankerMultiple = Math.max(1, hand.bankerMultiple || 1);
+      for (const p of players(table)) {
+        if (p.uid === bot.uid) p.bet = null;
+        else if (p.bet == null) p.bet = 1;
+      }
+      if (canForceNiuniuHumanLose(table)) return true;
+      restoreHoles(table, snapshot);
+    }
+    return false;
+  } finally {
+    hand.bankerUid = savedBanker;
+    hand.bankerMultiple = savedMultiple;
+    restoreHoles(table, snapshot);
+  }
 }
 
-function redrawNiuniuHumanHole(table: NiuniuTable, human: NiuniuPlayer): void {
-  const others = players(table).filter((p) => p.uid !== human.uid);
-  const used = new Set(others.flatMap((p) => (Array.isArray(p.hole) ? p.hole : [])));
-  const pool = fullDeck(table.playMode).filter((card) => !used.has(card));
-  if (pool.length < 5) return;
-  shuffleInPlace(pool);
-  human.hole = pool.slice(0, 5);
-  human.result = evaluate(human.hole, handRules(table), laiZiOf(table));
-  syncNiuniuDeck(table);
+function isNiuniuDealControllable(table: NiuniuTable): boolean {
+  return players(table)
+    .filter(isHuman)
+    .every((human) => isNiuniuHumanDealControllable(table, human));
+}
+
+/** Deal 5 hole cards to every seated player from `deck` (same order as beginHand). */
+export function dealNiuniuInitialHoles(table: NiuniuTable, deck: number[]): void {
+  const hand = table.hand;
+  if (!hand) return;
+  hand.deck = deck.slice();
+  const list = players(table);
+  const rules = handRules(table);
+  const laiZi = laiZiOf(table);
+  for (let i = 0; i < list.length; i += 1) {
+    const p = list[i]!;
+    p.hole = deck.slice(i * 5, i * 5 + 5);
+    p.result = evaluate(p.hole, rules, laiZi);
+  }
 }
 
 /**
- * After deal/evaluate, before beginHandStats: redraw extreme human holes until a bot
- * upgrade path exists (hand strength; banker may still be unset). Failure → warn only.
+ * After deal/evaluate, before beginHandStats: each retry rebuilds + shuffles a full
+ * deck and redeals every seat. Exhaust → warn only; keep last deal.
  */
 export function ensureNiuniuDealControllable(
   io: NiuniuIO,
   table: NiuniuTable,
-  attempts = DEAL_REDRAW_ATTEMPTS,
+  attempts = DEAL_RESHUFFLE_ATTEMPTS,
+  rng: () => number = Math.random,
 ): void {
   if (!table.hand || !hasLiveHuman(table)) return;
   if (!players(table).some(isBot)) return;
-  for (const human of players(table).filter(isHuman)) {
-    if (isNiuniuHumanDealControllable(table, human)) continue;
-    let ok = false;
-    for (let n = 0; n < attempts; n += 1) {
-      redrawNiuniuHumanHole(table, human);
-      if (isNiuniuHumanDealControllable(table, human)) {
-        ok = true;
-        break;
-      }
-    }
-    if (!ok) {
-      io.log?.warn?.(
-        "Niuniu deal not controllable after redraws; later PrePay fail may only log",
-        table.roomId,
-        human.uid,
-      );
-    }
+  if (isNiuniuDealControllable(table)) return;
+  for (let n = 0; n < attempts; n += 1) {
+    dealNiuniuInitialHoles(table, shuffle(fullDeck(table.playMode), rng));
+    if (isNiuniuDealControllable(table)) return;
   }
+  io.log?.warn?.(
+    "Niuniu deal not controllable after reshuffles; later PrePay fail may only log",
+    table.roomId,
+  );
 }
 
 /**
@@ -728,8 +786,13 @@ export async function ensureNiuniuReservedOrForceLose(
         await Promise.resolve(wallet.reserveLottery!(table as never, round, items, outcome));
       }
       round.seatReserveOutcome = outcome;
+      delete round.seatRejectedPrepayOutcome;
     },
-    forceLose: () => forceNiuniuHumanLose(io, table),
+    forceLose: () => {
+      // Natural win was refused: never PrePay that same outcome again at settle.
+      round.seatRejectedPrepayOutcome = outcome;
+      forceNiuniuHumanLose(io, table);
+    },
     log: io.log,
     context: "Niuniu PrePay failed once; forcing PLAYER_LOSE without retry",
   });

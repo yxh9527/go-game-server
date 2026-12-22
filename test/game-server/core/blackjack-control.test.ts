@@ -18,8 +18,10 @@ import {
   buildBlackjackCandidates,
   buildBlackjackPrepayItems,
   blackjackItemsNeedPrepay,
+  canForceBlackjackHumanLose,
   computeBlackjackHumanScore,
   dealerHolePublic,
+  ensureBlackjackDealControllable,
   ensureBlackjackReservedOrForceLose,
   evaluateBlackjackShowdown,
   findBlackjackDealerPlan,
@@ -681,4 +683,24 @@ test("casino main lose with winning side pair still PrePays", async () => {
   assert.equal(reserves, 1, "side-win liability must still PrePay before reveal");
   assert.ok(evaled.humanScore < 0);
   assert.equal(computeBlackjackHumanScore(table), evaled.humanScore);
+});
+
+test("canForceBlackjackHumanLose is true when a dealer plan can zero human net", () => {
+  const table = baseTable();
+  assert.ok(computeBlackjackHumanScore(table) > 0);
+  assert.equal(canForceBlackjackHumanLose(table), true);
+});
+
+test("ensureBlackjackDealControllable skips redeal when already controllable", () => {
+  const table = baseTable();
+  let redeals = 0;
+  ensureBlackjackDealControllable(
+    { log: { warn() {} } } as never,
+    table,
+    () => {
+      redeals += 1;
+    },
+    5,
+  );
+  assert.equal(redeals, 0);
 });

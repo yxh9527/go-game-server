@@ -6,6 +6,7 @@ import type {
   RoomConfig,
   ServiceConfig,
   GameRuntime,
+  Logger,
   GameServerNode,
   RoomState,
   PlayerNote,
@@ -441,6 +442,7 @@ export interface RoomTransportTable {
 }
 export interface RoomTransportRuntime {
   env?: string;
+  log?: Logger;
   configs: { state?: unknown; room_type?: unknown }[];
   registry: {
     sessions: Map<RoomTransportSocket, RoomTransportSession>;

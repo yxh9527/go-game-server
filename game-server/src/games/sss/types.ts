@@ -58,6 +58,8 @@ export interface SssHand {
   /** SEAT_NET finance round fields (hand === AuthorityRound). */
   lotterySeatBooks?: Map<number, { session?: unknown; member?: unknown }>;
   seatLiabilityReservationId?: string;
+  seatReserveOutcome?: unknown;
+  seatRejectedPrepayOutcome?: unknown;
   statsPlayers?: SssPlayer[];
 }
 /** Concrete room state used by engine operations; no any extension index. */

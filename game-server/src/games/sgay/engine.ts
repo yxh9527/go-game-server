@@ -22,9 +22,11 @@ import { publicSeat, userInfoOf } from "../../core/room/member";
 import { walletOf } from "../../wallet/index";
 import { usesLottery } from "../../core/hundred/finance";
 import {
+  dealSgayInitialHoles,
   ensureSgayDealControllable,
   ensureSgayReservedOrForceLose,
   hasLiveHuman,
+  humanNetScore,
 } from "../../core/control/seat/sgay-control";
 const rules = (table: SgayTable) => table.hand?.rules || table.roomRules;
 const players = (table: SgayTable) => table.hand?.players || [];
@@ -152,11 +154,10 @@ export function begin(
     events: [],
     viewers: new Set([...(table.observers || []), ...members].map((m) => Number(m.uid))),
   };
-  table.hand.players = members.map((member, i) => {
+  table.hand.players = members.map((member) => {
     member.state = 3;
     member.totalBet = 0;
     member.lastOperation = 0;
-    const hole = deck.slice(i * 3, i * 3 + 3);
     return {
       uid: member.uid,
       pos: member.pos,
@@ -165,21 +166,18 @@ export function begin(
       bot: member.bot,
       member,
       openingPoint: member.point,
-      hole,
-      result: evaluate(hole),
+      hole: [] as number[],
+      result: undefined as unknown as ReturnType<typeof evaluate>,
       bet: null,
       shown: false,
       actionAt: 0,
       showAt: 0,
     };
   });
+  dealSgayInitialHoles(table, deck);
   ensureSgayDealControllable(io, table);
   features.beginHandStats(table, table.hand.players);
-  // Sync holes after deal redraws; local fair for fairCodeDetail, persist at settle.
-  for (let i = 0; i < table.hand.players.length; i += 1) {
-    const hole = table.hand.players[i]!.hole;
-    for (let j = 0; j < hole.length; j += 1) table.hand.deck[i * 3 + j] = hole[j]!;
-  }
+  // Local fair for fairCodeDetail, persist at settle.
   fair.beginFairHand(io, table, table.hand.players, 3, undefined, { persist: false });
   io.forEachPlayer?.((session: SgaySession) => {
     if ((session.sgayHydrateUntil ?? 0) > now) io.send!(session.ws, 3260, snapshot(table, session));
@@ -385,6 +383,13 @@ function finishSettle(io: SgayIO, table: SgayTable, now = Date.now()): boolean {
   features.pushRanking({ table, io });
   return true;
 }
+function sgayLotteryMayFinish(table: SgayTable): boolean {
+  const hand = table.hand;
+  if (!hand) return false;
+  if (humanNetScore(table) <= 0) return true;
+  return hand.seatReserveOutcome != null;
+}
+
 export function settle(
   io: SgayIO,
   table: SgayTable,
@@ -401,11 +406,27 @@ export function settle(
       try {
         await ensureSgayReservedOrForceLose(io, table);
       } catch (error) {
-        io.log?.error?.("Sgay seat PrePay path failed; continuing settle", error);
+        io.log?.error?.("Sgay seat PrePay path failed; holding hand without settle", error);
+        if (table.hand) table.hand.controlTask = null;
+        throw error;
+      }
+      try {
+        if (!table.hand || table.hand.settled) return;
+        if (!sgayLotteryMayFinish(table)) {
+          io.log?.error?.(
+            "Sgay PrePay refused and forceLose failed; keeping hand (no duplicate PrePay, no next hand)",
+            table.roomId,
+            table.currentInning,
+          );
+          throw Object.assign(new Error("INSUFFICIENT_POOL"), {
+            code: "INSUFFICIENT_POOL",
+            reason: "INSUFFICIENT_POOL",
+          });
+        }
+        finishSettle(io, table, now);
       } finally {
         if (table.hand) table.hand.controlTask = null;
       }
-      finishSettle(io, table, now);
     })();
     h.controlTask = task;
     return task;

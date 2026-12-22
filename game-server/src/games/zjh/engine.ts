@@ -30,9 +30,11 @@ import { awardPots } from "../holdem/pots";
 import { usesLottery } from "../../core/hundred/finance";
 import { walletOf } from "../../wallet/index";
 import {
+  dealZjhInitialHoles,
   ensureZjhDealControllable,
   ensureZjhReservedOrForceLose,
   hasLiveHuman,
+  humanNetWin,
 } from "../../core/control/seat/zjh-control";
 export const { botChoose } = robot;
 const hidden = () => [-1, -1, -1];
@@ -209,10 +211,7 @@ export function beginHand(io: ZjhIO, table: ZjhTable): void {
     underTheGunUid: first.uid,
   });
   io.broadcast(PUSH.BRNN_GAME_STATE_PUSH, "DEAL_PERFLOP");
-  for (const p of players) {
-    p.hole = table.hand.deck.slice(table.hand.deckPos, table.hand.deckPos + 3);
-    table.hand.deckPos += 3;
-  }
+  dealZjhInitialHoles(table, table.hand.deck);
   ensureZjhDealControllable(io, table);
   if (table.playMode === 2 || table.playMode === 5) {
     // A single broadcast would leak the owner's partially visible hand to
@@ -644,6 +643,13 @@ function finishSettle(io: ZjhIO, table: ZjhTable): void {
   table.startAt = Date.now() + gameConfig.nextHandDelayMs;
 }
 
+function zjhLotteryMayFinish(table: ZjhTable): boolean {
+  const hand = table.hand;
+  if (!hand) return false;
+  if (humanNetWin(table) <= 0) return true;
+  return hand.seatReserveOutcome != null;
+}
+
 export function settle(io: ZjhIO, table: ZjhTable): void | Promise<void> {
   const hand = table.hand;
   if (!hand || hand.settled) return;
@@ -656,11 +662,27 @@ export function settle(io: ZjhIO, table: ZjhTable): void | Promise<void> {
       try {
         await ensureZjhReservedOrForceLose(io, table);
       } catch (error) {
-        io.log?.error?.("ZJH seat PrePay path failed; continuing settle", error);
+        io.log?.error?.("ZJH seat PrePay path failed; holding hand without settle", error);
+        if (table.hand) table.hand.controlTask = null;
+        throw error;
+      }
+      try {
+        if (!table.hand || table.hand.settled) return;
+        if (!zjhLotteryMayFinish(table)) {
+          io.log?.error?.(
+            "ZJH PrePay refused and forceLose failed; keeping hand (no duplicate PrePay, no next hand)",
+            table.roomId,
+            table.currentInning,
+          );
+          throw Object.assign(new Error("INSUFFICIENT_POOL"), {
+            code: "INSUFFICIENT_POOL",
+            reason: "INSUFFICIENT_POOL",
+          });
+        }
+        finishSettle(io, table);
       } finally {
         if (table.hand) table.hand.controlTask = null;
       }
-      finishSettle(io, table);
     })();
     hand.controlTask = task;
     return task;

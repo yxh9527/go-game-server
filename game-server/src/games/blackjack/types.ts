@@ -154,6 +154,8 @@ export interface BlackjackRound {
   bankerExposure?: number[];
   bankerSettled?: boolean;
   controlTask?: Promise<void> | null;
+  seatReserveOutcome?: unknown;
+  seatRejectedPrepayOutcome?: unknown;
 }
 export interface BlackjackTable {
   roomId: number;

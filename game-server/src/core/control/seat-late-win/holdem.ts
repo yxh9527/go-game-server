@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { makeDeck } from "../../cards/deck";
+import { makeDeck, shuffle } from "../../cards/deck";
 import { scoreToMoney } from "../../../wallet/money-format";
 import { walletOf } from "../../../wallet/index";
+import type { AuthorityRound, FinanceSettlementInput } from "../../../wallet/types";
 import { usesLottery } from "../../hundred/finance";
 import { awardPots } from "../../../games/holdem/pots";
 import { compareRank, evaluate7 } from "../../../games/holdem/cards";
@@ -12,6 +13,8 @@ import type {
   HoldemTable,
   PlayingHoldemTable,
 } from "../../../games/holdem/types";
+import { ensureReservedOrForceLose, decisionFromLoseCandidate } from "../hundred/prepay-force-lose";
+import { buildSeatPrepayOutcome } from "../seat/prepay-outcome";
 import { decideLateWin } from "./decide";
 import type { HumanLiability } from "./types";
 import type {
@@ -496,3 +499,152 @@ export async function selectHoldemLateWin(
     tableId: table.roomId,
   });
 }
+
+/** Human net = awards − committed bets; system owes when positive. */
+export function humanNetWin(table: PlayingHoldemTable | HoldemTable): number {
+  const { liability } = evaluateHoldemShowdown(table);
+  return liability.payoutScore - liability.betScore;
+}
+
+export function buildHoldemPrepayItems(
+  table: PlayingHoldemTable | HoldemTable,
+  io?: HoldemIO & {
+    sessionFor?(userId: number): { userId?: number; currency?: string; bot?: boolean };
+  },
+): FinanceSettlementInput[] {
+  const evaled = evaluateHoldemShowdown(table);
+  const books = (
+    table.hand as { lotterySeatBooks?: Map<number, { session?: FinanceSettlementInput["session"] }> } | null | undefined
+  )?.lotterySeatBooks;
+  const items: FinanceSettlementInput[] = [];
+  for (const player of participants(table)) {
+    if (!isHuman(player)) continue;
+    const book = books?.get(Number(player.uid));
+    const session =
+      book?.session ||
+      io?.sessionFor?.(player.uid) ||
+      ({ userId: player.uid, currency: "CNY", bot: false } as FinanceSettlementInput["session"]);
+    items.push({
+      session,
+      payout: evaled.payouts.get(player.uid) || 0,
+    });
+  }
+  return items;
+}
+
+export function forceHoldemHumanLose(
+  io: HoldemIO & { log?: { error?(...args: unknown[]): void } },
+  table: PlayingHoldemTable | HoldemTable,
+): void {
+  const lose = buildHoldemLateWinCandidates(table).find((c) => c.id === "lose");
+  if (lose) {
+    applyHoldemLateWinDecision(table, decisionFromLoseCandidate(lose));
+    return;
+  }
+  io.log?.error?.(
+    "Holdem PrePay failed; no unrevealed hole/board plan, keeping natural (no net cap)",
+    table.roomId,
+  );
+}
+
+/**
+ * Product sequence: PrePay natural first → on failure rewrite unrevealed holes/board
+ * → settle commits fair once.
+ */
+export async function ensureHoldemReservedOrForceLose(
+  io: HoldemIO & {
+    wallet?: unknown;
+    log?: { warn?(...args: unknown[]): void; error?(...args: unknown[]): void };
+    sessionFor?(userId: number): { userId?: number; currency?: string; bot?: boolean };
+  },
+  table: PlayingHoldemTable | HoldemTable,
+): Promise<void> {
+  const hand = table.hand;
+  if (!hand || !hasShowdownHuman(table)) return;
+  const wallet = walletOf(io);
+  if (!usesLottery(wallet, table as never)) return;
+  if (!wallet.awaitReserveLottery && !wallet.reserveLottery) return;
+  if (humanNetWin(table) <= 0) return;
+
+  const items = buildHoldemPrepayItems(table, io);
+  if (!items.length) return;
+  const outcome = buildSeatPrepayOutcome(table.roomId, table.currentInning, items);
+  const round = hand as unknown as AuthorityRound;
+  await ensureReservedOrForceLose({
+    tryReserve: async () => {
+      if (wallet.awaitReserveLottery) {
+        await wallet.awaitReserveLottery(table as never, round, items, outcome);
+      } else {
+        await Promise.resolve(wallet.reserveLottery!(table as never, round, items, outcome));
+      }
+      round.seatReserveOutcome = outcome;
+      delete round.seatRejectedPrepayOutcome;
+    },
+    forceLose: () => {
+      round.seatRejectedPrepayOutcome = outcome;
+      forceHoldemHumanLose(io, table);
+    },
+    log: io.log,
+    context: "Holdem PrePay failed once; forcing PLAYER_LOSE without retry",
+  });
+}
+
+const DEAL_RESHUFFLE_ATTEMPTS = 40;
+
+/** Deal 2 hole cards to every participant from `deck` (same order as beginHand). */
+export function dealHoldemInitialHoles(
+  table: PlayingHoldemTable | HoldemTable,
+  deck: number[],
+): void {
+  const hand = table.hand;
+  if (!hand) return;
+  hand.deck = deck.slice();
+  hand.deckPos = 0;
+  hand.board = [];
+  for (const p of participants(table)) {
+    p.hole = [hand.deck[hand.deckPos]!, hand.deck[hand.deckPos + 1]!];
+    hand.deckPos += 2;
+  }
+}
+
+/**
+ * Deal-time proof: natural already not payable, or a lose plan can bring
+ * human payout ≤ committed bets without touching human holes / revealed board.
+ */
+export function canForceHoldemHumanLose(table: PlayingHoldemTable | HoldemTable): boolean {
+  if (!hasShowdownHuman(table)) return true;
+  if (!controllableRobots(table).length && !table.hand) return true;
+  const natural = evaluateHoldemShowdown(table);
+  if (natural.liability.payoutScore <= natural.liability.betScore) return true;
+  if (!controllableRobots(table).length && futureBoardSlots(table.hand!).length === 0) {
+    return false;
+  }
+  const plan = findHoldemLosePlan(table);
+  if (!plan) return false;
+  const after = liabilityAfterPlan(table, plan);
+  return after.payoutScore <= after.betScore;
+}
+
+export function ensureHoldemDealControllable(
+  io: HoldemIO & { log?: { warn?(...args: unknown[]): void } },
+  table: PlayingHoldemTable | HoldemTable,
+  attempts = DEAL_RESHUFFLE_ATTEMPTS,
+  rng: () => number = Math.random,
+): void {
+  if (!table.hand || !hasShowdownHuman(table)) return;
+  if (!controllableRobots(table).length) return;
+  if (canForceHoldemHumanLose(table)) return;
+  for (let n = 0; n < attempts; n += 1) {
+    dealHoldemInitialHoles(table, shuffle(makeDeck(), rng));
+    if (canForceHoldemHumanLose(table)) return;
+  }
+  io.log?.warn?.(
+    "Holdem deal not controllable after reshuffles; later PrePay fail may only log",
+    table.roomId,
+  );
+}
+
+// Mid-street remaining-deck reshuffle intentionally omitted: opening fair
+// (persist:false after hole deal) must stay aligned with the natural shoe until
+// settle forceLose + commitFinalFairHand(replace). Street control is only via
+// unrevealed hole/board rewrites at PrePay fail, not mid-hand reshuffles.

@@ -8,6 +8,13 @@ export {
   buildHoldemLateWinCandidates,
   applyHoldemLateWinDecision,
   selectHoldemLateWin,
+  humanNetWin as holdemHumanNetWin,
+  buildHoldemPrepayItems,
+  forceHoldemHumanLose,
+  ensureHoldemReservedOrForceLose,
+  dealHoldemInitialHoles,
+  canForceHoldemHumanLose,
+  ensureHoldemDealControllable,
 } from "./holdem";
 export type {
   HoldemLateWinPayload,
@@ -23,6 +30,15 @@ export {
   findMahjongLosePlan,
   buildMahjongLateWinCandidates,
   applyMahjongLateWinDecision,
+  clearMahjongHuOfferFinance,
+  commitMahjongHuOffer,
+  mahjongActiveFinanceRounds,
+  humanHuTargetFromOffers,
+  selfDrawHuTarget,
+  mahjongHuOfferKey,
+  reserveMahjongHuOffer,
+  voidMahjongHuOffer,
+  voidMahjongActiveHuOffers,
   selectMahjongLateWin,
 } from "./mahjong";
 export type {

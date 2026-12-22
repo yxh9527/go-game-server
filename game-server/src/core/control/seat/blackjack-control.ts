@@ -654,6 +654,48 @@ function forceBlackjackHumanLose(io: BlackjackIO, table: BlackjackTable): void {
 }
 
 /**
+ * Deal-time / pre-reveal proof: either humans already lose on natural dealer
+ * completion, or a undealt hole/hit plan exists that brings human net ≤ 0.
+ */
+export function canForceBlackjackHumanLose(
+  table: BlackjackTable,
+  random: () => number = Math.random,
+): boolean {
+  if (!hasLiveHuman(table)) return true;
+  if (dealerHolePublic(table)) return computeBlackjackHumanScore(table) <= 0;
+  if (computeBlackjackHumanScore(table) <= 0) return true;
+  const plan = findBlackjackDealerPlan(table, random);
+  if (!plan) return false;
+  const upcard = table.hand!.dealer[0]!;
+  return computeBlackjackHumanScore(table, dealerCardsFromPlan(upcard, plan)) <= 0;
+}
+
+const DEAL_RESHUFFLE_ATTEMPTS = 40;
+
+/**
+ * After initial two-card deal (before public commit): reshuffle the remaining
+ * shoe and redeal until forceLose can land, or exhaust and keep the last deal.
+ */
+export function ensureBlackjackDealControllable(
+  io: BlackjackIO & { log?: { warn?(...args: unknown[]): void } },
+  table: BlackjackTable,
+  redeal: (rng: () => number) => void,
+  attempts = DEAL_RESHUFFLE_ATTEMPTS,
+  rng: () => number = Math.random,
+): void {
+  if (!table.hand || !hasLiveHuman(table)) return;
+  if (canForceBlackjackHumanLose(table, rng)) return;
+  for (let n = 0; n < attempts; n += 1) {
+    redeal(rng);
+    if (canForceBlackjackHumanLose(table, rng)) return;
+  }
+  io.log?.warn?.(
+    "Blackjack deal not controllable after reshuffles; later PrePay fail may only log",
+    table.roomId,
+  );
+}
+
+/**
  * Sequence (product): PrePay natural first → on failure rewrite undealt dealer
  * hole/hits → then reveal. Do not control before PrePay.
  */
@@ -697,8 +739,12 @@ export async function ensureBlackjackReservedOrForceLose(
         await Promise.resolve(wallet.reserveLottery!(table as never, round, items, outcome));
       }
       round.seatReserveOutcome = outcome;
+      delete round.seatRejectedPrepayOutcome;
     },
-    forceLose: () => forceBlackjackHumanLose(io, table),
+    forceLose: () => {
+      round.seatRejectedPrepayOutcome = outcome;
+      forceBlackjackHumanLose(io, table);
+    },
     log: io.log,
     context: "Blackjack PrePay failed once; forcing PLAYER_LOSE without retry",
     shouldForceLose: (error) => !isPrepayBusinessValidationReject(error),

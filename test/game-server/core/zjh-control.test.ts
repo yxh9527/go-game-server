@@ -7,8 +7,10 @@ import type { ZjhPlayer, ZjhTable } from "../../../game-server/src/games/zjh/typ
 import {
   applyZjhDecision,
   buildZjhCandidates,
+  ensureZjhDealControllable,
   evaluateZjhShowdown,
   findStrongerRobotUpgrade,
+  isZjhDealControllable,
   selectZjhControl,
   type ZjhControlPayload,
 } from "../../../game-server/src/core/control/seat/zjh-control";
@@ -233,4 +235,87 @@ test("selectZjhControl returns null without lottery route", async () => {
     table,
   );
   assert.equal(decision, null);
+});
+
+// Three aces — top baozi; remaining shoe cannot upgrade a bot past it.
+const HUMAN_BAOZI_ACES = [0, 13, 26];
+
+test("ensureZjhDealControllable reshuffles full deck and may change bot holes", () => {
+  const table = baseTable(HUMAN_BAOZI_ACES, ROBOT_HIGH_SIX);
+  assert.equal(isZjhDealControllable(table), false);
+  const bot = table.hand!.participants!.find((p) => p.bot)!;
+  const botBefore = bot.hole.slice();
+  let rngCalls = 0;
+  const rng = () => {
+    rngCalls += 1;
+    return Math.random();
+  };
+  const warns: unknown[] = [];
+  ensureZjhDealControllable(
+    {
+      broadcast() {},
+      log: {
+        warn(...args: unknown[]) {
+          warns.push(args[0]);
+        },
+      },
+    } as never,
+    table,
+    2,
+    rng,
+  );
+  // Two retries → two shuffles (51 rng each), or became controllable after the first.
+  assert.ok(rngCalls >= 51);
+  assert.ok(rngCalls >= 102 || isZjhDealControllable(table));
+  assert.ok(
+    isZjhDealControllable(table) ||
+      warns.some((w) => typeof w === "string" && w.includes("deal not controllable")),
+  );
+  if (rngCalls >= 51) {
+    assert.ok(botBefore.some((c, i) => c !== bot.hole[i]), "bot hole should change on full redeal");
+  }
+});
+
+test("ensureZjhDealControllable exhaust keeps last deal and warns", () => {
+  const table = baseTable(HUMAN_BAOZI_ACES, ROBOT_HIGH_SIX);
+  const human = table.hand!.participants!.find((p) => !p.bot)!;
+  const bot = table.hand!.participants!.find((p) => p.bot)!;
+  const humanBefore = human.hole.slice();
+  const botBefore = bot.hole.slice();
+  const warns: unknown[] = [];
+  ensureZjhDealControllable(
+    {
+      broadcast() {},
+      log: {
+        warn(...args: unknown[]) {
+          warns.push(args[0]);
+        },
+      },
+    } as never,
+    table,
+    0,
+  );
+  assert.ok(warns.some((w) => typeof w === "string" && w.includes("deal not controllable")));
+  assert.deepEqual(human.hole, humanBefore);
+  assert.deepEqual(bot.hole, botBefore);
+});
+
+test("ensureZjhDealControllable skips when no bot", () => {
+  const humanA = player(71, 0, HUMAN_BAOZI_ACES);
+  const humanB = player(73, 1, ROBOT_HIGH_SIX);
+  const table = baseTable(HUMAN_BAOZI_ACES, ROBOT_HIGH_SIX);
+  table.hand!.participants = [humanA, humanB];
+  table.members = [humanA, humanB];
+  let rngCalls = 0;
+  ensureZjhDealControllable(
+    { broadcast() {}, log: { warn() {} } } as never,
+    table,
+    40,
+    () => {
+      rngCalls += 1;
+      return 0;
+    },
+  );
+  assert.equal(rngCalls, 0);
+  assert.deepEqual(humanA.hole, HUMAN_BAOZI_ACES);
 });

@@ -6,6 +6,7 @@ import type {
   RoomConfig,
   GameDefinition,
   GameKind,
+  Logger,
 } from "../../../shared/types";
 import type { WireValue } from "../../../shared/wire-value";
 
@@ -24,6 +25,7 @@ export interface GameSend {
 }
 export interface TableIO {
   env?: string;
+  log?: Logger;
   writeFairProof?: import("./fair/types").FairIO["writeFairProof"];
   broadcast(messageId: number, payload?: unknown): void;
   sendUser(userId: number, messageId: number, payload?: unknown): void;

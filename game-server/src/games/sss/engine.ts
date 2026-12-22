@@ -25,9 +25,11 @@ import { publicSeat } from "../../core/room/member";
 import { walletOf } from "../../wallet/index";
 import { usesLottery } from "../../core/hundred/finance";
 import {
+  dealSssInitialHoles,
   ensureSssDealControllable,
   ensureSssReservedOrForceLose,
   hasLiveHuman,
+  humanNetScore,
 } from "../../core/control/seat/sss-control";
 export { comparison } from "./comparison";
 const rules = (table: SssTable) => table.hand?.rules || table.roomRules;
@@ -142,8 +144,7 @@ export function begin(io: SssIO, table: SssTable, now = Date.now(), deckOverride
     earliest: now + 6500,
     viewers: new Set([...(table.observers || []), ...members].map((p) => Number(p.uid))),
   };
-  table.hand.players = members.map((member, index) => {
-    const hole = deck.slice(index * 13, index * 13 + 13);
+  table.hand.players = members.map((member) => {
     member.state = 4;
     member.totalBet = 0;
     return {
@@ -153,9 +154,9 @@ export function begin(io: SssIO, table: SssTable, now = Date.now(), deckOverride
       icon: member.icon,
       member,
       bot: member.bot,
-      hole,
+      hole: [] as number[],
       openingPoint: member.point,
-      options: handLogic.arrange(hole, member.bot ? 12 : 3),
+      options: [],
       result: null,
       deadline: table.hand!.deadline,
       extensionsLeft: rules(table).arrangeExtendCount,
@@ -163,6 +164,7 @@ export function begin(io: SssIO, table: SssTable, now = Date.now(), deckOverride
       actAt: now + robot.thinkTime(),
     };
   });
+  dealSssInitialHoles(table, deck);
   ensureSssDealControllable(io, table);
   features.beginHandStats(table, table.hand.players);
   // Fair commit is deferred until settle: PrePay may force-lose and rewrite
@@ -307,6 +309,13 @@ function finishSettle(io: SssIO, table: SssTable, now = Date.now()): boolean {
   features.pushRanking({ table, io });
   return true;
 }
+function sssLotteryMayFinish(table: SssTable): boolean {
+  const hand = table.hand;
+  if (!hand) return false;
+  if (humanNetScore(table) <= 0) return true;
+  return hand.seatReserveOutcome != null;
+}
+
 export function settle(
   io: SssIO,
   table: SssTable,
@@ -324,11 +333,27 @@ export function settle(
       try {
         await ensureSssReservedOrForceLose(io, table);
       } catch (error) {
-        io.log?.error?.("Sss seat PrePay path failed; continuing settle", error);
+        io.log?.error?.("Sss seat PrePay path failed; holding hand without settle", error);
+        if (table.hand) table.hand.controlTask = null;
+        throw error;
+      }
+      try {
+        if (!table.hand || table.hand.settled) return;
+        if (!sssLotteryMayFinish(table)) {
+          io.log?.error?.(
+            "Sss PrePay refused and forceLose failed; keeping hand (no duplicate PrePay, no next hand)",
+            table.roomId,
+            table.currentInning,
+          );
+          throw Object.assign(new Error("INSUFFICIENT_POOL"), {
+            code: "INSUFFICIENT_POOL",
+            reason: "INSUFFICIENT_POOL",
+          });
+        }
+        finishSettle(io, table, now);
       } finally {
         if (table.hand) table.hand.controlTask = null;
       }
-      finishSettle(io, table, now);
     })();
     hand.controlTask = task;
     return task;

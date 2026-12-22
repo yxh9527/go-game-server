@@ -112,6 +112,26 @@ export interface MahjongHand {
   controlTask?: Promise<void> | null;
   /** After late-win lose: bots should take HU when available. */
   forceRobotWinSoon?: boolean;
+  seatReserveOutcome?: unknown;
+  seatRejectedPrepayOutcome?: unknown;
+  lotterySeatBooks?: Map<number, { session?: unknown; member?: unknown }>;
+  /**
+   * Current 可胡 window child PrePay. 过胡 → VOID；确认胡 → 并入
+   * mahjongHuOffersActive 并心跳 renew 到终局，终局再 VOID 释放。
+   */
+  mahjongHuOffer?: {
+    round: object;
+    outcome: unknown;
+    items: { session: { userId?: number; currency?: string; bot?: boolean }; payout: number }[];
+    offerKey: string;
+  } | null;
+  /** Confirmed-hu child reserves kept until hand settle (renewed, then VOID). */
+  mahjongHuOffersActive?: {
+    round: object;
+    outcome: unknown;
+    items: { session: { userId?: number; currency?: string; bot?: boolean }; payout: number }[];
+    offerKey: string;
+  }[];
 }
 export interface MahjongResultRow {
   uid: number;
