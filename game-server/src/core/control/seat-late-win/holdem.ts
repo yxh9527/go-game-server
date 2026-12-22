@@ -590,6 +590,8 @@ export async function ensureHoldemReservedOrForceLose(
 }
 
 const DEAL_RESHUFFLE_ATTEMPTS = 40;
+/** Soft wall so beginHand never stalls the hole-card push on the event loop. */
+const DEAL_RESHUFFLE_BUDGET_MS = 40;
 
 /** Deal 2 hole cards to every participant from `deck` (same order as beginHand). */
 export function dealHoldemInitialHoles(
@@ -614,34 +616,62 @@ export function dealHoldemInitialHoles(
 export function canForceHoldemHumanLose(table: PlayingHoldemTable | HoldemTable): boolean {
   if (!hasShowdownHuman(table)) return true;
   if (!controllableRobots(table).length && !table.hand) return true;
-  const natural = evaluateHoldemShowdown(table);
-  if (natural.liability.payoutScore <= natural.liability.betScore) return true;
-  if (!controllableRobots(table).length && futureBoardSlots(table.hand!).length === 0) {
-    return false;
+  try {
+    const natural = evaluateHoldemShowdown(table);
+    if (natural.liability.payoutScore <= natural.liability.betScore) return true;
+    if (!controllableRobots(table).length && futureBoardSlots(table.hand!).length === 0) {
+      return false;
+    }
+    const plan = findHoldemLosePlan(table);
+    if (!plan) return false;
+    const after = liabilityAfterPlan(table, plan);
+    return after.payoutScore <= after.betScore;
+  } catch {
+    // Never block dealing on a control probe failure.
+    return true;
   }
-  const plan = findHoldemLosePlan(table);
-  if (!plan) return false;
-  const after = liabilityAfterPlan(table, plan);
-  return after.payoutScore <= after.betScore;
 }
 
+/**
+ * Opening multi-try only. Must finish quickly and never throw — callers push
+ * hole cards immediately after. Exhaust / budget → keep last deal + warn.
+ */
 export function ensureHoldemDealControllable(
-  io: HoldemIO & { log?: { warn?(...args: unknown[]): void } },
+  io: HoldemIO & { log?: { warn?(...args: unknown[]): void; error?(...args: unknown[]): void } },
   table: PlayingHoldemTable | HoldemTable,
   attempts = DEAL_RESHUFFLE_ATTEMPTS,
   rng: () => number = Math.random,
+  budgetMs = DEAL_RESHUFFLE_BUDGET_MS,
 ): void {
   if (!table.hand || !hasShowdownHuman(table)) return;
   if (!controllableRobots(table).length) return;
-  if (canForceHoldemHumanLose(table)) return;
-  for (let n = 0; n < attempts; n += 1) {
-    dealHoldemInitialHoles(table, shuffle(makeDeck(), rng));
+  const started = Date.now();
+  try {
     if (canForceHoldemHumanLose(table)) return;
+    for (let n = 0; n < attempts; n += 1) {
+      if (Date.now() - started >= budgetMs) {
+        io.log?.warn?.(
+          "Holdem deal control budget exhausted; dealing last shoe",
+          table.roomId,
+          budgetMs,
+          n,
+        );
+        return;
+      }
+      dealHoldemInitialHoles(table, shuffle(makeDeck(), rng));
+      if (canForceHoldemHumanLose(table)) return;
+    }
+    io.log?.warn?.(
+      "Holdem deal not controllable after reshuffles; later PrePay fail may only log",
+      table.roomId,
+    );
+  } catch (error) {
+    io.log?.error?.(
+      "Holdem deal control failed; keeping current holes so DEAL_DI can proceed",
+      table.roomId,
+      error,
+    );
   }
-  io.log?.warn?.(
-    "Holdem deal not controllable after reshuffles; later PrePay fail may only log",
-    table.roomId,
-  );
 }
 
 // Mid-street remaining-deck reshuffle intentionally omitted: opening fair

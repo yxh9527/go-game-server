@@ -361,4 +361,26 @@ test("ensureHoldemDealControllable skips reshuffle when already controllable", (
   assert.equal(warnings.length, 0);
 });
 
+test("ensureHoldemDealControllable never throws and respects time budget", () => {
+  const table = baseTable();
+  const hand = table.hand!;
+  // Force a probe path that keeps failing controllability until budget hits.
+  hand.board = [8, 14, 28, 42, 4];
+  hand.deckPos = hand.deck.length;
+  hand.street = "BET_RIVER";
+  for (const p of hand.participants!.filter((m) => m.bot)) {
+    p.selectedShowCards = p.hole.slice();
+  }
+  const warnings: unknown[][] = [];
+  assert.doesNotThrow(() => {
+    ensureHoldemDealControllable(
+      { log: { warn: (...args: unknown[]) => warnings.push(args) } } as never,
+      table,
+      40,
+      () => 0,
+      0, // immediate budget → return without blocking DEAL_DI
+    );
+  });
+});
+
 

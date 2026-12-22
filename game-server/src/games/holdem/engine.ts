@@ -501,12 +501,20 @@ export function beginHand(io: HoldemIO, table: HoldemTable) {
     postBlind(io, active, sb, table.smallBlind, OP.BLIND);
     postBlind(io, active, bb, table.bigBlind, OP.BLIND);
   }
-  io.broadcast(PUSH.BRNN_GAME_STATE_PUSH, "DEAL_PERFLOP");
+  // Memory deal + soft multi-try BEFORE any deal animation. Must not throw or
+  // stall long enough to skip DZPK_DEAL_DI_PUSH (client would see no holes).
   dealHoldemInitialHoles(active, deck);
-  // Before private hole broadcast: multi-try full reshuffle + redeal.
   ensureHoldemDealControllable(io, active);
-  // Local fair for fairCodeDetail after opening holes are locked; persist at settle.
-  fair.beginFairHand(io, table, players, 2, boardDeal, { persist: false });
+  try {
+    fair.beginFairHand(io, table, players, 2, boardDeal, { persist: false });
+  } catch (error) {
+    (io as HoldemIO & { log?: { error?(...a: unknown[]): void } }).log?.error?.(
+      "Holdem local fair begin failed; continuing hole push",
+      table.roomId,
+      error,
+    );
+  }
+  io.broadcast(PUSH.BRNN_GAME_STATE_PUSH, "DEAL_PERFLOP");
   io.forEachPlayer!((session: HoldemSession) => {
     io.send!(
       session.ws,
