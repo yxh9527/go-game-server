@@ -24,7 +24,8 @@ export default {
   },
   peekSeconds: 10,
   brightPeekSeconds: 10,
-  settleSeconds: 2,
+  // Client settle fly/result panel needs this window after GAME_STATE=6 + 6229.
+  settleSeconds: 8,
   shuffleSeconds: 16,
   odds: {
     1: 1,
