@@ -114,6 +114,31 @@ function nativeMultiRoomRenderer(mode) {
   return { render: (data) => render.call(target, data), labels };
 }
 
+test("pushState still emits GAME_STATE while fair proof storage is pending", () => {
+  const f = fixture(0);
+  f.table.state = 6;
+  f.table.phaseEndsAt = Date.now() + 2000;
+  f.table.inning = 2;
+  f.table.fairPersistence = {
+    pending: new Map([[2, { currentInning: 2 }]]),
+    messages: [],
+    bytes: 0,
+    task: null,
+  };
+  const before = f.messages.length;
+  f.game.pushState(f.ctx);
+  const added = f.messages.slice(before);
+  assert.ok(
+    added.some((m) => m.id === 6204 && m.data.state === 6),
+    "settle phase GAME_STATE must not be gated by fair pending",
+  );
+  assert.equal(
+    added.some((m) => m.id === 6228),
+    false,
+    "multi-room MB_SNC_ROOM_STATE stays gated until fair proof lands",
+  );
+});
+
 test("Dragon Tiger projects all multi-room surfaces for the unmodified native point renderer", async () => {
   for (const mode of [0, 1, 3, 4]) {
     const f = fixture(mode);

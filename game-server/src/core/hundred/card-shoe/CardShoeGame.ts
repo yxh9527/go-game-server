@@ -295,12 +295,17 @@ export class CardShoeGame<
   pushState(rawCtx: TableContext) {
     const ctx = rawCtx as unknown as CardShoeClockContext<TTable>;
     const table = ctx.table;
-    if (table.fairPersistence?.pending.size) return;
-    if (table.fairCodes?.has(table.inning)) table.fairStateInning = table.inning;
-    ctx.io.broadcast(PUSH.MB_SNC_ROOM_STATE, {
-      ...this.multiRoomSnapshot(table, { userId: 0, wallet: 0 }),
-      customData: 2,
-    });
+    const fairPending = Boolean(table.fairPersistence?.pending.size);
+    // Multi-room snapshot can expose fair-sensitive fields; keep gating that
+    // while proof storage is in flight. GAME_STATE must still go out so
+    // showdown/settle phase animations (dragon-tiger state 4/6) are not skipped.
+    if (!fairPending) {
+      if (table.fairCodes?.has(table.inning)) table.fairStateInning = table.inning;
+      ctx.io.broadcast(PUSH.MB_SNC_ROOM_STATE, {
+        ...this.multiRoomSnapshot(table, { userId: 0, wallet: 0 }),
+        customData: 2,
+      });
+    }
     ctx.io.broadcast(PUSH.GAME_STATE, {
       roomType: table.roomType,
       roomId: table.roomId,
