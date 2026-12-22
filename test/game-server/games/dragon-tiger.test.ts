@@ -119,8 +119,9 @@ test("pushState still emits GAME_STATE while fair proof storage is pending", () 
   f.table.state = 6;
   f.table.phaseEndsAt = Date.now() + 2000;
   f.table.inning = 2;
+  // Only pending.size is consulted by pushState; stub a minimal FairProof-shaped entry.
   f.table.fairPersistence = {
-    pending: new Map([[2, { currentInning: 2 }]]),
+    pending: new Map([[2, { currentInning: 2 } as never]]),
     messages: [],
     bytes: 0,
     task: null,
