@@ -13,6 +13,7 @@ import { adaptHoldemReplayResponse } from "./holdem-replay-response";
 import { adaptPlayerPanelResponse } from "./player-panel-response";
 import { adaptRoomUiResponse } from "./room-ui-response";
 import { adaptHundredCleanupResponse } from "./hundred-cleanup-response";
+import { adaptSeatStartPrompt } from "./seat-start-prompt";
 import type { Response } from "express";
 import type { ClientLanguageModule } from "./types";
 
@@ -112,7 +113,8 @@ if (window.__webHallEarly) {
     }
 
   for (const bundle of [
-    "Holdem", "Zjh", "Qznn", "Sgay", "KszQznn", "Dzjh", "Dznn", "Guandan",
+    "Holdem", "Zjh", "Qznn", "Sgay", "KszQznn", "Dzjh", "Dznn", "Bjk", "Sss",
+    "Csmj", "Jsmj", "Guandan",
     "Bairen", "BairenMultyBet",
   ]) {
     const bundleDir = path.join(clientDir, "assets", bundle);
@@ -131,6 +133,7 @@ if (window.__webHallEarly) {
               adapted = adaptHundredCleanupResponse(
                 adaptRoomUiResponse(adaptHoldemReplayResponse(fs.readFileSync(file, "utf8"))),
               );
+              adapted = adaptSeatStartPrompt(adapted);
               modified = current;
             }
             res.set("Cache-Control", "no-store").type("js").send(adapted);

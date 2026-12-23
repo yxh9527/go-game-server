@@ -786,9 +786,9 @@ export function tick(game: SeatTickGame, ctx: SeatTickContext): GameTask {
     if (ctx.deferReleaseStart) return;
     clearBotsWhenDisabled(game, ctx);
     if (!seatRobotsEnabled(table) && table.members.some((member) => member.bot)) return;
-    // Incremental bot joins skip ROOM_INFO to preserve the live scene. Refresh
-    // the whole table once before the first game-state push.
-    ctx.io.broadcast(PUSH.ROOM_INFO, game.roomInfo(table));
+    // Rotate spectator wire coordinates only between hands, after the
+    // settlement delay. Incremental bot joins must not reset a live scene.
+    ctx.io.prepareRoundSeats?.(game.roomInfo(table));
     return game.startRound(ctx);
   }
   if (table.phase === "playing") {
