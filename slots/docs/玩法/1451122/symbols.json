@@ -1,0 +1,46 @@
+[
+  {
+    "file": "01-sym1a.png",
+    "class": "paytable_symbols sym1a",
+    "slug": "sym1a",
+    "width": 128,
+    "height": 128,
+    "source_sprite": "7e6b125efd.2a902.png",
+    "css_file": "d3f4aeb15f.6787b.css",
+    "background_position": "-371px -1px",
+    "background_size": "630px 158px"
+  },
+  {
+    "file": "02-sym1b.png",
+    "class": "paytable_symbols sym1b",
+    "slug": "sym1b",
+    "width": 128,
+    "height": 128,
+    "source_sprite": "7e6b125efd.2a902.png",
+    "css_file": "d3f4aeb15f.6787b.css",
+    "background_position": "-501px -1px",
+    "background_size": "630px 158px"
+  },
+  {
+    "file": "03-sym2a.png",
+    "class": "paytable_symbols sym2a",
+    "slug": "sym2a",
+    "width": 192,
+    "height": 156,
+    "source_sprite": "7e6b125efd.2a902.png",
+    "css_file": "d3f4aeb15f.6787b.css",
+    "background_position": "-1px -1px",
+    "background_size": "630px 158px"
+  },
+  {
+    "file": "04-sym2b.png",
+    "class": "paytable_symbols sym2b",
+    "slug": "sym2b",
+    "width": 174,
+    "height": 154,
+    "source_sprite": "7e6b125efd.2a902.png",
+    "css_file": "d3f4aeb15f.6787b.css",
+    "background_position": "-195px -1px",
+    "background_size": "630px 158px"
+  }
+]

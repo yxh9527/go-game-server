@@ -1,0 +1,123 @@
+[
+  {
+    "file": "01-scatter.png",
+    "class": "paytable_symbols s_scatter",
+    "slug": "scatter",
+    "width": 173,
+    "height": 186,
+    "source_sprite": "00116b8b72.fb640.png",
+    "css_file": "52ab0c3291.9bd05.css",
+    "background_position": "-1px -1px",
+    "background_size": "240px 898px"
+  },
+  {
+    "file": "02-wild.png",
+    "class": "paytable_wild",
+    "slug": "wild",
+    "width": 127,
+    "height": 146,
+    "source_sprite": "ff65331e5e.eb213.png",
+    "css_file": "935841f11c.ab8e3.css",
+    "background_position": "-1px -1px",
+    "background_size": "129px 148px"
+  },
+  {
+    "file": "03-h_green.png",
+    "class": "paytable_symbols h_green",
+    "slug": "h_green",
+    "width": 118,
+    "height": 140,
+    "source_sprite": "00116b8b72.fb640.png",
+    "css_file": "52ab0c3291.9bd05.css",
+    "background_position": "-121px -189px",
+    "background_size": "240px 898px"
+  },
+  {
+    "file": "04-h_red.png",
+    "class": "paytable_symbols h_red",
+    "slug": "h_red",
+    "width": 118,
+    "height": 140,
+    "source_sprite": "00116b8b72.fb640.png",
+    "css_file": "52ab0c3291.9bd05.css",
+    "background_position": "-1px -331px",
+    "background_size": "240px 898px"
+  },
+  {
+    "file": "05-h_white.png",
+    "class": "paytable_symbols h_white",
+    "slug": "h_white",
+    "width": 118,
+    "height": 140,
+    "source_sprite": "00116b8b72.fb640.png",
+    "css_file": "52ab0c3291.9bd05.css",
+    "background_position": "-121px -331px",
+    "background_size": "240px 898px"
+  },
+  {
+    "file": "06-h_char_6.png",
+    "class": "paytable_symbols h_char_6",
+    "slug": "h_char_6",
+    "width": 118,
+    "height": 140,
+    "source_sprite": "00116b8b72.fb640.png",
+    "css_file": "52ab0c3291.9bd05.css",
+    "background_position": "-1px -189px",
+    "background_size": "240px 898px"
+  },
+  {
+    "file": "07-l_ball_5.png",
+    "class": "paytable_symbols l_ball_5",
+    "slug": "l_ball_5",
+    "width": 118,
+    "height": 140,
+    "source_sprite": "00116b8b72.fb640.png",
+    "css_file": "52ab0c3291.9bd05.css",
+    "background_position": "-1px -615px",
+    "background_size": "240px 898px"
+  },
+  {
+    "file": "08-l_bamboo_5.png",
+    "class": "paytable_symbols l_bamboo_5",
+    "slug": "l_bamboo_5",
+    "width": 118,
+    "height": 140,
+    "source_sprite": "00116b8b72.fb640.png",
+    "css_file": "52ab0c3291.9bd05.css",
+    "background_position": "-1px -757px",
+    "background_size": "240px 898px"
+  },
+  {
+    "file": "09-l_ball_3.png",
+    "class": "paytable_symbols l_ball_3",
+    "slug": "l_ball_3",
+    "width": 118,
+    "height": 140,
+    "source_sprite": "00116b8b72.fb640.png",
+    "css_file": "52ab0c3291.9bd05.css",
+    "background_position": "-121px -473px",
+    "background_size": "240px 898px"
+  },
+  {
+    "file": "10-l_ball_2.png",
+    "class": "paytable_symbols l_ball_2",
+    "slug": "l_ball_2",
+    "width": 118,
+    "height": 140,
+    "source_sprite": "00116b8b72.fb640.png",
+    "css_file": "52ab0c3291.9bd05.css",
+    "background_position": "-1px -473px",
+    "background_size": "240px 898px"
+  },
+  {
+    "file": "11-l_bamboo_2.png",
+    "class": "paytable_symbols l_bamboo_2",
+    "slug": "l_bamboo_2",
+    "width": 118,
+    "height": 140,
+    "source_sprite": "00116b8b72.fb640.png",
+    "css_file": "52ab0c3291.9bd05.css",
+    "background_position": "-121px -615px",
+    "background_size": "240px 898px"
+  }
+]

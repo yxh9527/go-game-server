@@ -1,0 +1,145 @@
+[
+  {
+    "file": "01-scatter.png",
+    "class": "paytable_symbol_lang s_scatter_a",
+    "slug": "scatter",
+    "width": 136,
+    "height": 132,
+    "source_sprite": "7031cc05f3.5fa71.png",
+    "css_file": "d9b4d4d1d9.2ab60.css",
+    "background_position": "-1px -1px",
+    "background_size": "276px 134px"
+  },
+  {
+    "file": "02-wild.png",
+    "class": "paytable_symbol_lang s_wild",
+    "slug": "wild",
+    "width": 136,
+    "height": 132,
+    "source_sprite": "7031cc05f3.5fa71.png",
+    "css_file": "d9b4d4d1d9.2ab60.css",
+    "background_position": "-139px -1px",
+    "background_size": "276px 134px"
+  },
+  {
+    "file": "03-h_neko_a.png",
+    "class": "paytable_symbol h_neko_a",
+    "slug": "h_neko_a",
+    "width": 156,
+    "height": 132,
+    "source_sprite": "c4d909b8ed.58f0e.png",
+    "css_file": "cff237cafe.9e032.css",
+    "background_position": "-633px -1px",
+    "background_size": "1738px 134px"
+  },
+  {
+    "file": "04-h_drum_a.png",
+    "class": "paytable_symbol h_drum_a",
+    "slug": "h_drum_a",
+    "width": 156,
+    "height": 132,
+    "source_sprite": "c4d909b8ed.58f0e.png",
+    "css_file": "cff237cafe.9e032.css",
+    "background_position": "-1px -1px",
+    "background_size": "1738px 134px"
+  },
+  {
+    "file": "05-h_lantern_a.png",
+    "class": "paytable_symbol h_lantern_a",
+    "slug": "h_lantern_a",
+    "width": 156,
+    "height": 132,
+    "source_sprite": "c4d909b8ed.58f0e.png",
+    "css_file": "cff237cafe.9e032.css",
+    "background_position": "-475px -1px",
+    "background_size": "1738px 134px"
+  },
+  {
+    "file": "06-h_fan_a.png",
+    "class": "paytable_symbol h_fan_a",
+    "slug": "h_fan_a",
+    "width": 156,
+    "height": 132,
+    "source_sprite": "c4d909b8ed.58f0e.png",
+    "css_file": "cff237cafe.9e032.css",
+    "background_position": "-317px -1px",
+    "background_size": "1738px 134px"
+  },
+  {
+    "file": "07-h_f_sushi_a.png",
+    "class": "paytable_symbol h_f_sushi_a",
+    "slug": "h_f_sushi_a",
+    "width": 156,
+    "height": 132,
+    "source_sprite": "c4d909b8ed.58f0e.png",
+    "css_file": "cff237cafe.9e032.css",
+    "background_position": "-159px -1px",
+    "background_size": "1738px 134px"
+  },
+  {
+    "file": "08-h_sushi_a.png",
+    "class": "paytable_symbol h_sushi_a",
+    "slug": "h_sushi_a",
+    "width": 156,
+    "height": 132,
+    "source_sprite": "c4d909b8ed.58f0e.png",
+    "css_file": "cff237cafe.9e032.css",
+    "background_position": "-791px -1px",
+    "background_size": "1738px 134px"
+  },
+  {
+    "file": "09-l_a_a.png",
+    "class": "paytable_symbol l_a_a",
+    "slug": "l_a_a",
+    "width": 156,
+    "height": 132,
+    "source_sprite": "c4d909b8ed.58f0e.png",
+    "css_file": "cff237cafe.9e032.css",
+    "background_position": "-1107px -1px",
+    "background_size": "1738px 134px"
+  },
+  {
+    "file": "10-l_k_a.png",
+    "class": "paytable_symbol l_k_a",
+    "slug": "l_k_a",
+    "width": 156,
+    "height": 132,
+    "source_sprite": "c4d909b8ed.58f0e.png",
+    "css_file": "cff237cafe.9e032.css",
+    "background_position": "-1423px -1px",
+    "background_size": "1738px 134px"
+  },
+  {
+    "file": "11-l_q_a.png",
+    "class": "paytable_symbol l_q_a",
+    "slug": "l_q_a",
+    "width": 156,
+    "height": 132,
+    "source_sprite": "c4d909b8ed.58f0e.png",
+    "css_file": "cff237cafe.9e032.css",
+    "background_position": "-1581px -1px",
+    "background_size": "1738px 134px"
+  },
+  {
+    "file": "12-l_j_a.png",
+    "class": "paytable_symbol l_j_a",
+    "slug": "l_j_a",
+    "width": 156,
+    "height": 132,
+    "source_sprite": "c4d909b8ed.58f0e.png",
+    "css_file": "cff237cafe.9e032.css",
+    "background_position": "-1265px -1px",
+    "background_size": "1738px 134px"
+  },
+  {
+    "file": "13-l_10_a.png",
+    "class": "paytable_symbol l_10_a",
+    "slug": "l_10_a",
+    "width": 156,
+    "height": 132,
+    "source_sprite": "c4d909b8ed.58f0e.png",
+    "css_file": "cff237cafe.9e032.css",
+    "background_position": "-949px -1px",
+    "background_size": "1738px 134px"
+  }
+]

@@ -1,0 +1,145 @@
+[
+  {
+    "file": "01-scatter.png",
+    "class": "paytable_lang scatter_1x1",
+    "slug": "scatter",
+    "width": 141,
+    "height": 123,
+    "source_sprite": "91c27fec8d.d5f52.png",
+    "css_file": "ff17df9a90.31ddc.css",
+    "background_position": "-1px -640px",
+    "background_size": "466px 764px"
+  },
+  {
+    "file": "02-wild.png",
+    "class": "paytable_lang wild_1x1",
+    "slug": "wild",
+    "width": 127,
+    "height": 107,
+    "source_sprite": "91c27fec8d.d5f52.png",
+    "css_file": "ff17df9a90.31ddc.css",
+    "background_position": "-144px -640px",
+    "background_size": "466px 764px"
+  },
+  {
+    "file": "03-sacred_cow_symbol_1x.png",
+    "class": "paytable_symbol sacred_cow_symbol_1x",
+    "slug": "sacred_cow_symbol_1x",
+    "width": 179,
+    "height": 179,
+    "source_sprite": "2fb6d251c1.46d5b.png",
+    "css_file": "e48fbb2320.9f6cb.css",
+    "background_position": "-1630px -1px",
+    "background_size": "1991px 181px"
+  },
+  {
+    "file": "04-sultan_symbol_1x.png",
+    "class": "paytable_symbol sultan_symbol_1x",
+    "slug": "sultan_symbol_1x",
+    "width": 179,
+    "height": 179,
+    "source_sprite": "2fb6d251c1.46d5b.png",
+    "css_file": "e48fbb2320.9f6cb.css",
+    "background_position": "-1811px -1px",
+    "background_size": "1991px 181px"
+  },
+  {
+    "file": "05-namaste_lady_symbol_1x.png",
+    "class": "paytable_symbol namaste_lady_symbol_1x",
+    "slug": "namaste_lady_symbol_1x",
+    "width": 179,
+    "height": 179,
+    "source_sprite": "2fb6d251c1.46d5b.png",
+    "css_file": "e48fbb2320.9f6cb.css",
+    "background_position": "-1268px -1px",
+    "background_size": "1991px 181px"
+  },
+  {
+    "file": "06-diya_lamp.png",
+    "class": "paytable_symbol diya_lamp",
+    "slug": "diya_lamp",
+    "width": 179,
+    "height": 179,
+    "source_sprite": "2fb6d251c1.46d5b.png",
+    "css_file": "e48fbb2320.9f6cb.css",
+    "background_position": "-363px -1px",
+    "background_size": "1991px 181px"
+  },
+  {
+    "file": "07-flower_garlands.png",
+    "class": "paytable_symbol flower_garlands",
+    "slug": "flower_garlands",
+    "width": 179,
+    "height": 179,
+    "source_sprite": "2fb6d251c1.46d5b.png",
+    "css_file": "e48fbb2320.9f6cb.css",
+    "background_position": "-544px -1px",
+    "background_size": "1991px 181px"
+  },
+  {
+    "file": "08-curry_powder.png",
+    "class": "paytable_symbol curry_powder",
+    "slug": "curry_powder",
+    "width": 179,
+    "height": 179,
+    "source_sprite": "2fb6d251c1.46d5b.png",
+    "css_file": "e48fbb2320.9f6cb.css",
+    "background_position": "-182px -1px",
+    "background_size": "1991px 181px"
+  },
+  {
+    "file": "09-a.png",
+    "class": "paytable_symbol a",
+    "slug": "a",
+    "width": 179,
+    "height": 179,
+    "source_sprite": "2fb6d251c1.46d5b.png",
+    "css_file": "e48fbb2320.9f6cb.css",
+    "background_position": "-1px -1px",
+    "background_size": "1991px 181px"
+  },
+  {
+    "file": "10-k.png",
+    "class": "paytable_symbol k",
+    "slug": "k",
+    "width": 179,
+    "height": 179,
+    "source_sprite": "2fb6d251c1.46d5b.png",
+    "css_file": "e48fbb2320.9f6cb.css",
+    "background_position": "-906px -1px",
+    "background_size": "1991px 181px"
+  },
+  {
+    "file": "11-q.png",
+    "class": "paytable_symbol q",
+    "slug": "q",
+    "width": 179,
+    "height": 179,
+    "source_sprite": "2fb6d251c1.46d5b.png",
+    "css_file": "e48fbb2320.9f6cb.css",
+    "background_position": "-1449px -1px",
+    "background_size": "1991px 181px"
+  },
+  {
+    "file": "12-j.png",
+    "class": "paytable_symbol j",
+    "slug": "j",
+    "width": 179,
+    "height": 179,
+    "source_sprite": "2fb6d251c1.46d5b.png",
+    "css_file": "e48fbb2320.9f6cb.css",
+    "background_position": "-725px -1px",
+    "background_size": "1991px 181px"
+  },
+  {
+    "file": "13-low_10.png",
+    "class": "paytable_symbol low_10",
+    "slug": "low_10",
+    "width": 179,
+    "height": 179,
+    "source_sprite": "2fb6d251c1.46d5b.png",
+    "css_file": "e48fbb2320.9f6cb.css",
+    "background_position": "-1087px -1px",
+    "background_size": "1991px 181px"
+  }
+]

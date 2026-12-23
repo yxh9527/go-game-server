@@ -1,0 +1,124 @@
+{
+ "at": "2026-12-10T08:24:43.302Z",
+ "notes": [],
+ "evals": {
+  "shapes": "{\"p4\":\"function\",\"h0\":\"function\",\"K7r\":\"undefined\",\"mark\":\"34\"}",
+  "k7r80": {
+   "result": {
+    "type": "object",
+    "subtype": "error",
+    "className": "ReferenceError",
+    "description": "ReferenceError: K7r is not defined\n    at eval (eval at <anonymous> (blob:http://127.0.0.1:11042/08d9fdf2-06b8-45af-a8f9-8cec6b3e050b:1:423523), <anonymous>:1:53)\n    at Array.from (<anonymous>)\n    at eval (eval at <anonymous> (blob:http://127.0.0.1:11042/08d9fdf2-06b8-45af-a8f9-8cec6b3e050b:1:423523), <anonymous>:1:22)\n    at blob:http://127.0.0.1:11042/08d9fdf2-06b8-45af-a8f9-8cec6b3e050b:1:423523\n    at H2F.<computed>.<computed> (blob:http://127.0.0.1:11042/7c51d85e-33f0-4a20-a88a-5070b685b299:1:573387)",
+    "objectId": "-1140638845013687347.3.17"
+   },
+   "exceptionDetails": {
+    "exceptionId": 2,
+    "text": "Uncaught",
+    "lineNumber": 0,
+    "columnNumber": 52,
+    "scriptId": "668",
+    "stackTrace": {
+     "callFrames": [
+      {
+       "functionName": "eval",
+       "scriptId": "668",
+       "url": "",
+       "lineNumber": 0,
+       "columnNumber": 52
+      },
+      {
+       "functionName": "eval",
+       "scriptId": "668",
+       "url": "",
+       "lineNumber": 0,
+       "columnNumber": 21
+      },
+      {
+       "functionName": "",
+       "scriptId": "282",
+       "url": "blob:http://127.0.0.1:11042/08d9fdf2-06b8-45af-a8f9-8cec6b3e050b",
+       "lineNumber": 0,
+       "columnNumber": 423522
+      },
+      {
+       "functionName": "H2F.<computed>.<computed>",
+       "scriptId": "272",
+       "url": "blob:http://127.0.0.1:11042/7c51d85e-33f0-4a20-a88a-5070b685b299",
+       "lineNumber": 0,
+       "columnNumber": 573386
+      }
+     ]
+    },
+    "exception": {
+     "type": "object",
+     "subtype": "error",
+     "className": "ReferenceError",
+     "description": "ReferenceError: K7r is not defined\n    at eval (eval at <anonymous> (blob:http://127.0.0.1:11042/08d9fdf2-06b8-45af-a8f9-8cec6b3e050b:1:423523), <anonymous>:1:53)\n    at Array.from (<anonymous>)\n    at eval (eval at <anonymous> (blob:http://127.0.0.1:11042/08d9fdf2-06b8-45af-a8f9-8cec6b3e050b:1:423523), <anonymous>:1:22)\n    at blob:http://127.0.0.1:11042/08d9fdf2-06b8-45af-a8f9-8cec6b3e050b:1:423523\n    at H2F.<computed>.<computed> (blob:http://127.0.0.1:11042/7c51d85e-33f0-4a20-a88a-5070b685b299:1:573387)",
+     "objectId": "-1140638845013687347.3.18"
+    }
+   }
+  },
+  "k7rFirst": {
+   "result": {
+    "type": "object",
+    "subtype": "error",
+    "className": "ReferenceError",
+    "description": "ReferenceError: K7r is not defined\n    at eval (eval at <anonymous> (blob:http://127.0.0.1:11042/08d9fdf2-06b8-45af-a8f9-8cec6b3e050b:1:423523), <anonymous>:1:6)\n    at blob:http://127.0.0.1:11042/08d9fdf2-06b8-45af-a8f9-8cec6b3e050b:1:423523\n    at H2F.<computed>.<computed> (blob:http://127.0.0.1:11042/7c51d85e-33f0-4a20-a88a-5070b685b299:1:573387)",
+    "objectId": "-1140638845013687347.3.19"
+   },
+   "exceptionDetails": {
+    "exceptionId": 3,
+    "text": "Uncaught",
+    "lineNumber": 0,
+    "columnNumber": 5,
+    "scriptId": "669",
+    "stackTrace": {
+     "callFrames": [
+      {
+       "functionName": "eval",
+       "scriptId": "669",
+       "url": "",
+       "lineNumber": 0,
+       "columnNumber": 5
+      },
+      {
+       "functionName": "",
+       "scriptId": "282",
+       "url": "blob:http://127.0.0.1:11042/08d9fdf2-06b8-45af-a8f9-8cec6b3e050b",
+       "lineNumber": 0,
+       "columnNumber": 423522
+      },
+      {
+       "functionName": "H2F.<computed>.<computed>",
+       "scriptId": "272",
+       "url": "blob:http://127.0.0.1:11042/7c51d85e-33f0-4a20-a88a-5070b685b299",
+       "lineNumber": 0,
+       "columnNumber": 573386
+      }
+     ]
+    },
+    "exception": {
+     "type": "object",
+     "subtype": "error",
+     "className": "ReferenceError",
+     "description": "ReferenceError: K7r is not defined\n    at eval (eval at <anonymous> (blob:http://127.0.0.1:11042/08d9fdf2-06b8-45af-a8f9-8cec6b3e050b:1:423523), <anonymous>:1:6)\n    at blob:http://127.0.0.1:11042/08d9fdf2-06b8-45af-a8f9-8cec6b3e050b:1:423523\n    at H2F.<computed>.<computed> (blob:http://127.0.0.1:11042/7c51d85e-33f0-4a20-a88a-5070b685b299:1:573387)",
+     "objectId": "-1140638845013687347.3.20"
+    }
+   }
+  },
+  "h0samples": "[0,1,2,63,64]",
+  "p4probe": "[{\"marker\":34,\"len\":81,\"head\":\"a9650038353247107b220a32\",\"match\":false},{\"marker\":0,\"len\":81,\"head\":\"103035633513373365009401\",\"match\":false},{\"marker\":6,\"len\":81,\"head\":\"0a326435322a35e1370634ae\",\"match\":false},{\"marker\":40,\"len\":81,\"head\":\"320a6364353f313914283065\",\"match\":false},{\"marker\":61,\"len\":81,\"head\":\"3732100a63000101343d392a\",\"match\":false},{\"marker\":242,\"len\":81,\"head\":\"6663303864013639b0f2ae37\",\"match\":false},{\"marker\":80,\"len\":81,\"head\":\"363247323561303832503731\",\"match\":false}]",
+  "p4repeat": "{\"same\":false,\"lenA\":81,\"posA\":9}"
+ },
+ "scriptCount": 624,
+ "target": {
+  "id": "282",
+  "len": 661903,
+  "url": "blob:http://127.0.0.1:11042/08d9fdf2-06b8-45af-a8f9-8cec6b3e050b"
+ },
+ "frame": {
+  "fn": "",
+  "url": "",
+  "col": 423522
+ }
+}

@@ -50,7 +50,12 @@ export function serviceReleaseManifests(
     for (const file of [...files].sort()) hash.update(JSON.stringify([file, hashes.get(file)]));
     return hash.digest("hex");
   }
-  const services = [["hall", "http-handlers"], ["client-web", "http-handlers"], ["match", "business"]];
+  const services = [
+    ["hall", "http-handlers"],
+    ["client-web", "http-handlers"],
+    ["match", "business"],
+    ["slots", "http/handler"],
+  ];
   const boundaries = new Set(services.map(([service, name]) => `${service}/src/${name}.ts`));
   // Never clone shared state that a boot path or the resident game server can also reach.
   const fixed = new Set(services.map(([service]) => `${service}/src/boot.ts`));
@@ -63,7 +68,11 @@ export function serviceReleaseManifests(
   for (const [service, name] of services) {
     const prefix = `${service}/src/`, entry = prefix + name + ".ts";
     const resident = new Set([prefix + "boot.ts", `${service}/package.json`, "package.json", "package-lock.json", "ecosystem.config.cjs"]);
-    for (const file of hashes.keys()) if ((file.startsWith("shared/") && fixed.has(file)) || file.startsWith("scripts/")) resident.add(file);
+    for (const file of hashes.keys()) {
+      if ((file.startsWith("shared/") && fixed.has(file)) || file.startsWith("scripts/")) resident.add(file);
+      // Wire compatibility must be checked in maintenance, not at a spin boundary.
+      if (service === "slots" && (file.startsWith("slots/src/proto/") || file === "shared/pg-slot-wire.ts")) resident.add(file);
+    }
     const owned = new Set([entry]);
     function walk(files: Set<string>) {
       for (const file of files) {

@@ -32,6 +32,7 @@ COPY hall/package.json ./hall/package.json
 COPY match/package.json ./match/package.json
 COPY client-web/package.json ./client-web/package.json
 COPY game-server/package.json ./game-server/package.json
+COPY slots/package.json ./slots/package.json
 RUN npm ci
 COPY . .
 # Emit the existing production bundle; source files stay out of the final image.

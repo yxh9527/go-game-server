@@ -1,0 +1,79 @@
+[
+  {
+    "file": "01-wild.png",
+    "class": "s_wild_1x1",
+    "slug": "wild",
+    "width": 234,
+    "height": 279,
+    "source_sprite": "6dd280da6f.a0155.png",
+    "css_file": "d11017ea16.57b8b.css",
+    "background_position": "-1px -1px",
+    "background_size": "236px 281px"
+  },
+  {
+    "file": "02-h_fu.png",
+    "class": "paytable_symbol h_fu_1x1",
+    "slug": "h_fu",
+    "width": 226,
+    "height": 226,
+    "source_sprite": "825614e47b.45ee7.png",
+    "css_file": "e0647f789e.9d77e.css",
+    "background_position": "-1px -1px",
+    "background_size": "439px 605px"
+  },
+  {
+    "file": "03-h_angpow.png",
+    "class": "paytable_symbol h_angpow_1x1",
+    "slug": "h_angpow",
+    "width": 209,
+    "height": 218,
+    "source_sprite": "825614e47b.45ee7.png",
+    "css_file": "e0647f789e.9d77e.css",
+    "background_position": "-229px -1px",
+    "background_size": "439px 605px"
+  },
+  {
+    "file": "04-h_coinpouch.png",
+    "class": "paytable_symbol h_coinpouch_1x1",
+    "slug": "h_coinpouch",
+    "width": 221,
+    "height": 205,
+    "source_sprite": "825614e47b.45ee7.png",
+    "css_file": "e0647f789e.9d77e.css",
+    "background_position": "-1px -229px",
+    "background_size": "439px 605px"
+  },
+  {
+    "file": "05-h_fcracker.png",
+    "class": "paytable_symbol h_fcracker_1x1",
+    "slug": "h_fcracker",
+    "width": 189,
+    "height": 190,
+    "source_sprite": "825614e47b.45ee7.png",
+    "css_file": "e0647f789e.9d77e.css",
+    "background_position": "-224px -407px",
+    "background_size": "439px 605px"
+  },
+  {
+    "file": "06-h_orange.png",
+    "class": "paytable_symbol h_orange_1x1",
+    "slug": "h_orange",
+    "width": 199,
+    "height": 184,
+    "source_sprite": "825614e47b.45ee7.png",
+    "css_file": "e0647f789e.9d77e.css",
+    "background_position": "-229px -221px",
+    "background_size": "439px 605px"
+  },
+  {
+    "file": "07-h_peanuts.png",
+    "class": "paytable_symbol h_peanuts_1x1",
+    "slug": "h_peanuts",
+    "width": 190,
+    "height": 168,
+    "source_sprite": "825614e47b.45ee7.png",
+    "css_file": "e0647f789e.9d77e.css",
+    "background_position": "-1px -436px",
+    "background_size": "439px 605px"
+  }
+]

@@ -11,6 +11,7 @@ static/
 .playwright-cli
 logs/
 downloads/
+tmpTest/
 
 # Keep local Node development sources; ignore generated cache artifacts.
 /cache/*
@@ -23,6 +24,7 @@ downloads/
 !/cache/match/
 !/cache/niuniu/
 !/cache/rpc/
+!/cache/slots/
 !/cache/wallet/
 !/cache/zjh/
 

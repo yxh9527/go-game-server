@@ -1,0 +1,7 @@
+interface:
+  display_name: "Slots Reskin"
+  short_description: "Reskin slot game assets without breaking Cocos prefabs"
+  default_prompt: "Use $slots-reskin to replace slot game art/branding while preserving new prefab structures and verify it with Playwright route interception."
+
+policy:
+  allow_implicit_invocation: true

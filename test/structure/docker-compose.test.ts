@@ -51,6 +51,7 @@ test("image tools export a production package without overwriting an existing de
         "match",
         "client-web",
         "game-server",
+        "slots",
         "shared",
         "node_modules",
       ]) {
@@ -290,7 +291,14 @@ test("central ecosystem resolves container DNS and ignores old business environm
   assert.equal(client.public.game_ws_url, "ws://8.217.56.130:10033");
   assert.equal(match.admin_token, "e7f64ce602ae54a9b8deec51820206f0");
   assert.ok(match.admin_token !== "test-admin-token");
-  for (const config of Object.values<any>(configs)) {
+  const { "gogame-slots": slots, ...rpcServices } = configs;
+  assert.equal(slots.env, "prod");
+  assert.deepEqual(slots.redis, hall.redis);
+  assert.equal(slots.lottery_service, hall.lottery_service);
+  assert.equal(slots.data_center_service, hall.data_center_service);
+  assert.equal(slots.wallet.mode, "online");
+  assert.equal(slots.data_center_token, hall.data_center_token);
+  for (const config of Object.values<any>(rpcServices)) {
     assert.equal(config.data_center_service, "go-datacenter");
     assert.equal(config.data_center, undefined);
     assert.ok(config.data_center_token !== "test-storage-token");

@@ -42,7 +42,7 @@ export function isReleaseManifest(value: unknown): value is CjsManifest {
     if (!services || typeof services !== "object" || Array.isArray(services)) return false;
     const files = new Set(modules);
     for (const [entry, scope] of Object.entries(services)) {
-      const prefix = /^(hall|client-web|match)\/src\//.exec(entry)?.[0];
+      const prefix = /^(hall|client-web|match|slots)\/src\//.exec(entry)?.[0];
       if (!prefix || !files.has(entry) || !scope || !digest(scope.digest) || !digest(scope.residentDigest) ||
         !Array.isArray(scope.modules) || !scope.modules.includes(entry) ||
         !scope.modules.every(file => files.has(file) && (file.startsWith(prefix) || file.startsWith("shared/")))) return false;

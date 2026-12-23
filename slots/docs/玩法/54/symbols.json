@@ -1,0 +1,101 @@
+[
+  {
+    "file": "01-wild.png",
+    "class": "symbol_lang wild",
+    "slug": "wild",
+    "width": 144,
+    "height": 144,
+    "source_sprite": "7b04c14603.f3381.png",
+    "css_file": "18175ee8f5.84473.css",
+    "background_position": "-147px -1px",
+    "background_size": "292px 146px"
+  },
+  {
+    "file": "02-scatter.png",
+    "class": "symbol_lang scatter",
+    "slug": "scatter",
+    "width": 144,
+    "height": 144,
+    "source_sprite": "7b04c14603.f3381.png",
+    "css_file": "18175ee8f5.84473.css",
+    "background_position": "-1px -1px",
+    "background_size": "292px 146px"
+  },
+  {
+    "file": "03-h_pirate.png",
+    "class": "symbol_packed h_pirate",
+    "slug": "h_pirate",
+    "width": 144,
+    "height": 144,
+    "source_sprite": "6bc56d0687.93307.png",
+    "css_file": "2b96dd91f7.b3041.css",
+    "background_position": "-147px -1px",
+    "background_size": "438px 438px"
+  },
+  {
+    "file": "04-h_hook.png",
+    "class": "symbol_packed h_hook",
+    "slug": "h_hook",
+    "width": 144,
+    "height": 144,
+    "source_sprite": "6bc56d0687.93307.png",
+    "css_file": "2b96dd91f7.b3041.css",
+    "background_position": "-1px -293px",
+    "background_size": "438px 438px"
+  },
+  {
+    "file": "05-h_compass.png",
+    "class": "symbol_packed h_compass",
+    "slug": "h_compass",
+    "width": 144,
+    "height": 144,
+    "source_sprite": "6bc56d0687.93307.png",
+    "css_file": "2b96dd91f7.b3041.css",
+    "background_position": "-1px -147px",
+    "background_size": "438px 438px"
+  },
+  {
+    "file": "06-h_bottle.png",
+    "class": "symbol_packed h_bottle",
+    "slug": "h_bottle",
+    "width": 144,
+    "height": 144,
+    "source_sprite": "6bc56d0687.93307.png",
+    "css_file": "2b96dd91f7.b3041.css",
+    "background_position": "-1px -1px",
+    "background_size": "438px 438px"
+  },
+  {
+    "file": "07-l_a.png",
+    "class": "symbol_packed l_a",
+    "slug": "l_a",
+    "width": 144,
+    "height": 144,
+    "source_sprite": "6bc56d0687.93307.png",
+    "css_file": "2b96dd91f7.b3041.css",
+    "background_position": "-293px -1px",
+    "background_size": "438px 438px"
+  },
+  {
+    "file": "08-l_k.png",
+    "class": "symbol_packed l_k",
+    "slug": "l_k",
+    "width": 144,
+    "height": 144,
+    "source_sprite": "6bc56d0687.93307.png",
+    "css_file": "2b96dd91f7.b3041.css",
+    "background_position": "-147px -293px",
+    "background_size": "438px 438px"
+  },
+  {
+    "file": "09-l_q.png",
+    "class": "symbol_packed l_q",
+    "slug": "l_q",
+    "width": 144,
+    "height": 144,
+    "source_sprite": "6bc56d0687.93307.png",
+    "css_file": "2b96dd91f7.b3041.css",
+    "background_position": "-293px -147px",
+    "background_size": "438px 438px"
+  }
+]

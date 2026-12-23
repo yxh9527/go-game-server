@@ -1,0 +1,12 @@
+{
+  "name": "gogame-slots",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --import tsx src/boot.ts",
+    "test": "node --import tsx src/games/www_24/logicTest.ts && node --import tsx src/games/sxlm_48/logicTest.ts && node --import tsx tests/http48.ts && node --import tsx --test ../test/slots/*.test.ts"
+  },
+  "devDependencies": {
+    "playwright-core": "1.60.0"
+  }
+}

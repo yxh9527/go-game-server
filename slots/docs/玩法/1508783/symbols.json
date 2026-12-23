@@ -1,0 +1,145 @@
+[
+  {
+    "file": "01-scatter.png",
+    "class": "paytable_special_symbols s_scatter",
+    "slug": "scatter",
+    "width": 102,
+    "height": 106,
+    "source_sprite": "cfa5dd8fb2.b75e2.png",
+    "css_file": "fcdd79ca5c.1b198.css",
+    "background_position": "-130px -1px",
+    "background_size": "233px 108px"
+  },
+  {
+    "file": "02-wild.png",
+    "class": "paytable_special_symbols s_wild",
+    "slug": "wild",
+    "width": 127,
+    "height": 106,
+    "source_sprite": "cfa5dd8fb2.b75e2.png",
+    "css_file": "fcdd79ca5c.1b198.css",
+    "background_position": "-1px -1px",
+    "background_size": "233px 108px"
+  },
+  {
+    "file": "03-h_crown.png",
+    "class": "paytable_symbols h_crown",
+    "slug": "h_crown",
+    "width": 95,
+    "height": 85,
+    "source_sprite": "013fb5ed70.dbeaf.png",
+    "css_file": "d6fb51dc61.6e262.css",
+    "background_position": "-1px -257px",
+    "background_size": "103px 1037px"
+  },
+  {
+    "file": "04-h_watch.png",
+    "class": "paytable_symbols h_watch",
+    "slug": "h_watch",
+    "width": 101,
+    "height": 97,
+    "source_sprite": "013fb5ed70.dbeaf.png",
+    "css_file": "d6fb51dc61.6e262.css",
+    "background_position": "-1px -516px",
+    "background_size": "103px 1037px"
+  },
+  {
+    "file": "05-h_bottle.png",
+    "class": "paytable_symbols h_bottle",
+    "slug": "h_bottle",
+    "width": 90,
+    "height": 86,
+    "source_sprite": "013fb5ed70.dbeaf.png",
+    "css_file": "d6fb51dc61.6e262.css",
+    "background_position": "-1px -85px",
+    "background_size": "103px 1037px"
+  },
+  {
+    "file": "06-h_cocktail.png",
+    "class": "paytable_symbols h_cocktail",
+    "slug": "h_cocktail",
+    "width": 90,
+    "height": 82,
+    "source_sprite": "013fb5ed70.dbeaf.png",
+    "css_file": "d6fb51dc61.6e262.css",
+    "background_position": "-1px -173px",
+    "background_size": "103px 1037px"
+  },
+  {
+    "file": "07-h_pizza.png",
+    "class": "paytable_symbols h_pizza",
+    "slug": "h_pizza",
+    "width": 90,
+    "height": 82,
+    "source_sprite": "013fb5ed70.dbeaf.png",
+    "css_file": "d6fb51dc61.6e262.css",
+    "background_position": "-1px -432px",
+    "background_size": "103px 1037px"
+  },
+  {
+    "file": "08-h_banana.png",
+    "class": "paytable_symbols h_banana",
+    "slug": "h_banana",
+    "width": 90,
+    "height": 82,
+    "source_sprite": "013fb5ed70.dbeaf.png",
+    "css_file": "d6fb51dc61.6e262.css",
+    "background_position": "-1px -1px",
+    "background_size": "103px 1037px"
+  },
+  {
+    "file": "09-l_a.png",
+    "class": "paytable_symbols l_a",
+    "slug": "l_a",
+    "width": 90,
+    "height": 82,
+    "source_sprite": "013fb5ed70.dbeaf.png",
+    "css_file": "d6fb51dc61.6e262.css",
+    "background_position": "-1px -699px",
+    "background_size": "103px 1037px"
+  },
+  {
+    "file": "10-l_k.png",
+    "class": "paytable_symbols l_k",
+    "slug": "l_k",
+    "width": 90,
+    "height": 82,
+    "source_sprite": "013fb5ed70.dbeaf.png",
+    "css_file": "d6fb51dc61.6e262.css",
+    "background_position": "-1px -867px",
+    "background_size": "103px 1037px"
+  },
+  {
+    "file": "11-l_q.png",
+    "class": "paytable_symbols l_q",
+    "slug": "l_q",
+    "width": 90,
+    "height": 85,
+    "source_sprite": "013fb5ed70.dbeaf.png",
+    "css_file": "d6fb51dc61.6e262.css",
+    "background_position": "-1px -951px",
+    "background_size": "103px 1037px"
+  },
+  {
+    "file": "12-l_j.png",
+    "class": "paytable_symbols l_j",
+    "slug": "l_j",
+    "width": 90,
+    "height": 82,
+    "source_sprite": "013fb5ed70.dbeaf.png",
+    "css_file": "d6fb51dc61.6e262.css",
+    "background_position": "-1px -783px",
+    "background_size": "103px 1037px"
+  },
+  {
+    "file": "13-l_10.png",
+    "class": "paytable_symbols l_10",
+    "slug": "l_10",
+    "width": 90,
+    "height": 82,
+    "source_sprite": "013fb5ed70.dbeaf.png",
+    "css_file": "d6fb51dc61.6e262.css",
+    "background_position": "-1px -615px",
+    "background_size": "103px 1037px"
+  }
+]

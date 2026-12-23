@@ -1,0 +1,145 @@
+[
+  {
+    "file": "01-scatter.png",
+    "class": "paytable_feature_symbols s_scatter_a",
+    "slug": "scatter",
+    "width": 160,
+    "height": 168,
+    "source_sprite": "377541b2e2.37c93.png",
+    "css_file": "e4c788ef51.cdc82.css",
+    "background_position": "-1px -1px",
+    "background_size": "162px 332px"
+  },
+  {
+    "file": "02-wild.png",
+    "class": "paytable_feature_symbols s_wild_a",
+    "slug": "wild",
+    "width": 160,
+    "height": 160,
+    "source_sprite": "377541b2e2.37c93.png",
+    "css_file": "e4c788ef51.cdc82.css",
+    "background_position": "-1px -171px",
+    "background_size": "162px 332px"
+  },
+  {
+    "file": "03-h_xobottle_a.png",
+    "class": "paytable_symbols h_xobottle_a",
+    "slug": "h_xobottle_a",
+    "width": 160,
+    "height": 160,
+    "source_sprite": "21cd7cb1bc.de841.png",
+    "css_file": "5b487fcf17.3db0c.css",
+    "background_position": "-649px -1px",
+    "background_size": "1782px 162px"
+  },
+  {
+    "file": "04-h_xoglass_a.png",
+    "class": "paytable_symbols h_xoglass_a",
+    "slug": "h_xoglass_a",
+    "width": 160,
+    "height": 160,
+    "source_sprite": "21cd7cb1bc.de841.png",
+    "css_file": "5b487fcf17.3db0c.css",
+    "background_position": "-811px -1px",
+    "background_size": "1782px 162px"
+  },
+  {
+    "file": "05-h_bluecocktail_a.png",
+    "class": "paytable_symbols h_bluecocktail_a",
+    "slug": "h_bluecocktail_a",
+    "width": 160,
+    "height": 160,
+    "source_sprite": "21cd7cb1bc.de841.png",
+    "css_file": "5b487fcf17.3db0c.css",
+    "background_position": "-1px -1px",
+    "background_size": "1782px 162px"
+  },
+  {
+    "file": "06-h_greencocktail_a.png",
+    "class": "paytable_symbols h_greencocktail_a",
+    "slug": "h_greencocktail_a",
+    "width": 160,
+    "height": 160,
+    "source_sprite": "21cd7cb1bc.de841.png",
+    "css_file": "5b487fcf17.3db0c.css",
+    "background_position": "-163px -1px",
+    "background_size": "1782px 162px"
+  },
+  {
+    "file": "07-h_peachcocktail_a.png",
+    "class": "paytable_symbols h_peachcocktail_a",
+    "slug": "h_peachcocktail_a",
+    "width": 160,
+    "height": 160,
+    "source_sprite": "21cd7cb1bc.de841.png",
+    "css_file": "5b487fcf17.3db0c.css",
+    "background_position": "-325px -1px",
+    "background_size": "1782px 162px"
+  },
+  {
+    "file": "08-h_shot_a.png",
+    "class": "paytable_symbols h_shot_a",
+    "slug": "h_shot_a",
+    "width": 160,
+    "height": 160,
+    "source_sprite": "21cd7cb1bc.de841.png",
+    "css_file": "5b487fcf17.3db0c.css",
+    "background_position": "-487px -1px",
+    "background_size": "1782px 162px"
+  },
+  {
+    "file": "09-l_a_a.png",
+    "class": "paytable_symbols l_a_a",
+    "slug": "l_a_a",
+    "width": 160,
+    "height": 160,
+    "source_sprite": "21cd7cb1bc.de841.png",
+    "css_file": "5b487fcf17.3db0c.css",
+    "background_position": "-1135px -1px",
+    "background_size": "1782px 162px"
+  },
+  {
+    "file": "10-l_k_a.png",
+    "class": "paytable_symbols l_k_a",
+    "slug": "l_k_a",
+    "width": 160,
+    "height": 160,
+    "source_sprite": "21cd7cb1bc.de841.png",
+    "css_file": "5b487fcf17.3db0c.css",
+    "background_position": "-1459px -1px",
+    "background_size": "1782px 162px"
+  },
+  {
+    "file": "11-l_q_a.png",
+    "class": "paytable_symbols l_q_a",
+    "slug": "l_q_a",
+    "width": 160,
+    "height": 160,
+    "source_sprite": "21cd7cb1bc.de841.png",
+    "css_file": "5b487fcf17.3db0c.css",
+    "background_position": "-1621px -1px",
+    "background_size": "1782px 162px"
+  },
+  {
+    "file": "12-l_j_a.png",
+    "class": "paytable_symbols l_j_a",
+    "slug": "l_j_a",
+    "width": 160,
+    "height": 160,
+    "source_sprite": "21cd7cb1bc.de841.png",
+    "css_file": "5b487fcf17.3db0c.css",
+    "background_position": "-1297px -1px",
+    "background_size": "1782px 162px"
+  },
+  {
+    "file": "13-l_10_a.png",
+    "class": "paytable_symbols l_10_a",
+    "slug": "l_10_a",
+    "width": 160,
+    "height": 160,
+    "source_sprite": "21cd7cb1bc.de841.png",
+    "css_file": "5b487fcf17.3db0c.css",
+    "background_position": "-973px -1px",
+    "background_size": "1782px 162px"
+  }
+]

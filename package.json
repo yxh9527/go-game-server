@@ -7,7 +7,8 @@
     "client-web",
     "game-server",
     "match",
-    "logServer"
+    "logServer",
+    "slots"
   ],
   "scripts": {
     "dev": "node --import tsx cache/dev.ts",
@@ -16,6 +17,8 @@
     "game-server": "node --import tsx game-server/src/boot.ts",
     "match": "node --import tsx match/src/boot.ts",
     "logServer": "node --import tsx logServer/src/boot.ts",
+    "slots": "node --import tsx slots/src/boot.ts",
+    "slots:preview": "node --import tsx slots/tests/preview48.ts",
     "test": "node --import tsx test/run.ts",
     "build:prod": "npm run typecheck && node --import tsx scripts/build-prod.ts",
     "build:prodJs": "npm run typecheck && node --import tsx scripts/build-prod.ts --js",
@@ -25,7 +28,9 @@
     "prod:match": "node --import tsx scripts/prod.ts match",
     "prod:client-web": "node --import tsx scripts/prod.ts client-web",
     "prod:logServer": "node --import tsx scripts/prod.ts logServer",
+    "prod:slots": "node --import tsx scripts/prod.ts slots",
     "typecheck": "tsc --noEmit && tsc --noEmit -p test",
+    "proto:slots": "node --import tsx tools/generate-slot-proto-ts.ts",
     "check": "npm run typecheck && npm test",
     "audit:types": "node --import tsx scripts/audit-types.ts",
     "format": "prettier --write \"{hall,client-web,game-server,match,shared,cache,scripts,docker,test}/**/*.ts\" \"tools/*.ts\" ecosystem.config.ts",
@@ -34,6 +39,7 @@
   "dependencies": {
     "@grpc/grpc-js": "^1.14.6",
     "@grpc/proto-loader": "^0.8.1",
+    "@protobuf-ts/runtime": "^2.11.1",
     "acorn": "8.15.0",
     "bytenode": "2.1.0",
     "express": "^4.21.2",
@@ -49,6 +55,7 @@
     "node": ">=24.14.1"
   },
   "devDependencies": {
+    "@protobuf-ts/plugin": "^2.11.1",
     "@types/express": "4.17.25",
     "@types/js-yaml": "4.0.9",
     "@types/node": "24.19.4",

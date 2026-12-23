@@ -1,0 +1,34 @@
+{
+ "notes": [
+  "target={\"id\":\"270\",\"len\":661903}",
+  "paused=true",
+  "api=none"
+ ],
+ "stashed": {
+  "found": "[]",
+  "stash": "{\"api\":[],\"p4\":\"function\",\"hasW2\":true}"
+ },
+ "tests": {
+  "apiKeys": [],
+  "out": [
+   {
+    "marker": 100,
+    "pbLen": 80,
+    "wireLen": 81,
+    "shuffleErr": "TypeError: api.shuffle is not a function"
+   },
+   {
+    "marker": 13,
+    "pbLen": 80,
+    "wireLen": 81,
+    "shuffleErr": "TypeError: api.shuffle is not a function"
+   },
+   {
+    "marker": 219,
+    "pbLen": 80,
+    "wireLen": 81,
+    "shuffleErr": "TypeError: api.shuffle is not a function"
+   }
+  ]
+ }
+}

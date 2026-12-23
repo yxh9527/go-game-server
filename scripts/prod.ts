@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 const filename = fileURLToPath(import.meta.url);
 const root = path.resolve(path.dirname(filename), "..");
-const services = ["hall", "game-server", "match", "client-web", "logServer"];
+const services = ["hall", "game-server", "match", "client-web", "logServer", "slots"];
 const [service, ...args] = process.argv.slice(2);
 if (!service || !services.includes(service))
   throw new Error(

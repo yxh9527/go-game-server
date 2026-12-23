@@ -17,6 +17,7 @@ test("business trees contain no tests or static cache imports", async () => {
     "game-server/src",
     "match/src",
     "client-web/src",
+    "slots/src",
     "logServer",
   ]) {
     for (const file of await fs.readdir(path.join(root, directory), { recursive: true })) {
@@ -40,6 +41,9 @@ test("production filter excludes development files but retains runtime caches an
     "static/.git/config",
     "static/.tmp-debug.js",
     "game-server/src/example.spec.mts",
+    "slots/src/games/sxlm_48/logicTest.ts",
+    "slots/tests/http48.ts",
+    "slots/testData/48-1.json",
   ]) {
     assert.equal(isProductionPath(file), false, file);
   }
@@ -68,7 +72,7 @@ async function buildReleaseFixtures(releases: string, bytecode: boolean) {
       ...["build-prod", "compile-cjs", "cjs-runtime", "cjs-types", "game-release-graph"].map(
         (s) => `scripts/${s}.ts`,
       ),
-      ...["hall", "client-web", "game-server", "match"].flatMap((s) => [
+      ...["hall", "client-web", "game-server", "match", "slots"].flatMap((s) => [
         `${s}/src`,
         `${s}/package.json`,
       ]),
@@ -177,6 +181,11 @@ async function checkProductionBundle(bytecode: boolean) {
       assert.ok(file.endsWith(`.${suffix}`) && outputFiles.has(file), file);
     }
     assert.ok(runtimeManifest.modules.includes(`game-server/src/create-handler.${suffix}`));
+    const slots = runtimeManifest.serviceReleases?.[`slots/src/http/handler.${suffix}`];
+    assert.ok(slots?.modules.includes(`slots/src/core/baseLogic.${suffix}`));
+    assert.ok(slots?.modules.includes(`slots/src/games/sxlm_48/logic.${suffix}`));
+    assert.ok(!slots?.modules.includes(`slots/src/proto/48.${suffix}`));
+    for (const file of outputFiles) assert.doesNotMatch(file, /^slots\/(?:docs\/|tests\/|testData\/|.*\/logicTest\.)/);
     const loggerSources = await fs.readdir(path.join(root, "logServer"), { recursive: true });
     for (const file of loggerSources) {
       if (!file.endsWith(".ts") || !isProductionPath(file)) continue;
@@ -222,7 +231,7 @@ async function checkProductionBundle(bytecode: boolean) {
     );
     assert.deepEqual(
       names.filter((name) => !name.startsWith("gogame-game-server-")),
-      ["gogame-logServer", "gogame-match", "gogame-client-web", "gogame-hall"],
+      ["gogame-logServer", "gogame-match", "gogame-client-web", "gogame-hall", "gogame-slots"],
     );
     for (const app of ecosystem.apps) {
       assert.equal(app.cwd, outputDir, "PM2 must run the deployed bundle, not the source checkout");
@@ -250,7 +259,7 @@ async function checkProductionBundle(bytecode: boolean) {
       false,
     );
     assert.equal(manifest.serverFormat, "commonjs-async-factory");
-    for (const service of ["hall", "client-web", "game-server", "match"]) {
+    for (const service of ["hall", "client-web", "game-server", "match", "slots"]) {
       const app =
         ecosystem.apps.find((item) => item.name === `gogame-${service}`) ||
         (service === "game-server"
@@ -276,6 +285,7 @@ async function checkProductionBundle(bytecode: boolean) {
     assert.equal(pkg.scripts.dev, undefined);
     assert.equal(pkg.scripts.test, undefined);
     assert.ok(pkg.workspaces.includes("logServer"));
+    assert.ok(pkg.workspaces.includes("slots"));
     for (const service of pkg.workspaces) {
       const workspaceDir = path.join(outputDir, service);
       const workspace = JSON.parse(

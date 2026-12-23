@@ -1,0 +1,48 @@
+{
+  "default": {
+    "requestTimeoutMs": 0
+  },
+  "60": {
+    "harvestRows": 20
+  },
+  "84": {
+    "requestTimeoutMs": 20000,
+    "pick": {
+      "responseField": "nst",
+      "triggerValue": 3,
+      "requestPath": "Spin/Bonus",
+      "requestField": "pft",
+      "requestFieldNumber": 41,
+      "values": [0, 1, 2],
+      "defaultMode": "random",
+      "defaultFeatureType": 0
+    }
+  },
+  "85": {
+    "requestTimeoutMs": 20000,
+    "pick": {
+      "responseField": "nst",
+      "triggerValue": 3,
+      "requestPath": "Spin",
+      "requestField": "uft",
+      "requestFieldNumber": 41,
+      "values": [0, 1, 2],
+      "defaultMode": "random",
+      "defaultFeatureType": 0
+    }
+  },
+  "67": {
+    "requestTimeoutMs": 20000,
+    "pick": {
+      "responseField": "nst",
+      "triggerValue": 31,
+      "requestPath": "Spin/Free/PlayerSelection",
+      "requestField": "ps",
+      "requestFieldNumber": 41,
+      "sameRequestType": true,
+      "values": [2, 3, 4, 5, 6],
+      "defaultMode": "random",
+      "defaultFeatureType": 2
+    }
+  }
+}

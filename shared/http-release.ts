@@ -13,12 +13,22 @@ export function releaseHttpHandler(
   production: boolean,
   base: RequestHandler,
   args: readonly unknown[],
-  { before, log }: { before?: RequestHandler; log?: Pick<Logger, "warn" | "info"> } = {},
+  { before, log, exposeReleaseId }: {
+    before?: RequestHandler;
+    log?: Pick<Logger, "warn" | "info">;
+    exposeReleaseId?: boolean;
+  } = {},
 ): RequestHandler {
   const stack = (handler: RequestHandler) =>
     before ? express.Router().use(before, handler) : handler;
   const initial = stack(base);
-  if (!production || !process.env.GOGAME_GAME_RELEASES) return initial;
+  if (!production || !process.env.GOGAME_GAME_RELEASES) {
+    if (!exposeReleaseId) return initial;
+    return (req, res, next) => {
+      res.locals.releaseId = "base";
+      return initial(req, res, next);
+    };
+  }
 
   const release = createServiceRelease(entry, initial, async (module) => {
     if (
@@ -34,6 +44,9 @@ export function releaseHttpHandler(
     return stack(handler);
   }, { log });
   return (req, res, next) => {
-    release.current().then((handler) => handler(req, res, next)).catch(next);
+    release.currentSelection().then(({ id, value }) => {
+      if (exposeReleaseId) res.locals.releaseId = id;
+      return value(req, res, next);
+    }).catch(next);
   };
 }

@@ -1,0 +1,90 @@
+[
+  {
+    "file": "01-panda.png",
+    "class": "paytable_img paytable panda",
+    "slug": "panda",
+    "width": 44,
+    "height": 37,
+    "source_sprite": "24a312dc3c.5bc69.png",
+    "css_file": "paytable_img sprite (composite crop)",
+    "background_position": "-586px -119px",
+    "background_size": "44px 37px"
+  },
+  {
+    "file": "02-fa.png",
+    "class": "paytable_img paytable fa",
+    "slug": "fa",
+    "width": 37,
+    "height": 29,
+    "source_sprite": "24a312dc3c.5bc69.png",
+    "css_file": "paytable_img sprite (composite crop)",
+    "background_position": "-588px -161px",
+    "background_size": "37px 29px"
+  },
+  {
+    "file": "03-cai.png",
+    "class": "paytable_img paytable cai",
+    "slug": "cai",
+    "width": 40,
+    "height": 33,
+    "source_sprite": "24a312dc3c.5bc69.png",
+    "css_file": "paytable_img sprite (composite crop)",
+    "background_position": "-588px -196px",
+    "background_size": "40px 33px"
+  },
+  {
+    "file": "04-wang.png",
+    "class": "paytable_img paytable wang",
+    "slug": "wang",
+    "width": 40,
+    "height": 31,
+    "source_sprite": "24a312dc3c.5bc69.png",
+    "css_file": "paytable_img sprite (composite crop)",
+    "background_position": "-588px -239px",
+    "background_size": "40px 31px"
+  },
+  {
+    "file": "05-bone_crossed.png",
+    "class": "paytable_img paytable bone_crossed",
+    "slug": "bone_crossed",
+    "width": 40,
+    "height": 31,
+    "source_sprite": "24a312dc3c.5bc69.png",
+    "css_file": "paytable_img sprite (composite crop)",
+    "background_position": "-587px -282px",
+    "background_size": "40px 31px"
+  },
+  {
+    "file": "06-bone_diagonal.png",
+    "class": "paytable_img paytable bone_diagonal",
+    "slug": "bone_diagonal",
+    "width": 43,
+    "height": 30,
+    "source_sprite": "24a312dc3c.5bc69.png",
+    "css_file": "paytable_img sprite (composite crop)",
+    "background_position": "-585px -323px",
+    "background_size": "43px 30px"
+  },
+  {
+    "file": "07-bone_single.png",
+    "class": "paytable_img paytable bone_single",
+    "slug": "bone_single",
+    "width": 41,
+    "height": 30,
+    "source_sprite": "24a312dc3c.5bc69.png",
+    "css_file": "paytable_img sprite (composite crop)",
+    "background_position": "-584px -364px",
+    "background_size": "41px 30px"
+  },
+  {
+    "file": "08-wild_any.png",
+    "class": "paytable_img paytable wild_any",
+    "slug": "wild_any",
+    "width": 129,
+    "height": 39,
+    "source_sprite": "24a312dc3c.5bc69.png",
+    "css_file": "paytable_img sprite (composite crop)",
+    "background_position": "-547px -400px",
+    "background_size": "129px 39px"
+  }
+]

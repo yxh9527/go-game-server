@@ -1,0 +1,7 @@
+interface:
+  display_name: "PG Slot Protobuf Export"
+  short_description: "Export protobuf schemas from PG Soft slot bundles"
+  default_prompt: "Use $pg-slot-proto to find the PG slot game bundle, deobfuscate it, extract @Protoutils.api decorators, generate proto3, and verify it byte-for-byte against captures."
+
+policy:
+  allow_implicit_invocation: true

@@ -279,6 +279,8 @@ test("local electronic entry and shared assets serve the captured game shell", a
   assert.match(html, /<title>Wild Bounty Showdown<\/title>/);
   assert.match(html, /id="main-script"/);
   assert.doesNotMatch(html, /staticskg1\.buzhaoji\.top|sk\.buzhaoji\.top/);
+  // The shell derives api.<host> from its own origin, which cannot resolve locally.
+  assert.match(html, /\[GOGAME-DEV\] elec api/);
   const loader = await fetch(`${origin}/common/zsg-load-scripts-740-1.js?v=14`);
   assert.equal(loader.status, 200);
   assert.match(await loader.text(), /HEAD_STYLES/);

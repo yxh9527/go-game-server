@@ -20,6 +20,7 @@ const serviceSources = {
   "game-server": "game-server/src",
   match: "match/src",
   logServer: "logServer",
+  slots: "slots/src",
 };
 const services = Object.keys(serviceSources);
 const excluded = new Set<string>([
@@ -38,6 +39,7 @@ export function isProductionPath(relative: string): boolean {
   const parts = relative.split(/[\\/]/);
   return (
     !parts.some((part) => excluded.has(part) || part.startsWith(".tmp")) &&
+    !(parts[0] === "slots" && (parts[1] === "testData" || parts[1] === "docs" || parts.at(-1) === "logicTest.ts")) &&
     !/\.(test|spec)\.[cm]?[jt]s$/.test(parts.at(-1)!) &&
     !/\.d\.[cm]?ts$/.test(parts.at(-1)!) &&
     !/\.log$/.test(parts.at(-1)!)
@@ -244,15 +246,15 @@ export async function buildProduction({
     "DEPLOY.md",
     `# Production bundle
 
-Install dependencies with npm ci --omit=dev (includes the local PM2 CLI). Configure the five services and their credentials in the exported ecosystem.config.cjs before starting PM2. No service config.yaml files are generated.
+Install dependencies with npm ci --omit=dev (includes the local PM2 CLI). Configure the services and their credentials in the exported ecosystem.config.cjs before starting PM2. No service config.yaml files are generated.
 
 The production package declares \`"type": "commonjs"\`. ${moduleFormat} PM2 starts each service at its workspace's src/boot${extension}. Browser static files and installed third-party dependencies retain their original formats.
 
-Start with npm start. It starts logServer first and waits for the collector before launching the configured business apps. Logs are written to logs/ beside logServer/; give the service write access there. Check each service's health and logs, then run npx pm2 save. Configure boot recovery using npx pm2 startup and the command it prints. Each configured PM2 application uses fork mode with one instance and watch disabled; client-web manages its own workers behind one port. The ecosystem configuration sets NODE_ENV=production, GOGAME_ENV=prod and IS_DEV=0. Set GOGAME_GAME_RELEASES to the immutable release directory for compatible updates. Hall and client-web select handlers per request, Match pins competitions through settlement, and game-server switches at competition, spin or round boundaries. Resident changes require a maintenance deployment. See doc/部署文档.md for activation and rollback.
+Start with npm start. It starts logServer first and waits for the collector before launching the configured business apps. Logs are written to logs/ beside logServer/; give the service write access there. Check each service's health and logs, then run npx pm2 save. Configure boot recovery using npx pm2 startup and the command it prints. Each configured PM2 application uses fork mode with one instance and watch disabled; client-web manages its own workers behind one port. The ecosystem configuration sets NODE_ENV=production, GOGAME_ENV=prod and IS_DEV=0. Set GOGAME_GAME_RELEASES to the immutable release directory for compatible updates. Hall, client-web and slots select handlers per request, Match pins competitions through settlement, and game-server switches at competition, spin or round boundaries. Resident changes require a maintenance deployment. See doc/部署文档.md for activation and rollback.
 
 All production database access is delegated to gogames data-center. Data-center is discovered through the shared Redis registry (go-datacenter by default). Each gRPC channel randomly selects a registered instance and reselects when it disappears. Set data_center_token in ecosystem.config.cjs to match the server. Node services do not require MySQL connection settings. Deploy the matching GogameStorageService protocol, Go implementation and schema changes before enabling these Node adapters. Overlay tests alone do not apply the data-center changes or migrate the database. Authoritative payment integration must be verified separately.
 
-To start one PM2 application, use npm run logServer, npm run hall, npm run game-server (instance 1), npm run match or npm run client-web. Start the collector before business services when launching them individually. scripts/, docker/, test/ and cache/ are intentionally absent. Existing runtime room/ranking state and production Redis caching remain in the service code. The production package disables the development launch profile; online wallet and all cash finance room types are defined centrally. The source repository's doc/部署文档.md describes the outer nginx and full deployment sequence; its templates are distributed separately.
+To start one PM2 application, use npm run logServer, npm run hall, npm run game-server (instance 1), npm run match, npm run client-web or npm run slots. The slots service rejects gameplay until an authoritative wallet adapter is configured; no demo accounts are available in production. Start the collector before business services when launching them individually. scripts/, docker/, test/ and cache/ are intentionally absent. Existing runtime room/ranking state and production Redis caching remain in the service code. The production package disables the development launch profile; online wallet and all cash finance room types are defined centrally. The source repository's doc/部署文档.md describes the outer nginx and full deployment sequence; its templates are distributed separately.
 `,
   );
   manifest.files.sort();

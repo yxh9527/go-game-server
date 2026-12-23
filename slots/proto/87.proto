@@ -1,0 +1,301 @@
+// Auto-generated from PG slot game decorators and framework descriptors. Do not edit by hand.
+syntax = "proto3";
+
+package pg.slot;
+
+// module: ExtendedSymbolModel
+// registryKey: UltraWinBlock
+message UltraWinBlock {
+  int32 fp = 1;
+  int32 lp = 2;
+  int32 bt = 3;
+  int32 ls = 4;
+}
+
+// module: FreeSpinModel
+// registryKey: TreasuresAztecFreeSpin
+message TreasuresAztecFreeSpin {
+  int32 s = 1;
+  int32 ts = 2;
+  int32 as = 3;
+  double lwa = 4;
+  double aw = 5;
+}
+
+// module: RespinModel
+// registryKey: TreasuresAztecRespin
+message TreasuresAztecRespin {
+  map<int32, SymbolTransformation> esst = 1;
+  map<int32, PositionTransformation> espt = 2;
+  repeated Int32List rns = 3;
+  repeated int32 trns = 4;
+  map<int32, UltraWinBlock> bweb = 5;
+}
+
+// module: SlotSystemModel
+// registryKey: GeneralSlotSystemModel
+// givenName: Common
+// base: SystemModel (external)
+message Common {
+  double bl = 1;
+  bool inwe = 2;
+  bool iuwe = 3;
+  string cc = 4;
+  repeated double cs = 11;
+  repeated int32 ml = 12;
+  int32 mxl = 13;
+  FeatureBuy fb = 21;
+  WinThreshold wt = 22;
+  Int32Nullable maxwm = 23;
+  map<string, GameConfigurationSetting> gcs = 24;
+}
+
+// module: SlotTransactionModel
+// registryKey: GeneralSlotTransactionModel
+// givenName: Data
+// base: TransactionModel (external)
+message Data {
+  int32 ml = 51;
+  double cs = 52;
+  repeated int32 rl = 53;
+  double ctw = 54;
+  int32 cwc = 55;
+  map<int32, int32> fstc = 56;
+  int32 pcwc = 57;
+  string rwsp = 58;
+  string hashr = 59;
+  Int32Nullable fb = 60;
+  int32 gwt = 71;
+}
+
+// module: SymbolPositionTransformationModel
+// registryKey: PositionTransformation
+message PositionTransformation {
+  repeated int32 op = 1;
+  repeated int32 np = 2;
+}
+
+// module: SymbolTransformationModel
+// registryKey: SymbolTransformation
+message SymbolTransformation {
+  int32 os = 1;
+  int32 ns = 2;
+}
+
+// module: TASystemModel
+// registryKey: SlotGameInfoResponse
+// base: SlotSystemModel.SlotGameInfoResponse
+message SlotGameInfoResponse {
+  double bl = 1;
+  bool inwe = 2;
+  bool iuwe = 3;
+  string cc = 4;
+  repeated double cs = 11;
+  repeated int32 ml = 12;
+  int32 mxl = 13;
+  FeatureBuy fb = 21;
+  WinThreshold wt = 22;
+  Int32Nullable maxwm = 23;
+  map<string, GameConfigurationSetting> gcs = 24;
+}
+
+// module: TATransactionModel
+// registryKey: SlotCommonResponse
+// givenName: SlotGameInfoResponse
+// renamed from SlotGameInfoResponse: duplicate runtime message name
+// base: SlotTransactionModel.SlotCommonResponse
+message SlotCommonResponse {
+  string sid = 1;
+  string psid = 2;
+  int32 st = 3;
+  int32 nst = 4;
+  int32 pf = 5;
+  double aw = 6;
+  uint32 wid = 7;
+  string wt = 8;
+  string wk = 9;
+  Bonus wbn = 10;
+  FreeGame wfg = 11;
+  double blb = 12;
+  double blab = 13;
+  double bl = 14;
+  double tb = 15;
+  double tbb = 16;
+  double tw = 17;
+  double np = 18;
+  string ocr = 19;
+  CommonMarkRead mr = 20;
+  repeated int32 ge = 21;
+  int32 ml = 51;
+  double cs = 52;
+  repeated int32 rl = 53;
+  double ctw = 54;
+  int32 cwc = 55;
+  map<int32, int32> fstc = 56;
+  int32 pcwc = 57;
+  string rwsp = 58;
+  string hashr = 59;
+  Int32Nullable fb = 60;
+  int32 gwt = 71;
+  bytes pmt = 72;
+  map<int32, Int32List> wp = 101;
+  map<int32, double> lw = 102;
+  map<int32, Int32List> twp = 103;
+  repeated int32 trl = 104;
+  repeated int32 torl = 105;
+  repeated int32 orl = 106;
+  map<int32, Int32ListCollection> bwp = 107;
+  int32 now = 108;
+  repeated int32 nowpr = 109;
+  map<int32, int32> snww = 110;
+  map<int32, Int32List> esb = 111;
+  map<int32, UltraWinBlock> ebb = 112;
+  map<int32, Int32List> es = 113;
+  map<int32, UltraWinBlock> eb = 114;
+  double ssaw = 115;
+  repeated int32 tptbr = 116;
+  repeated int32 ptbr = 117;
+  repeated int32 ptbrp = 118;
+  int32 gml = 119;
+  int32 ngml = 120;
+  int32 sc = 121;
+  TreasuresAztecRespin rs = 122;
+  TreasuresAztecFreeSpin fs = 123;
+  SlotGameInfoResponse ci = 900;  // v4/GameInfo/Get only
+}
+
+// module: WinThresholdsModel
+// registryKey: WinThreshold
+message WinThreshold {
+  double mw = 1;
+  double bw = 2;
+  double mgw = 3;
+  double smgw = 4;
+}
+
+// module: TAAPIClient
+// source: protoMessage("TreasuresAztecBetRequest")
+message TreasuresAztecBetRequest {
+  string atk = 1;
+  int32 btt = 2;
+  uint32 pf = 3;
+  string id = 5;
+  string wk = 12;
+  double cs = 21;
+  int32 ml = 22;
+  int32 fb = 24;
+}
+
+// APIClient.getGameInfo
+message SlotGameInfoRequest {
+  string atk = 1;
+  int32 btt = 2;
+  uint32 pf = 3;
+  string eatk = 4;
+  uint32 wid = 11;
+  string wk = 12;
+  string ocr = 13;
+  double cs = 21;
+  int32 ml = 22;
+}
+
+// framework type (bvframework/common)
+message Bonus {
+  string k = 1;
+  repeated string ks = 2;
+  string n = 3;
+  uint32 bid = 4;
+  uint32 baid = 5;
+  int32 bt = 6;
+  repeated uint32 gids = 7;
+  UInt32Nullable gidl = 8;
+  double ba = 9;
+  double ibra = 10;
+  DoubleNullable minca = 11;
+  DoubleNullable mca = 12;
+  double bra = 13;
+  int32 s = 14;
+  string ck = 15;
+  DoubleNullable bca = 16;
+  DoubleNullable ca = 17;
+  UInt32Nullable cgid = 18;
+  int64 cd = 19;
+  Int64Nullable ed = 20;
+  bool isd = 21;
+}
+
+// framework type (bvframework/common)
+message CommonMarkRead {
+  int32 ts = 1;
+}
+
+// framework type (bvframework/common)
+message DoubleNullable {
+  double __value = 1;
+}
+
+// framework type (bvframework/common)
+message FeatureBuy {
+  bool is = 1;
+  int32 bm = 2;
+  double t = 3;
+  repeated double bms = 4;
+}
+
+// framework type (bvframework/common)
+message FreeGame {
+  string k = 1;
+  string n = 2;
+  uint32 fgid = 3;
+  uint32 baid = 4;
+  repeated uint32 gids = 5;
+  UInt32Nullable gidl = 6;
+  int32 gc = 7;
+  int32 tg = 8;
+  double ba = 9;
+  DoubleNullable minca = 10;
+  DoubleNullable mca = 11;
+  int32 m = 12;
+  double cs = 13;
+  string ck = 14;
+  DoubleNullable bca = 15;
+  DoubleNullable ca = 16;
+  UInt32Nullable cgid = 17;
+  Int64Nullable ed = 18;
+  int32 s = 19;
+  string ct = 20;
+  bool isd = 21;
+}
+
+// framework type (bvframework/common)
+message GameConfigurationSetting {
+  bool is = 1;
+  int32 bm = 2;
+  double t = 3;
+  repeated double bms = 4;
+}
+
+// framework type (bvframework/common)
+message Int32List {
+  repeated int32 __value = 1;
+}
+
+// framework type (bvframework/common)
+message Int32ListCollection {
+  repeated Int32List __value = 1;
+}
+
+// framework type (bvframework/common)
+message Int32Nullable {
+  int32 __value = 1;
+}
+
+// framework type (bvframework/common)
+message Int64Nullable {
+  int64 __value = 1;
+}
+
+// framework type (bvframework/common)
+message UInt32Nullable {
+  uint32 __value = 1;
+}

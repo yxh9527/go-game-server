@@ -1,0 +1,101 @@
+[
+  {
+    "file": "01-scatter.png",
+    "class": "paytable_symbol_lang scatter",
+    "slug": "scatter",
+    "width": 135,
+    "height": 126,
+    "source_sprite": "414f8fd00f.b805f.png",
+    "css_file": "1ed1c92f5f.1ed77.css",
+    "background_position": "-132px -1px",
+    "background_size": "268px 129px"
+  },
+  {
+    "file": "02-wild.png",
+    "class": "paytable_symbol_lang wild",
+    "slug": "wild",
+    "width": 129,
+    "height": 127,
+    "source_sprite": "414f8fd00f.b805f.png",
+    "css_file": "1ed1c92f5f.1ed77.css",
+    "background_position": "-1px -1px",
+    "background_size": "268px 129px"
+  },
+  {
+    "file": "03-pirate.png",
+    "class": "paytable_symbol_packed pirate",
+    "slug": "pirate",
+    "width": 126,
+    "height": 126,
+    "source_sprite": "7ca49cc7af.714e2.png",
+    "css_file": "96361ae25b.3cae6.css",
+    "background_position": "-1px -389px",
+    "background_size": "128px 894px"
+  },
+  {
+    "file": "04-gun.png",
+    "class": "paytable_symbol_packed gun",
+    "slug": "gun",
+    "width": 126,
+    "height": 130,
+    "source_sprite": "7ca49cc7af.714e2.png",
+    "css_file": "96361ae25b.3cae6.css",
+    "background_position": "-1px -1px",
+    "background_size": "128px 894px"
+  },
+  {
+    "file": "05-compass.png",
+    "class": "paytable_symbol_packed compass",
+    "slug": "compass",
+    "width": 126,
+    "height": 126,
+    "source_sprite": "7ca49cc7af.714e2.png",
+    "css_file": "96361ae25b.3cae6.css",
+    "background_position": "-1px -133px",
+    "background_size": "128px 894px"
+  },
+  {
+    "file": "06-map.png",
+    "class": "paytable_symbol_packed map",
+    "slug": "map",
+    "width": 126,
+    "height": 126,
+    "source_sprite": "7ca49cc7af.714e2.png",
+    "css_file": "96361ae25b.3cae6.css",
+    "background_position": "-1px -261px",
+    "background_size": "128px 894px"
+  },
+  {
+    "file": "07-a.png",
+    "class": "paytable_symbol_packed a",
+    "slug": "a",
+    "width": 124,
+    "height": 124,
+    "source_sprite": "7ca49cc7af.714e2.png",
+    "css_file": "96361ae25b.3cae6.css",
+    "background_position": "-1px -517px",
+    "background_size": "128px 894px"
+  },
+  {
+    "file": "08-k.png",
+    "class": "paytable_symbol_packed k",
+    "slug": "k",
+    "width": 124,
+    "height": 124,
+    "source_sprite": "7ca49cc7af.714e2.png",
+    "css_file": "96361ae25b.3cae6.css",
+    "background_position": "-1px -643px",
+    "background_size": "128px 894px"
+  },
+  {
+    "file": "09-q.png",
+    "class": "paytable_symbol_packed q",
+    "slug": "q",
+    "width": 124,
+    "height": 124,
+    "source_sprite": "7ca49cc7af.714e2.png",
+    "css_file": "96361ae25b.3cae6.css",
+    "background_position": "-1px -769px",
+    "background_size": "128px 894px"
+  }
+]

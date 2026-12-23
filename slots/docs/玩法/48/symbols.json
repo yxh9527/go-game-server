@@ -1,0 +1,211 @@
+[
+  {
+    "file": "01-scatter.png",
+    "class": "paytable_symbol s_scatter",
+    "slug": "scatter",
+    "width": 175,
+    "height": 175,
+    "source_sprite": "7e63f990e4.3b778.png",
+    "css_file": "b03fef8472.f67a6.css",
+    "background_position": "-1417px -1px",
+    "background_size": "1593px 354px"
+  },
+  {
+    "file": "02-wild.png",
+    "class": "paytable_wild s_wild",
+    "slug": "wild",
+    "width": 175,
+    "height": 175,
+    "source_sprite": "53585b80e7.fc579.png",
+    "css_file": "b56264ceb4.7848a.css",
+    "background_position": "-1px -1px",
+    "background_size": "354px 177px"
+  },
+  {
+    "file": "03-h_bracelet.png",
+    "class": "paytable_symbol h_bracelet",
+    "slug": "h_bracelet",
+    "width": 175,
+    "height": 175,
+    "source_sprite": "7e63f990e4.3b778.png",
+    "css_file": "b03fef8472.f67a6.css",
+    "background_position": "-355px -1px",
+    "background_size": "1593px 354px"
+  },
+  {
+    "file": "04-h_angpow.png",
+    "class": "paytable_symbol h_angpow",
+    "slug": "h_angpow",
+    "width": 175,
+    "height": 175,
+    "source_sprite": "7e63f990e4.3b778.png",
+    "css_file": "b03fef8472.f67a6.css",
+    "background_position": "-1px -1px",
+    "background_size": "1593px 354px"
+  },
+  {
+    "file": "05-h_heel.png",
+    "class": "paytable_symbol h_heel",
+    "slug": "h_heel",
+    "width": 175,
+    "height": 175,
+    "source_sprite": "7e63f990e4.3b778.png",
+    "css_file": "b03fef8472.f67a6.css",
+    "background_position": "-532px -1px",
+    "background_size": "1593px 354px"
+  },
+  {
+    "file": "06-h_biscuit.png",
+    "class": "paytable_symbol h_biscuit",
+    "slug": "h_biscuit",
+    "width": 175,
+    "height": 175,
+    "source_sprite": "7e63f990e4.3b778.png",
+    "css_file": "b03fef8472.f67a6.css",
+    "background_position": "-178px -1px",
+    "background_size": "1593px 354px"
+  },
+  {
+    "file": "07-l_a.png",
+    "class": "paytable_symbol l_a",
+    "slug": "l_a",
+    "width": 175,
+    "height": 175,
+    "source_sprite": "7e63f990e4.3b778.png",
+    "css_file": "b03fef8472.f67a6.css",
+    "background_position": "-709px -1px",
+    "background_size": "1593px 354px"
+  },
+  {
+    "file": "08-l_k.png",
+    "class": "paytable_symbol l_k",
+    "slug": "l_k",
+    "width": 175,
+    "height": 175,
+    "source_sprite": "7e63f990e4.3b778.png",
+    "css_file": "b03fef8472.f67a6.css",
+    "background_position": "-1063px -1px",
+    "background_size": "1593px 354px"
+  },
+  {
+    "file": "09-l_q.png",
+    "class": "paytable_symbol l_q",
+    "slug": "l_q",
+    "width": 175,
+    "height": 175,
+    "source_sprite": "7e63f990e4.3b778.png",
+    "css_file": "b03fef8472.f67a6.css",
+    "background_position": "-1240px -1px",
+    "background_size": "1593px 354px"
+  },
+  {
+    "file": "10-l_j.png",
+    "class": "paytable_symbol l_j",
+    "slug": "l_j",
+    "width": 175,
+    "height": 175,
+    "source_sprite": "7e63f990e4.3b778.png",
+    "css_file": "b03fef8472.f67a6.css",
+    "background_position": "-886px -1px",
+    "background_size": "1593px 354px"
+  },
+  {
+    "file": "11-wild.png",
+    "class": "paytable_wild s_wild_double",
+    "slug": "wild",
+    "width": 175,
+    "height": 175,
+    "source_sprite": "53585b80e7.fc579.png",
+    "css_file": "b56264ceb4.7848a.css",
+    "background_position": "-178px -1px",
+    "background_size": "354px 177px"
+  },
+  {
+    "file": "12-h_bracelet_double.png",
+    "class": "paytable_symbol h_bracelet_double",
+    "slug": "h_bracelet_double",
+    "width": 175,
+    "height": 175,
+    "source_sprite": "7e63f990e4.3b778.png",
+    "css_file": "b03fef8472.f67a6.css",
+    "background_position": "-355px -178px",
+    "background_size": "1593px 354px"
+  },
+  {
+    "file": "13-h_angpow_double.png",
+    "class": "paytable_symbol h_angpow_double",
+    "slug": "h_angpow_double",
+    "width": 175,
+    "height": 175,
+    "source_sprite": "7e63f990e4.3b778.png",
+    "css_file": "b03fef8472.f67a6.css",
+    "background_position": "-1px -178px",
+    "background_size": "1593px 354px"
+  },
+  {
+    "file": "14-h_heel_double.png",
+    "class": "paytable_symbol h_heel_double",
+    "slug": "h_heel_double",
+    "width": 175,
+    "height": 175,
+    "source_sprite": "7e63f990e4.3b778.png",
+    "css_file": "b03fef8472.f67a6.css",
+    "background_position": "-532px -178px",
+    "background_size": "1593px 354px"
+  },
+  {
+    "file": "15-h_biscuit_double.png",
+    "class": "paytable_symbol h_biscuit_double",
+    "slug": "h_biscuit_double",
+    "width": 175,
+    "height": 175,
+    "source_sprite": "7e63f990e4.3b778.png",
+    "css_file": "b03fef8472.f67a6.css",
+    "background_position": "-178px -178px",
+    "background_size": "1593px 354px"
+  },
+  {
+    "file": "16-l_a_double.png",
+    "class": "paytable_symbol l_a_double",
+    "slug": "l_a_double",
+    "width": 175,
+    "height": 175,
+    "source_sprite": "7e63f990e4.3b778.png",
+    "css_file": "b03fef8472.f67a6.css",
+    "background_position": "-709px -178px",
+    "background_size": "1593px 354px"
+  },
+  {
+    "file": "17-l_k_double.png",
+    "class": "paytable_symbol l_k_double",
+    "slug": "l_k_double",
+    "width": 175,
+    "height": 175,
+    "source_sprite": "7e63f990e4.3b778.png",
+    "css_file": "b03fef8472.f67a6.css",
+    "background_position": "-1063px -178px",
+    "background_size": "1593px 354px"
+  },
+  {
+    "file": "18-l_q_double.png",
+    "class": "paytable_symbol l_q_double",
+    "slug": "l_q_double",
+    "width": 175,
+    "height": 175,
+    "source_sprite": "7e63f990e4.3b778.png",
+    "css_file": "b03fef8472.f67a6.css",
+    "background_position": "-1240px -178px",
+    "background_size": "1593px 354px"
+  },
+  {
+    "file": "19-l_j_double.png",
+    "class": "paytable_symbol l_j_double",
+    "slug": "l_j_double",
+    "width": 175,
+    "height": 175,
+    "source_sprite": "7e63f990e4.3b778.png",
+    "css_file": "b03fef8472.f67a6.css",
+    "background_position": "-886px -178px",
+    "background_size": "1593px 354px"
+  }
+]

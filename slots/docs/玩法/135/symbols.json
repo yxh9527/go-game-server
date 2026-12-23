@@ -1,0 +1,112 @@
+[
+  {
+    "file": "01-wild.png",
+    "class": "paytable_dynamic_ui s_wild_a",
+    "slug": "wild",
+    "width": 118,
+    "height": 137,
+    "source_sprite": "d6e7e2583d.e5648.png",
+    "css_file": "61a69a39c3.bb675.css",
+    "background_position": "-243px -403px",
+    "background_size": "482px 541px"
+  },
+  {
+    "file": "02-scatter.png",
+    "class": "paytable_dynamic_ui s_scatter_a",
+    "slug": "scatter",
+    "width": 91,
+    "height": 93,
+    "source_sprite": "d6e7e2583d.e5648.png",
+    "css_file": "61a69a39c3.bb675.css",
+    "background_position": "-363px -403px",
+    "background_size": "482px 541px"
+  },
+  {
+    "file": "03-h_bandit_a.png",
+    "class": "paytable_static_ui h_bandit_a",
+    "slug": "h_bandit_a",
+    "width": 92,
+    "height": 94,
+    "source_sprite": "8f1c445bb2.29ae3.png",
+    "css_file": "9f35c4a3e4.d37f0.css",
+    "background_position": "-705px -187px",
+    "background_size": "823px 502px"
+  },
+  {
+    "file": "04-h_gun_a.png",
+    "class": "paytable_static_ui h_gun_a",
+    "slug": "h_gun_a",
+    "width": 100,
+    "height": 99,
+    "source_sprite": "8f1c445bb2.29ae3.png",
+    "css_file": "9f35c4a3e4.d37f0.css",
+    "background_position": "-603px -134px",
+    "background_size": "823px 502px"
+  },
+  {
+    "file": "05-h_hat_a.png",
+    "class": "paytable_static_ui h_hat_a",
+    "slug": "h_hat_a",
+    "width": 91,
+    "height": 90,
+    "source_sprite": "8f1c445bb2.29ae3.png",
+    "css_file": "9f35c4a3e4.d37f0.css",
+    "background_position": "-603px -235px",
+    "background_size": "823px 502px"
+  },
+  {
+    "file": "06-h_whiskey_a.png",
+    "class": "paytable_static_ui h_whiskey_a",
+    "slug": "h_whiskey_a",
+    "width": 86,
+    "height": 91,
+    "source_sprite": "8f1c445bb2.29ae3.png",
+    "css_file": "9f35c4a3e4.d37f0.css",
+    "background_position": "-736px -1px",
+    "background_size": "823px 502px"
+  },
+  {
+    "file": "07-l_a_a.png",
+    "class": "paytable_static_ui l_a_a",
+    "slug": "l_a_a",
+    "width": 86,
+    "height": 90,
+    "source_sprite": "8f1c445bb2.29ae3.png",
+    "css_file": "9f35c4a3e4.d37f0.css",
+    "background_position": "-651px -376px",
+    "background_size": "823px 502px"
+  },
+  {
+    "file": "08-l_k_a.png",
+    "class": "paytable_static_ui l_k_a",
+    "slug": "l_k_a",
+    "width": 86,
+    "height": 91,
+    "source_sprite": "8f1c445bb2.29ae3.png",
+    "css_file": "9f35c4a3e4.d37f0.css",
+    "background_position": "-696px -283px",
+    "background_size": "823px 502px"
+  },
+  {
+    "file": "09-l_q_a.png",
+    "class": "paytable_static_ui l_q_a",
+    "slug": "l_q_a",
+    "width": 86,
+    "height": 91,
+    "source_sprite": "8f1c445bb2.29ae3.png",
+    "css_file": "9f35c4a3e4.d37f0.css",
+    "background_position": "-563px -376px",
+    "background_size": "823px 502px"
+  },
+  {
+    "file": "10-l_j_a.png",
+    "class": "paytable_static_ui l_j_a",
+    "slug": "l_j_a",
+    "width": 86,
+    "height": 91,
+    "source_sprite": "8f1c445bb2.29ae3.png",
+    "css_file": "9f35c4a3e4.d37f0.css",
+    "background_position": "-736px -94px",
+    "background_size": "823px 502px"
+  }
+]

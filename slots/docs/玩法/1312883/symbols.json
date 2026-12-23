@@ -1,0 +1,178 @@
+[
+  {
+    "file": "01-payout_s_bonus.png",
+    "class": "payout_special_symbol payout_s_bonus",
+    "slug": "payout_s_bonus",
+    "width": 160,
+    "height": 160,
+    "source_sprite": "69ab58b591.a6d5c.png",
+    "css_file": "e164304fb1.9db74.css",
+    "background_position": "-1px -1px",
+    "background_size": "324px 162px"
+  },
+  {
+    "file": "02-payout_wild.png",
+    "class": "payout_special_symbol payout_s_wild",
+    "slug": "payout_wild",
+    "width": 160,
+    "height": 160,
+    "source_sprite": "69ab58b591.a6d5c.png",
+    "css_file": "e164304fb1.9db74.css",
+    "background_position": "-163px -1px",
+    "background_size": "324px 162px"
+  },
+  {
+    "file": "03-payout_h_tree_gold.png",
+    "class": "payout_symbol payout_h_tree_gold",
+    "slug": "payout_h_tree_gold",
+    "width": 160,
+    "height": 160,
+    "source_sprite": "446849dbb6.4392b.png",
+    "css_file": "41217df0b2.f0aea.css",
+    "background_position": "-163px -325px",
+    "background_size": "810px 486px"
+  },
+  {
+    "file": "04-payout_h_tree_green.png",
+    "class": "payout_symbol payout_h_tree_green",
+    "slug": "payout_h_tree_green",
+    "width": 160,
+    "height": 160,
+    "source_sprite": "446849dbb6.4392b.png",
+    "css_file": "41217df0b2.f0aea.css",
+    "background_position": "-325px -163px",
+    "background_size": "810px 486px"
+  },
+  {
+    "file": "05-payout_h_goldpot.png",
+    "class": "payout_symbol payout_h_goldpot",
+    "slug": "payout_h_goldpot",
+    "width": 160,
+    "height": 160,
+    "source_sprite": "446849dbb6.4392b.png",
+    "css_file": "41217df0b2.f0aea.css",
+    "background_position": "-1px -1px",
+    "background_size": "810px 486px"
+  },
+  {
+    "file": "06-payout_h_ingot.png",
+    "class": "payout_symbol payout_h_ingot",
+    "slug": "payout_h_ingot",
+    "width": 160,
+    "height": 160,
+    "source_sprite": "446849dbb6.4392b.png",
+    "css_file": "41217df0b2.f0aea.css",
+    "background_position": "-1px -163px",
+    "background_size": "810px 486px"
+  },
+  {
+    "file": "07-payout_h_pouch.png",
+    "class": "payout_symbol payout_h_pouch",
+    "slug": "payout_h_pouch",
+    "width": 160,
+    "height": 160,
+    "source_sprite": "446849dbb6.4392b.png",
+    "css_file": "41217df0b2.f0aea.css",
+    "background_position": "-163px -163px",
+    "background_size": "810px 486px"
+  },
+  {
+    "file": "08-payout_h_lantern.png",
+    "class": "payout_symbol payout_h_lantern",
+    "slug": "payout_h_lantern",
+    "width": 160,
+    "height": 160,
+    "source_sprite": "446849dbb6.4392b.png",
+    "css_file": "41217df0b2.f0aea.css",
+    "background_position": "-1px -325px",
+    "background_size": "810px 486px"
+  },
+  {
+    "file": "09-payout_h_jade.png",
+    "class": "payout_symbol payout_h_jade",
+    "slug": "payout_h_jade",
+    "width": 160,
+    "height": 160,
+    "source_sprite": "446849dbb6.4392b.png",
+    "css_file": "41217df0b2.f0aea.css",
+    "background_position": "-163px -1px",
+    "background_size": "810px 486px"
+  },
+  {
+    "file": "10-payout_h_talisman.png",
+    "class": "payout_symbol payout_h_talisman",
+    "slug": "payout_h_talisman",
+    "width": 160,
+    "height": 160,
+    "source_sprite": "446849dbb6.4392b.png",
+    "css_file": "41217df0b2.f0aea.css",
+    "background_position": "-325px -1px",
+    "background_size": "810px 486px"
+  },
+  {
+    "file": "11-payout_l_a.png",
+    "class": "payout_symbol payout_l_a",
+    "slug": "payout_l_a",
+    "width": 160,
+    "height": 160,
+    "source_sprite": "446849dbb6.4392b.png",
+    "css_file": "41217df0b2.f0aea.css",
+    "background_position": "-487px -163px",
+    "background_size": "810px 486px"
+  },
+  {
+    "file": "12-payout_l_k.png",
+    "class": "payout_symbol payout_l_k",
+    "slug": "payout_l_k",
+    "width": 160,
+    "height": 160,
+    "source_sprite": "446849dbb6.4392b.png",
+    "css_file": "41217df0b2.f0aea.css",
+    "background_position": "-487px -325px",
+    "background_size": "810px 486px"
+  },
+  {
+    "file": "13-payout_l_q.png",
+    "class": "payout_symbol payout_l_q",
+    "slug": "payout_l_q",
+    "width": 160,
+    "height": 160,
+    "source_sprite": "446849dbb6.4392b.png",
+    "css_file": "41217df0b2.f0aea.css",
+    "background_position": "-649px -163px",
+    "background_size": "810px 486px"
+  },
+  {
+    "file": "14-payout_l_j.png",
+    "class": "payout_symbol payout_l_j",
+    "slug": "payout_l_j",
+    "width": 160,
+    "height": 160,
+    "source_sprite": "446849dbb6.4392b.png",
+    "css_file": "41217df0b2.f0aea.css",
+    "background_position": "-649px -1px",
+    "background_size": "810px 486px"
+  },
+  {
+    "file": "15-payout_l_10.png",
+    "class": "payout_symbol payout_l_10",
+    "slug": "payout_l_10",
+    "width": 160,
+    "height": 160,
+    "source_sprite": "446849dbb6.4392b.png",
+    "css_file": "41217df0b2.f0aea.css",
+    "background_position": "-487px -1px",
+    "background_size": "810px 486px"
+  },
+  {
+    "file": "16-payout_l_9.png",
+    "class": "payout_symbol payout_l_9",
+    "slug": "payout_l_9",
+    "width": 160,
+    "height": 160,
+    "source_sprite": "446849dbb6.4392b.png",
+    "css_file": "41217df0b2.f0aea.css",
+    "background_position": "-325px -325px",
+    "background_size": "810px 486px"
+  }
+]

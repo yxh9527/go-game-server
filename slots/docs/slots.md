@@ -1,0 +1,283 @@
+# slots 独立服务与 RPC
+
+本文是 PG 电子服务的公共接入文档。当前接入游戏为 [48 双囍临门](玩法/48/协议字段.md)。开发约束见 [slots/AGENTS.md](../AGENTS.md)，服务合同以 [SlotsRpc](../src/rpc/types.ts) 为准。
+
+**生产边界：** Node 已定义 PG 专用合同。正式开注前，Go data-center 必须实现并联调 `doSlotbet`、`getSlotbet`、`slotHistory` 三项业务操作，并完成赔率验收。48 当前使用估算卷轴，生产默认关闭新付费局。开发回放、试玩和本地 RPC 测试不能替代正式资金验收。
+
+## 1. 服务入口和环境
+
+`slots` 是独立 HTTP 进程，不是 `game-server` 的房间模块。由 [boot.ts](../src/boot.ts) 启动，在 [rpc/index.ts](../src/rpc/index.ts) 选择环境，向 HTTP 处理器和超时任务注入同一份 RPC 与存储。游戏逻辑只计算结果，不创建连接、不持有玩家全局状态。
+
+| 能力 | [开发 dev](../src/rpc/dev.ts) | [生产 prod](../src/rpc/prod.ts) |
+|---|---|---|
+| 身份与余额 | 本机试玩会话、内存钱包 | data-center 校验身份和资料，按代理路由查询权威余额 |
+| 进行中局 | 进程内 `MemoryStore` | 共享 Redis 保存完整候选、游标、资金意图和期限 |
+| 扣费与派彩 | 本地账本模拟预占、派彩和幂等回执 | `GogameStorageService.Call` 的 PG 专用业务操作 |
+| 历史 | 最近 50 个已结清局 | data-center 查询统一结算注单，Redis 只短期缓存结果 |
+
+开发会话、模拟账本和内存存储位于 `cache/slots/`，不进入生产包。开发进程之间不共享这些数据。正式环境缺少 Redis、在线钱包配置或存储凭证时不得回退试玩。
+
+## 2. 一次付费对应一整局
+
+一局从一次付费主旋转开始，包含该次付费触发的所有免费旋转及加转。`sid` 标识一把，`psid` 标识整局，主旋转的 `sid` 同时是 `psid` 和资金 `roundId`。编号使用字符串；资金字段以整数分传输，时间为 Unix 毫秒。
+
+```mermaid
+flowchart TD
+    A[客户端 Spin] --> B[校验请求和 getUser]
+    B --> C[加玩家锁，读取并恢复原局]
+    C --> D{前驱和档位}
+    D -->|最近一次重发| E[返回原结果]
+    D -->|无效| F[拒绝，不推进]
+    D -->|合法| G{有未完成局吗}
+    G -->|否| H[doSpin 校验付费资格和余额]
+    H --> I[生成整局并保存候选与资金意图]
+    I --> J{paid 回执}
+    J -->|明确奖池不足| K{已重试 50 次吗}
+    K -->|否| L[retrySpin 换新局号]
+    L --> I
+    K -->|是| M[返回 POOL_INSUFFICIENT]
+    J -->|明确余额不足| F
+    J -->|成功且有免费把| N[保存游标和期限，返回首把]
+    J -->|成功且仅一把| O[保存终态，返回结果]
+    G -->|是| P[doSpinFree 读取下一把]
+    P --> Q{末把吗}
+    Q -->|否| R[保存游标，返回当前把]
+    Q -->|是| S[保存 settle 意图并结清]
+    S -->|已确认| O
+    S -->|未确认| T[保留原交易等待查证]
+    J -->|未确认| T
+```
+
+图中所有持锁路径都在请求结束时释放本次锁。首把请求的前驱 `id` 为 `"0"`，以后为上一把 `sid`。[generateRound](../src/core/round.ts) 在扣款前算完主旋转和全部免费加转；若仍未结束且将超过 2,048 把，拒绝该候选，不截短已受理局。免费续转锁定 `cs/ml`，只读下一把，不再开奖、扣款或申请奖池。重连只能看到已展示的盘面。
+
+最近一次请求的同前驱、同档位重发返回同一业务结果，HTTP 按本次请求的 marker 重新编码。不同档位或失效前驱不能推进游标。新局可以采用新版本，已受理的免费旋转不得因版本变更重新生成。
+
+入场 `GameInfo/Get` 在未玩过或没有历史数据时返回游戏 `config.initial` 固化的 `testData/init_<gameId>.json` 初盘面（如 74 保留 `rl`、`orl`、`ssb`、`ss`）；已有局状态时返回实际盘面。初盘面只用于展示，不参与扣款、开奖、派彩或历史结算，运行时不读取 `testData`。
+
+## 3. 身份和资金 RPC
+
+[开发与生产](../src/rpc/types.ts) 共用同一组接口。HTTP 不直接访问钱包、Redis 账本或 ES，不能使用客户端提交的用户、代理、币种或开奖结果作为结算依据。
+
+| Node 接口 | 正式调用 | 返回语义 |
+|---|---|---|
+| `getUser(token, gameId)` | `Authenticate` → `GetLoginData` → `GetBalance` | `userId`、`agentId`、`gameId`、`currencyType`、`account`、`cents` |
+| `doSlotbet(bet)` | `doSlotbet` | `{cents}` 表示已确认的余额；`false` 仅表示未扣款的奖池拒绝 |
+| `confirmSlotbet(bet)` | `getSlotbet` | 查询原交易；仅明确不存在时返回 `undefined` |
+| `history(query)` | `slotHistory` | 按局分页的 `SlotRecord[]` |
+| `summary(query)` | `slotHistory`，`summary: true` | 同时间窗的 `SlotSummary`，不按列表分页 |
+
+正式 `atk` 由上游签发。鉴权时同时验证游戏权限，并核对登录资料中的用户、代理和币种。令牌、Cookie 和凭证不得写入局快照、注单或日志。PG 资金写入不调用旧 `SlotsDoBet` 或 `SlotsDoBetFree`。
+
+以下是有免费旋转的成功路径。资金端在 `paid` 时就必须覆盖整局，不能等玩家走到末把才尝试从奖池取钱。
+
+```mermaid
+sequenceDiagram
+    participant C as 客户端
+    participant S as slots 进程
+    participant R as Redis
+    participant D as data-center
+    participant W as 权威资金端
+    C->>S: Spin，前驱 id 和档位
+    S->>D: Authenticate 和 GetLoginData
+    D-->>S: 可信玩家、代理和币种
+    S->>W: GetBalance
+    W-->>S: 余额（分）
+    S->>R: 持锁保存完整候选、paid 意图和到期索引
+    S->>D: doSlotbet，paid，complete=false
+    D->>W: 原子扣款、派首把、预占剩余奖金并记凭证
+    W-->>D: 已提交的原回执
+    D-->>S: COMMITTED，cents，digest
+    S->>R: 保存已确认游标和固定截止时间
+    S-->>C: 只返回首把
+    loop 末把之前的免费请求
+        C->>S: Spin，上一把 sid
+        S->>R: 每次重新持锁，按游标取下一把
+        S-->>C: 返回本把，tb=0
+    end
+    alt 玩家请求末把
+        C->>S: Spin，上一把 sid
+    else 开局满五分钟
+        R-->>S: 扫描到期索引得到玩家键
+    end
+    S->>R: 持锁复核，保存 settle 意图和完整历史
+    S->>D: doSlotbet，settle，complete=true
+    D->>W: 从预占结清，保存终态凭证
+    W-->>D: 已提交的原回执
+    D-->>S: COMMITTED，cents，digest
+    S->>R: 写终态并移除到期索引
+    opt 有在线请求
+        S-->>C: 返回末把和结清余额
+    end
+```
+
+图中省略后续在线请求重复的身份校验。`data-center` 与权威资金端是职责划分，不要求新增一层网络服务。具体事务由持有钱包与奖池写权限的后端执行。
+
+### 3.1 `doSlotbet` 请求
+
+幂等键为 `(userId, agentId, currencyType, gameId, roundId, phase)`。同一局最多有一次成功的 `paid` 和一次成功的 `settle`。资金端必须原子核对并保存操作结果及请求摘要；同键同报文返回原回执，同键不同报文拒绝，不允许重复扣付。
+
+| 字段 | `paid` 主旋转 | `settle` 结清后续旋转 |
+|---|---|---|
+| `account` | 可信账户名 | 原账户名 |
+| `debit` | 本局实际扣款 | 原下注金额，仅核对，不再扣款 |
+| `payout` | 主旋转奖金 | 后续全部奖金，不含已派首把 |
+| `reserve` | 为后续旋转预占的赔付额 | `0` |
+| `refund` | `0` | 未使用的预占，退回奖池而非玩家 |
+| `complete` | 无后续为 `true`，否则为 `false` | `true` |
+| `record` | 首把明细；无后续时也是最终整局记录 | 完整整局记录，包含首把 |
+
+`record.tid` 必须等于 `roundId`，`record.gid` 和 `record.cc` 分别匹配游戏和币种。`record` 是客户端历史结构，金额为**展示单位**，不能把其中的数值直接当作分。最终统一注单仅在 `complete=true` 时形成，详情存入 `go_gp_settlement.log`。资金凭证和历史投递是不同职责，报告写入失败不得重放资金操作。
+
+例如，下注 18.00，主旋转中奖 3.00，免费奖励合计 12.00：
+
+| 阶段 | debit（分） | payout（分） | reserve（分） | refund（分） | complete |
+|---|---:|---:|---:|---:|---|
+| `paid` | 1800 | 300 | 1200 | 0 | false |
+| `settle` | 1800 | 1200 | 0 | 0 | true |
+
+玩家只扣一次 18.00，到账合计 15.00，净输 3.00。后续派彩必须满足 `settle.payout + settle.refund = paid.reserve`，不能在免费局再次判断奖池是否足够。
+
+### 3.2 回执、重抽与超时确认
+
+`doSlotbet` 额外发送 `digest`，由 Node 对 [生产适配器](../src/rpc/prod.ts) 构造的请求正文执行 `JSON.stringify` 后计算 SHA-256 十六进制摘要，不含 `digest` 自身。资金端保留并回显原摘要。`getSlotbet` 只发送幂等键。所有回执都必须返回相同的幂等键。
+
+| 权威结果 | 处理 |
+|---|---|
+| `COMMITTED`、`code=0`、`digest` 匹配、`cents` 合法 | 确认原交易，继续原局 |
+| `paid` 返回 `REJECTED`、`code=8`、摘要匹配且无 `cents` | 确认未扣款、未预占。`retrySpin` 丢弃整局候选，换新局号重算；`retryDoBet` 首次之外最多重试 50 次，全部失败返回 `POOL_INSUFFICIENT` |
+| `paid` 返回 `REJECTED`、`code=9`、摘要匹配且无 `cents` | 余额不足，返回 `INSUFFICIENT_BALANCE`，不重抽 |
+| 查询返回 `NOT_FOUND`，无 `digest/code/cents` | 只可重送同一幂等键和原报文，不得重抽 |
+| 网络超时、处理中、身份或摘要不匹配、结清拒付 | 保留待确认状态，先查原交易；不能按奖池拒绝处理 |
+
+50 次限制针对奖池拒付后的新候选，不是允许重复扣款 50 次。网络错误码也不是资金业务拒付码。
+
+## 4. 统一历史列表与汇总
+
+两种环境和各玩法都走 `SlotsRpc.history`、`SlotsRpc.summary`。按可信身份及开局时间闭区间 `from ≤ bt ≤ to` 过滤，只取已结清整局。实际旋转由游戏 `genRecord` 生成 `bd[]`，历史查询不得重新开奖或计算输赢。
+
+- **列表**：`slotHistory` 请求为四项身份字段加 `from/to/page/size`，页号从 1 开始。响应为同一身份加 `records`。按开局时间倒序、局内按实际旋转顺序。48 的 HTTP `bn/rc` 按整局分页，每页最多 50 局。
+- **汇总**：同一操作改传四项身份字段加 `from/to/summary: true`，不传 `page/size`。响应为同一身份加 `summary: {count, debit, payout, lastId, lastTime}`。`count` 是全部 `bd` 行数，含免费把；金额按局累加，单位为分。无记录时 `lastId="0"`，其余均为 0。HTTP 负责换算展示单位，不翻页拼汇总。
+- **缓存**：生产 Redis 按可信身份、时间范围、查询类型和分页条件区分，固定 180 秒，命中不续期。缓存不是权威注单，也不是资金确认凭证。
+
+## 5. 多进程、退出与恢复
+
+生产实例共用 Redis，Linux 正式进程启用端口复用。玩家锁按 `[agentId, userId, currencyType, gameId]` 区分，不能按会话令牌分锁。锁使用独立所有者令牌，租约 30 秒，持锁时续租；保存、释放均须核对所有者，过期进程不能覆盖新状态。
+
+[整局服务](../src/session/rounds.ts) 和 [Redis 存储](../src/session/redisStore.ts) 共同维护以下时间边界：
+
+| 状态 | 处理 |
+|---|---|
+| 原局未走完 | 从开局起固定 5 分钟截止，不因刷新、重连或免费续转延长。到期用未播放的预生成结果结清 |
+| 资金操作未确认 | 先持久化原请求，5 秒后可由后台再次查证；请求到达也会先恢复 |
+| 进程重启或玩家退出 | 活跃实例每秒扫描到期索引，每批最多 64 个身份，抢锁后复核最新状态，无需玩家在线 |
+| 已结清 | 移出到期索引，终态快照保留 1 小时，读取不续期 |
+
+未完成局不靠 TTL 删除。5 分钟是自动结算截止点；如果资金端不可用，保留待确认责任直至取得权威结果，不能把扫描到期视为到账成功。
+
+```mermaid
+flowchart TD
+    A[玩家请求或定时扫描] --> B[取得玩家锁，重新读最新快照]
+    B --> C{有待确认的资金意图吗}
+    C -->|有| D[getSlotbet 查询原键]
+    D -->|明确 NOT_FOUND| E[按原键和原报文重送]
+    D -->|已有回执| F{校验身份、阶段和摘要}
+    E --> F
+    D -->|查询失败或处理中| G[保留意图，下次再查]
+    F -->|无效或结清拒付| G
+    F -->|paid 明确未扣款| H[恢复上一个终态，不发候选结果]
+    F -->|已结清| I[写终态并移除索引]
+    F -->|已付费，仍有后续| J{原局到期了吗}
+    C -->|无，在途局| J
+    C -->|无，已结清或空| K[无需回收]
+    J -->|否| L[保留原截止时间和游标]
+    J -->|是| M[取余下全部预生成结果，提交 settle]
+    M -->|成功| I
+    M -->|结果未知| G
+```
+
+回收者不需要玩家令牌，也不允许替玩家新开付费局。若进程在资金成功后、写回 Redis 前退出，下一实例必须从已保存的原意图查证，而不是调用 `retrySpin`。账本幂等与 Redis 锁缺一不可：锁负责串行推进，权威回执负责避免重复扣付。
+
+## 6. 有选择步骤的玩法
+
+**48 没有 `choice`。** 新游戏须先按玩法和真实协议确认选项、30 秒超时后的处理方式、是否需要逐分支预生成并存入 Redis。若玩家选择影响赔付，付费时须覆盖最大可能赔付，最后只结清选中分支并释放差额。不得给所有游戏统一指定默认选项。
+
+## 7. prod 怎样扩展
+
+以下是 **Go 端对接要求和扩展建议**，不是已部署的后端实现。Node 侧已有 [prod.ts](../src/rpc/prod.ts) 和 [合同测试](../../test/slots/prod.test.ts)，可作为联调基准。不要在 Node 进程直连数据库、用本机余额代替权威余额，或把旧 Slots 资金接口改名转发。
+
+### 7.1 现有传输和新增操作
+
+复用 [GogameStorageService.Call](../../shared/rpc/proto/gogame.proto) 与 [存储客户端](../../shared/rpc/utils/gogameStorageGrpc.ts)。请求信封的 `operation` 是下面的大小写敏感操作名，`payload` 是 JSON 字符串；响应业务对象也写入 `payload` 字符串。不要把业务状态放在外层 `phase` 字段中。由 data-center 验证内部存储凭证并按白名单分发，客户端不得直接指定操作名。
+
+| Go 端操作 | 必须完成 | 禁止行为 |
+|---|---|---|
+| `doSlotbet` | 校验归属、金额、阶段及原请求摘要；在权威资金端执行第 3 节的扣费或结清，保存可查询回执 | 将网络错误转成奖池不足；在 `settle` 再扣一次 `debit` |
+| `getSlotbet` | 按完整幂等键查询权威交易及原始回执，包括已拒绝交易 | 用余额变化、ES 是否有记录、读副本延迟或 Redis 键缺失推断 `NOT_FOUND` |
+| `slotHistory` | 按可信身份、游戏、币种和开局时间查询 `go_gp_settlement`，分别返回整局详情或同范围聚合 | 返回未完成局；将 `paid` 与 `settle` 算成两局；按当前列表页统计总额 |
+
+### 7.2 资金端事务边界
+
+1. **先查幂等键。** 同键同摘要返回首次回执里的余额，而非当前余额。不同摘要视为冲突，不允许覆盖原凭证。并发请求由权威端唯一约束或同等机制串行化，不能只靠 Node 的玩家锁。
+2. **校验归属和金额。** 校验玩家属于该代理、游戏和币种有效，`record` 与请求身份一致。扣费、派奖、预占和退差必须为非负整数分，原下注必须大于零。资金端校验转账条件，不重新开奖。
+3. **处理 `paid`。** 在同一权威事务内分别核对玩家可用余额是否达到 `debit`、奖池可赔付额度是否覆盖 `payout + reserve`。余额或奖池不足时记录确定拒付的结果，资金变动为零。成功时扣一次原注、派首把、锁定预占并写凭证。`complete=true` 的单把局不应留预占，也不应等待 `settle`。
+4. **处理 `settle`。** 读取该局已成功且未结清的 `paid` 凭证，核对原下注和剩余预占。必须满足 `complete=true`、`reserve=0`、`payout + refund` 等于原预占。只能消耗一次原预占，同时记入玩家剩余奖金和结清凭证。没有原凭证或金额不符时拒绝变更并告警，不得另开付费局。
+5. **提交后返回。** 资金状态、预占和对应幂等回执必须在同一个权威写入边界确认。若钱包与 data-center 分属不同进程，以资金端可查询的交易结果为准；不能把本地事务当作远端已提交的证据。状态不明时返回待确认或服务错误，不得猜测成功或拒付。
+6. **写一次最终历史。** 只对首次完成的交易生成统一结算注单，`log` 采用该提交的完整 `record`。资金操作重放只返回原凭证，不重新投递报告。遵守项目的 ES 写入策略：失败记录日志，不重投，不因报告失败撤销、重放或阻塞资金确认。不要在 MySQL 再建一份历史原文库。
+
+### 7.3 可直接对照的回执示例
+
+下例展示 `getSlotbet` 的业务对象，省略 gRPC 外层序列化。示例为测试身份，不包含会话或存储凭证。
+
+```json
+{
+  "userId": 21, "agentId": 7, "currencyType": "PGC", "gameId": 48,
+  "roundId": "2133467651979083264", "phase": "paid"
+}
+```
+
+只有权威端确认该键不存在时，才返回以下对象。`digest`、`code`、`cents` 必须**省略**，不能填空字符串、零或 `null`。
+
+```json
+{
+  "userId": 21, "agentId": 7, "currencyType": "PGC", "gameId": 48,
+  "roundId": "2133467651979083264", "phase": "paid", "status": "NOT_FOUND"
+}
+```
+
+若已提交，改为 `status="COMMITTED"`，并带上 `code=0`、原 `digest` 及首次提交后的整数分余额 `cents`。若是明确未扣款的拒付，改为 `status="REJECTED"`，带上原 `digest`、业务 `code`，省略 `cents`。Go 端不要把嵌套 JSON 解码成无序映射后再自行重排字段生成一个不同的摘要。
+
+### 7.4 新增游戏或 RPC 字段时改哪里
+
+| 变化 | 应修改的位置 | 兼容性要求 |
+|---|---|---|
+| 新增游戏且资金语义不变 | `src/games/<目录>/` 的规则与 `genRecord`、HTTP 路由及对应回收入口 | 复用 `SlotsRpc`，不按游戏创建新的资金或历史操作。核对该游戏的完成条件；当前 48 的末把判断是 `nst=1`，不可直接推广到不同状态机 |
+| 新增共用查询字段 | `src/rpc/types.ts`、`dev.ts`、`prod.ts`、Go 查询及合同测试 | 影响结果的筛选字段必须进入缓存键，列表和汇总使用相同过滤条件 |
+| 修改扣费阶段或资金字段 | 上述合同、`src/session/rounds.ts`、Go 权威事务和凭证查询 | 先让后端兼容旧请求与旧摘要，再切换 Node。无法兼容时关闭新付费、排空在途局后维护发布 |
+| 新增选择玩法 | 玩法规则、选择协议、预生成与恢复逻辑、分支金额测试 | 明确默认选择、截止时间、预占上限和退差。48 不增加相关路径 |
+
+## 8. 联调和上线
+
+仓库根目录执行：
+
+```sh
+npm run slots
+node --import tsx slots/src/games/sxlm_48/logicTest.ts
+npm test --workspace=slots
+npm run typecheck
+```
+
+[本机 48 完整试玩入口](http://127.0.0.1:9748/48/index.html?ot=local&l=zh&btt=2&or=%2F%2F127.0.0.1%3A9748)。`logicTest` 只接入内存检查点，用历史盘面逐把重算，不连 Redis、不调用钱包、不因奖池重抽。跨实例集成测试使用临时 Redis，可用 `GOGAME_TEST_REDIS_SERVER` 指定本机 `redis-server` 可执行文件；无可执行文件时这部分测试跳过。
+
+正式联调应使用隔离测试账户和奖池，逐项对照钱包流水、预占、资金凭证和历史，而不是只看 HTTP 200。
+
+| 验收场景 | 通过条件 |
+|---|---|
+| 两实例并发提交同一前驱 | 相同盘面与局号，只有一笔成功扣款 |
+| 第 50 次重试成功或全部失败 | 含首次最多 51 个候选；失败候选无扣费、无预占、无最终历史 |
+| 付费前已知玩家余额不足 | 直接返回 `INSUFFICIENT_BALANCE`，不开盘，`doSlotbet` 调用 0 次 |
+| 预检通过但实际扣款时余额不足 | 首次 `doSlotbet` 返回 `REJECTED/code=9` 后立即报错，不重试、不补扣、不新增历史，原盘面不变 |
+| 首把或末把已提交但回执丢失 | 另一实例查得原回执，资金和注单均不重复 |
+| 退出后满 5 分钟 | 使用预生成余下结果结清，未手动播放的把也纳入历史，预占归零 |
+| 历史跨页和身份隔离 | 列表按局分页，汇总不随页号变化；不同玩家、代理、币种或游戏不能互读 |
+
+先配置 Redis、data-center 和 lottery 服务发现、存储凭证及 `wallet.mode=online`。资金合同、持久化状态或常驻入口变动需要维护发布。验收完成后才可在正式配置中开启 `slots_paid_enabled`。回滚时先关新付费，保持回收进程和旧交易查询可用，确认无在途资金责任后再撤下不兼容版本。

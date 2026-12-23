@@ -11,7 +11,8 @@ import type {
   Pm2Application,
   Pm2Configuration,
 } from "./docker/deployment-types";
-type BusinessService = Exclude<DeploymentService, "logServer">;
+type Pm2Service = DeploymentService | "slots";
+type BusinessService = Exclude<Pm2Service, "logServer">;
 
 // Docker 默认运行一个日志服务和四个 game-server 实例。
 // PM2 reads the .cjs configuration; only source service entries need tsx.
@@ -125,6 +126,7 @@ function gameServers(development: boolean): GameServerNode[] {
 const configuredGameServers = gameServers(false);
 
 const services: Record<BusinessService, ServiceConfig> = {
+  slots: { server_ip: "127.0.0.1", server_port: 9748 },
   hall: {
     // 同机 nginx 可改为 127.0.0.1；跨机器代理需监听可达的内网地址。
     server_ip: "0.0.0.0",
@@ -180,6 +182,20 @@ function configuration(
   development: boolean,
   gameServerNode: GameServerNode | null = null,
 ): ServiceConfig {
+  if (service === "slots") {
+    if (development) return { ...services.slots, env: "dev" };
+    return {
+      ...services.slots,
+      env: "prod",
+      redis: common.redis,
+      data_center_service: common.data_center_service,
+      data_center_token: common.data_center_token,
+      lottery_service: common.lottery_service,
+      wallet: { mode: "online" },
+      // 48 当前为估算卷轴，正式资金合同与赔率验收后才可开放新下注。
+      slots_paid_enabled: false,
+    };
+  }
   return {
     ...common,
     ...services[service],
@@ -202,7 +218,7 @@ function configuration(
 }
 
 function environment(
-  service: DeploymentService,
+  service: Pm2Service,
   development: boolean,
   gameServerNode: GameServerNode | null = null,
 ): Pm2Environment {
@@ -224,7 +240,7 @@ function environment(
 }
 
 function app(
-  service: DeploymentService,
+  service: Pm2Service,
   name: string = service,
   gameServerNode: GameServerNode | null = null,
 ): Pm2Application {
@@ -258,6 +274,7 @@ export const apps: Pm2Configuration["apps"] = [
   app("match"),
   app("client-web"),
   app("hall"),
+  app("slots"),
 ];
 
 // `npm start` executes this config; PM2 configuration loads and JSC preloads do not.

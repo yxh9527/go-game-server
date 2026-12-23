@@ -1,0 +1,145 @@
+[
+  {
+    "file": "01-scatter.png",
+    "class": "paytable_special_symbols s_scatter",
+    "slug": "scatter",
+    "width": 144,
+    "height": 144,
+    "source_sprite": "a6e76f5e60.be103.png",
+    "css_file": "d4a32cd1dc.5d287.css",
+    "background_position": "-1px -163px",
+    "background_size": "146px 308px"
+  },
+  {
+    "file": "02-wild.png",
+    "class": "paytable_special_symbols s_wild",
+    "slug": "wild",
+    "width": 144,
+    "height": 160,
+    "source_sprite": "a6e76f5e60.be103.png",
+    "css_file": "d4a32cd1dc.5d287.css",
+    "background_position": "-1px -8.5px",
+    "background_size": "146px 308px"
+  },
+  {
+    "file": "03-h_toad.png",
+    "class": "paytable_symbols h_toad",
+    "slug": "h_toad",
+    "width": 144,
+    "height": 144,
+    "source_sprite": "cd58137406.fdd23.png",
+    "css_file": "f1c1201171.8cb64.css",
+    "background_position": "-731px -1px",
+    "background_size": "1606px 146px"
+  },
+  {
+    "file": "04-h_ship.png",
+    "class": "paytable_symbols h_ship",
+    "slug": "h_ship",
+    "width": 144,
+    "height": 144,
+    "source_sprite": "cd58137406.fdd23.png",
+    "css_file": "f1c1201171.8cb64.css",
+    "background_position": "-585px -1px",
+    "background_size": "1606px 146px"
+  },
+  {
+    "file": "05-h_pot.png",
+    "class": "paytable_symbols h_pot",
+    "slug": "h_pot",
+    "width": 144,
+    "height": 144,
+    "source_sprite": "cd58137406.fdd23.png",
+    "css_file": "f1c1201171.8cb64.css",
+    "background_position": "-439px -1px",
+    "background_size": "1606px 146px"
+  },
+  {
+    "file": "06-h_cabbage.png",
+    "class": "paytable_symbols h_cabbage",
+    "slug": "h_cabbage",
+    "width": 144,
+    "height": 144,
+    "source_sprite": "cd58137406.fdd23.png",
+    "css_file": "f1c1201171.8cb64.css",
+    "background_position": "-1px -1px",
+    "background_size": "1606px 146px"
+  },
+  {
+    "file": "07-h_coinbag.png",
+    "class": "paytable_symbols h_coinbag",
+    "slug": "h_coinbag",
+    "width": 144,
+    "height": 144,
+    "source_sprite": "cd58137406.fdd23.png",
+    "css_file": "f1c1201171.8cb64.css",
+    "background_position": "-147px -1px",
+    "background_size": "1606px 146px"
+  },
+  {
+    "file": "08-h_coins.png",
+    "class": "paytable_symbols h_coins",
+    "slug": "h_coins",
+    "width": 144,
+    "height": 144,
+    "source_sprite": "cd58137406.fdd23.png",
+    "css_file": "f1c1201171.8cb64.css",
+    "background_position": "-293px -1px",
+    "background_size": "1606px 146px"
+  },
+  {
+    "file": "09-l_a.png",
+    "class": "paytable_symbols l_a",
+    "slug": "l_a",
+    "width": 144,
+    "height": 144,
+    "source_sprite": "cd58137406.fdd23.png",
+    "css_file": "f1c1201171.8cb64.css",
+    "background_position": "-1023px -1px",
+    "background_size": "1606px 146px"
+  },
+  {
+    "file": "10-l_k.png",
+    "class": "paytable_symbols l_k",
+    "slug": "l_k",
+    "width": 144,
+    "height": 144,
+    "source_sprite": "cd58137406.fdd23.png",
+    "css_file": "f1c1201171.8cb64.css",
+    "background_position": "-1315px -1px",
+    "background_size": "1606px 146px"
+  },
+  {
+    "file": "11-l_q.png",
+    "class": "paytable_symbols l_q",
+    "slug": "l_q",
+    "width": 144,
+    "height": 144,
+    "source_sprite": "cd58137406.fdd23.png",
+    "css_file": "f1c1201171.8cb64.css",
+    "background_position": "-1461px -1px",
+    "background_size": "1606px 146px"
+  },
+  {
+    "file": "12-l_j.png",
+    "class": "paytable_symbols l_j",
+    "slug": "l_j",
+    "width": 144,
+    "height": 144,
+    "source_sprite": "cd58137406.fdd23.png",
+    "css_file": "f1c1201171.8cb64.css",
+    "background_position": "-1169px -1px",
+    "background_size": "1606px 146px"
+  },
+  {
+    "file": "13-l_10.png",
+    "class": "paytable_symbols l_10",
+    "slug": "l_10",
+    "width": 144,
+    "height": 144,
+    "source_sprite": "cd58137406.fdd23.png",
+    "css_file": "f1c1201171.8cb64.css",
+    "background_position": "-877px -1px",
+    "background_size": "1606px 146px"
+  }
+]

@@ -1,0 +1,264 @@
+import { randomUUID } from "node:crypto";
+import express, { type ErrorRequestHandler, type RequestHandler } from "express";
+import type { ServiceLogger } from "../../../shared/logger";
+import { decodeSlotWire, encodeSlotWire, wirePosRaw } from "../../../shared/pg-slot-wire";
+import { SpinError } from "../core/baseLogic";
+import { SlotRpcError, type SlotQuery } from "../rpc/types";
+import type { RoundRuntime } from "../session/rounds";
+import { createGameEntries, SHELL_GAMES, type InfoEnvelope, type SpinEnvelope } from "./games";
+
+export interface SlotsRuntime {
+  log: ServiceLogger;
+  dev: boolean;
+  services?: RoundRuntime;
+}
+
+/** 每个版本只绑定处理器和无状态规则，运行依赖由常驻进程传入。 */
+export async function createHttpHandlers({ log, dev, services }: SlotsRuntime) {
+  const app = express();
+  app.disable("x-powered-by");
+  app.use((req, res, next) => {
+    if (req.method !== "POST") return next();
+    const start = performance.now();
+    const requestId = randomUUID();
+    res.locals.requestId = requestId;
+    const path = req.path;
+    log.debug("slots request", {
+      requestId,
+      releaseId: res.locals.releaseId,
+      gameId: res.locals.gameId,
+      path,
+      bytes: req.headers["content-length"],
+    });
+    res.on("finish", () =>
+      log.debug("slots response", {
+        requestId,
+        releaseId: res.locals.releaseId,
+        gameId: res.locals.gameId,
+        path,
+        status: res.statusCode,
+        bytes: res.getHeader("content-length"),
+        elapsedMs: Math.round(performance.now() - start),
+      }),
+    );
+    next();
+  });
+  if (!services) {
+    app.use((_req, res) => {
+      res.status(503).json({ dt: null, err: { cd: "WALLET_UNAVAILABLE" } });
+    });
+    return app;
+  }
+
+  const { rpc } = services;
+  const games = createGameEntries(services);
+  const bySlug = new Map(games.map((game) => [game.slug, game]));
+  const byId = new Map(games.map((game) => [game.id, game]));
+  const raw = express.raw({ type: "application/octet-stream", limit: 512, inflate: false });
+
+  /** 统一解析任意游戏的 Spin/GameInfo 请求并按 gameId 路由到对应逻辑。 */
+  const transaction: RequestHandler = async (req, res, next) => {
+    try {
+      const game = bySlug.get(String(req.params.slug));
+      if (!game) throw new SpinError("UNKNOWN_GAME");
+      res.locals.gameId = game.id;
+      const spin = req.path.toLowerCase().endsWith("/spin");
+      if (!Buffer.isBuffer(req.body) || req.body.length < 2) throw new SpinError("INVALID_BODY");
+      const pos = wirePosRaw(game.id);
+      let request: SpinEnvelope | InfoEnvelope;
+      let marker: number;
+      try {
+        const decoded = decodeSlotWire(req.body, pos);
+        marker = decoded.marker;
+        request = spin ? game.decodeSpin(decoded.plain) : game.decodeInfo(decoded.plain);
+      } catch {
+        throw new SpinError("INVALID_WIRE");
+      }
+      if (
+        request.btt !== 2 ||
+        request.pf !== 2 ||
+        typeof request.atk !== "string" ||
+        request.atk.length > 64 ||
+        (request.wk && request.wk !== "0_C")
+      )
+        throw new SpinError("INVALID_REQUEST");
+      if (spin) {
+        const spinRequest = request as SpinEnvelope;
+        if (!/^\d{1,20}$/.test(spinRequest.id) || spinRequest.wk !== "0_C")
+          throw new SpinError("INVALID_REQUEST");
+      }
+      const user = await rpc.getUser(request.atk, game.id);
+      const result = spin ? await game.spin(user, request as SpinEnvelope) : await game.info(user);
+      if (spin) {
+        log.info("slots spin", {
+          requestId: res.locals.requestId,
+          releaseId: res.locals.releaseId,
+          gameId: game.id,
+          sid: result.sid,
+          psid: result.psid,
+          debit: result.tb,
+          payout: result.tw,
+        });
+      }
+      // 原版客户端按本次请求的 marker 解响应；同一注单重发时也必须按新请求重编。
+      const wire = encodeSlotWire(game.encode(result), marker, pos);
+      res
+        .type("application/octet-stream")
+        .send(Buffer.from(wire.buffer, wire.byteOffset, wire.byteLength));
+    } catch (error) {
+      next(error);
+    }
+  };
+  app.post("/game-api/:slug/v4/GameInfo/Get", raw, transaction);
+  app.post("/game-api/:slug/v4/Spin", raw, transaction);
+
+  // 24、60 走 v2 表单和 JSON 响应。
+  const legacyForm = express.urlencoded({ extended: false, limit: "8kb" });
+  const legacyTransaction: RequestHandler = async (req, res, next) => {
+    try {
+      const game = bySlug.get(String(req.params.slug));
+      if (!game || !game.legacy) throw new SpinError("UNKNOWN_GAME");
+      res.locals.gameId = game.id;
+      const spin = req.path.toLowerCase().endsWith("/spin");
+      const form = {
+        ...(req.query as Record<string, unknown>),
+        ...((req.body ?? {}) as Record<string, unknown>),
+      };
+      const request = spin ? game.legacy.decodeSpin(form) : game.legacy.decodeInfo(form);
+      if (
+        typeof request.atk !== "string" ||
+        !request.atk ||
+        request.atk.length > 64 ||
+        request.pf !== 2 ||
+        request.btt !== 2 ||
+        request.wk !== "0_C" ||
+        (spin && !/^\d{1,20}$/.test((request as SpinEnvelope).id))
+      )
+        throw new SpinError("INVALID_REQUEST");
+      const user = await rpc.getUser(request.atk, game.id);
+      const result = spin ? await game.spin(user, request as SpinEnvelope) : await game.info(user);
+      if (spin) {
+        log.info("slots spin", {
+          requestId: res.locals.requestId,
+          releaseId: res.locals.releaseId,
+          gameId: game.id,
+          sid: result.sid,
+          psid: result.psid,
+          debit: result.tb,
+          payout: result.tw,
+        });
+      }
+      const dt = spin ? { si: result } : game.legacy.encodeInfo(result);
+      res.json({ dt, err: null });
+    } catch (error) {
+      next(error);
+    }
+  };
+  app.post("/game-api/:slug/v2/Spin", legacyForm, legacyTransaction);
+  app.post("/game-api/:slug/v2/GameInfo", legacyForm, legacyTransaction);
+  app.post("/game-api/:slug/v2/GameInfo/Get", legacyForm, legacyTransaction);
+
+  app.post(
+    ["/web-api/game-proxy/v2/BetHistory/Get", "/web-api/game-proxy/v2/BetSummary/Get"],
+    express.urlencoded({ extended: false, limit: 4096 }),
+    async (req, res, next) => {
+      try {
+        const {
+          atk,
+          gid,
+          pf,
+          btt,
+          wk,
+          rc = 50,
+          bn = 1,
+          dtf = 0,
+          dtt = Number.MAX_SAFE_INTEGER,
+        } = req.body;
+        const game = typeof gid === "string" ? byId.get(Number(gid)) : undefined;
+        if (
+          !game ||
+          String(game.id) !== gid ||
+          pf !== "2" ||
+          btt !== "2" ||
+          wk !== "0_C" ||
+          !Number.isSafeInteger(+bn) ||
+          +bn < 1 ||
+          +bn > 50 ||
+          typeof atk !== "string" ||
+          !atk ||
+          atk.length > 64 ||
+          +dtf < 0 ||
+          !Number.isSafeInteger(+rc) ||
+          +rc < 1 ||
+          !Number.isSafeInteger(+dtf) ||
+          !Number.isSafeInteger(+dtt) ||
+          +dtf > +dtt
+        )
+          throw new SpinError("INVALID_REQUEST");
+        res.locals.gameId = game.id;
+        const { userId, agentId, gameId, currencyType } = await rpc.getUser(atk, game.id);
+        const query: SlotQuery = {
+          userId,
+          agentId,
+          gameId,
+          currencyType,
+          from: +dtf,
+          to: +dtt,
+          page: +bn,
+          size: Math.min(+rc, 50),
+        };
+        if (req.path.endsWith("/BetSummary/Get")) {
+          const { count, debit, payout, lastId, lastTime } = await rpc.summary(query);
+          const bs = {
+            gid: gameId,
+            bc: count,
+            btba: debit / 100,
+            btwa: payout / 100,
+            btwla: (payout - debit) / 100,
+            lbid: lastId,
+          };
+          res.json({ dt: { lut: lastTime, bs }, err: null });
+          return;
+        }
+        res.json({ dt: { bh: await rpc.history(query) }, err: null });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+  if (dev) {
+    // 本地静态壳不进入生产包；正式令牌由上游签发。
+    const shell = await import("../../../cache/slots/shell");
+    shell.mountShell(app, SHELL_GAMES, async (gameId, atk) => {
+      const game = byId.get(gameId);
+      if (!game) throw new SpinError("UNKNOWN_GAME");
+      return game.balance(atk);
+    });
+  }
+  const handleError: ErrorRequestHandler = (error, _req, res, _next) => {
+    const code =
+      error instanceof SpinError || error instanceof SlotRpcError
+        ? error.message
+        : error.status === 413
+          ? "BODY_TOO_LARGE"
+          : "INTERNAL_ERROR";
+    const status =
+      code === "INVALID_SESSION"
+        ? 401
+        : code === "WALLET_UNAVAILABLE" ||
+            code === "POOL_INSUFFICIENT" ||
+            error.status === 503 ||
+            error.status === 504
+          ? 503
+          : code === "INTERNAL_ERROR"
+            ? 500
+            : code === "BODY_TOO_LARGE"
+              ? 413
+              : 400;
+    if (status >= 500) log.error("slots failure", res.locals.requestId, new Error(error.message));
+    else log.warn("slots rejected", res.locals.requestId, code);
+    res.status(status).json({ dt: null, err: { cd: code } });
+  };
+  app.use(handleError);
+  return app;
+}
