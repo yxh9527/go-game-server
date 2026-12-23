@@ -7,17 +7,37 @@ import { adaptSeatStartPrompt } from "../../client-web/src/seat-start-prompt";
 const clientRoot = path.resolve("static/client/2.0.1279/assets");
 
 test("ordinary seat-game start broadcasts hide the full-start prompt", () => {
-  for (const bundle of ["Holdem", "Zjh", "Dznn", "Dzjh", "Sgay", "KszQznn"]) {
+  for (const bundle of [
+    "Holdem",
+    "Zjh",
+    "Dznn",
+    "Dzjh",
+    "Sgay",
+    "KszQznn",
+    "Sss",
+    "Bjk",
+    "Csmj",
+    "Jsmj",
+  ]) {
     const directory = path.join(clientRoot, bundle);
     const file = fs.readdirSync(directory).find((name) => /^index\..+\.js$/.test(name));
     assert.ok(file, "missing client bundle " + bundle);
     const original = fs.readFileSync(path.join(directory, file), "utf8");
-    assert.match(original, /\['prototype'\]\['reflashGameState'\]=function/);
     const adapted = adaptSeatStartPrompt(original);
     assert.notEqual(adapted, original, bundle + " was not adapted");
-    assert.match(adapted, /arguments\[0\].*startGameBtNd/);
-    assert.match(adapted, /inviteFriendBtNd\)r\.inviteFriendBtNd\.active=false/);
+    assert.match(adapted, /\['roomState'\]!==2/);
+    if (original.includes("reflashGameState")) {
+      assert.match(adapted, /arguments\[0\].*startGameBtNd/);
+      assert.match(adapted, /inviteFriendBtNd\)r\.inviteFriendBtNd\.active=false/);
+    }
   }
+});
+
+test("a ready robot seat does not hide the prompt before the room enters play", () => {
+  const source =
+    "x['prototype']['checkToShowStartGameAndInviteFriend']=function(){if(!a['roomStart'])this.show();};";
+  const adapted = adaptSeatStartPrompt(source);
+  assert.match(adapted, /\(!a\['roomStart'\]\|\|a\['roomState'\]!==2\)/);
 });
 
 test("bundles without a game-state handler remain unchanged", () => {
