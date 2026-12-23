@@ -261,6 +261,36 @@ test("departed hand participants retain their committed loss and completed hand 
   );
 });
 
+test("ranking win rate uses only wins and hands recorded in the current room", () => {
+  const { table } = fixture();
+  const a = { uid: 1, name: "a", point: 100, totalBet: 0 };
+  const b = { uid: 2, name: "b", point: 100, totalBet: 0 };
+  table.members = [a, b];
+
+  table.currentInning = 1;
+  table.hand = { pot: 40 };
+  beginHandStats(table, [a, b]);
+  finishHandStats(table, [
+    { uid: 1, score: 20, xiaZhuData: 20 },
+    { uid: 2, score: -20, xiaZhuData: 20 },
+  ]);
+
+  table.currentInning = 2;
+  table.hand = { pot: 40 };
+  beginHandStats(table, [a, b]);
+  finishHandStats(table, [
+    { uid: 1, score: -20, xiaZhuData: 20 },
+    { uid: 2, score: 20, xiaZhuData: 20 },
+  ]);
+
+  table.members = [b];
+  table.observers = [a];
+  const report = ranking(table);
+  assert.equal(report.userList.find((row) => row.uid === 1)?.winRate, 50);
+  assert.equal(report.userList.find((row) => row.uid === 2)?.winRate, 50);
+  assert.equal(report.obMemberList.find((row) => row.uid === 1)?.winRate, 50);
+});
+
 test("empty and live ranking requests always return all client numeric fields", () => {
   const { game, table, ctx, messages } = fixture();
   assert.equal(game.onMessage(fixtureGameContext(ctx), SEND.SEND_GAME_RANKING_REQ, {}), true);

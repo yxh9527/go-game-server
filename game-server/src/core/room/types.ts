@@ -88,6 +88,7 @@ export interface RoomPlayerStats {
   totalPoint: number;
   carryOutPoint: number;
   totalHands: number;
+  winHands: number;
   totalStream: number;
   winLostScore: number;
   userInfo?: UserInfo;

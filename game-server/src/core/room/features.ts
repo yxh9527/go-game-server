@@ -39,6 +39,7 @@ function player(table: RoomStatsTable, member: RoomPerson, initialPoint = 0) {
       totalPoint: number(initialPoint),
       carryOutPoint: 0,
       totalHands: 0,
+      winHands: 0,
       totalStream: 0,
       winLostScore: 0,
     };
@@ -97,6 +98,7 @@ export function finishHandStats<R extends RoomResult>(
     const row = player(table, member, number(member.openingPoint));
     const bet = result ? number(result.xiaZhuData) : number(member.totalBet);
     row.totalHands += 1;
+    if (result && number(result.score) > 0) row.winHands = number(row.winHands) + 1;
     row.winLostScore += result ? number(result.score) : -number(member.totalBet);
     row.totalStream = number(row.totalStream) + bet;
     stream += bet;
@@ -126,6 +128,9 @@ export function observerList(table: RoomStatsTable) {
         ...member,
         winLostScore: row?.winLostScore || 0,
         totalHands: row?.totalHands || 0,
+        winRate: row?.totalHands
+          ? Math.round((number(row.winHands) / row.totalHands) * 100)
+          : 0,
       });
     });
 }
@@ -161,6 +166,7 @@ export function ranking(table: RoomStatsTable, now = Date.now()) {
     .map((row) => ({
       ...row,
       userInfo: { ...row.userInfo },
+      winRate: row.totalHands ? Math.round((number(row.winHands) / row.totalHands) * 100) : 0,
       onTableFlag: members.has(row.uid) ? 1 : 0,
       point: number(members.get(row.uid)?.point),
     }))

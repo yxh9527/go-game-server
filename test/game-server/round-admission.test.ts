@@ -91,6 +91,24 @@ async function fixture(roomType = 19) {
   return { game, table, registry, handler, runtime, connect, credits, persisted, errors };
 }
 
+test("seat-game start refreshes room status before broadcasting the first game state", async () => {
+  const { table, handler, connect } = await fixture();
+  const a = connect(1, 500),
+    b = connect(2, 500);
+  table.phase = "starting";
+  table.startAt = 0;
+
+  await handler.tick();
+
+  const messages = a.received;
+  const roomInfoIndex = messages.findIndex((frame) => frame.msgid === PUSH.ROOM_INFO);
+  const gameStateIndex = messages.findIndex((frame) => frame.msgid === PUSH.BRNN_GAME_STATE_PUSH);
+  assert.ok(roomInfoIndex >= 0, "start should broadcast the latest room state");
+  assert.ok(gameStateIndex > roomInfoIndex, "room state should arrive before game start state");
+  assert.equal(messages[roomInfoIndex].payload.roomStart, true);
+  assert.ok(b.received.some((frame) => frame.msgid === PUSH.ROOM_INFO));
+});
+
 for (const roomType of [19, 25]) {
   test(
     "cash room " + roomType + " forces insufficient chips to stand only after real settlement",

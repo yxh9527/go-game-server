@@ -18,6 +18,7 @@ export interface SeatDisplayMember extends MemberIdentity {
   totalBet?: number;
   winLostScore?: number;
   totalHands?: number;
+  winRate?: number;
 }
 export interface UserInfo {
   uid?: number;
@@ -131,6 +132,7 @@ export function publicObserver(member: SeatDisplayMember) {
     userIcon: userInfo.icon,
     winLostScore: Number(member.winLostScore) || 0,
     totalHands: Number(member.totalHands) || 0,
+    winRate: Number(member.winRate) || 0,
     point: Number(member.point) || 0,
   };
 }
