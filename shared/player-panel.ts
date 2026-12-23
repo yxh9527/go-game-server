@@ -347,7 +347,9 @@ export function publicPlayerHand(
     showCards: ((p.showCards || Array(holeCount).fill(-1)) as unknown[]).slice(0, holeCount),
   }));
   const own = players.find((p) => p.uid === Number(record.userId)),
-    winner = players.filter((p) => p.isWin || p.score! > 0).sort((a, b) => b.score! - a.score!)[0];
+    winner = players
+      .filter((p) => Number(p.score) > 0 || (Number(p.score) === 0 && p.isWin === true))
+      .sort((a, b) => b.score! - a.score!)[0];
   return {
     gameRoomId: record.roomId,
     currInning: record.inning,

@@ -1,7 +1,11 @@
 import type { GameRuntime, UserCenterQuery } from "../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { userCenterQuery, userCenterResponse, userCenterProfileResponse } from "../../hall/src/user-center";
+import {
+  userCenterQuery,
+  userCenterResponse,
+  userCenterProfileResponse,
+} from "../../hall/src/user-center";
 import { projectUserCenter } from "../../shared/user-center";
 import { userCenterMatch } from "../../shared/user-center-matches";
 
@@ -79,10 +83,7 @@ test("normal battle groups, totals and hand pagination match native envelopes", 
   assert.ok("currentScore" in result.infoList[1]);
   assert.equal(result.infoList[1].currentScore, 40);
   assert.equal(result.infoList[1].totalHands, 2);
-  const hand = projectUserCenter(
-    { records },
-    query("hands", { roomId: 700000, size: 1, page: 2 }),
-  );
+  const hand = projectUserCenter({ records }, query("hands", { roomId: 700000, size: 1, page: 2 }));
   assert.equal(hand.totalInning, 2);
   assert.equal(hand.infoList.length, 1);
   assert.equal(hand.infoList[0].currInning, 1);
@@ -126,6 +127,42 @@ test("native hand cards accept stored JSON player lists and preserve card zero",
   );
   assert.deepEqual(three.infoList[0].ownCards, [0, 1, 2]);
   assert.deepEqual(three.infoList[0].winCards, [0, 1, 2]);
+});
+test("a negative-score player with stale isWin cannot become the displayed winner", () => {
+  const result = projectUserCenter(
+    {
+      records: [
+        record({
+          detail: {
+            firstGameList: [
+              { uid: 42, score: -20, isWin: true, handPais: [0, 1] },
+              { uid: 43, score: 20, isWin: false, showCards: [2, 3] },
+            ],
+          },
+        }),
+      ],
+    },
+    query("hands"),
+  );
+  assert.deepEqual(result.infoList[0].winCards, [2, 3]);
+  assert.equal(result.infoList[0].winScore, 20);
+});
+test("legacy hand rows get normalized avatar fields during user-center projection", () => {
+  const result = projectUserCenter(
+    {
+      records: [
+        record({
+          detail: {
+            firstGameList: [{ uid: 42, score: 10, name: "player" }],
+          },
+        }),
+      ],
+    },
+    query("hands"),
+  );
+  const player = result.infoList[0].firstGameList[0] as Record<string, any>;
+  assert.match(player.userIcon, /^\/avator\//);
+  assert.equal(player.userInfo.icon, player.userIcon);
 });
 test("personal data excludes other users, agents and currencies", () => {
   const records = [

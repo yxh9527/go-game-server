@@ -9,13 +9,26 @@ import type {
 import { queryHistory } from "./history-query";
 import { queryHoldemReplay } from "./holdem-replay-store";
 import { nativeHistorySnapshot } from "./native-history-snapshot";
+import { userInfoOf } from "../game-server/src/core/room/member";
 
 // The history transport validates the container; this existing record view is
 // used only to match the authenticated identity before rendering its detail.
 export function nativeHistoryDetail(record: HistoryDetailIdentity): NativeHistoryDetail | null {
   const native = nativeHistorySnapshot(record);
   if (!native?.row || native.finalOnly) return null;
-  const rows = native.row.playerList || native.row.firstGameList || [];
+  const rows = (native.row.playerList || native.row.firstGameList || []).map((player) => {
+    const info = userInfoOf({
+      uid: Number(player.uid),
+      name: player.userInfo?.name ?? player.userName ?? player.name,
+      icon: player.userInfo?.icon ?? player.userIcon ?? player.icon,
+    });
+    return {
+      ...player,
+      userName: info.name,
+      userIcon: info.icon,
+      userInfo: { ...player.userInfo, uid: Number(player.uid), name: info.name, icon: info.icon },
+    };
+  });
   return {
     exploitsInfoMsgs: [
       {
@@ -27,10 +40,12 @@ export function nativeHistoryDetail(record: HistoryDetailIdentity): NativeHistor
         inningResults: JSON.stringify(rows),
         inningInfo: JSON.stringify({
           ante: native.ante,
+          pot: native.row.pot,
           forceShowCard: native.forceShowCard,
           userGameBackDetailMap: Object.fromEntries(rows.map((p) => [p.uid, p])),
         }),
         roundList: JSON.stringify(native.events || []),
+        pot: native.row.pot,
         memberResults: rows
           .filter((p) => Number(p.uid) > 0)
           .map((p) => ({

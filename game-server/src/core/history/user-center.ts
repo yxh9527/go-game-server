@@ -16,6 +16,7 @@ import type {
 } from "./user-center-report-types";
 import { projectUserCenter } from "../../../../shared/user-center";
 import { boundRoomGame } from "../../game-release";
+import { userInfoOf } from "../room/member";
 
 const carryKey = Symbol.for("gogame.cash.carry.member"),
   TTL = 30 * 86400000;
@@ -63,7 +64,11 @@ export function installUserCenter(host: GameRuntime) {
     );
   }
   async function flush() {
-    if (runtime.env !== "prod" || (!state.outgoing.size && !state.roomOutgoing.size) || state.writeTask)
+    if (
+      runtime.env !== "prod" ||
+      (!state.outgoing.size && !state.roomOutgoing.size) ||
+      state.writeTask
+    )
       return state.writeTask;
     const gateway = (runtime.gateway || runtime.rpc?.gateway) as ReportGateway | undefined;
     delete state.retryAt;
@@ -168,6 +173,18 @@ export function installUserCenter(host: GameRuntime) {
     const game = boundRoomGame(table);
     const seat = game?.kind === "normal" ? game : undefined;
     const memberFor = (id: number) => ownMember(id).member;
+    const profileOf = (result: ReportResult, member: ReportMember | undefined) => {
+      const resultInfo = result.userInfo as { name?: unknown; icon?: unknown } | undefined;
+      const memberInfo = (
+        member as (ReportMember & { userInfo?: { name?: unknown; icon?: unknown } }) | undefined
+      )?.userInfo;
+      const nested = resultInfo || memberInfo;
+      return userInfoOf({
+        uid: Number(result.uid),
+        name: result.userName || result.name || nested?.name || member?.name || String(result.uid),
+        icon: result.userIcon || result.icon || nested?.icon || member?.icon,
+      });
+    };
     for (const result of results) {
       const uid = Number(result.uid),
         { p, member } = ownMember(uid);
@@ -189,18 +206,19 @@ export function installUserCenter(host: GameRuntime) {
         .map((r) => {
           const owner = ownMember(Number(r.uid));
           const { walletAmount, wallet, balance, ...publicResult } = structuredClone(r);
+          const profile = profileOf(r, owner.member);
           return {
             ...publicResult,
-            userName: r.userName || r.name || owner.member?.name || String(r.uid),
-            userIcon: String(r.userIcon || r.icon || owner.member?.icon || ""),
+            userName: profile.name,
+            userIcon: profile.icon,
             ...(Number(r.uid) === uid && Array.isArray(owner.p?.hole || owner.member?.hole)
               ? { handPais: (owner.p?.hole || owner.member!.hole)!.slice() }
               : {}),
             operateList: structuredClone(r.operateList || []),
             userInfo: {
               uid: Number(r.uid),
-              name: r.userName || r.name || owner.member?.name || String(r.uid),
-              icon: String(r.userIcon || r.icon || owner.member?.icon || ""),
+              name: profile.name,
+              icon: profile.icon,
             },
           };
         });
@@ -232,12 +250,7 @@ export function installUserCenter(host: GameRuntime) {
       const id =
         table.kind === "slots"
           ? [table.agentId, table.gameId, extra.key, uid].join(":")
-          : [
-              table.agentId,
-              table.gameId,
-              inningId,
-              uid,
-            ].join(":");
+          : [table.agentId, table.gameId, inningId, uid].join(":");
       const r: UserCenterReport = {
         id,
         userId: uid,
@@ -310,24 +323,24 @@ export function installUserCenter(host: GameRuntime) {
             { p, member } = ownMember(uid),
             { walletAmount, wallet, balance, ...publicResult } = structuredClone(result),
             hole = p?.hole || member?.hole || [];
+          const profile = profileOf(result, member);
           return {
             ...publicResult,
-            userName: result.userName || result.name || member?.name || String(uid),
-            userIcon: String(result.userIcon || result.icon || member?.icon || ""),
+            userName: profile.name,
+            userIcon: profile.icon,
             isBot: Boolean(member?.bot || uid >= 90000000),
             handPais: Array.isArray(hole) ? hole.slice() : [],
             operateList: structuredClone(result.operateList || []),
             userInfo: {
               uid,
-              name: result.userName || result.name || member?.name || String(uid),
-              icon: String(result.userIcon || result.icon || member?.icon || ""),
+              name: profile.name,
+              icon: profile.icon,
             },
           };
         });
       for (const report of records) {
         const nativeHistory = report.detail?.nativeHistory as
-          | { row?: { firstGameList?: unknown } }
-          | undefined;
+          { row?: { firstGameList?: unknown } } | undefined;
         const nativePlayers = nativeHistory?.row?.firstGameList;
         if (!Array.isArray(nativePlayers)) continue;
         for (const value of nativePlayers) {
@@ -349,8 +362,7 @@ export function installUserCenter(host: GameRuntime) {
         const replay = playerDetail.replay as Record<string, unknown> | undefined;
         if (replay) delete replay.firstGameList;
         const nativeHistory = playerDetail.nativeHistory as
-          | { row?: Record<string, unknown> }
-          | undefined;
+          { row?: Record<string, unknown> } | undefined;
         if (nativeHistory?.row) delete nativeHistory.row.firstGameList;
         detailsByUser[String(report.userId)] = playerDetail;
       }

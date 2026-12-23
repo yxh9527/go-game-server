@@ -11,6 +11,7 @@ import type {
   UserCenterResultFor,
   UserCenterLog,
 } from "./types";
+import { userInfoOf } from "../game-server/src/core/room/member";
 export const TABLE_ROOM_TYPES = new Set([19, 20, 21, 24, 25, 26, 27, 28, 30, 31, 32]);
 const names: Readonly<Partial<Record<number, string>>> = {
   19: "dzpk",
@@ -33,11 +34,67 @@ const sum = (rows: readonly UserCenterRecord[], key: "net" | "effectiveBet"): nu
 function page<T>(rows: T[], query: Pick<UserCenterQuery, "page" | "size">, paged = false): T[] {
   return paged ? rows : rows.slice((query.page - 1) * query.size, query.page * query.size);
 }
+function normalizeReplayPlayers(value: unknown): unknown[] {
+  let list = value;
+  if (typeof list === "string") {
+    try {
+      list = JSON.parse(list);
+    } catch {
+      list = [];
+    }
+  }
+  if (!Array.isArray(list)) return [];
+  return list.map((raw) => {
+    if (!raw || typeof raw !== "object") return raw;
+    const player = raw as UserCenterPlayer & Record<string, unknown>;
+    const sourceInfo =
+      player.userInfo && typeof player.userInfo === "object"
+        ? (player.userInfo as Record<string, unknown>)
+        : {};
+    const info = userInfoOf({
+      uid: Number(player.uid),
+      name: player.userName || player.name || sourceInfo.name || player.uid,
+      icon: player.userIcon || player.icon || sourceInfo.icon,
+    });
+    return {
+      ...player,
+      userName: info.name,
+      userIcon: info.icon,
+      userInfo: { ...sourceInfo, uid: Number(player.uid), name: info.name, icon: info.icon },
+    };
+  });
+}
 export function recordHandRow(record: UserCenterRecord): UserCenterHandRow {
   const detail = record.detail || {};
+  const normalizedFirstGameList = normalizeReplayPlayers(detail.firstGameList);
+  const normalizedDetail: UserCenterRecord["detail"] = {
+    ...detail,
+    firstGameList: normalizedFirstGameList,
+  };
+  const nativeHistory = detail.nativeHistory;
+  if (nativeHistory && typeof nativeHistory === "object") {
+    const native = nativeHistory as Record<string, unknown>;
+    const row = native.row;
+    if (row && typeof row === "object") {
+      normalizedDetail.nativeHistory = {
+        ...native,
+        row: {
+          ...(row as Record<string, unknown>),
+          firstGameList: normalizeReplayPlayers((row as Record<string, unknown>).firstGameList),
+        },
+      };
+    }
+  }
+  const replay = detail.replay;
+  if (replay && typeof replay === "object") {
+    normalizedDetail.replay = {
+      ...(replay as Record<string, unknown>),
+      firstGameList: normalizeReplayPlayers((replay as Record<string, unknown>).firstGameList),
+    };
+  }
   const cards = [19, 25].includes(Number(record.roomType))
     ? holdemUserCenterDetail(
-        detail.firstGameList || [],
+        normalizedFirstGameList,
         record.userId,
         detail.commonCards,
         Number(record.roomType) === 25 ? 3 : 2,
@@ -45,7 +102,7 @@ export function recordHandRow(record: UserCenterRecord): UserCenterHandRow {
     : {};
   return {
     ...cards,
-    ...detail,
+    ...normalizedDetail,
     gameRoomId: record.roomId,
     currInning: record.inning,
     currentInningNum: record.inning,
@@ -54,7 +111,7 @@ export function recordHandRow(record: UserCenterRecord): UserCenterHandRow {
     roomInstanceId: record.roomInstanceId,
     ownScore: record.net,
     effectiveBet: record.effectiveBet,
-    firstGameList: record.detail?.firstGameList || [],
+    firstGameList: normalizedFirstGameList,
     roomType: record.roomType,
     playMode: record.playMode || 0,
   };
@@ -80,7 +137,9 @@ export function holdemUserCenterDetail(
   // the container alone does not validate arbitrary external record contents.
   const rows = players as UserCenterPlayer[];
   const own = rows.find((p) => Number(p.uid) === Number(userId));
-  const winner = rows.filter((p) => p.isWin || p.score! > 0).sort((a, b) => b.score! - a.score!)[0];
+  const winner = rows
+    .filter((p) => Number(p.score) > 0 || (Number(p.score) === 0 && p.isWin === true))
+    .sort((a, b) => b.score! - a.score!)[0];
   const hole = (p: UserCenterPlayer | undefined) =>
     Number(p?.uid) === Number(userId) ? p?.handPais : p?.showCards;
   return {

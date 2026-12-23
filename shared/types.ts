@@ -1075,6 +1075,7 @@ export interface NativeHistoryDetail {
     inningResults: string;
     inningInfo: string;
     roundList: string;
+    pot?: unknown;
     memberResults: {
       uid?: number;
       pos?: number;
@@ -2220,7 +2221,9 @@ export type DataCenterStore = {
     patch: StoreRowInput,
   ) => Promise<DataCenterStoreResults[K]>;
 } & {
-  publishMatches(request: MatchPublicationRequest): Promise<DataCenterStoreResults["publishMatches"]>;
+  publishMatches(
+    request: MatchPublicationRequest,
+  ): Promise<DataCenterStoreResults["publishMatches"]>;
   issueTickets(request: StoreRowInput): Promise<DataCenterStoreResults["issueTickets"]>;
   saveSchedule(id: unknown, row: StoreRowInput): Promise<DataCenterStoreResults["saveSchedule"]>;
   ensureOccurrence(

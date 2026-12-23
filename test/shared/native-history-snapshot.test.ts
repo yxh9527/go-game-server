@@ -133,7 +133,16 @@ test("older string player-list format is accepted; init and unparseable details 
 });
 
 test("all legacy native result formats can be queried after the hand and local history are removed", async () => {
-  for (const [type, history] of [[24, niuniu], [25, zjh], [26, mahjong], [27, sss], [28, mahjong], [30, mahjong], [31, blackjack], [32, sgay]] as const) {
+  for (const [type, history] of [
+    [24, niuniu],
+    [25, zjh],
+    [26, mahjong],
+    [27, sss],
+    [28, mahjong],
+    [30, mahjong],
+    [31, blackjack],
+    [32, sgay],
+  ] as const) {
     const record = legacy(type);
     if (type === 27)
       (record.detail as any).compareResult = {
@@ -207,4 +216,28 @@ test("new native snapshots preserve full replay detail without being downgraded 
   assert.equal(snapshot.finalOnly, undefined);
   const detail = nativeHistoryDetail(record);
   assert.equal(JSON.parse(detail.exploitsInfoMsgs[0].roundList)[0].bet, 100);
+});
+
+test("native replay detail supplies normalized avatars and the saved pot", () => {
+  const record = legacy(32);
+  (record.detail as any).nativeHistory = {
+    row: {
+      firstGameList: [
+        { uid: 42, userInfo: { name: "original", icon: 90024 }, score: 10 },
+        { uid: 43, userInfo: { name: "peer", icon: "90007" }, score: -10 },
+      ],
+      currentInningNum: 3,
+      pot: 200,
+    },
+    config: { roomType: "sgya" },
+    events: [{ uid: 42, operationType: 1, bet: 100 }],
+  };
+  const detail = nativeHistoryDetail(record),
+    message = detail.exploitsInfoMsgs[0],
+    rows = JSON.parse(message.inningResults),
+    info = JSON.parse(message.inningInfo);
+  assert.equal(message.pot, 200);
+  assert.equal(info.pot, 200);
+  assert.equal(rows[0].userInfo.icon, "/avator/90024.png");
+  assert.equal(rows[1].userInfo.icon, "/avator/90007.png");
 });

@@ -147,7 +147,7 @@ function historyPlayerForClient(
     cards[0] = visibleHoleCards[0];
     cards[1] = visibleHoleCards[1];
   }
-  const isWin = player?.isWin == null ? score > 0 : Boolean(player.isWin);
+  const isWin = score > 0 || (score === 0 && player?.isWin === true);
   return {
     ...summary,
     uid,

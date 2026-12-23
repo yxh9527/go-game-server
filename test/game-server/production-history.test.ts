@@ -131,7 +131,7 @@ function fixture(game, roomType) {
   table.hand = {
     participants: members,
     statsPlayers: members,
-    players: members.map(p => ({ ...p, member: p })),
+    players: members.map((p) => ({ ...p, member: p })),
     viewers: new Set([42, 43, 77]),
     board: [5, 6, 7],
     pot: 200,
@@ -180,8 +180,9 @@ for (const game of games.list.filter((g) => g.kind === "hundred"))
     const roomType = game.roomTypes[0];
     const cfg = configs.find((row) => Number(row.room_type) === roomType);
     assert.ok(cfg);
-    const table = game.createTable(700000 + roomType, roomType, cfg) as
-      ReturnType<typeof game.createTable> & { hundredHistory?: HundredHistoryRow[] };
+    const table = game.createTable(700000 + roomType, roomType, cfg) as ReturnType<
+      typeof game.createTable
+    > & { hundredHistory?: HundredHistoryRow[] };
     table.agentId = 7;
     const io = { broadcast() {}, sendUser() {}, send() {}, forEachPlayer() {} };
     for (let i = 0; i < 12 && !table.hundredHistory?.length; i++) {
@@ -247,14 +248,18 @@ for (const game of games.list.filter((g) => g.kind === "normal" && g.id !== "hol
             assert.deepEqual(player.cardTypePokers, player.handPais);
           }
         if (game.developmentHistory) {
-          assert.ok(game.developmentHistory.read(f.table, 3, 77), "spectator present at settlement");
+          assert.ok(
+            game.developmentHistory.read(f.table, 3, 77),
+            "spectator present at settlement",
+          );
           assert.equal(game.developmentHistory.read(f.table, 3, 99), null);
         }
         now += 8 * 3600000;
         await game.onMessage(fixtureGameContext(f.ctx), historyRequest[roomType], {});
         const expired = f.messages.at(-1).payload;
         assert.equal(expired.totalNum ?? expired.total, 0);
-        if (game.developmentHistory) assert.equal(game.developmentHistory.read(f.table, 3, 42), null);
+        if (game.developmentHistory)
+          assert.equal(game.developmentHistory.read(f.table, 3, 42), null);
         f.runtime.gateway.getUserCenter = getUserCenter;
         const http = await queryGameHistoryDetail(f.runtime, f.session, {
           gameRoomId: f.table.roomId,
@@ -294,7 +299,10 @@ for (const game of games.list.filter((g) => g.kind === "hundred"))
     };
     const expected = Array.from({ length: 100 }, (_, i) => i + 2);
     assert.deepEqual((await request(COMMON_SEND.REQUEST_100_RECORD)).list, expected);
-    assert.deepEqual((await request(COMMON_SEND.REQUEST_ONE_RECORD, { currInning: 1 })).list, expected);
+    assert.deepEqual(
+      (await request(COMMON_SEND.REQUEST_ONE_RECORD, { currInning: 1 })).list,
+      expected,
+    );
     assert.equal((await request(COMMON_SEND.REQUEST_ONE_RECORD, { currInning: 2 })).currInning, 2);
     f.session.userId = 99;
     assert.deepEqual((await request(COMMON_SEND.REQUEST_100_RECORD)).list, []);
@@ -304,15 +312,26 @@ for (const game of games.list.filter((g) => g.kind === "hundred"))
     assert.equal((await request(COMMON_SEND.REQUEST_ONE_RECORD, { currInning: 2 })).currInning, 2);
     f.table.inning++;
     hundredHistory.record(f.table, { winAreaIds: [1] }, visible, new Map());
-    assert.deepEqual((await request(COMMON_SEND.REQUEST_ONE_RECORD, { currInning: 2 })).list,
-      Array.from({ length: 100 }, (_, i) => i + 3));
+    assert.deepEqual(
+      (await request(COMMON_SEND.REQUEST_ONE_RECORD, { currInning: 2 })).list,
+      Array.from({ length: 100 }, (_, i) => i + 3),
+    );
     for (let i = 0; i < 101; i++) {
       f.table.inning++;
-      hundredHistory.record(f.table, { winAreaIds: [1] }, new Map([[91000001, { bot: true }]]), new Map());
+      hundredHistory.record(
+        f.table,
+        { winAreaIds: [1] },
+        new Map([[91000001, { bot: true }]]),
+        new Map(),
+      );
     }
-    assert.deepEqual((await request(COMMON_SEND.REQUEST_100_RECORD)).list,
-      Array.from({ length: 100 }, (_, i) => f.table.inning - 99 + i));
-    const unattended = await request(COMMON_SEND.REQUEST_ONE_RECORD, { currInning: f.table.inning });
+    assert.deepEqual(
+      (await request(COMMON_SEND.REQUEST_100_RECORD)).list,
+      Array.from({ length: 100 }, (_, i) => f.table.inning - 99 + i),
+    );
+    const unattended = await request(COMMON_SEND.REQUEST_ONE_RECORD, {
+      currInning: f.table.inning,
+    });
     assert.deepEqual(unattended.betDetailTableMap, {});
     assert.deepEqual(unattended.winAreaIds, [1]);
     f.registry.removeTable(f.table.roomId, 7, game.id);
@@ -326,7 +345,11 @@ test("production holdem replay preserves own holes and masks folded opponent car
   await f.runtime.userCenterState.writeTask;
   const ownerReport = f.persisted.find((r) => r.userId === 42)!;
   const ownerReplay = ownerReport.detail.replay.firstGameList.find((p) => p.uid === 42)!;
-  assert.equal(ownerReplay.userIcon, "15", "numeric native avatar ids must use the existing ES text mapping");
+  assert.equal(
+    ownerReplay.userIcon,
+    "/avator/90013.png",
+    "numeric native avatar ids use the client avatar path",
+  );
   f.table.hand = null;
   const payload = await queryHoldemReplay(f.runtime, f.session, {
     roomId: f.table.roomId,
