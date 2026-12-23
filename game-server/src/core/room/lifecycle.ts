@@ -449,7 +449,9 @@ export function createRoomTick({
         }
         if (
           runtime.env === "prod" &&
-          (runtime.userCenterState?.outgoing.size as number) >= 50000 &&
+          ((runtime.userCenterState?.outgoing.size as number) || 0) +
+            ((runtime.userCenterState?.roomOutgoing?.size as number) || 0) >=
+            50000 &&
           table.kind === "normal" &&
           !table.hand
         )

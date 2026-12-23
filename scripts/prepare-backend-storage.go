@@ -70,16 +70,19 @@ func indexDefinitions() map[string]map[string]any {
 	history := base()
 	history["id"] = text()
 	history["gameId"] = text()
-	for _, name := range []string{"roomType", "roomId", "inning", "endedAt", "playMode", "effectiveBet", "net", "balance", "takeIn"} {
+	for _, name := range []string{"roomType", "roomId", "inning", "createdAt", "endedAt", "playMode", "effectiveBet", "net", "balance", "takeIn"} {
 		history[name] = map[string]any{"type": "long"}
+	}
+	for _, name := range []string{"roomInstanceId", "inningId"} {
+		history[name] = text()
 	}
 	history["privateRoom"] = map[string]any{"type": "boolean"}
 	// Records are queried by root identity fields; arbitrary card/action payloads
 	// stay in _source without creating thousands of dynamic player/room fields.
-	for _, name := range []string{"room", "detail", "players", "aggregate"} {
+	for _, name := range []string{"room", "detail", "players", "aggregate", "publicResult", "detailsByUser", "participants"} {
 		history[name] = map[string]any{"type": "object", "enabled": false}
 	}
-	return map[string]map[string]any{esindex.Settlement(): definition(settlement), esindex.FlowingWater(): definition(bills), esindex.PoolRecordLog(): definition(pool), esindex.Name("gogame_records"): definition(history), esindex.Name("gogame_replays"): definition(history)}
+	return map[string]map[string]any{esindex.Settlement(): definition(settlement), esindex.FlowingWater(): definition(bills), esindex.PoolRecordLog(): definition(pool), esindex.Name("gogame_room_records"): definition(history), esindex.Name("gogame_replays"): definition(history)}
 }
 
 type elasticTarget struct {

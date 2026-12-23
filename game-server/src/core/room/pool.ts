@@ -768,7 +768,7 @@ export function createRoomQuery({
           !Number.isFinite(query.startTime) ||
           !Number.isFinite(query.endTime) ||
           query.startTime > query.endTime ||
-          query.endTime - query.startTime > 31 * 86400000
+          query.endTime - query.startTime > 30 * 86400000
         ) {
           respond({ code: 400, error: "Invalid user-center query" });
           return;

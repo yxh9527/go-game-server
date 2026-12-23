@@ -150,6 +150,23 @@ export function adaptHallReplayRoundId(source: string): string {
   );
 }
 
+export function adaptHallUserCenterRoomInstance(source: string): string {
+  const detailAnchor =
+    "async function d(e,n){let t=await (0,l.j6)({op:52,gameRoomId:e,currInning:n,inningNum:n})";
+  const detailReplacement =
+    "async function d(e,n,r){let t=await (0,l.j6)({op:52,gameRoomId:e,currInning:n,inningNum:n,...r?{roomInstanceId:r}:{}})";
+  if (source.includes(detailAnchor)) source = source.replace(detailAnchor, detailReplacement);
+
+  const listAnchor = "{gameRoomId:c,pageNum:e,showMe:o,sortRule:e6[m]}";
+  const listReplacement =
+    "{gameRoomId:c,roomInstanceId:n.roomInstanceId,pageNum:e,showMe:o,sortRule:e6[m]}";
+  if (source.includes(listAnchor)) source = source.split(listAnchor).join(listReplacement);
+
+  const detailCall = "(0,d.en)(r,s)";
+  if (source.includes(detailCall)) source = source.split(detailCall).join("(0,d.en)(r,s,n.roomInstanceId)");
+  return source;
+}
+
 export function mountHallAssets(
   app: IRouter,
   staticRoot: string,
@@ -182,11 +199,13 @@ export function mountHallAssets(
   }
   mountScripts(pages, /^_app[-.].*\.js$/, "/_next/static/chunks/pages/", (source) => {
     source = adaptHallReplayRoundId(source);
+    source = adaptHallUserCenterRoomInstance(source);
     if (!clientOrigin && !(localElectronicGames && fs.existsSync(electronicRoot))) return source;
     if (clientOrigin) source = adaptClientOrigin(source, clientOrigin);
     source = adaptHallIframeStartup(source);
     return localElectronicGames ? adaptLocalElectronicGameUrl(source) : source;
   });
+  mountScripts(chunks, /^2795-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptHallUserCenterRoomInstance);
   mountScripts(chunks, /^main-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptHallBootstrap);
   mountScripts(chunks, /^6912-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptHallGameSelection);
   mountScripts(chunks, /^3599-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptRoomListRefresh);

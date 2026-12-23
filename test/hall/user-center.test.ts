@@ -58,13 +58,14 @@ test("user-center date filters use China time and bounded pagination", () => {
     { pageSize: 1000 },
     { pageNum: 1000, pageSize: 100 },
     { startTime: "2026-02-30 00:00:00" },
+    { startDateDiff: 31 },
     { startDateDiff: 99 },
   ])
     assert.throws(() => userCenterQuery(27, params, now));
   const hand = userCenterQuery(28, { gameRoomId: 700000, sortRule: "create_time asc" }, now);
   assert.equal(hand.kind, "hands");
   assert.equal(hand.sortDesc, false);
-  assert.ok(now - hand.startTime >= 30 * 86400000);
+  assert.ok(now - hand.startTime <= 30 * 86400000);
 });
 test("normal battle groups, totals and hand pagination match native envelopes", () => {
   const records = [

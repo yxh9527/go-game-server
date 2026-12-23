@@ -28,6 +28,12 @@ const kinds: ReadonlySet<string> = new Set([
 const isKind = (value: unknown): value is HistoryKind =>
   typeof value === "string" && kinds.has(value);
 const invalid = () => Object.assign(new Error("无效历史查询参数"), { status: 400 });
+const roomInstanceId = (value: unknown): string => {
+  if (value == null || value === "") return "";
+  if (typeof value !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value))
+    throw invalid();
+  return value.toLowerCase();
+};
 function integer(value: unknown, fallback: number | undefined, min: number, max: number): number {
   if (value == null) value = fallback;
   if (typeof value !== "number" && (typeof value !== "string" || !/^\d+$/.test(value)))
@@ -59,6 +65,7 @@ function normalize(value: unknown): NormalizedHistoryQuery {
     size: integer(input.size, 20, 1, 100),
     roomType: integer(input.roomType, 0, 0, 10000),
     roomId: integer(input.roomId, 0, 0, Number.MAX_SAFE_INTEGER),
+    roomInstanceId: roomInstanceId(input.roomInstanceId),
     inning: integer(input.inning, 0, 0, Number.MAX_SAFE_INTEGER),
     inningFrom: integer(input.inningFrom, 0, 0, Number.MAX_SAFE_INTEGER),
     inningTo: integer(input.inningTo, 0, 0, Number.MAX_SAFE_INTEGER),
@@ -80,7 +87,7 @@ function normalize(value: unknown): NormalizedHistoryQuery {
   if (
     (query.page - 1) * query.size >= 10000 ||
     query.endTime < query.startTime ||
-    query.endTime - query.startTime > 31 * 86400000 ||
+    query.endTime - query.startTime > 30 * 86400000 ||
     (query.inningFrom && query.inningTo && query.inningFrom > query.inningTo)
   )
     throw invalid();
@@ -134,7 +141,7 @@ export async function queryHistory(
   const canonical: CanonicalHistoryQuery = { ...query };
   if (typeof rollingEnd !== "boolean") throw invalid();
   if (relativeWindowMs != null) {
-    const window = integer(relativeWindowMs, 0, 1, 31 * 86400000);
+    const window = integer(relativeWindowMs, 0, 1, 30 * 86400000);
     if (query.endTime - query.startTime !== window || rollingEnd) throw invalid();
     delete canonical.startTime;
     delete canonical.endTime;

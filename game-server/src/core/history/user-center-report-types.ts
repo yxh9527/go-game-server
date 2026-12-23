@@ -76,11 +76,32 @@ export interface UserCenterReport extends UserCenterRecord {
   userId: number;
   agentId: number;
   currency: string;
+  roomInstanceId: string;
+  inningId: string;
   gameId?: string;
   name?: unknown;
   replayOnly?: boolean;
   detail?: UserCenterDetail;
   smartTask?: { taskId?: unknown; attemptId?: unknown; inning: number };
+}
+export interface RoomHandHistoryReport {
+  id: string;
+  agentId: number;
+  gameId: string;
+  roomType: number;
+  playMode: number;
+  roomId: number;
+  roomInstanceId: string;
+  inningId: string;
+  inning: number;
+  createdAt: number;
+  endedAt: number;
+  currency: string;
+  privateRoom: boolean;
+  room: Record<string, unknown>;
+  players: ReportPlayer[];
+  publicResult: Record<string, unknown>;
+  detailsByUser: Record<string, Record<string, unknown>>;
 }
 export interface ReportTable extends ReplayCaptureTable {
   agentId?: number;
@@ -90,6 +111,7 @@ export interface ReportTable extends ReplayCaptureTable {
   hand?: ReportHand | null;
   members?: ReportMember[];
   userCenterCreatedAt?: number;
+  userCenterRoomInstanceId?: string;
   createdAt?: number;
   ante?: number;
   roomFeatures?: RoomStats;
@@ -119,6 +141,7 @@ export interface ReportRegistry {
 export interface UserCenterReportState {
   records: Map<string, UserCenterReport>;
   outgoing: Map<string, UserCenterReport>;
+  roomOutgoing: Map<string, RoomHandHistoryReport>;
   writeTask: Promise<void> | null;
   retryAt?: number;
   failures?: number;
@@ -140,6 +163,9 @@ export interface ReportGateway {
   writeUserCenter?(
     batch: readonly UserCenterReport[],
   ): Promise<{ durable?: unknown; stored?: unknown } | null | undefined>;
+  writeRoomHandHistory?(
+    records: readonly RoomHandHistoryReport[],
+  ): Promise<{ durable?: unknown; indexed?: unknown; stored?: unknown } | null | undefined>;
 }
 export interface ReportQuery {
   userId?: unknown;

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"go.uber.org/zap"
 	"micro_service/services"
-	"os"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -22,15 +21,21 @@ type gogameRepository interface {
 }
 type gogameStorageService struct {
 	services.UnimplementedGogameStorageServiceServer
-	db gogameRepository
+	db    gogameRepository
+	es    *dao.ESDao
+	token string
 }
 
-func newGogameStorageService(db gogameRepository) *gogameStorageService {
-	return &gogameStorageService{db: db}
+func newGogameStorageService(db gogameRepository, token string, sources ...*dao.ESDao) *gogameStorageService {
+	var es *dao.ESDao
+	if len(sources) > 0 {
+		es = sources[0]
+	}
+	return &gogameStorageService{db: db, es: es, token: token}
 }
 
-func gogameAuthorize(ctx context.Context) error {
-	expected := os.Getenv("GOGAME_DATA_CENTER_TOKEN")
+func (d *gogameStorageService) authorize(ctx context.Context) error {
+	expected := d.token
 	md, _ := metadata.FromIncomingContext(ctx)
 	tokens := md.Get("x-gogame-storage-token")
 	if expected == "" {
@@ -61,12 +66,57 @@ func gogameError(err error) error {
 }
 
 func (d *gogameStorageService) Call(ctx context.Context, req *services.GogameStorageRequest) (*services.GogameStorageResponse, error) {
-	if err := gogameAuthorize(ctx); err != nil {
+	if err := d.authorize(ctx); err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	value, err := d.db.GogameCall(ctx, req.Operation, req.Payload)
+	var value any
+	var err error
+	if req.Operation == "smartTaskResolve" {
+		repository, ok := d.db.(*dao.DBDao)
+		if !ok {
+			return nil, status.Error(codes.Unavailable, "task resolution source unavailable")
+		}
+		value, err = repository.ResolveSmartTask(ctx, d.es, req.Payload)
+	} else if req.Operation == "scratchHistory" {
+		repository, ok := d.db.(*dao.DBDao)
+		if !ok || d.es == nil {
+			return nil, status.Error(codes.Unavailable, "settlement history source unavailable")
+		}
+		var query dao.ScratchHistoryQuery
+		if err = dao.DecodeGogameJSON(req.Payload, &query); err == nil {
+			value, err = repository.ScratchHistory(ctx, d.es, query)
+		}
+	} else if req.Operation == "userCenter" || req.Operation == "holdemReplayWrite" || req.Operation == "roomHistoryWrite" {
+		repository, ok := d.db.(*dao.DBDao)
+		if !ok || d.es == nil {
+			return nil, status.Error(codes.Unavailable, "user-center data source unavailable")
+		}
+
+		if req.Operation == "userCenter" {
+			var query dao.UserCenterQuery
+			if err = dao.DecodeGogameJSON(req.Payload, &query); err == nil {
+				value, err = repository.UserCenter(ctx, d.es, query)
+			}
+		} else if req.Operation == "roomHistoryWrite" {
+			var input struct {
+				Records []dao.RoomHandHistoryRecord `json:"records"`
+			}
+			if err = dao.DecodeGogameJSON(req.Payload, &input); err == nil {
+				value, err = repository.WriteRoomHandHistory(ctx, d.es, input.Records)
+			}
+		} else {
+			var input struct {
+				Records []dao.UserCenterRecord `json:"records"`
+			}
+			if err = dao.DecodeGogameJSON(req.Payload, &input); err == nil {
+				value, err = repository.WriteHoldemReplays(ctx, d.es, input.Records)
+			}
+		}
+	} else {
+		value, err = d.db.GogameCall(ctx, req.Operation, req.Payload)
+	}
 	if err != nil {
 		return nil, gogameError(err)
 	}
@@ -78,7 +128,7 @@ func (d *gogameStorageService) Call(ctx context.Context, req *services.GogameSto
 }
 
 func (d *gogameStorageService) MatchTransaction(stream services.GogameStorageService_MatchTransactionServer) error {
-	if err := gogameAuthorize(stream.Context()); err != nil {
+	if err := d.authorize(stream.Context()); err != nil {
 		return err
 	}
 	first, err := stream.Recv()

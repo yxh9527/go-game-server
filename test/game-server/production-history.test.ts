@@ -68,7 +68,8 @@ function fixture(game, roomType) {
     userName: p.name,
   }));
   const registry = createRegistry(),
-    persisted = [];
+    persisted = [],
+    roomHistories = [];
   const runtime: GameRuntime = {
     env: "prod",
     registry,
@@ -78,6 +79,36 @@ function fixture(game, roomType) {
       },
     },
     gateway: {
+      writeUserCenter: async (rows) => ({ stored: rows.length, durable: true }),
+      writeRoomHandHistory: async (rows) => {
+        roomHistories.push(...structuredClone(rows));
+        for (const report of persisted) {
+          const room = roomHistories.find((entry) => entry.inningId === report.inningId);
+          if (!room) continue;
+          const players = structuredClone(room.players),
+            detail = { ...report.detail, ...room.detailsByUser[String(report.userId)] };
+          for (const player of players) {
+            if (Number(player.uid) !== Number(report.userId) && !player.showCards?.length)
+              player.handPais = (player.handPais || []).map(() => -1);
+          }
+          detail.firstGameList = players;
+          detail.innerPlayerList = players.map((player) => ({
+            uid: player.uid,
+            name: player.userName,
+            icon: player.userIcon,
+          }));
+          detail.gameEndData = JSON.stringify({ playerList: players, resultList: players });
+          if (detail.replay) detail.replay.firstGameList = players;
+          if (detail.nativeHistory?.row) {
+            detail.nativeHistory.row.firstGameList = players;
+            if (detail.nativeHistory.row.playerList) detail.nativeHistory.row.playerList = players;
+          }
+          report.players = players.map((player) => ({ uid: player.uid, score: player.score }));
+          report.room = room.room;
+          report.detail = detail;
+        }
+        return { stored: rows.length, durable: true, indexed: true };
+      },
       getUserCenter: async (query) => ({
         records: structuredClone(
           persisted.filter(
@@ -91,7 +122,6 @@ function fixture(game, roomType) {
           ),
         ),
       }),
-      writeUserCenter: async (rows) => ({ stored: rows.length, durable: true }),
     },
     log: { error: (message) => assert.fail(String(message)) },
   };

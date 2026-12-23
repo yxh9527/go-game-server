@@ -190,6 +190,34 @@ test("the original casino history renderer accepts the production snapshot captu
     wallet: { stageFinalReports: (_table, rows) => records.push(...structuredClone(rows)) },
     gateway: {
       writeUserCenter: async (rows) => ({ durable: true, stored: rows.length }),
+      writeRoomHandHistory: async (rooms) => {
+        for (const report of records) {
+          const room = rooms.find((candidate) => candidate.inningId === report.inningId);
+          if (!room) continue;
+          const players = structuredClone(room.players),
+            detail = { ...report.detail, ...room.detailsByUser[String(report.userId)] };
+          for (const player of players) {
+            if (Number(player.uid) !== Number(report.userId) && !player.showCards?.length)
+              player.handPais = (player.handPais || []).map(() => -1);
+          }
+          detail.firstGameList = players;
+          detail.innerPlayerList = players.map((player) => ({
+            uid: player.uid,
+            name: player.userName,
+            icon: player.userIcon,
+          }));
+          detail.gameEndData = JSON.stringify({ playerList: players, resultList: players });
+          if (detail.nativeHistory?.row) {
+            detail.nativeHistory.row.firstGameList = players;
+            if (detail.nativeHistory.row.playerList) detail.nativeHistory.row.playerList = players;
+          }
+          if (detail.replay) detail.replay.firstGameList = players;
+          report.players = players;
+          report.room = room.room;
+          report.detail = detail;
+        }
+        return { durable: true, indexed: true, stored: rooms.length };
+      },
       getUserCenter: async (query) => ({
         records: records.filter((r) => r.userId === query.userId),
       }),
@@ -203,7 +231,9 @@ test("the original casino history renderer accepts the production snapshot captu
   });
   await runtime.userCenterState.writeTask;
   assert.equal(records.length, 5);
-  assert.ok(records.every((r) => r.detail.nativeHistory.row.firstGameList[0].banker));
+  assert.ok(
+    records.every((r) => r.detail.nativeHistory.row.firstGameList.some((player) => player.banker)),
+  );
   table.hand = null;
   table.history = [];
   const payload = await nativeHistory.query(

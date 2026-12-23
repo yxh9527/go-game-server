@@ -1,57 +1,19 @@
 [
-  {
-    "relative": "micro_service/services/gogame.pb.go",
-    "originalHash": null,
-    "stagedHash": "0fa527f412d33edef0dcd67e56a77695b8b39f1657cbc69dcae36908471337a1"
-  },
-  {
-    "relative": "micro_service/services/gogame_grpc.pb.go",
-    "originalHash": null,
-    "stagedHash": "4629ab2b2520ec5f8e1cda6a1d1f175ad80769f2fc7e1b6a1405c0c893650a9e"
-  },
-  {
-    "relative": "micro_service/proto/gogame.proto",
-    "originalHash": null,
-    "stagedHash": "de9492b67a14c9088ca6e7eae84b80066c4c0f6730d45eb53af53a041771da1f"
-  },
-  {
-    "relative": "data-center/rpc/server.go",
-    "originalHash": "926b6fd3edbd73aa59915040941d04ba2f4d9193af2f5f7bc4f8de0d4e29d097",
-    "stagedHash": "b6ff3e19fdd00c86d9d4d643f7d053e72b53550c632d8dfc93ce6e4074983b3a"
-  },
-  {
-    "relative": "data-center/rpc/service_gogame.go",
-    "originalHash": null,
-    "stagedHash": "483be0a34810e450277a07609d2be8c84bbb0505992ad59b648d63a93480b7e4"
-  },
-  {
-    "relative": "data-center/rpc/service_gogame_test.go",
-    "originalHash": null,
-    "stagedHash": "30e379f7636caad6d657410d1c2a60abb1d003c44aaa08959f794987ee136ee6"
-  },
-  {
-    "relative": "data-center/dao/gogame.go",
-    "originalHash": null,
-    "stagedHash": "7e8a11e4a20b45117acc627e4652753bbeeb70dbc92d4e89c5145cc8f3cfb45d"
-  },
-  {
-    "relative": "data-center/dao/gogame_test.go",
-    "originalHash": null,
-    "stagedHash": "73acf768acedd1f1918b5ff66ba45ff7828c89952ba6091b0f11022e5a9f60b1"
-  },
-  {
-    "relative": "app/tables/gogame/match.go",
-    "originalHash": "9b685535302bbfc9a0f6d92c83593ae21b73de03c8e75a393886fc98d7f650a6",
-    "stagedHash": "adef94b8d3158226c3bcecd00fb92178e3d6cf275030c1d6c1b80d31a40dfd00"
-  },
-  {
-    "relative": "app/tables/gogame/seed.go",
-    "originalHash": "9f658f583028e4a90c62afad0d2fa72800dcb7fffcf0c664b8a1b141ca37aa97",
-    "stagedHash": "cfda1f789682723478b98998f767f25a16d0be2d409b2c2040d859770057680a"
-  },
-  {
-    "relative": "app/tables/gogame/tournament.go",
-    "originalHash": null,
-    "stagedHash": "59da2ec502deca50541e505eb41705048fa218a12236e2c9b592ad9fe26dba65"
-  }
+  {"relative":"app/esindex/esindex.go","originalHash":"decc4fe96dbd4e300bd14224fdb2319eeb0259d29f307e9bf1d2fe0c6e6d0934","stagedHash":"3ee54bf98528b05fb387e87b3bb73b43423609c60382b41ae1e6745ffd6fbc9e"},
+  {"relative":"data-center/dao/user_center.go","originalHash":"5b5f9ae064a7a95259a330b2f42080d12ff496d8fb581e658b5ac6d357236531","stagedHash":"c515b5323d9a58e7d928e4cf01b6287bed64ae720d599ef50b6977da153de1e2"},
+  {"relative":"data-center/dao/settlement_history.go","originalHash":"374e2eea6e9774a7a5ccf25a2e78afcd75fd15ceb1a50f3871c5b3ebcf7ac805","stagedHash":"bc1f697ec68d037f6d3ad6bc3be8d9440218470811bb4ef735c2b5a6fc1c3f15"},
+  {"relative":"data-center/dao/user_center_reports.go","originalHash":"0258eb6f716b07e6f49f9920e9b45a25f86bac836d4814096ab033a8bab79004","stagedHash":"9eb8c5a65a8d1acd06c96432123e657b2d54d2161cc65acc532db1f67a665ba7"},
+  {"relative":"data-center/dao/user_center_test.go","originalHash":"cd3cbeb76b760e27dbe21711b1b15c82d4ff3864296265cf6a1b08bcad639c01","stagedHash":"9f5a4d62a7573cbd24d6fc6a4c2d6e61b3b6fcd50be365647659fa330ccba7d0"},
+  {"relative":"data-center/dao/user_center_reports_test.go","originalHash":"25fad4d4b654e4272480820922d597197949f8e21e6b363c2c417af875b004bf","stagedHash":"7fda7fdcbc1ce46e8612657c08af478e6d19530abba0b3a396ecabcd45bc2c00"},
+  {"relative":"data-center/dao/room_history.go","originalHash":null,"stagedHash":"df6a7937b95eb8670b74f8c45addc299ca9f0563684e19cfe95ec065da925930"},
+  {"relative":"data-center/dao/room_history_test.go","originalHash":null,"stagedHash":"32f9b40da51d26d6626d02b9030ccddd1c8d7e3cbed501193e16cc812dfcb70d"},
+  {"relative":"data-center/rpc/service_gogame.go","originalHash":"d4ebe2a98c36f60efbe85b597c01b0ba34fc71c209b4fe89593293577c52b53d","stagedHash":"0a6d69ee3c103394956b400f1eb7d3a355ef6c44d122922da940c4276385ad77"},
+  {"relative":"lottery/dao/settled_display_reports.go","originalHash":"9eca932bfe3fbafd4e302c2da110dd2846ea679af24f80f6b2538691765daeb4","stagedHash":"badd30e3f5577c7f959a2946ea304a5b6d7be62f6e4c063d6b0788d5f7005cac"},
+  {"relative":"lottery/dao/settled_display_reports_test.go","originalHash":"37d80775e4c21b4e52a238d71a613e9b3ac7343e12a0d403b2879a124ffc56ba","stagedHash":"010c27bd2b87cd170470ab8cda2d2af2b6db2f170e073f5d6f1ed59f33271f2f"},
+  {"relative":"lottery/unified/settlement_reports.go","originalHash":"db9831a289c6abb584d7f36c4a4d50507e2de8d129ebb1195b78e28febf1243d","stagedHash":"6a5128d6eddbeee1d11eb36d4c629d46ff4d7d9bf4f32cd8002af3296e09c961"},
+  {"relative":"lottery/unified/settlement_reports_test.go","originalHash":"ebda770cedf9229de3efb5333b417de444d10c646b44bad5ebcdb1e46f47be0a","stagedHash":"51792dd2de49fab80e682a5e68ace845fd9a3c45ef21c4b21a3111e8d22e8e79"},
+  {"relative":"lottery/unified/smart_task_settlement_proof_test.go","originalHash":"45fbb4e251be8cb8e154eb22b7dacba82f4f5b9ab522a388506928d17096ccec","stagedHash":"ba7d3e816c3b69e8bf077d1892deab140ba33c0ca4189247c21b15cf11ad23ef"},
+  {"relative":"lottery/unified/scratch_display_report_test.go","originalHash":"0c36828006b906566f87c98beda06c7931e16822c99363a99f83eb365d394471","stagedHash":"8498167a2b108dd543fa23473b5c03a24708b99315c9fb4f5e63b34b532a8616"},
+  {"relative":"web-api/crontab/game_history_retention.go","originalHash":"8d2f271347d3c787832f3e43718f29a75dd0088e04a8b8b677a1340a30416f82","stagedHash":"6f398dd44d04a442af4975b1f779967a27a0cf0df70780d985e4f9cbf9479281"},
+  {"relative":"web-api/crontab/game_history_retention_test.go","originalHash":"c688cfce13ef45f58a5ca66c2b7777ef1091265680814e23fed1e01c4a954ba7","stagedHash":"447c0620241581cef2707cfc2531a178bef5860be2497ea785eacbc6257671e0"}
 ]

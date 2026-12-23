@@ -12,6 +12,8 @@ import type { PanelHandRecord } from "../../../shared/types";
 function fixture() {
   const saved: UserCenterReport = {
     id: "saved",
+    roomInstanceId: "42e215ef-0b78-4a36-9cdf-0f23b1427c86",
+    inningId: "42e215ef-0b78-4a36-9cdf-0f23b1427c86:1",
     userId: 42,
     agentId: 7,
     currency: "CNY",

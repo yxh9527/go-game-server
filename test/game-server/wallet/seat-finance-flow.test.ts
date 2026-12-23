@@ -226,9 +226,14 @@ for (const type of [19, 25] as const)
 
 test("the unified settlement carries the real completed holdem report before asynchronous delivery", async () => {
   const f = await fixture(19);
+  const roomReports: unknown[] = [];
   f.runtime.gateway = {
     writeUserCenter: async () => {
       throw Error("record delivery unavailable");
+    },
+    writeRoomHandHistory: async (records) => {
+      roomReports.push(...records);
+      return { durable: true, indexed: true, stored: records.length };
     },
   };
   installUserCenter(f.runtime);
@@ -246,29 +251,18 @@ test("the unified settlement carries the real completed holdem report before asy
     assert.equal(report.agentId, 7);
     assert.equal(report.roomId, f.table.roomId);
     assert.equal(report.roomType, 19);
-    assert.ok(report.detail.replay);
-    assert.equal(report.detail.replay.currentInningNum, 1);
-    const original = [...f.runtime.userCenterState.outgoing.values()].find(
-      (r) => r.userId === item.userId,
-    );
-    assert.ok(original);
-    assert.equal(report.id, original.id);
-    assert.deepEqual(report.detail.replay, JSON.parse(JSON.stringify(original.detail.replay)));
-    for (const opponent of report.detail.replay.firstGameList.filter(
-      (p) => p.uid !== item.userId,
-    )) {
-      const publicResult = original.detail.firstGameList.find((p) => p.uid === opponent.uid);
-      assert.deepEqual(
-        opponent.showCards,
-        publicResult.showCards?.length ? publicResult.showCards : [-1, -1],
-      );
-    }
+    assert.equal(report.detail.replay, undefined);
+    assert.equal(report.detail.firstGameList, undefined);
+    assert.match(report.roomInstanceId, /^[0-9a-f-]{36}$/i);
+    assert.equal(report.inningId, `${report.roomInstanceId}:1`);
   }
-  assert.equal(
-    f.runtime.userCenterState.outgoing.size,
-    2,
-    "failed asynchronous delivery must not erase final records",
-  );
+  await f.runtime.userCenterState.writeTask;
+  assert.equal(roomReports.length, 1);
+  const [room] = roomReports as { roomInstanceId: string; inning: number; players: unknown[] }[];
+  assert.equal(room.inning, 1);
+  assert.equal(room.players.length, 2);
+  assert.equal(f.runtime.userCenterState.outgoing.size, 0);
+  assert.equal(f.runtime.userCenterState.roomOutgoing.size, 0);
 });
 
 test("AOF fixed auto wager and showdown use the original carry-bound Bet and Settlement once", async () => {

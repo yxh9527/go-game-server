@@ -209,7 +209,7 @@ test("invalid scope, dates, booleans and paging are rejected before either cache
     { page: 1000 },
     { endTime: 999 },
     { startTime: 0 },
-    { startTime: 1, endTime: 31 * 86400000 + 2 },
+    { startTime: 1, endTime: 30 * 86400000 + 2 },
     { sortDesc: "false-ish" },
     { inningFrom: 4, inningTo: 3 },
     { kind: "arbitrary" },

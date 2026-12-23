@@ -471,6 +471,7 @@ export interface HistoryInput {
   size?: unknown;
   roomType?: unknown;
   roomId?: unknown;
+  roomInstanceId?: unknown;
   inning?: unknown;
   inningFrom?: unknown;
   inningTo?: unknown;
@@ -489,6 +490,7 @@ export interface NormalizedHistoryQuery {
   size: number;
   roomType: number;
   roomId: number;
+  roomInstanceId: string;
   inning: number;
   inningFrom: number;
   inningTo: number;
@@ -593,6 +595,7 @@ export interface PanelStatisticsRecord {
   commonCards?: unknown;
   detail?: {
     firstGameList?: unknown;
+    personalPlayer?: unknown;
     commonCards?: unknown;
     nativeHistory?: NativeHistoryEvidence;
   };
@@ -964,6 +967,7 @@ export interface NativeCaptureHand extends BehaviorHandEvidence {
 }
 export interface NativeCaptureTable {
   roomId?: number;
+  userCenterRoomInstanceId?: string;
   roomType?: number;
   currentInning?: number;
   playMode?: number;
@@ -1016,6 +1020,7 @@ export interface NativeHistoryRecord {
   agentId?: number;
   currency?: string;
   roomId: number;
+  roomInstanceId?: string;
   roomType: number;
   inning: number;
   endedAt: number;
@@ -1027,6 +1032,7 @@ export type NativeHistoryRecords = NativeHistoryRecord[] & { totalInning?: numbe
 export interface NativeHistoryRequest {
   roomId?: unknown;
   gameRoomId?: unknown;
+  roomInstanceId?: unknown;
   inningNum?: unknown;
   beginNum?: unknown;
   endNum?: unknown;
@@ -1047,6 +1053,7 @@ export interface GameHistoryAccount {
 export interface GameHistoryRequest {
   roomId?: unknown;
   gameRoomId?: unknown;
+  roomInstanceId?: unknown;
   inningNum?: unknown;
   roomType?: unknown;
   [field: string]: unknown;
@@ -1056,6 +1063,7 @@ export interface HistoryDetailIdentity {
   agentId?: unknown;
   currency?: unknown;
   roomId?: unknown;
+  roomInstanceId?: string;
   inning?: unknown;
   roomType?: unknown;
   detail?: { nativeHistory?: { row?: unknown }; [field: string]: unknown };
@@ -1271,6 +1279,7 @@ export interface DevelopmentReplayHand extends ReplayCaptureHand {
 export interface ReplayCaptureTable extends ReplayFormatTable {
   members?: ReplayCaptureSeat[];
   currentInning?: number;
+  userCenterRoomInstanceId?: string;
 }
 export interface ReplayCaptureResult {
   uid?: number;
@@ -1287,6 +1296,7 @@ export interface ReplayAccount {
 }
 export interface ReplayQueryRequest extends ReplayListRequest {
   gameRoomId?: unknown;
+  roomInstanceId?: unknown;
   inningNum?: unknown;
   roomType?: unknown;
   roomCreatedAt?: unknown;
@@ -1298,6 +1308,7 @@ export interface ReplaySourceRecord {
   agentId?: unknown;
   currency?: unknown;
   roomId?: unknown;
+  roomInstanceId?: string;
   roomType?: unknown;
   inning?: unknown;
   playMode?: number;
@@ -1338,6 +1349,8 @@ export interface UserCenterRecord {
   gameId?: string;
   roomType: number;
   roomId: number;
+  roomInstanceId?: string;
+  inningId?: string;
   inning: number;
   endedAt: number;
   effectiveBet?: number;
@@ -1373,6 +1386,7 @@ export interface UserCenterQuery {
   endTime: number;
   roomType?: number;
   roomId?: number;
+  roomInstanceId?: string;
   inning?: number;
   sortDesc?: boolean;
 }
@@ -1403,6 +1417,7 @@ export interface UserCenterCards {
 }
 export interface UserCenterHandRow {
   gameRoomId: number;
+  roomInstanceId?: string;
   currInning: number;
   currentInningNum: number;
   endTime: number;
@@ -1417,6 +1432,7 @@ export interface UserCenterHandRow {
 export interface UserCenterRoomSummary {
   id: number;
   gameRoomId: number;
+  roomInstanceId?: string;
   roomType: number;
   playMode: number;
   createTime: number;
@@ -1926,6 +1942,18 @@ export interface GatewayDetailResponse extends GatewayEnvelope {
 export interface GatewayReportRecord extends PanelStatisticsRecord {
   detail?: PanelStatisticsRecord["detail"] & { replay?: unknown; [field: string]: unknown };
   [field: string]: unknown;
+}
+export interface GatewayRoomHistoryRecord extends Record<string, unknown> {
+  id: string;
+  agentId: number;
+  gameId: string;
+  roomType: number;
+  roomId: number;
+  roomInstanceId: string;
+  inningId: string;
+  inning: number;
+  createdAt: number;
+  endedAt: number;
 }
 export interface GatewayReportReceipt {
   indexed?: unknown;

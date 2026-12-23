@@ -17,7 +17,7 @@ import type {
   DataCenterMethod,
   DataCenterUnaryClient,
   DataCenterUnaryMethod,
-  GatewayReportRecord,
+  GatewayRoomHistoryRecord,
 } from "../../../shared/types";
 
 test("all thirteen data-center methods preserve raw responses, client binding, deadlines and original error classification", async (t) => {
@@ -127,7 +127,7 @@ async function fixture(t: TestContext) {
     tokenCode: 0,
     valid: true,
     holdLogin: false,
-    failReplay: false,
+    failRoomHistory: false,
   };
   let release!: () => void, notify!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -193,7 +193,7 @@ async function fixture(t: TestContext) {
       reply(null, {
         phase: "result",
         payload: JSON.stringify({
-          indexed: !(control.failReplay && operation === "holdemReplayWrite"),
+          indexed: !(control.failRoomHistory && operation === "roomHistoryWrite"),
           durable: true,
           stored: payload.records.length,
         }),
@@ -308,43 +308,41 @@ test(
 );
 
 test(
-  "real gateway report batches each run once, preserve replay fields and continue remaining batches after an ES acknowledgement fails",
+  "real gateway room history writes once and requires a durable ES acknowledgement",
   { timeout: 20000 },
   async (t) => {
     const f = await fixture(t),
-      record: GatewayReportRecord = {
-        id: "batch-one",
-        userId: 42,
+      record: GatewayRoomHistoryRecord = {
+        id: "42e215ef-0b78-4a36-9cdf-0f23b1427c86:1",
         agentId: 7,
-        currency: "CNY",
+        gameId: "holdem",
         roomType: 19,
         roomId: 700000,
-        net: 10,
+        roomInstanceId: "42e215ef-0b78-4a36-9cdf-0f23b1427c86",
+        inningId: "42e215ef-0b78-4a36-9cdf-0f23b1427c86:1",
+        inning: 1,
+        createdAt: 1799999999000,
         endedAt: 1800000000000,
-        replayOnly: false,
-        detail: { firstGameList: [], replay: { currentInningNum: 1 } },
+        currency: "CNY",
+        playMode: 0,
+        privateRoom: false,
+        room: {},
+        players: [{ uid: 42, handPais: [1, 2] }],
+        publicResult: {},
+        detailsByUser: { "42": { replay: { currentInningNum: 1 } } },
         extra: "preserved",
       };
-    f.control.failReplay = true;
-    await assert.rejects(f.gateway.writeUserCenter([record]), /ES indexing acknowledgement/);
-    assert.deepEqual(
-      f.storage.map((call) => call.operation),
-      ["holdemReplayWrite", "userCenterWrite", "playerPanelWrite"],
-    );
-    const replay = f.storage[0].payload as { records: Packet[] };
-    assert.equal("replayOnly" in replay.records[0], false);
-    assert.equal(replay.records[0].extra, "preserved");
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    assert.equal(f.storage.length, 3);
-    f.control.failReplay = false;
+    f.control.failRoomHistory = true;
+    await assert.rejects(f.gateway.writeRoomHandHistory([record]), /room history acknowledgement/);
+    assert.deepEqual(f.storage.map((call) => call.operation), ["roomHistoryWrite"]);
+    assert.equal((f.storage[0].payload as { records: Packet[] }).records[0].extra, "preserved");
+    f.control.failRoomHistory = false;
     f.storage.length = 0;
-    assert.deepEqual(await f.gateway.writeUserCenter([{ ...record, id: "batch-two" }]), {
+    assert.deepEqual(await f.gateway.writeRoomHandHistory([record]), {
       stored: 1,
       durable: true,
+      indexed: true,
     });
-    assert.deepEqual(
-      f.storage.map((call) => call.operation),
-      ["holdemReplayWrite", "userCenterWrite", "playerPanelWrite"],
-    );
+    assert.deepEqual(f.storage.map((call) => call.operation), ["roomHistoryWrite"]);
   },
 );

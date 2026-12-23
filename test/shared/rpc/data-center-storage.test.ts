@@ -48,7 +48,7 @@ async function fixture(t) {
         return reply({ code: grpc.status.PERMISSION_DENIED, message: "forbidden" });
       const { operation, payload } = call.request;
       calls.push({ operation, payload: JSON.parse(payload) });
-      if (["userCenterWrite", "holdemReplayWrite"].includes(operation))
+      if (["roomHistoryWrite", "holdemReplayWrite"].includes(operation))
         return reply(null, {
           phase: "result",
           payload: JSON.stringify({
@@ -238,7 +238,7 @@ async function fixture(t) {
   };
 }
 
-test("production report sender requires confirmed ES writes before dropping cash or replay records", async (t) => {
+test("cash settlement reports are not duplicated to ES and room history requires an indexed receipt", async (t) => {
   const f = await fixture(t),
     rpc = new RpcAdapter();
   const records = [
@@ -258,13 +258,34 @@ test("production report sender requires confirmed ES writes before dropping cash
   assert.deepEqual(await rpc.gateway.writeUserCenter(records), { stored: 1, durable: true });
   assert.deepEqual(
     f.calls.map((c) => c.operation),
-    ["holdemReplayWrite", "userCenterWrite", "playerPanelWrite"],
+    ["playerPanelWrite"],
   );
+  const room = {
+    id: "42e215ef-0b78-4a36-9cdf-0f23b1427c86:1",
+    agentId: 7,
+    gameId: "holdem",
+    roomType: 19,
+    roomId: 700000,
+    roomInstanceId: "42e215ef-0b78-4a36-9cdf-0f23b1427c86",
+    inningId: "42e215ef-0b78-4a36-9cdf-0f23b1427c86:1",
+    inning: 1,
+    createdAt: Date.now() - 1000,
+    endedAt: Date.now(),
+    players: [{ uid: 42, handPais: [1, 2] }],
+    detailsByUser: { "42": { replay: { roundEvents: [] } } },
+    publicResult: {},
+  };
+  assert.deepEqual(await rpc.gateway.writeRoomHandHistory([room]), {
+    stored: 1,
+    durable: true,
+    indexed: true,
+  });
+  assert.deepEqual(f.calls.map((c) => c.operation), ["playerPanelWrite", "roomHistoryWrite"]);
   f.indexedReports(false);
-  await assert.rejects(() => rpc.gateway.writeUserCenter(records), /ES indexing acknowledgement/);
+  await assert.rejects(() => rpc.gateway.writeRoomHandHistory([room]), /room history acknowledgement/);
   f.indexedReports(true);
   f.durableReports(false);
-  await assert.rejects(() => rpc.gateway.writeUserCenter(records), /ES indexing acknowledgement/);
+  await assert.rejects(() => rpc.gateway.writeRoomHandHistory([room]), /room history acknowledgement/);
 });
 
 test("production sender persists native game counters without duplicating private game details and retries unconfirmed statistics", async (t) => {

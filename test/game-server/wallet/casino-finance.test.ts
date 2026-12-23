@@ -171,16 +171,9 @@ for (const withBanker of [false, true])
     });
     assert.equal(observer.completedDisplayReport.effectiveBet, 300);
     assert.equal(observer.completedDisplayReport.net, 2500);
-    assert.equal(
-      observer.completedDisplayReport.detail.nativeHistory.row.sideBetReview.totalProfit,
-      2500,
-    );
-    const replayRow = observer.completedDisplayReport.detail.nativeHistory.row.firstGameList.find(
-      (row) => row.uid === 44,
-    );
-    assert.equal(replayRow.displaySeat, "旁观");
-    assert.equal(replayRow.sideAnteBetTotal, 100);
-    assert.equal(replayRow.pairProfit, 2500);
+    assert.equal(observer.completedDisplayReport.detail.nativeHistory, undefined);
+    assert.equal(observer.completedDisplayReport.detail.firstGameList, undefined);
+    assert.equal(observer.completedDisplayReport.detail.personalPlayer?.uid, 44);
     assert.equal(engine.historyPayload(table, {}, 44).sideBetReviews?.[0]?.totalProfit, 2500);
     assert.ok(
       JSON.parse(settlement.request.items.find((i) => i.userId === 43).record)

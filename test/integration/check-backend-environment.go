@@ -178,7 +178,7 @@ func main() {
 			exists[row.Index] = true
 		}
 		missing := []string{}
-		for _, index := range []string{esindex.Settlement(), esindex.FlowingWater(), esindex.PoolRecordLog(), esindex.Name("gogame_records"), esindex.Name("gogame_replays")} {
+		for _, index := range []string{esindex.Settlement(), esindex.FlowingWater(), esindex.PoolRecordLog(), esindex.Name("gogame_room_records"), esindex.Name("gogame_replays")} {
 			if !exists[index] {
 				missing = append(missing, index)
 			}

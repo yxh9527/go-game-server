@@ -113,7 +113,7 @@ test("the same canonical request expires at three minutes and cache hits never e
   assert.equal(f.queries[0].gameId, 91061);
   assert.equal(f.queries[0].size, 100);
   assert.equal(f.queries[0].roomId, f.ctx.table.roomId);
-  assert.equal(f.queries[0].endTime - f.queries[0].startTime, 31 * 86400000);
+  assert.equal(f.queries[0].endTime - f.queries[0].startTime, 30 * 86400000);
 });
 
 test("cache keys isolate player, agent, currency, room and room type", async () => {

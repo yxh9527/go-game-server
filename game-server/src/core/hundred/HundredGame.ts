@@ -137,7 +137,12 @@ export class HundredGame extends GameBase<RoomState, HundredSettings> {
     // Keep the original guard order and interpret raw fields only at the
     // existing object/amount checks below.
     let body = request as HundredRequest;
-    if (ctx.runtime?.env === "prod" && ctx.runtime.userCenterState?.outgoing.size! >= 50000) {
+    if (
+      ctx.runtime?.env === "prod" &&
+      (ctx.runtime.userCenterState?.outgoing.size || 0) +
+        (ctx.runtime.userCenterState?.roomOutgoing?.size || 0) >=
+        50000
+    ) {
       ctx.send(responseId, {
         roomType: ctx.table.roomType,
         roomId: ctx.table.roomId,

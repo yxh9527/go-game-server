@@ -37,7 +37,7 @@ export async function gameHistoryRecords(
   )
     throw Object.assign(new Error("回顾范围倒置"), { status: 400 });
   const endTime = Date.now(),
-    startTime = Math.max(1, Number(table.createdAt) || endTime - 31 * 86400000);
+    startTime = Math.max(1, Number(table.createdAt) || endTime - 30 * 86400000);
   const query = {
     userId: Number(session.userId),
     agentId: Number(session.agentId),
@@ -45,13 +45,14 @@ export async function gameHistoryRecords(
     kind: policy.wholeRoom ? ("room" as const) : ("hands" as const),
     roomType: Number(table.roomType),
     roomId: room,
+    roomInstanceId: table.userCenterRoomInstanceId || "",
     page: 1,
     size: 100,
     startTime,
     endTime,
     sortDesc: true,
   };
-  const options = table.createdAt ? { rollingEnd: true } : { relativeWindowMs: 31 * 86400000 };
+  const options = table.createdAt ? { rollingEnd: true } : { relativeWindowMs: 30 * 86400000 };
   let result = await queryHistory(runtime!, query, options);
   if (!Array.isArray(result?.records))
     throw Object.assign(new Error("正式回顾数据无效"), { status: 503 });
@@ -65,6 +66,7 @@ export async function gameHistoryRecords(
           Number(r.agentId) === Number(session.agentId) &&
           r.currency === (session.currency || "CNY") &&
           Number(r.roomId) === room &&
+          (!table.userCenterRoomInstanceId || r.roomInstanceId === table.userCenterRoomInstanceId) &&
           Number(r.roomType) === Number(table.roomType),
       )
       .sort((a, b) => a.inning - b.inning);

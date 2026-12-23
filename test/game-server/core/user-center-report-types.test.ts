@@ -12,6 +12,7 @@ import type {
 test("reports added during an unconfirmed write keep their own batch and never retry the failed original batch", async () => {
   let release!: (receipt: { durable: boolean; stored: number }) => void;
   const batches: (readonly UserCenterReport[])[] = [],
+    roomBatches: unknown[][] = [],
     errors: unknown[][] = [];
   const host: GameRuntime = {
     env: "prod",
@@ -23,6 +24,10 @@ test("reports added during an unconfirmed write keep their own batch and never r
       },
     },
     gateway: {
+      writeRoomHandHistory(batch) {
+        roomBatches.push([...batch]);
+        return Promise.resolve({ durable: true, indexed: true, stored: batch.length });
+      },
       writeUserCenter(batch: readonly UserCenterReport[]) {
         batches.push(batch);
         return batches.length === 1
@@ -63,6 +68,7 @@ test("reports added during an unconfirmed write keep their own batch and never r
   await Promise.all([task, joined]);
   assert.equal(errors.length, 1);
   assert.equal(outgoing.size, 1);
+  assert.equal(state.roomOutgoing.size, 1);
   assert.equal([...outgoing.values()][0].inning, 2);
   await recreated.flush();
   await center.flush();
@@ -74,9 +80,11 @@ test("reports added during an unconfirmed write keep their own batch and never r
   assert.equal(state.outgoing, outgoing);
   assert.equal(records.size, 2);
   assert.equal(outgoing.size, 0);
+  assert.equal(state.roomOutgoing.size, 0);
+  assert.equal(roomBatches.length, 2);
 });
 
-test("captured display reports omit opponent balances and ignore robots without changing accepted settlement inputs", () => {
+test("ordinary settlement reports keep personal data while one room document retains the hand", () => {
   const host: GameRuntime = {
     env: "dev",
     registry: createRegistry(),
@@ -85,6 +93,11 @@ test("captured display reports omit opponent balances and ignore robots without 
   };
   const runtime = host as unknown as ReportRuntime,
     center = installUserCenter(host);
+  const finalReports: UserCenterReport[][] = [];
+  runtime.wallet!.stageFinalReports = (_table, reports) => {
+    finalReports.push([...reports]);
+    return true;
+  };
   const table: ReportTable = {
     gameId: "opaque",
     roomId: 700001,
@@ -113,4 +126,21 @@ test("captured display reports omit opponent balances and ignore robots without 
   assert.ok(!JSON.stringify(record.detail).includes("walletAmount"));
   assert.ok(!JSON.stringify(record.detail).includes("999"));
   assert.deepEqual(results, original);
+  assert.equal(runtime.userCenterState!.roomOutgoing.size, 1);
+  const room = [...runtime.userCenterState!.roomOutgoing.values()][0];
+  assert.equal(room.players.length, 3);
+  assert.equal(room.players[2].isBot, true);
+  assert.equal(finalReports.length, 2);
+  for (const reports of finalReports) {
+    assert.equal(reports.length, 2);
+    for (const saved of reports) {
+      assert.equal(saved.roomInstanceId, room.roomInstanceId);
+      assert.equal(saved.inningId, room.inningId);
+      assert.equal(saved.players, undefined);
+      assert.equal(saved.room, undefined);
+      assert.equal(saved.detail?.firstGameList, undefined);
+      assert.equal(saved.detail?.gameEndData, undefined);
+      assert.equal((saved.detail?.personalPlayer as { uid: number }).uid, saved.userId);
+    }
+  }
 });

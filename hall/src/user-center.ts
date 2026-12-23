@@ -57,16 +57,24 @@ export function userCenterQuery(
   const today = Math.floor((now + OFFSET) / DAY) * DAY - OFFSET;
   let startTime = timestamp(params.startTime),
     endTime = timestamp(params.endTime);
+  const relativeStart = startTime == null;
   if (startTime == null) {
-    const days = integer(params.startDateDiff, [28, 31, 52].includes(op) ? 30 : 0, 0, 30);
+    const days = integer(params.startDateDiff, [28, 31, 52].includes(op) ? 29 : 0, 0, 30);
     startTime = today - days * DAY;
   }
   if (endTime == null) {
     const days = integer(params.endDateDiff, 0, 0, 30);
     endTime = days ? today - (days - 1) * DAY - 1 : now;
   }
-  if (startTime > endTime || endTime - startTime > 31 * DAY)
+  if (relativeStart && endTime - startTime > 30 * DAY) startTime = endTime - 30 * DAY;
+  if (startTime > endTime || endTime - startTime > 30 * DAY)
     throw failure(400, "Invalid user-center date range");
+  const roomInstanceId = String(params.roomInstanceId || "").toLowerCase();
+  if (
+    roomInstanceId &&
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(roomInstanceId)
+  )
+    throw failure(400, "Invalid room instance id");
   const kinds: Partial<Record<number, HistoryKind>> = {
     39: "funds",
     40: "tickets",
@@ -83,6 +91,7 @@ export function userCenterQuery(
     startTime,
     endTime,
     roomId: integer(params.gameRoomId ?? params.id, 0, 0, Number.MAX_SAFE_INTEGER),
+    roomInstanceId,
     inning: integer(params.currInning ?? params.inningNum, 0, 0, Number.MAX_SAFE_INTEGER),
     sortDesc: !String(params.sortRule || "DESC")
       .toUpperCase()

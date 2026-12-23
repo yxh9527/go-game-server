@@ -9,7 +9,7 @@ import type {
 } from "./types";
 import { createHash } from "node:crypto";
 const TTL_SECONDS = 180,
-  WINDOW_MS = 31 * 86400000;
+  WINDOW_MS = 30 * 86400000;
 function parse(value: unknown): unknown {
   try {
     return typeof value === "string" ? JSON.parse(value) : value;

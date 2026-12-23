@@ -74,7 +74,13 @@ export interface HundredTable extends HundredRobotTable {
 export type HundredCreatedTable = HundredTable & GameTableSeed;
 export type HundredContext = Omit<GameContext<HundredTable>, "session" | "runtime"> & {
   session: SeatFundingSession;
-  runtime?: { env?: string; userCenterState?: { outgoing: ReadonlyMap<unknown, unknown> } };
+  runtime?: {
+    env?: string;
+    userCenterState?: {
+      outgoing: ReadonlyMap<unknown, unknown>;
+      roomOutgoing?: ReadonlyMap<unknown, unknown>;
+    };
+  };
 };
 export type HundredClockContext = Omit<TableContext<HundredTable>, "runtime"> & {
   runtime?: { registry?: { getTable?(id: number, agentId?: number, gameId?: string): unknown } };

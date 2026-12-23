@@ -1,4 +1,5 @@
 import type { GameRuntime } from "../../../../shared/types";
+import { randomUUID } from "node:crypto";
 import type {
   ReportSession,
   ReportMember,
@@ -6,6 +7,7 @@ import type {
   ReportResult,
   ReportExtra,
   UserCenterReport,
+  RoomHandHistoryReport,
   ReportTable,
   ReportRuntime,
   ReportGateway,
@@ -16,7 +18,7 @@ import { projectUserCenter } from "../../../../shared/user-center";
 import { boundRoomGame } from "../../game-release";
 
 const carryKey = Symbol.for("gogame.cash.carry.member"),
-  TTL = 31 * 86400000;
+  TTL = 30 * 86400000;
 const tournamentReportsKey = Symbol.for("gogame.tournament.completedReports");
 const isScore = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value);
@@ -28,11 +30,13 @@ export function installUserCenter(host: GameRuntime) {
   const state: UserCenterReportState = (runtime.userCenterState ||= {
     records: new Map<string, UserCenterReport>(),
     outgoing: new Map<string, UserCenterReport>(),
+    roomOutgoing: new Map<string, RoomHandHistoryReport>(),
     writeTask: null,
   });
   // Older resident versions may have initialized only the local records map.
   state.records ||= new Map<string, UserCenterReport>();
   state.outgoing ||= new Map<string, UserCenterReport>();
+  state.roomOutgoing ||= new Map<string, RoomHandHistoryReport>();
   const isTournamentRecord = (r: UserCenterReport) => r.replayOnly || Number(r.roomType) === 101;
   // Drop unsent legacy per-hand tournament output; never touch cash records.
   for (const map of [state.records, state.outgoing])
@@ -41,6 +45,8 @@ export function installUserCenter(host: GameRuntime) {
     const now = Date.now();
     for (const [id, r] of state.records) if (now - r.endedAt > TTL) state.records.delete(id);
     while (state.records.size > 50000) state.records.delete(state.records.keys().next().value!);
+    while (state.roomOutgoing.size > 50000)
+      state.roomOutgoing.delete(state.roomOutgoing.keys().next().value!);
   }
   function sessionFor(
     table: ReportTable,
@@ -57,7 +63,8 @@ export function installUserCenter(host: GameRuntime) {
     );
   }
   async function flush() {
-    if (runtime.env !== "prod" || !state.outgoing.size || state.writeTask) return state.writeTask;
+    if (runtime.env !== "prod" || (!state.outgoing.size && !state.roomOutgoing.size) || state.writeTask)
+      return state.writeTask;
     const gateway = (runtime.gateway || runtime.rpc?.gateway) as ReportGateway | undefined;
     delete state.retryAt;
     delete state.failures;
@@ -69,23 +76,55 @@ export function installUserCenter(host: GameRuntime) {
       batch.push(r);
       bytes += length;
     }
+    const roomBatch: RoomHandHistoryReport[] = [];
+    let roomBytes = 0;
+    for (const room of state.roomOutgoing.values()) {
+      const length = Buffer.byteLength(JSON.stringify(room));
+      if (roomBatch.length && (roomBatch.length >= 100 || roomBytes + length > 8 * 1024 * 1024))
+        break;
+      roomBatch.push(room);
+      roomBytes += length;
+    }
     const task = Promise.resolve()
-      .then(() => {
-        if (!gateway?.writeUserCenter) throw new Error("战绩写入入口未配置");
-        return gateway.writeUserCenter(batch);
-      })
-      .then((receipt) => {
-        if (receipt?.durable !== true || receipt.stored !== batch.length)
-          throw new Error("战绩持久化回执未确认");
+      .then(async () => {
+        const attempts: Promise<unknown>[] = [];
+        if (batch.length) {
+          if (!gateway?.writeUserCenter) throw new Error("玩家统计写入入口未配置");
+          attempts.push(
+            gateway.writeUserCenter(batch).then((receipt) => {
+              if (receipt?.durable !== true || receipt.stored !== batch.length)
+                throw new Error("玩家统计持久化回执未确认");
+            }),
+          );
+        }
+        if (roomBatch.length) {
+          if (!gateway?.writeRoomHandHistory) throw new Error("房间详情写入入口未配置");
+          attempts.push(
+            gateway.writeRoomHandHistory(roomBatch).then((receipt) => {
+              if (
+                receipt?.durable !== true ||
+                receipt.indexed !== true ||
+                receipt.stored !== roomBatch.length
+              )
+                throw new Error("房间详情 ES 回执未确认");
+            }),
+          );
+        }
+        const results = await Promise.allSettled(attempts);
+        const failed = results.find((result) => result.status === "rejected");
+        if (failed?.status === "rejected") throw failed.reason;
       })
       .catch((error: unknown) => {
         runtime.log.error("user-center ES write failed; no retry", {
           message: messageOf(error),
           recordIds: batch.map((r) => r.id),
+          roomRecordIds: roomBatch.map((r) => r.id),
         });
       })
       .finally(() => {
         for (const r of batch) if (state.outgoing.get(r.id) === r) state.outgoing.delete(r.id);
+        for (const r of roomBatch)
+          if (state.roomOutgoing.get(r.id) === r) state.roomOutgoing.delete(r.id);
       });
     state.writeTask = task;
     task.finally(() => {
@@ -93,16 +132,24 @@ export function installUserCenter(host: GameRuntime) {
     });
     return task;
   }
-  function remember(records: readonly UserCenterReport[]): void {
+  function remember(
+    records: readonly UserCenterReport[],
+    roomHistory?: RoomHandHistoryReport,
+    personalReports: readonly UserCenterReport[] = records,
+  ): void {
     const save = () => {
       prune();
       for (const r of records) {
         if (isTournamentRecord(r)) continue;
         if (!state.records.has(r.id) && !state.outgoing.has(r.id)) {
           state.records.set(r.id, r);
-          if (runtime.env === "prod") state.outgoing.set(r.id, r);
         }
       }
+      if (runtime.env === "prod")
+        for (const r of personalReports)
+          if (state.records.has(r.id) && !state.outgoing.has(r.id)) state.outgoing.set(r.id, r);
+      if (roomHistory && !state.roomOutgoing.has(roomHistory.id))
+        state.roomOutgoing.set(roomHistory.id, roomHistory);
       void flush();
     };
     if (runtime.wallet?.deliver) runtime.wallet.deliver(save);
@@ -180,15 +227,15 @@ export function installUserCenter(host: GameRuntime) {
       };
       const native = seat?.nativeHistory?.capture(table, hand, players, uid, extra.publicResult);
       if (native) detail.nativeHistory = native;
+      const roomInstanceId = table.userCenterRoomInstanceId || randomUUID(),
+        inningId = `${roomInstanceId}:${inning}`;
       const id =
         table.kind === "slots"
           ? [table.agentId, table.gameId, extra.key, uid].join(":")
           : [
               table.agentId,
               table.gameId,
-              table.roomId,
-              table.userCenterCreatedAt,
-              inning,
+              inningId,
               uid,
             ].join(":");
       const r: UserCenterReport = {
@@ -196,6 +243,8 @@ export function installUserCenter(host: GameRuntime) {
         userId: uid,
         agentId: Number(table.agentId) || 0,
         currency: session?.currency || (table as ReportTable).mtt?.config?.currency || "CNY",
+        roomInstanceId,
+        inningId,
         gameId: table.gameId,
         roomType: Number(table.roomType),
         roomId: Number(recordRoomId),
@@ -251,13 +300,116 @@ export function installUserCenter(host: GameRuntime) {
       if (isScore(balance)) r.balance = balance;
       records.push(r);
     }
-    runtime.wallet?.stageFinalReports?.(table, records);
-    remember(records);
+    let roomHistory: RoomHandHistoryReport | undefined;
+    if (table.kind === "normal" && records.length) {
+      const latest = records[0];
+      const roomPlayers: ReportPlayer[] = results
+        .filter((result) => Number(result.uid) > 0)
+        .map((result) => {
+          const uid = Number(result.uid),
+            { p, member } = ownMember(uid),
+            { walletAmount, wallet, balance, ...publicResult } = structuredClone(result),
+            hole = p?.hole || member?.hole || [];
+          return {
+            ...publicResult,
+            userName: result.userName || result.name || member?.name || String(uid),
+            userIcon: String(result.userIcon || result.icon || member?.icon || ""),
+            isBot: Boolean(member?.bot || uid >= 90000000),
+            handPais: Array.isArray(hole) ? hole.slice() : [],
+            operateList: structuredClone(result.operateList || []),
+            userInfo: {
+              uid,
+              name: result.userName || result.name || member?.name || String(uid),
+              icon: String(result.userIcon || result.icon || member?.icon || ""),
+            },
+          };
+        });
+      for (const report of records) {
+        const nativeHistory = report.detail?.nativeHistory as
+          | { row?: { firstGameList?: unknown } }
+          | undefined;
+        const nativePlayers = nativeHistory?.row?.firstGameList;
+        if (!Array.isArray(nativePlayers)) continue;
+        for (const value of nativePlayers) {
+          if (!value || typeof value !== "object") continue;
+          const player = value as ReportPlayer,
+            uid = Number(player.uid),
+            existing = roomPlayers.find((item) => Number(item.uid) === uid);
+          if (!existing) roomPlayers.push(structuredClone(player));
+          else if (uid === report.userId) Object.assign(existing, structuredClone(player));
+        }
+      }
+      roomPlayers.sort((a, b) => Number(Boolean(b.banker)) - Number(Boolean(a.banker)));
+      const detailsByUser: RoomHandHistoryReport["detailsByUser"] = {};
+      for (const report of records) {
+        const playerDetail = structuredClone(report.detail || {});
+        delete playerDetail.firstGameList;
+        delete playerDetail.innerPlayerList;
+        delete playerDetail.gameEndData;
+        const replay = playerDetail.replay as Record<string, unknown> | undefined;
+        if (replay) delete replay.firstGameList;
+        const nativeHistory = playerDetail.nativeHistory as
+          | { row?: Record<string, unknown> }
+          | undefined;
+        if (nativeHistory?.row) delete nativeHistory.row.firstGameList;
+        detailsByUser[String(report.userId)] = playerDetail;
+      }
+      roomHistory = {
+        id: latest.inningId,
+        agentId: latest.agentId,
+        gameId: String(latest.gameId || table.gameId || ""),
+        roomType: latest.roomType,
+        playMode: latest.playMode || 0,
+        roomId: latest.roomId,
+        roomInstanceId: latest.roomInstanceId,
+        inningId: latest.inningId,
+        inning: latest.inning,
+        createdAt: Number(table.createdAt || table.userCenterCreatedAt || latest.endedAt),
+        endedAt: latest.endedAt,
+        currency: latest.currency,
+        privateRoom: latest.privateRoom || false,
+        room: structuredClone(latest.room || {}),
+        players: roomPlayers,
+        publicResult: structuredClone((extra.publicResult || {}) as Record<string, unknown>),
+        detailsByUser,
+      };
+    }
+    const personalReports = records.map((report) => {
+      const { players, room, detail: fullDetail, ...personal } = report;
+      const full = structuredClone(fullDetail || {});
+      const handPlayers = Array.isArray(full.firstGameList)
+        ? (full.firstGameList as ReportPlayer[])
+        : [];
+      const ownPlayer = handPlayers.find((player) => Number(player.uid) === report.userId);
+      delete full.firstGameList;
+      delete full.innerPlayerList;
+      delete full.gameEndData;
+      delete full.replay;
+      delete full.nativeHistory;
+      return {
+        ...personal,
+        detail: {
+          ...full,
+          ...(table.kind === "normal" && ownPlayer ? { personalPlayer: ownPlayer } : {}),
+          gameRoomId: report.roomId,
+          currInning: report.inning,
+          roomInstanceId: report.roomInstanceId,
+          inningId: report.inningId,
+        },
+      };
+    });
+    runtime.wallet?.stageFinalReports?.(table, personalReports);
+    remember(records, roomHistory, personalReports);
   }
   function attach<T extends ReportTable>(table: T): T {
     if (!Number.isFinite(table.userCenterCreatedAt))
       Object.defineProperty(table, "userCenterCreatedAt", {
         value: table.createdAt || Date.now(),
+        configurable: true,
+      });
+    if (!table.userCenterRoomInstanceId)
+      Object.defineProperty(table, "userCenterRoomInstanceId", {
+        value: randomUUID(),
         configurable: true,
       });
     if (table.mtt || Number(table.roomType) === 101) {

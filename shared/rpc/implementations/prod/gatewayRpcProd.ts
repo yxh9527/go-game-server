@@ -16,6 +16,7 @@ import type {
   GatewayDetailResponse,
   GatewayReportRecord,
   GatewayReportReceipt,
+  GatewayRoomHistoryRecord,
 } from "../../../types";
 
 function check<T extends GatewayEnvelope>(response: T | null | undefined): T {
@@ -69,7 +70,7 @@ export class GatewayRpcProd implements GatewayRpcService {
         });
     };
     const replays = records
-      .filter((r) => r.detail?.replay)
+      .filter((r) => r.replayOnly && r.detail?.replay)
       .map(({ replayOnly, ...record }) => record);
     const attempts: (() => Promise<void>)[] = [];
     if (replays.length)
@@ -78,10 +79,6 @@ export class GatewayRpcProd implements GatewayRpcService {
       );
     const cash = records.filter((r) => !r.replayOnly),
       hands = playerPanelPersistedRecords(cash);
-    if (cash.length)
-      attempts.push(async () =>
-        confirm(await storage.call("userCenterWrite", { records: cash }), cash.length),
-      );
     if (hands.length)
       attempts.push(async () => {
         const receipt = await storage.call<{ stored?: unknown } | null | undefined>(
@@ -103,6 +100,18 @@ export class GatewayRpcProd implements GatewayRpcService {
     }
     if (failure) throw failure;
     return { stored: records.length, durable: true };
+  }
+  async writeRoomHandHistory(records: readonly GatewayRoomHistoryRecord[]) {
+    const receipt = (await getGogameStorageClient()).call<GatewayReportReceipt>(
+      "roomHistoryWrite",
+      { records },
+    );
+    const value = await receipt;
+    if (value?.indexed !== true || value.durable !== true || value.stored !== records.length)
+      throw Object.assign(new Error("data-center room history acknowledgement missing"), {
+        status: 503,
+      });
+    return { stored: records.length, durable: true, indexed: true };
   }
   async authenticate(token: string, userId: number): Promise<AuthResult> {
     const client = await getDataCenterClient();

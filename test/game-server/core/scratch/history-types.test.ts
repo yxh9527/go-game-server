@@ -122,7 +122,7 @@ for (const Game of [GglMjhlGame, GglQueenGame])
         assert.equal(map.size, 0);
         assert.equal(writes.length, 1);
         assert.equal(writes[0].ttl, 180);
-        assert.equal(queries[0].endTime - queries[0].startTime, 31 * 86400000);
+        assert.equal(queries[0].endTime - queries[0].startTime, 30 * 86400000);
         const expires = cache.get(key)!.expires;
         now = expires - 1;
         assert.deepEqual(await next.list(ctx), results[0]);

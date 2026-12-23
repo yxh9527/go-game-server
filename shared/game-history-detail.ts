@@ -73,14 +73,15 @@ export async function queryGameHistoryDetail(
         kind: "round",
         roomType,
         roomId,
+        roomInstanceId: String(request.roomInstanceId || ""),
         inning,
         page: 1,
         size: 1,
-        startTime: endTime - 31 * 86400000,
+        startTime: endTime - 30 * 86400000,
         endTime,
         sortDesc: true,
       },
-      { relativeWindowMs: 31 * 86400000 },
+      { relativeWindowMs: 30 * 86400000 },
     );
   const records = source.records as HistoryDetailIdentity[] | undefined;
   const record = records?.find(
@@ -89,6 +90,7 @@ export async function queryGameHistoryDetail(
       Number(r.agentId) === Number(account.agentId) &&
       r.currency === account.currency &&
       Number(r.roomId) === roomId &&
+      (!request.roomInstanceId || r.roomInstanceId === request.roomInstanceId) &&
       Number(r.inning) === inning &&
       (!roomType || Number(r.roomType) === roomType),
   );

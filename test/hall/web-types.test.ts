@@ -17,7 +17,12 @@ import {
   adaptClientOrigin,
 } from "../../hall/src/web";
 import { adaptRoomListRefresh } from "../../hall/src/room-list-refresh";
-import { adaptHallIframeStartup, adaptHallReplayRoundId, mountHallAssets } from "../../shared/hall-assets";
+import {
+  adaptHallIframeStartup,
+  adaptHallReplayRoundId,
+  adaptHallUserCenterRoomInstance,
+  mountHallAssets,
+} from "../../shared/hall-assets";
 import { runInNewContext } from "node:vm";
 import type { HallWebRequest, HallWebRuntime, HallWebDevelopmentPatch } from "../../hall/src/types";
 import * as developmentPatch from "../../cache/hall/dev-patch";
@@ -295,7 +300,7 @@ test("the served hall review uses the selected casino blackjack hand for display
   const get = await listen(t, () => app);
   const { body, status } = await get("/_next/static/chunks/pages/" + name);
   assert.equal(status, 200);
-  assert.equal(body, adaptHallReplayRoundId(original));
+  assert.equal(body, adaptHallUserCenterRoomInstance(adaptHallReplayRoundId(original)));
   const start = body.indexOf("ew=(function(room,inning)");
   const end = body.indexOf(",eT=Number", start);
   assert.ok(start >= 0 && end > start);
@@ -305,6 +310,21 @@ test("the served hall review uses the selected casino blackjack hand for display
   assert.equal(render({ ...room, currInning: 12, playMode: 1 }, room), "70486412");
   assert.match(body, /\(0,eB\.lW\)\(String\(ew\)\)/);
   assert.equal(adaptHallReplayRoundId(body), body);
+});
+
+test("served user-center hand and detail requests preserve the unique room instance ID", async () => {
+  const pages = new URL("../../static/hall/_next/static/chunks/pages/", import.meta.url),
+    appName = fs.readdirSync(pages).find((name) => /^_app[-.].*\.js$/.test(name))!,
+    appSource = fs.readFileSync(new URL(appName, pages), "utf8"),
+    chunks = new URL("../../static/hall/_next/static/chunks/", import.meta.url),
+    roomName = fs.readdirSync(chunks).find((name) => /^2795-[a-f0-9]+\.js$/.test(name))!,
+    roomSource = fs.readFileSync(new URL(roomName, chunks), "utf8"),
+    adaptedApp = adaptHallUserCenterRoomInstance(appSource),
+    adaptedRoom = adaptHallUserCenterRoomInstance(roomSource);
+  assert.match(adaptedApp, /\.\.\.r\?\{roomInstanceId:r\}:\{\}/);
+  assert.match(adaptedRoom, /gameRoomId:c,roomInstanceId:n\.roomInstanceId,pageNum:e/);
+  assert.match(adaptedRoom, /\(0,d\.en\)\(r,s,n\.roomInstanceId\)/);
+  assert.equal(adaptHallUserCenterRoomInstance(adaptedApp), adaptedApp);
 });
 
 test("asset adapters preserve source text, escape embedded origins and reject changed client layouts", () => {

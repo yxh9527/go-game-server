@@ -141,9 +141,10 @@ export async function queryHoldemReplay(
     currency: account.currency || "CNY",
     roomType,
     roomId,
+    roomInstanceId: String(request.roomInstanceId || ""),
     page: 1,
     size: 100,
-    startTime: Math.max(1, Number(request.roomCreatedAt) || endTime - 31 * 86400000),
+    startTime: Math.max(1, Number(request.roomCreatedAt) || endTime - 30 * 86400000),
     endTime,
     sortDesc: true,
     ...(detail ? { inning } : excellent ? { allInnings: true } : {}),
@@ -163,7 +164,7 @@ export async function queryHoldemReplay(
   const task = (async () => {
     const options = request.roomCreatedAt
       ? { rollingEnd: true }
-      : { relativeWindowMs: 31 * 86400000 };
+      : { relativeWindowMs: 30 * 86400000 };
     let source = await queryHistory(runtime, query, options);
     if (!Array.isArray(source?.records)) throw fail(503, "正式回顾数据无效");
     const authorized = (rows: readonly unknown[]): AuthorizedReplayRecord[] =>
@@ -177,6 +178,7 @@ export async function queryHoldemReplay(
             Number(r.agentId) === query.agentId &&
             r.currency === query.currency &&
             Number(r.roomId) === roomId &&
+            (!query.roomInstanceId || r.roomInstanceId === query.roomInstanceId) &&
             (roomType ? Number(r.roomType) === roomType : [19, 101].includes(Number(r.roomType))) &&
             r.detail?.replay &&
             Number(r.detail.replay.gameRoomId) === roomId &&

@@ -492,7 +492,7 @@ export interface TickRuntime {
   sessionRenewTask?: Promise<unknown>;
   cashTickTask?: TickResult;
   bus?: { gameSessions?: unknown };
-  userCenterState?: { outgoing: { size: number } };
+  userCenterState?: { outgoing: { size: number }; roomOutgoing?: { size: number } };
   registry: {
     sessions: Map<ControlSocket, TickSession>;
     tables: Map<string, TickTable>;

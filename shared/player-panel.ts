@@ -454,7 +454,8 @@ export function playerPanelPersistedRecords(
                     : {}),
         };
       }
-      const players = playersIn(r.detail?.firstGameList).map((p) => ({
+      const personal = r.detail?.personalPlayer;
+      const players = playersIn(personal ? [personal] : r.detail?.firstGameList).map((p) => ({
         uid: Number(p.uid),
         userName: p.userName || p.name || p.userInfo?.name || String(p.uid),
         userIcon: p.userIcon || p.icon || p.userInfo?.icon || "",

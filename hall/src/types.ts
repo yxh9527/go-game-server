@@ -113,6 +113,7 @@ export interface HallPoolSelection {
   gameServerId?: unknown;
   roomId?: unknown;
   gameRoomId?: unknown;
+  roomInstanceId?: unknown;
   inningNum?: unknown;
   agentId?: unknown;
   request?: { roomId?: unknown; roomType?: unknown; [field: string]: unknown } | null;
@@ -360,6 +361,7 @@ export interface HallCenterParams {
   startDateDiff?: unknown;
   endDateDiff?: unknown;
   gameRoomId?: unknown;
+  roomInstanceId?: unknown;
   id?: unknown;
   currInning?: unknown;
   inningNum?: unknown;

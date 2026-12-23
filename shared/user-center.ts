@@ -51,6 +51,7 @@ export function recordHandRow(record: UserCenterRecord): UserCenterHandRow {
     currentInningNum: record.inning,
     endTime: record.endedAt,
     innerEndTime: record.endedAt,
+    roomInstanceId: record.roomInstanceId,
     ownScore: record.net,
     effectiveBet: record.effectiveBet,
     firstGameList: record.detail?.firstGameList || [],
@@ -112,6 +113,7 @@ function roomSummary(records: readonly UserCenterRecord[]): UserCenterRoomSummar
     ...latest.room,
     id: latest.roomId,
     gameRoomId: latest.roomId,
+    roomInstanceId: latest.roomInstanceId,
     roomType: latest.roomType,
     playMode: latest.playMode || 0,
     createTime: started,
@@ -154,6 +156,7 @@ export function projectUserCenter(
         r.endedAt <= query.endTime &&
         (!query.roomType || Number(r.roomType) === Number(query.roomType)) &&
         (!query.roomId || Number(r.roomId) === Number(query.roomId)) &&
+        (!query.roomInstanceId || r.roomInstanceId === query.roomInstanceId) &&
         (!query.inning || Number(r.inning) === Number(query.inning)),
     )
     .sort((a, b) => a.endedAt - b.endedAt || String(a.id).localeCompare(String(b.id)));
@@ -201,9 +204,10 @@ export function projectUserCenter(
     return { mttExploitsMsgs: source.matches || [], totalScore: source.totalScore || 0 };
   let infoList: (UserCenterRoomSummary | UserCenterHandRow)[];
   if (TABLE_ROOM_TYPES.has(Number(query.roomType))) {
-    const groups = new Map<number, UserCenterRecord[]>();
+    const groups = new Map<string, UserCenterRecord[]>();
     for (const record of records) {
-      const key = Number(record.roomId);
+      const key =
+        record.roomInstanceId || `${Number(record.roomId)}:${Number(record.room?.createdAt) || 0}`;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key)!.push(record);
     }

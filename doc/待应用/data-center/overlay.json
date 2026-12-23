@@ -1,15 +1,21 @@
 {
   "Replace": {
-    "D:\\project\\gogames\\micro_service\\services\\gogame.pb.go": "D:\\project\\gogame\\doc\\待应用\\data-center\\micro_service\\services\\gogame.pb.go",
-    "D:\\project\\gogames\\micro_service\\services\\gogame_grpc.pb.go": "D:\\project\\gogame\\doc\\待应用\\data-center\\micro_service\\services\\gogame_grpc.pb.go",
-    "D:\\project\\gogames\\micro_service\\proto\\gogame.proto": "D:\\project\\gogame\\doc\\待应用\\data-center\\micro_service\\proto\\gogame.proto",
-    "D:\\project\\gogames\\data-center\\rpc\\server.go": "D:\\project\\gogame\\doc\\待应用\\data-center\\data-center\\rpc\\server.go",
+    "D:\\project\\gogames\\app\\esindex\\esindex.go": "D:\\project\\gogame\\doc\\待应用\\data-center\\app\\esindex\\esindex.go",
+    "D:\\project\\gogames\\data-center\\dao\\user_center.go": "D:\\project\\gogame\\doc\\待应用\\data-center\\data-center\\dao\\user_center.go",
+    "D:\\project\\gogames\\data-center\\dao\\settlement_history.go": "D:\\project\\gogame\\doc\\待应用\\data-center\\data-center\\dao\\settlement_history.go",
+    "D:\\project\\gogames\\data-center\\dao\\user_center_reports.go": "D:\\project\\gogame\\doc\\待应用\\data-center\\data-center\\dao\\user_center_reports.go",
+    "D:\\project\\gogames\\data-center\\dao\\user_center_test.go": "D:\\project\\gogame\\doc\\待应用\\data-center\\data-center\\dao\\user_center_test.go",
+    "D:\\project\\gogames\\data-center\\dao\\user_center_reports_test.go": "D:\\project\\gogame\\doc\\待应用\\data-center\\data-center\\dao\\user_center_reports_test.go",
+    "D:\\project\\gogames\\data-center\\dao\\room_history.go": "D:\\project\\gogame\\doc\\待应用\\data-center\\data-center\\dao\\room_history.go",
+    "D:\\project\\gogames\\data-center\\dao\\room_history_test.go": "D:\\project\\gogame\\doc\\待应用\\data-center\\data-center\\dao\\room_history_test.go",
     "D:\\project\\gogames\\data-center\\rpc\\service_gogame.go": "D:\\project\\gogame\\doc\\待应用\\data-center\\data-center\\rpc\\service_gogame.go",
-    "D:\\project\\gogames\\data-center\\rpc\\service_gogame_test.go": "D:\\project\\gogame\\doc\\待应用\\data-center\\data-center\\rpc\\service_gogame_test.go",
-    "D:\\project\\gogames\\data-center\\dao\\gogame.go": "D:\\project\\gogame\\doc\\待应用\\data-center\\data-center\\dao\\gogame.go",
-    "D:\\project\\gogames\\data-center\\dao\\gogame_test.go": "D:\\project\\gogame\\doc\\待应用\\data-center\\data-center\\dao\\gogame_test.go",
-    "D:\\project\\gogames\\app\\tables\\gogame\\match.go": "D:\\project\\gogame\\doc\\待应用\\data-center\\app\\tables\\gogame\\match.go",
-    "D:\\project\\gogames\\app\\tables\\gogame\\seed.go": "D:\\project\\gogame\\doc\\待应用\\data-center\\app\\tables\\gogame\\seed.go",
-    "D:\\project\\gogames\\app\\tables\\gogame\\tournament.go": "D:\\project\\gogame\\doc\\待应用\\data-center\\app\\tables\\gogame\\tournament.go"
+    "D:\\project\\gogames\\lottery\\dao\\settled_display_reports.go": "D:\\project\\gogame\\doc\\待应用\\data-center\\lottery\\dao\\settled_display_reports.go",
+    "D:\\project\\gogames\\lottery\\dao\\settled_display_reports_test.go": "D:\\project\\gogame\\doc\\待应用\\data-center\\lottery\\dao\\settled_display_reports_test.go",
+    "D:\\project\\gogames\\lottery\\unified\\settlement_reports.go": "D:\\project\\gogame\\doc\\待应用\\data-center\\lottery\\unified\\settlement_reports.go",
+    "D:\\project\\gogames\\lottery\\unified\\settlement_reports_test.go": "D:\\project\\gogame\\doc\\待应用\\data-center\\lottery\\unified\\settlement_reports_test.go",
+    "D:\\project\\gogames\\lottery\\unified\\smart_task_settlement_proof_test.go": "D:\\project\\gogame\\doc\\待应用\\data-center\\lottery\\unified\\smart_task_settlement_proof_test.go",
+    "D:\\project\\gogames\\lottery\\unified\\scratch_display_report_test.go": "D:\\project\\gogame\\doc\\待应用\\data-center\\lottery\\unified\\scratch_display_report_test.go",
+    "D:\\project\\gogames\\web-api\\crontab\\game_history_retention.go": "D:\\project\\gogame\\doc\\待应用\\data-center\\web-api\\crontab\\game_history_retention.go",
+    "D:\\project\\gogames\\web-api\\crontab\\game_history_retention_test.go": "D:\\project\\gogame\\doc\\待应用\\data-center\\web-api\\crontab\\game_history_retention_test.go"
   }
 }
