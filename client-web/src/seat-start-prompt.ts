@@ -8,8 +8,7 @@ export function adaptSeatStartPrompt(source: string): string {
   if (source.includes("checkToShowStartGameAndInviteFriend")) {
     adapted = adapted.replace(
       roomStartGate,
-      (_gate, roomInfo: string) =>
-        "(!" + roomInfo + "['roomStart']||" + roomInfo + "['roomState']!==2)",
+      (_gate, roomInfo: string) => roomInfo + "['roomState']!==2",
     );
   }
   if (stateHandler.test(source)) {

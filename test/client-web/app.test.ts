@@ -145,10 +145,36 @@ test("Zjh script serves a clean inning diagnostic without rewriting original sta
     assert.equal(response.headers.get("cache-control"), "no-store");
     assert.ok(source.includes("console['log']('----------',az)"));
     assert.ok(source.includes("this['replayRoomId']"), "serves the selected-hand ID fix");
+    assert.ok(source.includes("['roomState']!==2"), "wait UI remains visible until actual play");
+    assert.ok(source.includes("startGameBtNd"), "game-state pushes can hide the wait UI");
     assert.ok(!source.includes("console['error']('----------',az)"));
     assert.equal(fs.readFileSync(file, "utf8"), original);
   } finally {
     await new Promise<any>((resolve: (value?: any) => void, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
+  }
+});
+
+test("Dzjh serves the seat-start correction at its browser asset route", async () => {
+  const file = new URL("../../static/client/2.0.1279/assets/Dzjh/index.e6367.js", import.meta.url);
+  const original = fs.readFileSync(file, "utf8");
+  const server = http.createServer(createClientApp());
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const response = await fetch(
+      "http://127.0.0.1:" +
+        (server.address() as import("node:net").AddressInfo).port +
+        "/assets/Dzjh/index.e6367.js",
+    );
+    const source = await response.text();
+    assert.equal(response.status, 200);
+    assert.match(source, /\['roomState'\]!==2/);
+    assert.match(source, /startGameBtNd/);
+    assert.equal(fs.readFileSync(file, "utf8"), original);
+  } finally {
+    await new Promise<void>((resolve, reject) =>
       server.close((error) => (error ? reject(error) : resolve())),
     );
   }

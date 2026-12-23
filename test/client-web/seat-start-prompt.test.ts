@@ -26,6 +26,11 @@ test("ordinary seat-game start broadcasts hide the full-start prompt", () => {
     const adapted = adaptSeatStartPrompt(original);
     assert.notEqual(adapted, original, bundle + " was not adapted");
     assert.match(adapted, /\['roomState'\]!==2/);
+    assert.equal(
+      (adapted.match(/gameStartNum/g) || []).length,
+      (original.match(/gameStartNum/g) || []).length,
+      bundle + " game-specific start counts changed",
+    );
     if (original.includes("reflashGameState")) {
       assert.match(adapted, /arguments\[0\].*startGameBtNd/);
       assert.match(adapted, /inviteFriendBtNd\)r\.inviteFriendBtNd\.active=false/);
@@ -37,7 +42,8 @@ test("a ready robot seat does not hide the prompt before the room enters play", 
   const source =
     "x['prototype']['checkToShowStartGameAndInviteFriend']=function(){if(!a['roomStart'])this.show();};";
   const adapted = adaptSeatStartPrompt(source);
-  assert.match(adapted, /\(!a\['roomStart'\]\|\|a\['roomState'\]!==2\)/);
+  assert.match(adapted, /a\['roomState'\]!==2/);
+  assert.doesNotMatch(adapted, /a\['roomStart'\]/);
 });
 
 test("bundles without a game-state handler remain unchanged", () => {
