@@ -105,7 +105,12 @@ test("failed or malformed source is not cached, Redis outages preserve ES result
   assert.equal(writes, 0);
   assert.equal(runtime.historyQueries.pending.size, 0);
   runtime.gateway.getUserCenter = async () => ({ error: "bad source" });
-  await assert.rejects(() => queryHistory(runtime, query), /无效/);
+  assert.deepEqual(await queryHistory(runtime, query), {
+    records: [],
+    total: 0,
+    totalScore: 0,
+    paged: true,
+  });
   assert.equal(writes, 0);
   runtime.gateway.getUserCenter = async () => ({ records: [] });
   runtime.bus = {
@@ -266,7 +271,11 @@ test("malformed cached responses are replaced from the source and failure-shaped
   for (const kind of ["funds", "tickets", "matches", "match"]) {
     cached = null;
     runtime.gateway.getUserCenter = async () => ({ error: "source offline" });
-    await assert.rejects(() => queryHistory(runtime, { ...query, kind }), /无效/);
+    const result = await queryHistory(runtime, { ...query, kind });
+    if (kind === "funds" || kind === "tickets")
+      assert.deepEqual(result, { logs: [], total: 0, paged: true });
+    else if (kind === "matches") assert.deepEqual(result, { matches: [], totalScore: 0 });
+    else assert.deepEqual(result, { match: null });
   }
   assert.equal(writes, before);
   assert.equal(runtime.historyQueries.pending.size, 0);

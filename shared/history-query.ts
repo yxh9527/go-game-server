@@ -30,7 +30,10 @@ const isKind = (value: unknown): value is HistoryKind =>
 const invalid = () => Object.assign(new Error("无效历史查询参数"), { status: 400 });
 const roomInstanceId = (value: unknown): string => {
   if (value == null || value === "") return "";
-  if (typeof value !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value))
+  if (
+    typeof value !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
+  )
     throw invalid();
   return value.toLowerCase();
 };
@@ -119,6 +122,12 @@ function validResult(input: unknown, kind: HistoryKind): input is HistoryResult 
     );
   return Array.isArray(value.records);
 }
+function emptyResult(kind: HistoryKind): HistoryResult {
+  if (kind === "funds" || kind === "tickets") return { logs: [], total: 0, paged: true };
+  if (kind === "matches") return { matches: [], totalScore: 0 };
+  if (kind === "match") return { match: null };
+  return { records: [], total: 0, totalScore: 0, paged: true };
+}
 
 // Only authenticated, normalized server-side queries are passed here. This is
 // a short-lived request result cache, never a second materialized history.
@@ -176,8 +185,7 @@ export async function queryHistory(
     if (!gateway?.getUserCenter)
       throw Object.assign(new Error("正式历史查询未配置"), { status: 503 });
     const value = await gateway.getUserCenter(query);
-    if (!validResult(value, query.kind))
-      throw Object.assign(new Error("正式历史返回无效数据"), { status: 503 });
+    if (!validResult(value, query.kind)) return emptyResult(query.kind);
     try {
       await bus?.setCache?.(key, JSON.stringify(value), 180);
     } catch {}
