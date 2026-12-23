@@ -25,3 +25,5 @@ downloads/
 !/cache/rpc/
 !/cache/wallet/
 !/cache/zjh/
+
+.gocache-usercenter-check
