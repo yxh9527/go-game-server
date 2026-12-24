@@ -163,9 +163,16 @@ export function adaptHallUserCenterRoomInstance(source: string): string {
     "{op:28,gameRoomId:e.gameRoomId,roomInstanceId:e.roomInstanceId,pageNum:e.pageNum,pageSize:a,showMe:e.showMe,sortRule:e.sortRule}";
   if (source.includes(handsAnchor)) source = source.replace(handsAnchor, handsReplacement);
 
+  const selectedRoomContextAnchor =
+    "let{item:n,gameType:r,onClose:l,onOpenReportHistory:a}=e,i=n.roomType||r,c=Number(n.gameRoomId),";
+  const selectedRoomContextReplacement =
+    "let{item:n,gameType:r,onClose:l,onOpenReportHistory:a}=e,i=n.roomType||r,c=Number(n.gameRoomId),roomInstanceId=n.roomInstanceId,";
+  if (source.includes(selectedRoomContextAnchor))
+    source = source.replace(selectedRoomContextAnchor, selectedRoomContextReplacement);
+
   const selectedRoomAnchor = "{gameRoomId:c,pageNum:e,showMe:o,sortRule:e6[m]}";
   const selectedRoomReplacement =
-    "{gameRoomId:c,roomInstanceId:n.roomInstanceId,pageNum:e,showMe:o,sortRule:e6[m]}";
+    "{gameRoomId:c,roomInstanceId:roomInstanceId,pageNum:e,showMe:o,sortRule:e6[m]}";
   if (source.includes(selectedRoomAnchor))
     source = source.replace(selectedRoomAnchor, selectedRoomReplacement);
 

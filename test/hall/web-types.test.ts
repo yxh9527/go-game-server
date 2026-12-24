@@ -323,7 +323,9 @@ test("served user-center requests preserve the room instance through hands and r
     adaptedRoom = adaptHallUserCenterRoomInstance(roomSource);
   assert.match(adaptedApp, /\.\.\.r\?\{roomInstanceId:r\}:\{\}/);
   assert.match(adaptedApp, /op:28,gameRoomId:e\.gameRoomId,roomInstanceId:e\.roomInstanceId/);
-  assert.match(adaptedRoom, /gameRoomId:c,roomInstanceId:n\.roomInstanceId,pageNum:e/);
+  assert.match(adaptedRoom, /c=Number\(n\.gameRoomId\),roomInstanceId=n\.roomInstanceId/);
+  assert.match(adaptedRoom, /gameRoomId:c,roomInstanceId:roomInstanceId,pageNum:e/);
+  assert.doesNotMatch(adaptedRoom, /gameRoomId:c,roomInstanceId:n\.roomInstanceId,pageNum:e/);
   assert.match(adaptedRoom, /\(0,d\.en\)\(r,s,n\.roomInstanceId\)/);
   assert.equal(adaptHallUserCenterRoomInstance(adaptedApp), adaptedApp);
 
@@ -335,7 +337,9 @@ test("served user-center requests preserve the room instance through hands and r
   assert.equal(servedApp.status, 200);
   assert.equal(servedRoom.status, 200);
   assert.match(servedApp.body, /op:28,gameRoomId:e\.gameRoomId,roomInstanceId:e\.roomInstanceId/);
-  assert.match(servedRoom.body, /gameRoomId:c,roomInstanceId:n\.roomInstanceId,pageNum:e/);
+  assert.match(servedRoom.body, /c=Number\(n\.gameRoomId\),roomInstanceId=n\.roomInstanceId/);
+  assert.match(servedRoom.body, /gameRoomId:c,roomInstanceId:roomInstanceId,pageNum:e/);
+  assert.doesNotMatch(servedRoom.body, /gameRoomId:c,roomInstanceId:n\.roomInstanceId,pageNum:e/);
   assert.match(servedRoom.body, /\(0,d\.en\)\(r,s,n\.roomInstanceId\)/);
 });
 
