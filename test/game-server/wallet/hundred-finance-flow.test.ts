@@ -264,6 +264,22 @@ for (const game of games.list.filter((game) => game.kind === "hundred"))
       assert.equal(report.agentId, 7);
       assert.equal(report.userId, 42);
       assert.equal(report.roomId, f.table.roomId);
+      const finalItem = settlement.request.items.find((item) => item.userId === 42),
+        acceptedBets = f.table.playerBets.get(42) || [],
+        actualBetScore = acceptedBets.reduce((sum, bet) => sum + bet.total, 0),
+        settlementRecord = JSON.parse(finalItem.record),
+        netScore = Math.round(Number(finalItem.profit) * 100),
+        reserveFactor = f.table.roomType === 52 ? 10 : 1;
+      assert.ok(Number.isSafeInteger(report.effectiveBet));
+      assert.equal(report.effectiveBet, actualBetScore);
+      assert.equal(scoreToMoney(report.effectiveBet), scoreToMoney(actualBetScore));
+      assert.equal(report.net, netScore);
+      assert.equal(moneyToScore(finalItem.betAmount), actualBetScore * reserveFactor);
+      assert.equal(moneyToScore(finalItem.payout), actualBetScore * reserveFactor + netScore);
+      assert.ok(
+        Number.isSafeInteger(settlementRecord.net) || Number.isSafeInteger(settlementRecord.realScore),
+        "game settlement records its integer score result",
+      );
       assert.equal(f.session.wallet, f.balances.get(42));
     },
   );

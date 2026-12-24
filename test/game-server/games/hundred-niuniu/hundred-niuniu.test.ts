@@ -65,7 +65,7 @@ function fixture(mode = 1) {
   const ctx = { game, table, session, io, runtime, send: (id, data) => io.sendUser(11, id, data) };
   return { game, row, table, session, messages, io, ctx };
 }
-test("captured four-card result reproduces types, winners and the four-times loss", () => {
+test("captured four-card result keeps losing stake separate from the winning multiplier", () => {
   const cs = {
     a: [3, 20, 27, 25, 34],
     b: [19, 39, 32, 1, 21],
@@ -86,8 +86,37 @@ test("captured four-card result reproduces types, winners and the four-times los
   );
   assert.deepEqual(winningAreas, [4, 2, 6]);
   const hand = { cards: cs, ranks, winningAreas, betReserveFactor: 10 };
-  assert.equal(cards.betNet(hand, { areaId: 1, total: 100 }, { 1: 0.87 }), -400);
+  assert.equal(cards.betNet(hand, { areaId: 1, total: 100 }, { 1: 0.87 }), -100);
   assert.equal(cards.betNet(hand, { areaId: 4, total: 100 }, { 4: 1.14 }), 456);
+});
+test("a 400-yuan losing bet returns the tenfold reserve less only the 400-yuan stake", async () => {
+  const f = fixture(1);
+  engine.beginRound(f.io, f.table, 1000, () => 0.43);
+  f.table.state = engine.PHASE.BETTING;
+  const hand = f.table.hand!;
+  hand.cards = {
+    a: [3, 20, 27, 25, 34],
+    b: [19, 39, 32, 1, 21],
+    c: [0, 4, 37, 18, 48],
+    banker: [29, 36, 49, 24, 38],
+  };
+  hand.ranks = Object.fromEntries(
+    cards.positions.map((key) => [key, cards.rankHand(hand.cards[key])]),
+  ) as HundredNiuHand["ranks"];
+  hand.winningAreas = [4, 5, 6];
+  f.table.phaseEndsAt = Date.now() + 60000;
+
+  assert.equal(
+    engine.acceptBet(f.ctx, { roomType: 52, params: [{ areaId: 1, total: 40000 }] }),
+    true,
+  );
+  assert.equal(f.session.wallet, 600000, "4000 yuan is temporarily reserved");
+  assert.equal(await engine.settleRound(f.ctx), true);
+  assert.equal(f.session.wallet, 960000, "the final loss is capped at the 400-yuan bet");
+  const detail = engine.historyDetail(f.table, 11, 1);
+  assert.equal(detail.betDetailTableMap[1].betScore, 40000);
+  assert.equal(detail.betDetailTableMap[1].realScore, -40000);
+  assert.equal(detail.betDetailTableMap[1].score, 360000);
 });
 test("ordinary same-type hands compare highest rank then diamond-club-heart-spade suit", () => {
   const low = cards.rankHand([card(1), card(2), card(7), card(10, 1), card(10, 2)]);

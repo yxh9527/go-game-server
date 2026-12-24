@@ -125,6 +125,19 @@ test("niuniu liability: win pays reserved+net; lose keeps reserved-stake path", 
   assert.ok(lose.payoutScore < win.payoutScore);
 });
 
+test("niuniu tenfold reserve never multiplies a losing stake", () => {
+  const hand = {
+    winningAreas: [4, 5, 6],
+    betReserveFactor: 10,
+    ranks: Object.fromEntries(
+      positions.map((key) => [key, { niuType: 10, cards: [], key: [], niuCards: [], leftCards: [] }]),
+    ),
+    specialPayoutMultiple: 10,
+  } as unknown as HundredNiuHand;
+
+  assert.equal(betNet(hand, { areaId: 1, total: 40000 }, { 1: 1 }), -40000);
+});
+
 test("niuniu resample keeps visibleCount cards per seat", () => {
   const table = niuTable(1);
   const natural = createHand(table, () => 0.41);

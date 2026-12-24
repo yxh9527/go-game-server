@@ -40,13 +40,12 @@ export function betNet(
     return hand.winningAreas.includes(bet.areaId)
       ? Number((BigInt(bet.total) * BigInt(Math.round(odds[bet.areaId] * 1000))) / 1000n)
       : -bet.total;
+  if (!hand.winningAreas.includes(bet.areaId)) return -bet.total;
   const side = positions[(bet.areaId - 1) % 3];
   const rank =
     compareHands(hand.ranks[side], hand.ranks.banker) > 0 ? hand.ranks[side] : hand.ranks.banker;
   const total = bet.total * payoutMultiple(rank, hand.specialPayoutMultiple);
-  return hand.winningAreas.includes(bet.areaId)
-    ? Number((BigInt(total) * BigInt(Math.round(odds[bet.areaId] * 1000))) / 1000n)
-    : -total;
+  return Number((BigInt(total) * BigInt(Math.round(odds[bet.areaId] * 1000))) / 1000n);
 }
 export function createHand(_table: RoomState, rng = Math.random): HundredNiuHand {
   const deck = shuffle(makeDeck(), rng);

@@ -182,6 +182,7 @@ for (const type of [19, 25] as const)
       ": actual forced wagers, fold settlement and cash-out use one authoritative seat balance",
     async () => {
       const f = await fixture(type);
+      installUserCenter(f.runtime);
       await f.run(() =>
         f.type === 19 ? holdem.beginHand(f.io, f.engineTable) : zjh.beginHand(f.io, f.engineTable),
       );
@@ -199,6 +200,12 @@ for (const type of [19, 25] as const)
       assert.ok(final);
       assert.equal(final.request.mode, "NORMAL");
       assert.ok(final.request.items.every((i) => i.carry?.token));
+      for (const item of final.request.items) {
+        const report = JSON.parse(item.record).completedDisplayReport;
+        assert.ok(report);
+        assert.equal(moneyToScore(item.betAmount), report.effectiveBet);
+        assert.equal(signedFinanceScore(item.profit), report.net);
+      }
       for (const session of f.sessions) {
         const member = f.table.members.find((m) => m.uid === session.userId);
         assert.equal(session.wallet, f.authority.account(session.userId).balance);
@@ -247,6 +254,8 @@ test("the unified settlement carries the real completed holdem report before asy
   for (const item of settlement.request.items) {
     const data = JSON.parse(item.record),
       report = data.completedDisplayReport;
+    assert.equal(moneyToScore(item.betAmount), report.effectiveBet);
+    assert.equal(signedFinanceScore(item.profit), report.net);
     assert.equal(report.userId, item.userId);
     assert.equal(report.agentId, 7);
     assert.equal(report.roomId, f.table.roomId);
@@ -312,6 +321,7 @@ test("actual three-public-card game settles original wagers and credits each car
 
 test("Sgay triple bonus extra losses are recorded as actual additional wagers before final settlement", async () => {
   const f = await fixture(32, 3);
+  installUserCenter(f.runtime);
   await f.run(() => sgay.begin(f.io, f.engineTable, 1000));
   const hand = f.table.hand;
   hand.players[0].hole = [0, 13, 26];
@@ -333,6 +343,10 @@ test("Sgay triple bonus extra losses are recorded as actual additional wagers be
       .reduce((n, item) => n + moneyToScore(item.amount), 0);
     const item = final.request.items.find((item) => item.userId === uid);
     assert.equal(moneyToScore(item.betAmount), bets);
+    const report = JSON.parse(item.record).completedDisplayReport;
+    assert.ok(report);
+    assert.equal(report.effectiveBet, bets);
+    assert.equal(report.net, signedFinanceScore(item.profit));
     assert.equal(
       f.table.members.find((m) => m.uid === uid).point,
       f.authority.account(uid).carry.amount,
@@ -344,12 +358,20 @@ test("Sgay triple bonus extra losses are recorded as actual additional wagers be
 
 test("actual blackjack raw-score wager settles insurance/hands into the same seat reservation", async () => {
   const f = await fixture(31, 1);
+  installUserCenter(f.runtime);
   await f.run(() => blackjack.begin(f.io, f.engineTable, 1000));
   await f.run(() => blackjack.act(f.io, f.engineTable, 42, BJ_SEND.BET, { betAmount: 100 }, 1001));
   for (let i = 0; i < 80 && !f.table.hand?.settled; i++)
     await f.run(() => blackjack.tick(f.io, f.engineTable, f.table.hand.deadline));
   assert.ok(f.table.hand?.settled);
-  assert.equal(f.authority.calls.filter((c) => c.method === "settlement").length, 1);
+  const final = f.authority.calls.find((call) => call.method === "settlement");
+  assert.ok(final);
+  for (const item of final.request.items) {
+    const report = JSON.parse(item.record).completedDisplayReport;
+    assert.ok(report);
+    assert.equal(report.effectiveBet, moneyToScore(item.betAmount));
+    assert.equal(report.net, signedFinanceScore(item.profit));
+  }
   assert.equal(f.table.members[0].point, f.authority.account(42).carry.amount);
 });
 
@@ -495,6 +517,7 @@ for (const type of [24, 27, 26, 28, 30] as const)
     type + ": actual net-score game records abs(profit) and transfers money only once",
     async () => {
       const f = await fixture(type);
+      installUserCenter(f.runtime);
       await f.run(() => {
         if (f.type === 24) return niuniu.begin(f.io, f.engineTable, 1000);
         if (f.type === 27) return sss.begin(f.io, f.engineTable, 1000);
@@ -543,6 +566,10 @@ for (const type of [24, 27, 26, 28, 30] as const)
         const effective = moneyToScore(item.betAmount),
           net = signedFinanceScore(item.netScore);
         assert.equal(effective, Math.abs(net));
+        const report = JSON.parse(item.record).completedDisplayReport;
+        assert.ok(report);
+        assert.equal(report.effectiveBet, effective);
+        assert.equal(report.net, net);
         const session = f.sessions.find((s) => s.userId === item.userId),
           member = f.table.members.find((m) => m.uid === item.userId);
         assert.equal(
