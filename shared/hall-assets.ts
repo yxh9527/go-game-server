@@ -157,13 +157,21 @@ export function adaptHallUserCenterRoomInstance(source: string): string {
     "async function d(e,n,r){let t=await (0,l.j6)({op:52,gameRoomId:e,currInning:n,inningNum:n,...r?{roomInstanceId:r}:{}})";
   if (source.includes(detailAnchor)) source = source.replace(detailAnchor, detailReplacement);
 
-  const listAnchor = "{gameRoomId:c,pageNum:e,showMe:o,sortRule:e6[m]}";
-  const listReplacement =
+  const handsAnchor =
+    "{op:28,gameRoomId:e.gameRoomId,pageNum:e.pageNum,pageSize:a,showMe:e.showMe,sortRule:e.sortRule}";
+  const handsReplacement =
+    "{op:28,gameRoomId:e.gameRoomId,roomInstanceId:e.roomInstanceId,pageNum:e.pageNum,pageSize:a,showMe:e.showMe,sortRule:e.sortRule}";
+  if (source.includes(handsAnchor)) source = source.replace(handsAnchor, handsReplacement);
+
+  const selectedRoomAnchor = "{gameRoomId:c,pageNum:e,showMe:o,sortRule:e6[m]}";
+  const selectedRoomReplacement =
     "{gameRoomId:c,roomInstanceId:n.roomInstanceId,pageNum:e,showMe:o,sortRule:e6[m]}";
-  if (source.includes(listAnchor)) source = source.split(listAnchor).join(listReplacement);
+  if (source.includes(selectedRoomAnchor))
+    source = source.replace(selectedRoomAnchor, selectedRoomReplacement);
 
   const detailCall = "(0,d.en)(r,s)";
-  if (source.includes(detailCall)) source = source.split(detailCall).join("(0,d.en)(r,s,n.roomInstanceId)");
+  if (source.includes(detailCall))
+    source = source.split(detailCall).join("(0,d.en)(r,s,n.roomInstanceId)");
   return source;
 }
 

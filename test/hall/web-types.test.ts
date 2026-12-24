@@ -312,7 +312,7 @@ test("the served hall review uses the selected casino blackjack hand for display
   assert.equal(adaptHallReplayRoundId(body), body);
 });
 
-test("served user-center hand and detail requests preserve the unique room instance ID", async () => {
+test("served user-center requests preserve the room instance through hands and round detail", async (t) => {
   const pages = new URL("../../static/hall/_next/static/chunks/pages/", import.meta.url),
     appName = fs.readdirSync(pages).find((name) => /^_app[-.].*\.js$/.test(name))!,
     appSource = fs.readFileSync(new URL(appName, pages), "utf8"),
@@ -322,9 +322,21 @@ test("served user-center hand and detail requests preserve the unique room insta
     adaptedApp = adaptHallUserCenterRoomInstance(appSource),
     adaptedRoom = adaptHallUserCenterRoomInstance(roomSource);
   assert.match(adaptedApp, /\.\.\.r\?\{roomInstanceId:r\}:\{\}/);
+  assert.match(adaptedApp, /op:28,gameRoomId:e\.gameRoomId,roomInstanceId:e\.roomInstanceId/);
   assert.match(adaptedRoom, /gameRoomId:c,roomInstanceId:n\.roomInstanceId,pageNum:e/);
   assert.match(adaptedRoom, /\(0,d\.en\)\(r,s,n\.roomInstanceId\)/);
   assert.equal(adaptHallUserCenterRoomInstance(adaptedApp), adaptedApp);
+
+  const app = express();
+  mountHallAssets(app, fileURLToPath(new URL("../../static/", import.meta.url)));
+  const get = await listen(t, () => app);
+  const servedApp = await get("/_next/static/chunks/pages/" + appName),
+    servedRoom = await get("/_next/static/chunks/" + roomName);
+  assert.equal(servedApp.status, 200);
+  assert.equal(servedRoom.status, 200);
+  assert.match(servedApp.body, /op:28,gameRoomId:e\.gameRoomId,roomInstanceId:e\.roomInstanceId/);
+  assert.match(servedRoom.body, /gameRoomId:c,roomInstanceId:n\.roomInstanceId,pageNum:e/);
+  assert.match(servedRoom.body, /\(0,d\.en\)\(r,s,n\.roomInstanceId\)/);
 });
 
 test("asset adapters preserve source text, escape embedded origins and reject changed client layouts", () => {
