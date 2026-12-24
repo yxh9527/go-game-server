@@ -1329,6 +1329,8 @@ export interface ReplayReadRuntime extends HistoryRuntime {
 
 export interface UserCenterPlayer {
   uid?: unknown;
+  name?: unknown;
+  userName?: unknown;
   score?: number;
   isWin?: unknown;
   handPais?: number[];
@@ -1414,6 +1416,7 @@ export interface UserCenterCards {
   ownCards: number[];
   commonCards: number[];
   winCards: number[];
+  winName: string;
   winScore: number;
 }
 export interface UserCenterHandRow {

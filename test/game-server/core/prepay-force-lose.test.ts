@@ -231,7 +231,7 @@ test("PrePay fails once → force lose and broadcast without second PrePay", asy
 
   let reserves = 0;
   let fairWrites = 0;
-  const errors: unknown[] = [];
+  const warnings: unknown[] = [];
   const order: string[] = [];
   let broadcastPayload:
     | {
@@ -242,8 +242,8 @@ test("PrePay fails once → force lose and broadcast without second PrePay", asy
   const io = {
     env: "prod",
     log: {
-      error(...args: unknown[]) {
-        errors.push(args[0]);
+      warn(...args: unknown[]) {
+        warnings.push(args[0]);
       },
     },
     wallet: {
@@ -296,7 +296,7 @@ test("PrePay fails once → force lose and broadcast without second PrePay", asy
   ).payoutScore;
   assert.ok(finalPayout <= naturalPayout);
   assert.ok(
-    errors.some(
+    warnings.some(
       (e) => typeof e === "string" && e.includes("forcing PLAYER_LOSE without retry"),
     ),
   );

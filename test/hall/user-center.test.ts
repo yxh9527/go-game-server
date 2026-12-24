@@ -135,8 +135,8 @@ test("a negative-score player with stale isWin cannot become the displayed winne
         record({
           detail: {
             firstGameList: [
-              { uid: 42, score: -20, isWin: true, handPais: [0, 1] },
-              { uid: 43, score: 20, isWin: false, showCards: [2, 3] },
+              { uid: 42, score: -20, isWin: true, userName: "cc7746", handPais: [0, 1] },
+              { uid: 43, score: 20, isWin: false, userName: "赢家Bot", showCards: [2, 3] },
             ],
           },
         }),
@@ -146,6 +146,24 @@ test("a negative-score player with stale isWin cannot become the displayed winne
   );
   assert.deepEqual(result.infoList[0].winCards, [2, 3]);
   assert.equal(result.infoList[0].winScore, 20);
+  assert.equal(result.infoList[0].winName, "赢家Bot");
+});
+
+test("a hand without a positive winner does not fall back to the requesting player's name", () => {
+  const result = projectUserCenter(
+    {
+      records: [
+        record({
+          net: -20,
+          detail: {
+            firstGameList: [{ uid: 42, score: -20, userName: "cc7746", handPais: [0, 1] }],
+          },
+        }),
+      ],
+    },
+    query("hands"),
+  );
+  assert.equal(result.infoList[0].winName, "—");
 });
 test("legacy hand rows get normalized avatar fields during user-center projection", () => {
   const result = projectUserCenter(

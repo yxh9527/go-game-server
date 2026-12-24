@@ -140,12 +140,17 @@ export function holdemUserCenterDetail(
   const winner = rows
     .filter((p) => Number(p.score) > 0 || (Number(p.score) === 0 && p.isWin === true))
     .sort((a, b) => b.score! - a.score!)[0];
+  const winnerInfo =
+    winner?.userInfo && typeof winner.userInfo === "object"
+      ? (winner.userInfo as Record<string, unknown>)
+      : {};
   const hole = (p: UserCenterPlayer | undefined) =>
     Number(p?.uid) === Number(userId) ? p?.handPais : p?.showCards;
   return {
     ownCards: (hole(own) || []).slice(0, holeCount),
     commonCards: (board || own?.commonPoker || []).slice(0, 5),
     winCards: (hole(winner) || []).slice(0, holeCount),
+    winName: String(winner?.userName || winner?.name || winnerInfo.name || "—"),
     winScore: winner?.score ?? 0,
   };
 }
