@@ -10,7 +10,6 @@ import {
   type LoggerRuntime,
 } from "./utils/logger";
 import { logDirectory } from "./logPaths";
-import { claimLogDirectories } from "./directory-lock";
 import { LogWriter } from "./logWriter";
 
 type LogServerOptions = {
@@ -120,7 +119,6 @@ export function createLogServer(options: LogServerOptions = {}) {
   const listenHost = options.listenHost ?? process.env.LOG_SERVER_HOST ?? "127.0.0.1";
   /** 自身运行日志的 logger 只在真正启动时创建，避免 import 就建文件。 */
   let ownRuntime: LoggerRuntime | null = null;
-  let releaseDirectories: (() => void) | undefined;
   /** 两个写入器共用切分、归档策略和运维日志，只靠归档路径区分 main/error。 */
   const writerOptions = {
     maxFileSizeBytes: options.maxFileSizeBytes ?? (process.env.LOG_MAX_FILE_SIZE_BYTES ? Number(process.env.LOG_MAX_FILE_SIZE_BYTES) : undefined),
@@ -196,14 +194,14 @@ export function createLogServer(options: LogServerOptions = {}) {
 
   let server: TemplatedApp | null = null;
   let listenPort = 0;
-  function createListener(): TemplatedApp {
-    const app = App().ws("/ready", {
+  function registerRoutes(app: TemplatedApp): void {
+    app.ws("/ready", {
       open(ws) {
         ws.send(process.env.GOGAME_LOGSERVER_START_ID ?? "ready");
         ws.end(1000);
       },
     });
-    return app.ws<LogSession>("/*", {
+    app.ws<LogSession>("/*", {
       maxPayloadLength: maxLogRecordBytes,
       upgrade(response, request, context) {
         response.upgrade<LogSession>({
@@ -315,10 +313,6 @@ export function createLogServer(options: LogServerOptions = {}) {
       ["close main writer", () => mainWriter?.close()],
       ["report dropped copies", reportDroppedErrorCopies],
       ["close own logger", () => ownRuntime?.shutdown()],
-      ["release log directories", () => {
-        releaseDirectories?.();
-        releaseDirectories = undefined;
-      }],
     ];
     for (const [operation, run] of steps) {
       try {
@@ -333,14 +327,17 @@ export function createLogServer(options: LogServerOptions = {}) {
   }
 
   return {
-    /** 先准备好落盘目标再开放接收端口，避免启动瞬间的日志无处可写。 */
+    /** 先独占端口，避免重复启动触碰日志；写入器就绪后才允许 WebSocket 握手。 */
     async start(): Promise<void> {
-      if (started) {
-        return;
-      }
-      // Lock before any writer can rotate or compact another collector's active file.
-      releaseDirectories = claimLogDirectories([logFilePath, errorFilePath, ownLogFilePath]);
+      if (started) return;
+      if (server) throw new Error("logServer is already starting");
+      server = App();
       try {
+        // LIBUS_LISTEN_EXCLUSIVE_PORT
+        server.listen(listenHost, port, 1, (socket) => {
+          if (socket) listenPort = us_socket_local_port(socket);
+        });
+        if (listenPort <= 0) throw new Error(`Cannot listen on ${listenHost}:${port}`);
         ownRuntime = createLoggerRuntime({
           logNamePrefix: "logServer",
           localLogFilePath: ownLogFilePath,
@@ -357,12 +354,7 @@ export function createLogServer(options: LogServerOptions = {}) {
           rotateDaily: false,
         });
         if (prettyPrint) formatLine ??= createPrettyLogFormatter();
-        server = createListener();
-        // libusockets LIBUS_LISTEN_EXCLUSIVE_PORT: do not share intake with another process.
-        server.listen(listenHost, port, 1, (socket) => {
-          if (socket) listenPort = us_socket_local_port(socket);
-        });
-        if (!listenPort) throw new Error(`Cannot listen on ${listenHost}:${port}`);
+        registerRoutes(server);
       } catch (error) {
         await cleanup();
         throw error;
