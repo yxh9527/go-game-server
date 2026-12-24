@@ -11,6 +11,19 @@ export function decisionFromLoseCandidate(candidate: ControlCandidate): ControlD
   };
 }
 
+function isPoolRefusal(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const value = error as { code?: unknown; message?: unknown };
+  const code = String(value.code || "").toUpperCase();
+  const message = String(value.message || "").toUpperCase();
+  return (
+    code === "INSUFFICIENT_POOL" ||
+    code === "NO_ENOUGH_POOL" ||
+    code === "NO_ENOUGH_POOL_MONEY" ||
+    /\b(?:INSUFFICIENT_POOL|NO_ENOUGH_POOL(?:_MONEY)?)\b/.test(message)
+  );
+}
+
 /**
  * Unified open-reveal / settle PrePay gate for all controlled games.
  *
@@ -28,7 +41,7 @@ export async function ensureReservedOrForceLose(options: {
   forceLose: () => void;
   /** Optional table/hand marker for settlement log tracing. */
   mark?: { prepayForceLose?: boolean };
-  log?: { error?(...args: unknown[]): void };
+  log?: { warn?(...args: unknown[]): void; error?(...args: unknown[]): void };
   context?: string;
   /**
    * Local validation / param errors must not rewrite cards. Default: any
@@ -48,9 +61,10 @@ export async function ensureReservedOrForceLose(options: {
     }
     options.forceLose();
     if (options.mark) options.mark.prepayForceLose = true;
-    options.log?.error?.(
-      options.context ?? "PrePay failed once; forcing PLAYER_LOSE without retry",
-      error,
-    );
+    const message = isPoolRefusal(error)
+      ? "PrePay refused by payout pool; forcing PLAYER_LOSE without retry"
+      : options.context ?? "PrePay failed once; forcing PLAYER_LOSE without retry";
+    if (isPoolRefusal(error)) options.log?.warn?.(message, error);
+    else options.log?.error?.(message, error);
   }
 }

@@ -5,6 +5,7 @@ import { SssGame } from "../../../../game-server/src/games/sss/SssGame";
 import * as engine from "../../../../game-server/src/games/sss/engine";
 import { PUSH, SEND } from "../../../../game-server/src/games/sss/messages";
 import { deckFor, evaluate } from "../../../../game-server/src/games/sss/hand";
+import { roomRules } from "../../../../game-server/src/games/sss/config";
 import { seedRooms } from "../../../../cache/rpc/seed";
 import { createRoomLogic } from "../../../../hall/src/rooms";
 import { fairCodeDetail } from "../../../../game-server/src/core/fair/fair-code";
@@ -44,6 +45,20 @@ function finish(f) {
     assert.ok(engine.arrange(f.io, f.table, p.uid, p.options[0]));
   engine.tick(f.io, f.table, f.table.hand.earliest + 1000);
 }
+
+test("comparison settlement uses a short default and caps the four-player animation", () => {
+  assert.equal(roomRules().settleTime, 8000);
+  assert.equal(roomRules({ settle_time: 12000 }).settleTime, 12000);
+  assert.equal(roomRules({ settle_time: 22000 }).settleTime, 8000);
+  assert.equal(roomRules({ settle_time: 3000 }).settleTime, 8000);
+
+  const f = fixture();
+  finish(f);
+  const settledAt = f.table.hand.earliest + 1000;
+  assert.equal(f.table.hand.settled, true);
+  assert.ok(f.table.hand.deadline - settledAt >= 8000);
+  assert.ok(f.table.hand.deadline - settledAt <= 14000);
+});
 
 test("accepted piles own copies of request arrays and settlement waits for every arrangement", () => {
   const f = fixture(),

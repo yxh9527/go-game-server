@@ -54,7 +54,7 @@ export function roomRules(row: Record<string, unknown> = {}) {
     arrangeTime: num("arrange_time", "arrangeTime", 90, 5, 180),
     arrangeExtendCount: num("arrange_extend_count", "arrangeExtendCount", 2, 0, 3),
     arrangeExtendSeconds: num("arrange_extend_seconds", "arrangeExtendSeconds", 30, 5, 60),
-    settleTime: num("settle_time", "settleTime", 22000, 18000, 60000),
+    settleTime: num("settle_time", "settleTime", 8000, 8000, 14000),
     fastLook: flag("fastLook", true),
     observed: true,
     betTime: 0,

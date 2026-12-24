@@ -268,13 +268,13 @@ function finishSettle(io: SssIO, table: SssTable, now = Date.now()): boolean {
   const result = comparison({ ante: table.ante, hand: { players: hand.players } });
   const specialPlayers = hand.players.filter((p) => p.result.hasSpecialType).length;
   const animationTime =
-    4500 +
-    (hand.players.length - specialPlayers) * 3000 +
-    specialPlayers * 1000 +
-    result.scoopRelations.length * 2000;
+    3500 +
+    hand.players.length * 1200 +
+    specialPlayers * 400 +
+    result.scoopRelations.length * 700;
   hand.settled = true;
   hand.comparison = result;
-  hand.deadline = now + Math.max(rules(table).settleTime, animationTime);
+  hand.deadline = now + Math.min(14000, Math.max(rules(table).settleTime, animationTime));
   const results = hand.players.map((p): SssSettlement => {
     const score = result.scoreMap[p.uid];
     p.member.point += score;

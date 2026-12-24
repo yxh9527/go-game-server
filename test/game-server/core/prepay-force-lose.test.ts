@@ -81,7 +81,8 @@ function preparedFrom(
 test("ensureReservedOrForceLose: PrePay once; on fail forceLose without retry", async () => {
   let reserves = 0;
   let forced = 0;
-  const errors: unknown[] = [];
+  const warnings: unknown[] = [],
+    errors: unknown[] = [];
   await ensureReservedOrForceLose({
     tryReserve: async () => {
       reserves += 1;
@@ -91,6 +92,9 @@ test("ensureReservedOrForceLose: PrePay once; on fail forceLose without retry", 
       forced += 1;
     },
     log: {
+      warn(...args: unknown[]) {
+        warnings.push(args[0]);
+      },
       error(...args: unknown[]) {
         errors.push(args[0]);
       },
@@ -99,8 +103,30 @@ test("ensureReservedOrForceLose: PrePay once; on fail forceLose without retry", 
   });
   assert.equal(reserves, 1);
   assert.equal(forced, 1);
-  assert.equal(errors.length, 1);
-  assert.equal(errors[0], "prepay-once-failed");
+  assert.deepEqual(warnings, ["PrePay refused by payout pool; forcing PLAYER_LOSE without retry"]);
+  assert.equal(errors.length, 0);
+});
+
+test("unexpected PrePay failures remain errors while forcing lose", async () => {
+  const warnings: unknown[] = [],
+    errors: unknown[] = [];
+  await ensureReservedOrForceLose({
+    tryReserve: async () => {
+      throw new Error("finance gateway unavailable");
+    },
+    forceLose() {},
+    log: {
+      warn(...args: unknown[]) {
+        warnings.push(args[0]);
+      },
+      error(...args: unknown[]) {
+        errors.push(args[0]);
+      },
+    },
+    context: "prepay-once-failed",
+  });
+  assert.deepEqual(warnings, []);
+  assert.deepEqual(errors, ["prepay-once-failed"]);
 });
 
 test("ensureReservedOrForceLose: any PrePay failure (timeout/uncertain) forces lose", async () => {
