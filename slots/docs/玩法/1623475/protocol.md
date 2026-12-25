@@ -1,7 +1,7 @@
 # 1623475 阿努比斯（Anubis Wrath） 协议
 
 数据来源：`slots/proto/1623475.proto`（由 `static/client/slots/1623475` 静态资源导出）。
-传输：`application/octet-stream`，v4 protobuf；传输层字节变换见 `shared/pg-slot-wire.ts`。
+传输：`application/octet-stream`，v4 protobuf；传输层字节变换见 `slots/src/core/pgEncryption.ts`。
 
 ## `v4/Spin`
 

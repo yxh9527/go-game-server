@@ -1,7 +1,7 @@
 # 1312883 黄金摇钱树（Prosperity Fortune Tree） 协议
 
 数据来源：`slots/proto/1312883.proto`（由 `static/client/slots/1312883` 静态资源导出）。
-传输：`application/octet-stream`，v4 protobuf；传输层字节变换见 `shared/pg-slot-wire.ts`。
+传输：`application/octet-stream`，v4 protobuf；传输层字节变换见 `slots/src/core/pgEncryption.ts`。
 
 ## `v4/Spin`
 

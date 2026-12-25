@@ -14,7 +14,7 @@ import { releaseImpact } from "../../scripts/game-release-impact";
 import type { createSlotsService } from "../../slots/src/http/release";
 import type { SlotsRpcDev } from "../../slots/src/rpc/dev";
 import { DoubleFortuneBetRequest, SlotCommonResponse } from "../../slots/src/proto/48";
-import { decodeSlotWire, encodeSlotWire, wirePosRaw } from "../../shared/pg-slot-wire";
+import { decodeSlotWire, encodeSlotWire, wirePosRaw } from "../../slots/src/core/pgEncryption";
 
 // 只从构建产物加载被测服务，测试进程注入独立的内存钱包和存储，不连接线上后端。
 const root = process.argv[2];

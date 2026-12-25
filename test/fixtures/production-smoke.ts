@@ -100,6 +100,7 @@ const runtime = {
   config: { match_control_secret: "local-production-probe" },
   log: { ...console, info(message: unknown) {
     if (String(message).startsWith("[game-release]")) notifications.emit("published");
+    if (String(message).startsWith("[hot-import] hall/src/http-handlers.ts:")) notifications.emit("hall");
   } },
   wallet: wallets.createWallet({}, { rpc }),
 };
@@ -430,6 +431,7 @@ const { createApp } = await fromBundle("hall/src/create-app.ts");
 const roomStore = createRoomStore();
 roomStore.replace([
   { game_type: 1004, room_type: 61, game_room_config_id: 6101, carry_min: 500, state: 1 },
+  { game_type: 19, room_type: 19, game_room_config_id: 1901, play_mode: 7, state: 1 },
 ]);
 const { createClientApp } = await fromBundle("client-web/src/app.ts");
 const client = createClientApp(console, path.join(root, "fixture-static"));
@@ -442,8 +444,37 @@ try {
     config: { client_web: "127.0.0.1:" + (upstream.address() as AddressInfo).port },
     matchStore: createMatchStore(),
     roomStore,
-    log: console,
+    log: runtime.log,
   });
+  // 只覆盖一份共享模块。两个入口必须独立发现变化，已绑定的旧游戏不可变。
+  const sharedRule = "shared/holdem-room" + extension;
+  const deployed = path.join(root, sharedRule);
+  const previous = fs.readFileSync(deployed);
+  const candidate = fs.readFileSync(path.join(root, "releases/core", sharedRule));
+  const oldGame = rounds.gameOf(19)!;
+  const otherGame = rounds.gameOf(52)!;
+  const listener = http.createServer(hall).listen(0, "127.0.0.1");
+  await once(listener, "listening");
+  try {
+    const url = `http://127.0.0.1:${(listener.address() as AddressInfo).port}/api/internal/v1/do?op=45&gameType=19&roomType=19&playMode=7`;
+    for (const [bytes, label, interval] of [[candidate, "新版德州", "6-9"], [previous, "该德州", "5-8"]] as const) {
+      const signal = AbortSignal.timeout(6500);
+      const applied = Promise.all([once(notifications, "hall", { signal }), once(notifications, "published", { signal })]);
+      fs.writeFileSync(deployed, bytes);
+      await applied;
+      const result = await (await fetch(url, { redirect: "error" })).json();
+      assert.equal(result.msgCode, 503);
+      assert.equal(result.errMsg, label + "玩法尚未开放");
+      const current = rounds.gameOf(19)!;
+      assert.equal(current.createTable(190002, 19, {}).criticalInterval, interval);
+      assert.equal(oldGame.createTable(190003, 19, {}).criticalInterval, "5-8");
+      assert.equal(rounds.gameOf(52), otherGame);
+    }
+    assert.equal(rounds.gameOf(19), oldGame);
+  } finally {
+    listener.closeAllConnections();
+    listener.close();
+  }
   const match = await fromBundle("match/src/create-app.ts");
   await match.createApp({
     env: "prod",

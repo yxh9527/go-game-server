@@ -1,7 +1,7 @@
 # 84 赏金女王（Queen of Bounty） 协议
 
 数据来源：`slots/proto/84.proto`（由 `static/client/slots/84` 静态资源导出）。
-传输：`application/octet-stream`，v4 protobuf；传输层字节变换见 `shared/pg-slot-wire.ts`。
+传输：`application/octet-stream`，v4 protobuf；传输层字节变换见 `slots/src/core/pgEncryption.ts`。
 
 ## `v4/Spin`
 

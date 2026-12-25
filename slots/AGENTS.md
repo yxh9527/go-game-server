@@ -1,6 +1,6 @@
 # slots 开发规则
 
-本目录（`slots/`）是**独立的 PG 电子（Slot）游戏服务**：独立进程、独立入口、独立 HTTP 服务与公共核心层 `slots/src/core/`，不并入 `game-server`，不是 `game-server` 的游戏模块，也不能放进 `game-server/src/games/` 或套用 `core/slots`（那是 game-server 内的 SlotsGame 抽象）。除 `shared/` 下的无状态公共库（如 `shared/pg-slot-wire.ts`、`shared/logger.ts`、`shared/http-release.ts`、`shared/service-release.ts`）外，不共享服务运行时、不共享房间/座位/钱包进程内状态。与 hall、game-server、match 等服务的协作只通过网络协议和仓库既有 RPC/数据接口完成；`slots/src/core/` 只服务 slots 自身，不反向依赖 game-server。
+本目录（`slots/`）是**独立的 PG 电子（Slot）游戏服务**：独立进程、独立入口、独立 HTTP 服务与公共核心层 `slots/src/core/`，不并入 `game-server`，不是 `game-server` 的游戏模块，也不能放进 `game-server/src/games/` 或套用 `core/slots`（那是 game-server 内的 SlotsGame 抽象）。除 `shared/` 下的无状态公共库（如 `shared/logger.ts`、`shared/http-release.ts`、`shared/service-release.ts`）外，不共享服务运行时、不共享房间/座位/钱包进程内状态。与 hall、game-server、match 等服务的协作只通过网络协议和仓库既有 RPC/数据接口完成；`slots/src/core/` 只服务 slots 自身，不反向依赖 game-server。
 
 本文件是 `slots/` 的专用规则；未提及处遵守根 `AGENTS.md` 和 `doc/开发规则.md`。与本文件冲突时，优先遵守根规则中的资金、协议与安全约束；但每个游戏目录必须保留 `logicTest.ts` 是本目录的明确约定（见下文），优先于“业务 `src/` 内不放测试文件”的通用条款，且该文件由 slots 自己的校验入口运行，不放入根 `test/` 的自动收集范围。
 
@@ -49,7 +49,7 @@ slots/
 - `slots/proto/<gameId>.proto` 是协议唯一来源；对应的 TypeScript 类型和编解码代码必须由标准工具 **`protoc` + `@protobuf-ts/plugin`** 直接生成到 `slots/src/proto/<gameId>.ts`，运行时使用 `@protobuf-ts/runtime`。生成命令：`npm run proto:slots`（`tools/generate-slot-proto-ts.ts` 只是逐个 proto 调用 `protoc` 的薄封装，不得在其中拼接消息接口或 descriptor）。
 - **禁止**手写/手动拼接 proto 对应的 TS interface、descriptor 或 codec；**禁止**使用 `protobufjs` 在运行时读取 `.proto`（`loadSync`/`Root.fromJSON` 等）或自行维护另一份协议镜像。`slots/src/proto/` 只放生成文件，不放手写 `codec.ts`；生成文件带 `@generated` 头，只能重新生成，不得手改。
 - 每个 proto 是独立的 PG 游戏协议包（多个游戏共用 `pg.slot` 包名和消息名），`protoc` 必须**按单个 proto 文件**调用，不能把所有 proto 合并成一次编译；生成器逐个执行并清理过期生成物。
-- 传输层 PG wire 字节置换仍由 `shared/pg-slot-wire.ts` 负责（作用于 protobuf 明文字节）；HTTP 层用生成的 `MessageType` 编解码（如 `toBinary`/`fromBinary`）。`logic.ts` 只消费已解码的生成类型对象，不接触 protobuf 字节或 wire。
+- 传输层 PG wire 字节置换仍由 `slots/src/core/pgEncryption.ts` 负责（作用于 protobuf 明文字节）；HTTP 层用生成的 `MessageType` 编解码（如 `toBinary`/`fromBinary`）。`logic.ts` 只消费已解码的生成类型对象，不接触 protobuf 字节或 wire。
 - 新增或更新协议：先用 `pg-slot-proto` 技能从客户端静态资源导出 `.proto` 并同步 `slots/docs/玩法/<gameId>/protocol.md`，再运行 `npm run proto:slots` 重新生成，最后运行 `npm run typecheck` 与对应游戏 `logicTest.ts`/`slots/tests/` 回放。不得绕过生成步骤直接改 `slots/src/proto/`。
 
 ## 游戏目录命名
@@ -93,7 +93,7 @@ slots/
 - 实现该游戏的核心规则：基于 `slots/src/core/baseLogic.ts` 的统一契约（继承或实现其接口），完成投注校验（只依赖服务层传入的可信配置与请求）、spin 状态推进（含 `st=1` 付费主 spin、免费/续转/乘数/奖励阶段）、胜负判定、中奖明细与派彩动作生成。
 - 只依赖 `config.ts` 和无状态的纯工具；通过入参或注入的 `deps` 获得随机源、日志、资金/存储接口。**不得**直接 `fetch`/`http`、读写文件、建连接、读 `process.env`、直接用 `console.*` 或访问 `Date.now()`/`Math.random()` 作为不可复现行为。
 - 模块顶层不得持有可变的对局/玩家状态；单局状态显式放在入参、上下文或由服务层保存。同一请求 + 同一随机源应可复现；服务端是输赢结果唯一来源，不信任客户端结果字段。
-- 按 PG 协议：`id` 链上一把 `sid`，同一局多把 spin 共享 `psid`，只有 `st=1` 的主 spin 扣费；`logic.ts` 消费 `slots/src/proto/<gameId>.ts` 生成的解码类型对象，不处理 wire 字节、protobuf 编码或 HTTP 路由。传输层字节变换统一使用 `shared/pg-slot-wire.ts` 或服务层统一实现，禁止在游戏目录复制/改写。
+- 按 PG 协议：`id` 链上一把 `sid`，同一局多把 spin 共享 `psid`，只有 `st=1` 的主 spin 扣费；`logic.ts` 消费 `slots/src/proto/<gameId>.ts` 生成的解码类型对象，不处理 wire 字节、protobuf 编码或 HTTP 路由。传输层字节变换统一使用 `slots/src/core/pgEncryption.ts` 或服务层统一实现，禁止在游戏目录复制/改写。
 - 输出明确的业务结果（响应业务字段、扣款/派彩动作、下一状态/局状态、错误码），由服务层负责编码、落账和响应。游戏目录不做资金记账的最终确认。
 - `genSymbol`：每个游戏的 `Logic` 必须提供可由 `LogicTest` 覆写的符号生成方法。仅根据当前玩法状态与注入的随机源生成符号，不计算中奖或拼装响应。每把 spin 先生成判奖所需的全部盘面（多盘玩法也一样），再用这些盘面判奖、推进状态并补齐响应字段。
 - `genRecord`：每个游戏的 `Logic` 必须提供逐把历史记录生成方法。从已结算的 Spin 响应及服务层传入的投注时间生成一条 `bd[]` 记录（含 `tid`、`tba`、`twla`、`bl`、`bt`、`gd`），不重新开奖、计奖或扣付。历史接口和 `LogicTest` 必须共用此方法，不能各自拼装记录。
@@ -145,7 +145,7 @@ slots/
 
 ## HTTP 进出
 
-- 入站请求全部经过 `slots/src/http/` 统一管线：路由 → 请求体上限/超时 → 会话与代理/权限校验 → 解码（PG wire 变换统一走 `shared/pg-slot-wire.ts`，明文 protobuf 使用 `slots/src/proto/<gameId>.ts` 生成的 `MessageType`，不得用 `protobufjs` 动态加载 `.proto`）→ 业务字段校验 → 幂等检查/锁定受理版本 → 调用游戏 `logic` → 资金结算 → 编码响应 → 进出日志。游戏 `logic.ts`/`config.ts` 不接触 `req`/`res`、URL 或 HTTP 细节。
+- 入站请求全部经过 `slots/src/http/` 统一管线：路由 → 请求体上限/超时 → 会话与代理/权限校验 → 解码（PG wire 变换统一走 `slots/src/core/pgEncryption.ts`，明文 protobuf 使用 `slots/src/proto/<gameId>.ts` 生成的 `MessageType`，不得用 `protobufjs` 动态加载 `.proto`）→ 业务字段校验 → 幂等检查/锁定受理版本 → 调用游戏 `logic` → 资金结算 → 编码响应 → 进出日志。游戏 `logic.ts`/`config.ts` 不接触 `req`/`res`、URL 或 HTTP 细节。
 - 路由与消息方法以 `slots/proto/<gameId>.proto`、`slots/docs/玩法/<gameId>/protocol.md` 和客户端实际契约为准；先查 `static/client/slots` 与已落库抓包，不修改原版客户端来适配服务端。不能把 mock-server 当作协议标准。
 - 出站请求（钱包、data-center、会话、外部游戏 API 等）统一走服务层适配器：显式超时、有限重试、幂等键、错误分类和日志；资金操作禁止无条件重试，必须按幂等查询/原请求结果处理，失败不能伪造成功或重复扣款/派彩。缺正式适配器时生产必须失败；本地模拟只放 `cache/`，不得放入 `slots/src/`。
 - 输入校验失败、协议错误、资金失败、超时返回统一错误模型和协议错误码，不向客户端泄露内部堆栈；详细错误带 `requestId` 写入日志。请求体大小、字段长度、数值范围、下注档位必须显式校验；金额按整数最小单位处理，避免浮点误差。

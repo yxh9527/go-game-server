@@ -142,7 +142,7 @@ const out = [
   `# ${title} 协议`,
   "",
   `数据来源：\`slots/proto/${gid}.proto\`（由 \`static/client/slots/${gid}\` 静态资源导出）。`,
-  "传输：`application/octet-stream`，v4 protobuf；传输层字节变换见 `shared/pg-slot-wire.ts`。",
+  "传输：`application/octet-stream`，v4 protobuf；传输层字节变换见 `slots/src/core/pgEncryption.ts`。",
   "",
 ];
 

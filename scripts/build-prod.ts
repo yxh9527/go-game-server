@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import Module, { createRequire } from "node:module";
 import type { compileCode } from "bytenode";
 import { compileCjs, compileSyncCjs } from "./compile-cjs";
-import { gameReleaseManifest, serviceReleaseManifests } from "./game-release-graph";
+import { gameReleaseManifest, residentModules, serviceReleaseManifests } from "./game-release-graph";
 import type {
   CjsManifest,
   ProductionBuildOptions,
@@ -234,9 +234,13 @@ export async function buildProduction({
   for (const source of ["scripts/compile-cjs.ts", "scripts/game-release-graph.ts"]) {
     recordInput(source, await fs.readFile(path.join(root, source), "utf8"));
   }
-  const serviceReleases = serviceReleaseManifests(inputHashes, dependencies, extension);
-  for (const scope of Object.values(serviceReleases)) for (const module of scope.modules) {
-    if (module.startsWith("shared/")) residentInputs.delete(module.slice(0, -extension.length) + ".ts");
+  const fixed = residentModules(inputHashes, dependencies);
+  const serviceReleases = serviceReleaseManifests(inputHashes, dependencies, extension, fixed);
+  for (const file of residentInputs) {
+    if (file.startsWith("shared/") && file.endsWith(".ts") && !fixed.has(file)) residentInputs.delete(file);
+  }
+  for (const file of fixed) {
+    if (file.startsWith("game-server/src/games/")) residentInputs.add(file);
   }
   const cjsManifest: CjsManifest = {
     ...(bytecode && {

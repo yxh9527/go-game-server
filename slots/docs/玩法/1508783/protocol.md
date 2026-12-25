@@ -1,7 +1,7 @@
 # 1508783 猿宇宙#3258（Wild Ape #3258） 协议
 
 数据来源：`slots/proto/1508783.proto`（由 `static/client/slots/1508783` 静态资源导出）。
-传输：`application/octet-stream`，v4 protobuf；传输层字节变换见 `shared/pg-slot-wire.ts`。
+传输：`application/octet-stream`，v4 protobuf；传输层字节变换见 `slots/src/core/pgEncryption.ts`。
 
 ## `v4/Spin`
 

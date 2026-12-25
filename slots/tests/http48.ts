@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { createSlotsService } from "../src/http/release";
-import { decodeSlotWire, encodeSlotWire, wirePosRaw } from "../../shared/pg-slot-wire";
+import { decodeSlotWire, encodeSlotWire, wirePosRaw } from "../src/core/pgEncryption";
 import { createHttpHandlers } from "../src/http/handler";
 import { openSlots } from "../src/rpc/index";
 import { DoubleFortuneBetRequest, SlotCommonResponse, SlotGameInfoRequest } from "../src/proto/48";

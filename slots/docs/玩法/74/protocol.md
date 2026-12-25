@@ -5,7 +5,7 @@
 未玩过或没有历史数据时，`v4/GameInfo/Get` 返回 `testData/init_74.json` 抓取的初盘面，数据固化在 `config.ts` 的 `initial`，包含 `rl`、`orl`、`ssb`、`ss`。该盘面仅用于入场展示，不计入开奖或历史结算。
 
 数据来源：`slots/proto/74.proto`（由 `static/client/slots/74` 静态资源导出）。
-传输：`application/octet-stream`，v4 protobuf；传输层字节变换见 `shared/pg-slot-wire.ts`。
+传输：`application/octet-stream`，v4 protobuf；传输层字节变换见 `slots/src/core/pgEncryption.ts`。
 
 ## `v4/Spin`
 

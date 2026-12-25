@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { decodeSlotWire, encodeSlotWire, wirePosRaw } from "../../shared/pg-slot-wire";
+import { decodeSlotWire, encodeSlotWire, wirePosRaw } from "../../slots/src/core/pgEncryption";
 import { SlotCommonResponse, SlotGameInfoRequest } from "../../slots/src/proto/48";
 
 const host = "http://127.0.0.1:9748";

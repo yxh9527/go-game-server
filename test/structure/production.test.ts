@@ -134,6 +134,9 @@ export default scratchReelProfile({ rows: 4, length: 8, prefix: [1,1,1,1], cycle
     await changeSlot("games/sxlm_48/utils.ts", "...historyPanel(state),", "...historyPanel(state), revision: 3,");
     await publish("v3");
     await changeSlot("core/baseLogic.ts", "super(code);", "super('core:' + code);");
+    const sharedRules = path.join(project, "shared/holdem-room.ts");
+    const rules = await fs.readFile(sharedRules, "utf8");
+    await fs.writeFile(sharedRules, rules.replace("该德州", "新版德州").replace('?? "5-8"', '?? "6-9"'));
     await publish("core");
   } finally {
     await fs.rm(project, { recursive: true, force: true });
@@ -174,10 +177,25 @@ async function checkProductionBundle(bytecode: boolean) {
       assert.ok(file.endsWith(`.${suffix}`) && outputFiles.has(file), file);
     }
     assert.ok(runtimeManifest.modules.includes(`game-server/src/create-handler.${suffix}`));
+    const gameFiles = runtimeManifest.gameRelease.hotModules!;
+    const hallFiles = runtimeManifest.serviceReleases![`hall/src/http-handlers.${suffix}`].modules;
+    for (const name of ["holdem-room", "holdem-replay-format", "holdem-replay-store"]) {
+      const file = `shared/${name}.${suffix}`;
+      assert.ok(gameFiles.includes(file) && hallFiles.includes(file), file);
+    }
+    for (const files of [gameFiles, hallFiles]) {
+      assert.ok(!files.some(file => file.startsWith("shared/rpc/")));
+      for (const fixed of ["shared/logger", "shared/hot-import", "shared/tournament-blinds", "game-server/src/games/holdem/cards"]) {
+        assert.ok(!files.includes(`${fixed}.${suffix}`), fixed);
+      }
+    }
     const slots = runtimeManifest.serviceReleases?.[`slots/src/http/handler.${suffix}`];
     assert.ok(slots?.modules.includes(`slots/src/core/baseLogic.${suffix}`));
     assert.ok(slots?.modules.includes(`slots/src/games/sxlm_48/logic.${suffix}`));
     assert.ok(!slots?.modules.includes(`slots/src/proto/48.${suffix}`));
+    const encryption = `slots/src/core/pgEncryption.${suffix}`;
+    assert.ok(runtimeManifest.modules.includes(encryption), "production HTTP requires the PG transport module");
+    assert.ok(!slots.modules.includes(encryption), "the transport must stay resident across gameplay updates");
     for (const file of runtimeManifest.modules.filter(file => /^slots\/src\/games\/[^/]+\/logic\./.test(file))) {
       const game = runtimeManifest.serviceReleases?.[file];
       assert.ok(game && slots.modules.includes(file), file);

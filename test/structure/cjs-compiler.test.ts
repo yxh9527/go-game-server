@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import type { compileCode } from "bytenode";
 import { compileCjs, compileSyncCjs } from "../../scripts/compile-cjs";
 import type { CjsManifest, CjsRuntime } from "../../scripts/cjs-types";
-import { gameReleaseManifest } from "../../scripts/game-release-graph";
+import { gameReleaseManifest, residentModules } from "../../scripts/game-release-graph";
 import { createServiceRelease } from "../../shared/service-release";
 
 const require = createRequire(import.meta.url);
@@ -231,6 +231,29 @@ test("release graph follows re-exports, scoped and lazy imports; resident revers
   for (const source of [`export const read = (p) => import(p);`, `export const read = () => globalThis.importEx('./missing');`]) {
     assert.throws(() => analyze({ [helper]: source }), /Cannot determine runtime import|Unresolved production dependency/);
   }
+});
+
+test("game-only shared helpers propagate to their consumers unless a resident also holds them", () => {
+  const catalog = "game-server/src/games/catalog.ts";
+  const a = "game-server/src/games/a/index.ts", b = "game-server/src/games/b/index.ts";
+  const format = "shared/format.ts", rules = "shared/rules.ts", connection = "shared/rpc/client.ts";
+  const edges = new Map([[catalog, new Set([a, b])], [a, new Set([format])], [b, new Set([connection])],
+    [format, new Set([rules])], [rules, new Set<string>()], [connection, new Set<string>()]]);
+  const hashes = new Map([...edges.keys()].map(file => [file, file]));
+  function graph(value: string) {
+    hashes.set(rules, value);
+    const fixed = residentModules(hashes, edges);
+    return gameReleaseManifest(hashes, edges, [...hashes.keys()].filter(file => fixed.has(file)), ".jsc");
+  }
+  const first = graph("v1"), second = graph("v2");
+  assert.equal(first.residentDigest, second.residentDigest);
+  assert.ok(second.hotModules.includes("shared/rules.jsc"));
+  const changed = Object.keys(second.fingerprints).filter(file => first.fingerprints[file] !== second.fingerprints[file]);
+  assert.deepEqual(changed, ["game-server/src/games/a/index.jsc"]);
+  edges.get(connection)!.add(rules);
+  const pinned = graph("v1");
+  assert.ok(!pinned.hotModules.includes("shared/rules.jsc"));
+  assert.notEqual(pinned.residentDigest, graph("v2").residentDigest);
 });
 
 for (const bytecode of [false, true]) {

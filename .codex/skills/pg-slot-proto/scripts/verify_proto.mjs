@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import protobuf from "protobufjs";
-import { decodeSlotWire } from "../../../../shared/pg-slot-wire.ts";
+import { decodeSlotWire } from "../../../../slots/src/core/pgEncryption.ts";
 
 const options = new Map();
 const args = process.argv.slice(2);

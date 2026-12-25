@@ -3,6 +3,41 @@ import type { CjsManifest } from "./cjs-types";
 
 const catalog = "game-server/src/games/catalog.ts";
 const entry = /^game-server\/src\/games\/[^/]+\/index\.ts$/;
+const slotProtocol = (file: string) => file === "slots/src/core/pgEncryption.ts" || file.startsWith("slots/src/proto/");
+const services = [
+  ["hall", "http-handlers"],
+  ["client-web", "http-handlers"],
+  ["match", "business"],
+  ["slots", "http/handler"],
+];
+
+/** 从常驻端追踪真实导入，在服务处理器和玩法注册处停下。两种发布图共用这条边界。 */
+export function residentModules(
+  hashes: ReadonlyMap<string, string>,
+  dependencies: ReadonlyMap<string, ReadonlySet<string | null>>,
+) {
+  const boundaries = new Set(services.map(([service, name]) => `${service}/src/${name}.ts`));
+  const fixed = new Set(services.map(([service]) => `${service}/src/boot.ts`));
+  for (const file of hashes.keys()) {
+    if (file === catalog || (file.startsWith("game-server/") && !file.startsWith("game-server/src/games/")) ||
+        file.startsWith("logServer/") || file.startsWith("shared/rpc/") || file.startsWith("shared/cjs-") ||
+        file === "shared/hot-import.ts" || slotProtocol(file)) {
+      fixed.add(file);
+    }
+    // 其他服务不能替换游戏服内部模块。共享库反向引用的牌型/协议必须保持单一实例。
+    if (file.startsWith("shared/")) {
+      for (const target of dependencies.get(file) ?? []) {
+        if (target?.startsWith("game-server/src/games/")) fixed.add(target);
+      }
+    }
+  }
+  for (const file of fixed) for (const target of dependencies.get(file) ?? []) {
+    if (!target || target.startsWith("cache/") || boundaries.has(target)) continue;
+    if (file === catalog && entry.test(target)) continue;
+    fixed.add(target);
+  }
+  return fixed;
+}
 
 export function gameReleaseManifest(
   hashes: ReadonlyMap<string, string>,
@@ -16,10 +51,9 @@ export function gameReleaseManifest(
     const closure = new Set(roots);
     // Set iteration visits newly added dependencies; cycles are counted exactly once.
     for (const file of closure) {
-      // The release loader delegates every module outside games/ to the boot bundle.
-      if (!resident && !file.startsWith("game-server/src/games/")) residentRoots.add(file);
       if (resident) business.delete(file);
-      else if (file.startsWith("game-server/src/games/")) business.add(file);
+      else if (file.startsWith("game-server/src/games/") || file.startsWith("shared/")) business.add(file);
+      else residentRoots.add(file);
       for (const target of dependencies.get(file) ?? []) {
         if (target === null) throw new Error(`Cannot determine runtime import in ${file}`);
         if (target.startsWith("cache/")) continue; // source-only development branches, never deployed
@@ -47,6 +81,7 @@ export function serviceReleaseManifests(
   hashes: ReadonlyMap<string, string>,
   dependencies: ReadonlyMap<string, ReadonlySet<string | null>>,
   extension: string,
+  fixed: ReadonlySet<string>,
 ): NonNullable<CjsManifest["serviceReleases"]> {
   const entries: NonNullable<CjsManifest["serviceReleases"]> = {};
   const compiled = (file: string) => file.replace(/\.ts$/, extension);
@@ -56,28 +91,13 @@ export function serviceReleaseManifests(
     for (const file of [...files].sort()) hash.update(JSON.stringify([file, hashes.get(file)]));
     return hash.digest("hex");
   }
-  const services = [
-    ["hall", "http-handlers"],
-    ["client-web", "http-handlers"],
-    ["match", "business"],
-    ["slots", "http/handler"],
-  ];
-  const boundaries = new Set(services.map(([service, name]) => `${service}/src/${name}.ts`));
-  // Never clone shared state that a boot path or the resident game server can also reach.
-  const fixed = new Set(services.map(([service]) => `${service}/src/boot.ts`));
-  for (const file of hashes.keys()) {
-    if (file.startsWith("game-server/") || file.startsWith("shared/rpc/") || file.startsWith("shared/cjs-")) fixed.add(file);
-  }
-  for (const file of fixed) for (const next of dependencies.get(file) ?? []) {
-    if (next && !boundaries.has(next) && !next.startsWith("cache/")) fixed.add(next);
-  }
   for (const [service, name] of services) {
     const prefix = `${service}/src/`, entry = prefix + name + ".ts";
     const resident = new Set([prefix + "boot.ts", `${service}/package.json`, "package.json", "package-lock.json", "ecosystem.config.cjs"]);
     for (const file of hashes.keys()) {
       if ((file.startsWith("shared/") && fixed.has(file)) || file.startsWith("scripts/")) resident.add(file);
       // Wire compatibility must be checked in maintenance, not at a spin boundary.
-      if (service === "slots" && (file.startsWith("slots/src/proto/") || file === "shared/pg-slot-wire.ts")) resident.add(file);
+      if (service === "slots" && slotProtocol(file)) resident.add(file);
     }
     const owned = new Set([entry]);
     function walk(files: Set<string>) {

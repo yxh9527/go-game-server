@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import express, { type ErrorRequestHandler, type RequestHandler } from "express";
 import type { ServiceLogger } from "../../../shared/logger";
-import { decodeSlotWire, encodeSlotWire, wirePosRaw } from "../../../shared/pg-slot-wire";
+import { decodeSlotWire, encodeSlotWire, wirePosRaw } from "../core/pgEncryption";
 import { SpinError } from "../core/baseLogic";
 import { SlotRpcError, type SlotQuery } from "../rpc/types";
 import type { RoundRuntime } from "../session/rounds";

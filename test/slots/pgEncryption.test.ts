@@ -5,7 +5,7 @@ import {
   decodeSlotWire,
   encodeSlotWire,
   wirePosRaw,
-} from "../../shared/pg-slot-wire";
+} from "../../slots/src/core/pgEncryption";
 
 const fromHex = (hex: string) =>
   new Uint8Array(hex.match(/../g)!.map((byte) => Number.parseInt(byte, 16)));

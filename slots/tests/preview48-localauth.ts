@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { chromium, request, type Frame, type Page, type Route } from "playwright-core";
-import { decodeSlotWire, encodeSlotWire, wirePosRaw } from "../../shared/pg-slot-wire";
+import { decodeSlotWire, encodeSlotWire, wirePosRaw } from "../src/core/pgEncryption";
 import { DoubleFortuneBetRequest, SlotCommonResponse, SlotGameInfoRequest } from "../src/proto/48";
 
 const source = process.env.SLOTS_DEMO_URL;

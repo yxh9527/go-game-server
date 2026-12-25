@@ -1,7 +1,7 @@
 # 106 麒麟送宝（Ways of the Qilin） 协议
 
 数据来源：`slots/proto/106.proto`（由 `static/client/slots/106` 静态资源导出）。
-传输：`application/octet-stream`，v4 protobuf；传输层字节变换见 `shared/pg-slot-wire.ts`。
+传输：`application/octet-stream`，v4 protobuf；传输层字节变换见 `slots/src/core/pgEncryption.ts`。
 
 ## `v4/Spin`
 

@@ -49,7 +49,8 @@
 | --- | --- |
 | `games/arcade-bcbm/config.ts` 的奔驰宝马轨道或赔率 | 仅奔驰宝马；已下注的旧局继续用原赔率，其他四款街机不重新绑定 |
 | `games/zjh/hand.ts` 的共享金花牌型 | 普通金花和百人金花；不能把百人金花视作无关玩法 |
-| `core/cards/deck.ts` 的洗牌语义，或 `shared/` 里的协议/回顾逻辑 | 常驻模块改动，维护发布 |
+| `shared/holdem-room.ts` 的房间参数或准入规则 | 大厅新请求和游戏服德州入口；不改正在进行的局 |
+| `core/cards/deck.ts` 的洗牌语义、`shared/rpc/` 或常驻控制器也引用的 `shared/tournament-blinds.ts` | 常驻模块改动，维护发布 |
 | 被常驻回顾直接导入的 `games/holdem/cards.ts` 评估器 | 虽在 `games/` 内，也必须维护发布，否则旧回顾和新牌局可能使用两版评估器 |
 | `games/ggl-queen/config.ts` 的票面额／倍率 | 只属于赏金女王，但这些值也是出票、兑奖的权威合同；修改须协调后端，不能当作兼容转轴改动发布 |
 

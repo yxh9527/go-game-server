@@ -2,7 +2,7 @@
 //
 //   node doc135/script/verify-proto-135.mjs
 //
-// 输入：doc135/script/traffic-135.json（posRaw + 若干条真实 wire，wire 用 shared/pg-slot-wire.ts 解回明文）
+// 输入：doc135/script/traffic-135.json（posRaw + 若干条真实 wire，wire 用 slots/src/core/pgEncryption.ts 解回明文）
 // 判定：
 //   1) 明文用对应消息 decode 后 encode，必须逐字节回到明文；
 //   2) 线上出现的每个 (字段号, wire type) 都必须在本文件里声明（packed 数字字段算 wire type 2）。
@@ -11,7 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { decodeSlotWire } from "../../shared/pg-slot-wire.ts";
+import { decodeSlotWire } from "../../../src/core/pgEncryption.ts";
 
 const require = createRequire(import.meta.url);
 const protobuf = require("protobufjs");

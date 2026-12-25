@@ -1,7 +1,7 @@
 # 1543462 金钱兔（Fortune Rabbit） 协议
 
 数据来源：`slots/proto/1543462.proto`（由 `static/client/slots/1543462` 静态资源导出）。
-传输：`application/octet-stream`，v4 protobuf；传输层字节变换见 `shared/pg-slot-wire.ts`。
+传输：`application/octet-stream`，v4 protobuf；传输层字节变换见 `slots/src/core/pgEncryption.ts`。
 
 ## `v4/Spin`
 
