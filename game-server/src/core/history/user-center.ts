@@ -63,6 +63,40 @@ export function installUserCenter(host: GameRuntime) {
       )
     );
   }
+  function holdemRoomHighlights(
+    rows: readonly {
+      uid: number;
+      score: number;
+      takeIn: number;
+      totalInningNum: number;
+      winHands: number;
+      userInfo: unknown;
+    }[],
+  ) {
+    const topScore = rows.reduce<(typeof rows)[number] | undefined>(
+        (best, row) => (!best || row.score > best.score ? row : best),
+        undefined,
+      ),
+      topTakeIn = rows.reduce<(typeof rows)[number] | undefined>(
+        (best, row) => (!best || row.takeIn > best.takeIn ? row : best),
+        undefined,
+      ),
+      lowScore = rows.reduce<(typeof rows)[number] | undefined>(
+        (best, row) => (!best || row.score < best.score ? row : best),
+        undefined,
+      );
+    const highlights = new Map<number, (typeof rows)[number] & { winRate: number }>();
+    for (const row of [topScore, topTakeIn, lowScore]) {
+      if (!row || !Number.isSafeInteger(row.uid)) continue;
+      highlights.set(row.uid, {
+        ...row,
+        winRate: row.totalInningNum
+          ? Math.round((row.winHands / row.totalInningNum) * 100)
+          : 0,
+      });
+    }
+    return [...highlights.values()];
+  }
   async function flush() {
     if (
       runtime.env !== "prod" ||
@@ -285,13 +319,6 @@ export function installUserCenter(host: GameRuntime) {
                   (n, p) => n + p.totalPoint,
                   0,
                 ),
-                roomResults: [...table.roomFeatures.players.values()].map((p) => ({
-                  uid: p.uid,
-                  score: p.winLostScore,
-                  takeIn: p.totalPoint,
-                  totalInningNum: p.totalHands,
-                  userInfo: p.userInfo,
-                })),
               }
             : {}),
         },
@@ -380,7 +407,23 @@ export function installUserCenter(host: GameRuntime) {
         endedAt: latest.endedAt,
         currency: latest.currency,
         privateRoom: latest.privateRoom || false,
-        room: structuredClone(latest.room || {}),
+        room: {
+          ...structuredClone(latest.room || {}),
+          ...(Number(table.roomType) === 19 && table.roomFeatures
+            ? {
+                roomResults: holdemRoomHighlights(
+                  [...table.roomFeatures.players.values()].map((p) => ({
+                    uid: p.uid,
+                    score: p.winLostScore,
+                    takeIn: p.totalPoint,
+                    totalInningNum: p.totalHands,
+                    winHands: p.winHands,
+                    userInfo: p.userInfo,
+                  })),
+                ),
+              }
+            : {}),
+        },
         players: roomPlayers,
         publicResult: structuredClone((extra.publicResult || {}) as Record<string, unknown>),
         detailsByUser,

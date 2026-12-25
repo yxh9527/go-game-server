@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRegistry } from "../../../game-server/src/registry";
+import { userInfoOf } from "../../../game-server/src/core/room/member";
 import { installUserCenter } from "../../../game-server/src/core/history/user-center";
 import type { GameRuntime } from "../../../shared/types";
 import type {
@@ -143,4 +144,93 @@ test("ordinary settlement reports keep personal data while one room document ret
       assert.equal((saved.detail?.personalPlayer as { uid: number }).uid, saved.userId);
     }
   }
+});
+
+test("Holdem personal reports retain only the MVP, richest and biggest-loser summaries", () => {
+  const host: GameRuntime = {
+    env: "dev",
+    registry: createRegistry(),
+    wallet: {},
+    log: { error() {} },
+  };
+  const runtime = host as unknown as ReportRuntime,
+    center = installUserCenter(host),
+    finalReports: UserCenterReport[][] = [];
+  runtime.wallet!.stageFinalReports = (_table, reports) => {
+    finalReports.push([...reports]);
+    return true;
+  };
+  const members = [1, 2, 3, 4, 5].map((uid) => ({ uid, point: 100, name: `p${uid}` })),
+    table: ReportTable = {
+      gameId: "holdem",
+      roomId: 700002,
+      roomType: 19,
+      agentId: 7,
+      kind: "normal",
+      currentInning: 1,
+      members,
+      hand: { statsPlayers: members },
+      roomFeatures: {
+        players: new Map(
+          [
+            { uid: 1, score: 20, takeIn: 100, hands: 8, wins: 4 },
+            { uid: 2, score: -1, takeIn: 500, hands: 9, wins: 2 },
+            { uid: 3, score: 30, takeIn: 200, hands: 10, wins: 8 },
+            { uid: 4, score: -20, takeIn: 150, hands: 7, wins: 2 },
+            { uid: 5, score: 10, takeIn: 900, hands: 11, wins: 5 },
+          ].map((row) => [
+            row.uid,
+            {
+              uid: row.uid,
+              totalPoint: row.takeIn,
+              carryOutPoint: 0,
+              totalHands: row.hands,
+              winHands: row.wins,
+              totalStream: 0,
+              winLostScore: row.score,
+              userInfo: userInfoOf({ uid: row.uid, name: `p${row.uid}`, icon: "icon" }),
+            },
+          ]),
+        ),
+        startedAt: 1,
+        totalHands: 11,
+        totalStream: 3000,
+        totalPot: 1200,
+        settledInning: 0,
+      },
+    };
+  runtime.registry.setTable(table.roomId, table, 7, "holdem");
+  table.recordUserCenter!(
+    [
+      { uid: 1, score: 20, xiaZhuData: 100 },
+      { uid: 2, score: -1, xiaZhuData: 100 },
+      { uid: 3, score: 30, xiaZhuData: 100 },
+      { uid: 4, score: -20, xiaZhuData: 100 },
+      { uid: 5, score: 10, xiaZhuData: 100 },
+    ],
+    { inning: 1 },
+  );
+
+  const saved = center.query({ userId: 1, agentId: 7 }).records[0],
+    room = [...runtime.userCenterState!.roomOutgoing.values()][0];
+  assert.equal(saved.room?.roomResults, undefined, "personal financial report omits room history");
+  assert.equal(table.roomFeatures.players.size, 5, "complete room aggregates remain in memory");
+  const storedHighlights = room.room.roomResults as {
+    uid: number;
+    score: number;
+    takeIn: number;
+    winRate: number;
+  }[];
+  assert.deepEqual(storedHighlights.map((row) => row.uid), [3, 5, 4]);
+  assert.deepEqual(
+    storedHighlights.map((row) => [row.score, row.takeIn, row.winRate]),
+    [
+      [30, 200, 80],
+      [10, 900, 45],
+      [-20, 150, 29],
+    ],
+  );
+  assert.equal(storedHighlights.length, 3);
+  assert.equal(saved.room?.totalTakeIn, 1850);
+  assert.equal(room.players.length, 5, "the single room-history document keeps replay participants");
 });
