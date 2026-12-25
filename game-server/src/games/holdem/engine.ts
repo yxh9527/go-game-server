@@ -706,6 +706,9 @@ function announceInsurance(io: HoldemIO, table: PlayingHoldemTable): void {
     { outs: number[]; odds: number; fullPool: number; baoBen: number }
   >();
   for (const player of players) {
+    // Insurance is a player decision. Robots do not have a client panel and
+    // must never hold the street open until the insurance timeout.
+    if (player.bot) continue;
     const current = evaluate7([...player.hole, ...hand.board]);
     if (!current) continue;
     const opponents = players.filter((other) => other.uid !== player.uid);
@@ -1374,7 +1377,7 @@ function finishSettle(io: HoldemIO, table: PlayingHoldemTable, contenders: Holde
     const shownEval =
       reveal && hand.board.length === 5 ? evals || evaluate7([...m.hole, ...hand.board]) : null;
     return {
-      xiaZhuData: m.totalBet,
+      xiaZhuData: m.totalBet + (insurance?.bet || 0),
       ...(shownEval
         ? {
             cardTypeInfo: {

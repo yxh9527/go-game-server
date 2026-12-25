@@ -141,6 +141,9 @@ export function finishHandStats<R extends RoomResult>(
   data.totalStream += stream;
   data.totalPot += number(table.hand?.pot);
   data.maxPot = Math.max(data.maxPot || 0, number(table.hand?.pot));
+  data.insuranceProfit =
+    number(data.insuranceProfit) +
+    results.reduce((sum, result) => sum + number(result.insuranceProfit), 0);
   data.settledInning = inning;
   recordRoomPlayerHand(table, results, publicResult);
   table.recordUserCenter?.(results, { publicResult });
@@ -218,7 +221,7 @@ export function ranking(table: RoomStatsTable, now = Date.now()) {
     lastTime: lifecycle.remainingSeconds(table, now),
     taxType: number(table.roomRules?.taxType ?? table.config?.taxType),
     taxPercent: number(table.roomRules?.taxPercent ?? table.config?.taxPercent),
-    insuranceProfit: 0,
+    insuranceProfit: number(data.insuranceProfit),
   };
 }
 

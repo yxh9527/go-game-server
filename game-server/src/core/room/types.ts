@@ -105,6 +105,7 @@ export interface RoomStats {
   totalPot: number;
   settledInning: number;
   maxPot?: number;
+  insuranceProfit?: number;
 }
 export interface RoomStatsHand extends GameplayClock {
   statsPlayers?: RoomPerson[];
@@ -122,6 +123,7 @@ export interface RoomResult {
   xiaZhuData?: number;
   tax?: number;
   take?: number;
+  insuranceProfit?: number;
 }
 export interface RoomStatsTable extends RoomLifecycle {
   roomFeatures?: RoomStats;
