@@ -1,6 +1,7 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
+import type { HotSource } from "../../shared/hot-import";
+import { createServiceRelease } from "../../shared/service-release";
 import type { GameDefinition, GameRuntime, Logger, RoomConfig, RoomState } from "../../shared/types";
+import type * as CatalogModule from "./games/catalog";
 import type { CatalogEntry, GameCatalog } from "./games/catalog-types";
 import { assertCompatibleSeatFunding, seatFundingOf } from "./core/seat/funding-policy";
 import type { TournamentGame, TournamentGameRelease } from "./core/tournament/types";
@@ -25,11 +26,9 @@ export function gameForNewRoom(runtime: GameRuntime, roomType: number): CatalogE
   return roomCreationGames.get(runtime)?.(roomType) ?? null;
 }
 
-type GameLoader = (directory: string) => Promise<{ loadGames(): Promise<GameCatalog> }>;
 interface ReleaseOptions {
-  directory?: string;
   runtime?: GameRuntime;
-  load?: GameLoader;
+  source?: HotSource | null;
   log?: Pick<Logger, "info" | "warn">;
 }
 export interface GameReleaseRounds {
@@ -37,8 +36,6 @@ export interface GameReleaseRounds {
   pending(table: RoomState): boolean;
 }
 export interface GameReleases extends GameReleaseRounds {
-  refresh(): Promise<void> | undefined;
-  refreshSlotRelease(): Promise<void>;
   gameOf(roomType: unknown, table?: object): CatalogEntry | null;
   tournamentGame(id?: string): Promise<TournamentGameRelease>;
 }
@@ -157,81 +154,24 @@ function canSwitch(rawTable: RoomState, current: CatalogEntry, next: CatalogEntr
 
 export function createGameReleases(
   base: GameCatalog,
-  { directory, runtime, load, log = console }: ReleaseOptions = {},
+  { runtime, source = runtime?.env === "prod" ? undefined : null, log = console }: ReleaseOptions = {},
 ): GameReleases {
-  const marker = directory && load ? path.resolve(directory, "active") : undefined;
-  let active = base;
-  let activeId = "base";
-  let failedId: string | undefined;
-  let inFlight: Promise<void> | undefined;
-  let readFailed = false;
-  const rejected = new WeakMap<object, CatalogEntry>();
-
-  async function readActive(file: string): Promise<string | undefined> {
-    try {
-      const id = (await readFile(file, "utf8")).trim();
-      readFailed = false;
-      return id;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT" && !readFailed) {
-        readFailed = true;
-        log.warn?.("[game-release] cannot read active release", error);
-      }
-      return undefined;
-    }
-  }
-
-  async function loadCatalog(id: string): Promise<GameCatalog> {
-    if (id === "base") return base;
-    if (typeof id !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(id))
-      throw new Error("Invalid release ID");
-    if (!directory || !load) throw new Error(`Game release ${id} is unavailable`);
-    const candidate = await (await load(path.resolve(directory, id))).loadGames();
+  const release = createServiceRelease("game-server/src/games/catalog.ts", base, async raw => {
+    const candidate = await (raw as typeof CatalogModule).loadGames();
     validateCatalog(base, candidate);
     return candidate;
-  }
-
-  async function stage(file: string): Promise<void> {
-    let id = await readActive(file);
-    while (id !== undefined && id !== activeId && id !== failedId) {
-      try {
-        const candidate = await loadCatalog(id);
-        const latest = await readActive(file);
-        if (latest !== id) {
-          id = latest;
-          continue;
-        }
-        active = candidate;
-        activeId = id;
-        failedId = undefined;
-        log.info?.(`[game-release] ${id} available for the next round`);
-        return;
-      } catch (error) {
-        failedId = id;
-        log.warn?.(`[game-release] rejected ${id}; keeping ${activeId}`, error);
-        id = await readActive(file);
-      }
-    }
-  }
-
-  function refresh(): Promise<void> | undefined {
-    if (!marker || !load) return;
-    return inFlight ??= stage(marker).finally(() => { inFlight = undefined; });
-  }
-
-  async function refreshSlotRelease(): Promise<void> {
-    // A clock read already in flight may predate this request's marker rename.
-    // Coalesce admissions on a read that starts after their arrival.
-    if (inFlight) await inFlight;
-    await refresh();
-  }
+  }, {
+    source,
+    log,
+    onChange: id => log.info?.(`[game-release] ${id} available for the next round`),
+  });
+  const rejected = new WeakMap<object, CatalogEntry>();
 
   async function tournamentGame(requested?: string): Promise<TournamentGameRelease> {
-    // A new competition samples the marker; a migrating one must use its
-    // original immutable bundle even on a node that has never hosted it.
-    if (requested === undefined) await refresh();
-    const id = requested === undefined ? activeId : requested;
-    const catalog = id === activeId ? active : await loadCatalog(id);
+    // A new competition takes the published snapshot, never an in-flight candidate.
+    const selected = release.currentSelection();
+    const id = requested === undefined ? selected.id : requested;
+    const catalog = id === selected.id ? selected.value : await release.forId(id);
     const game = catalog.byRoomType.get(101);
     if (!isTournamentGame(game)) throw new Error(`Game release ${id} lacks tournament Holdem`);
     return { id, game };
@@ -239,11 +179,12 @@ export function createGameReleases(
 
   function gameOf(roomType: unknown, table?: object): CatalogEntry | null {
     const type = Number(roomType);
-    const original = base.byRoomType.get(type) ?? null;
-    if (!original) return null;
-    if (original.kind === "slots") return active.byRoomType.get(type)!;
-    if (table) return boundRoomGame(table) ?? original;
-    return active.byRoomType.get(type) ?? original;
+    if (table) {
+      const original = base.byRoomType.get(type);
+      if (!original) return null;
+      if (original.kind !== "slots") return boundRoomGame(table) ?? original;
+    }
+    return release.current().byRoomType.get(type) ?? null;
   }
 
   function pending(table: RoomState): boolean {
@@ -254,7 +195,7 @@ export function createGameReleases(
   }
 
   function atBoundary(rawTable: RoomState, now: number): CatalogEntry | null {
-    if (!marker) return gameOf(rawTable.roomType, rawTable);
+    if (source === null) return gameOf(rawTable.roomType, rawTable);
     const table = rawTable as unknown as RoundTable;
     const current = gameOf(table.roomType, table);
     const next = gameOf(table.roomType);
@@ -280,12 +221,12 @@ export function createGameReleases(
     } catch (error) {
       table.config = oldConfig;
       rejected.set(table, next);
-      log.warn?.(`[game-release] room ${table.roomId} cannot adopt ${activeId}`, error);
+      log.warn?.(`[game-release] room ${table.roomId} cannot adopt ${release.currentSelection().id}`, error);
       return current;
     }
   }
 
-  if (marker && runtime) roomCreationGames.set(runtime, gameOf);
+  if (runtime && source !== null) roomCreationGames.set(runtime, gameOf);
 
-  return { refresh, refreshSlotRelease, gameOf, tournamentGame, atBoundary, pending };
+  return { gameOf, tournamentGame, atBoundary, pending };
 }

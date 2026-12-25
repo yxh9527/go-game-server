@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import http from "node:http";
 import { createHash } from "node:crypto";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { createRequire } from "node:module";
 import { Script } from "node:vm";
 import { pathToFileURL } from "node:url";
@@ -92,19 +92,42 @@ const { userInfoOf } = await fromBundle("game-server/src/core/room/member.ts");
 assert.equal(userInfoOf({ uid: 1, icon: 90024 }).icon, "/avator/90024.png");
 const { createHandler } = await fromBundle("game-server/src/create-handler.ts");
 const registry = createRegistry();
-const releaseLogs: unknown[] = [];
+const notifications = new EventEmitter();
 const runtime = {
   env: "prod" as const,
   registry,
   configs: [],
   config: { match_control_secret: "local-production-probe" },
-  log: { ...console, info: (...values: unknown[]) => releaseLogs.push(...values) },
+  log: { ...console, info(message: unknown) {
+    if (String(message).startsWith("[game-release]")) notifications.emit("published");
+  } },
   wallet: wallets.createWallet({}, { rpc }),
 };
 const handler = await createHandler(runtime);
 assert.ok(handler.games);
-const releases = process.env.GOGAME_GAME_RELEASES!;
-assert.ok(releaseLogs.includes("[game-release] v2 available for the next round"));
+const source = globalThis.hotSource!("game-server/src/games/catalog.ts");
+const replacements = ["holdem/config", "ggl-mjhl/config", "ggl-mjhl/reel-config", "ggl-queen/reel-config",
+  "hundred-niuniu/hand", "hundred-niuniu/config", "niuniu/config"]
+  .map(name => "game-server/src/games/" + name + extension);
+const originals = new Map(replacements.map(file => [file, fs.readFileSync(path.join(root, file))]));
+let selected = "base";
+async function select(id: string) {
+  if (selected === id) return;
+  // 真正的文件系统通知需要保持进程存活；断言等发布事件而非睡眠。
+  const wait = new AbortController();
+  const timer = setTimeout(() => wait.abort(), 6500);
+  try {
+    const published = once(notifications, "published", { signal: wait.signal });
+    for (const [file, original] of originals) {
+      const value = id === "base" ? original : fs.readFileSync(path.join(root, "releases", id, file));
+      fs.writeFileSync(path.join(root, file), value);
+    }
+    await published;
+    selected = id;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 const releaseApi: {
   bindRoomGame: typeof bindRoomGame;
   createGameReleases: typeof createGameReleases;
@@ -112,27 +135,16 @@ const releaseApi: {
 } = await fromBundle("game-server/src/game-release.ts");
 const base: GameCatalog = handler.games;
 const original = (type: number) => base.byRoomType.get(type)!;
-const cashV2 = releaseApi.gameForNewRoom(runtime, 19)!;
-assert.notEqual(cashV2, original(19));
-const newCash = cashV2.createTable(190001, 19, {});
-assert.equal(releaseApi.gameForNewRoom(runtime, 101), cashV2);
-const slots = new Map([61, 63].map((type) => [type, releaseApi.gameForNewRoom(runtime, type)!]));
-for (const [type, game] of slots) assert.notEqual(game, original(type));
-const { SeatGame } = await fromBundle("game-server/src/core/seat/SeatGame.ts");
-assert.ok(cashV2 instanceof SeatGame, "staged games inherit the resident shared core");
-
-const rounds = releaseApi.createGameReleases(base, {
-  directory: releases,
-  load: globalThis.loadGameRelease,
-});
+const rounds = releaseApi.createGameReleases(base, { source });
 const desk = (type: number) =>
   releaseApi.bindRoomGame(original(type).createTable(1, type, {}), original(type));
 const cash = desk(19),
   niu = desk(24),
   unrelated = desk(58);
-for (const table of [cash, newCash]) {
+function seatPlayers(table: typeof cash) {
   table.members!.push({ uid: 1, pos: 0, point: 1000 }, { uid: 2, pos: 1, point: 1000 });
 }
+seatPlayers(cash);
 const baseSeconds = Number(original(19).config.betTime);
 function dealCashHand(table: typeof cash, seconds: number) {
   const game = rounds.gameOf(19, table);
@@ -167,12 +179,16 @@ function dealCashHand(table: typeof cash, seconds: number) {
 const finishBaseHand = dealCashHand(cash, baseSeconds);
 Object.assign(niu, { phase: "idle", startAt: 0 });
 const config = unrelated.config;
-async function select(id: string) {
-  await fs.promises.writeFile(path.join(releases, "active.tmp"), id + "\n");
-  await fs.promises.rename(path.join(releases, "active.tmp"), path.join(releases, "active"));
-  await rounds.refresh();
-}
-await rounds.refresh();
+await select("v2");
+const cashV2 = releaseApi.gameForNewRoom(runtime, 19)!;
+assert.notEqual(cashV2, original(19));
+const newCash = cashV2.createTable(190001, 19, {});
+seatPlayers(newCash);
+assert.equal(releaseApi.gameForNewRoom(runtime, 101), cashV2);
+const slots = new Map([61, 63].map((type) => [type, releaseApi.gameForNewRoom(runtime, type)!]));
+for (const [type, game] of slots) assert.notEqual(game, original(type));
+const { SeatGame } = await fromBundle("game-server/src/core/seat/SeatGame.ts");
+assert.ok(cashV2 instanceof SeatGame, "staged games inherit the resident shared core");
 for (const game of base.list)
   for (const type of game.roomTypes) {
     const expected = slots.get(type) ?? ([19, 101].includes(type) ? cashV2 : game);

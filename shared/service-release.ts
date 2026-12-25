@@ -1,77 +1,51 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
+import type { HotSource } from "./hot-import";
 import type { Logger } from "./types";
 
-type ServiceLoader = (directory: string, entry: string) => Promise<unknown>;
-
-/** Select once at admission. A caller retains the result for the lifetime of its request/competition. */
+/** 文件事件在后台准备完整候选；请求只捕获一次已经发布的内存引用。 */
 export function createServiceRelease<T>(
   entry: string,
   base: T,
   prepare: (module: unknown) => T | Promise<T>,
-  { directory = process.env.GOGAME_GAME_RELEASES, load = globalThis.loadServiceRelease, log = console }:
-    { directory?: string; load?: ServiceLoader; log?: Pick<Logger, "warn" | "info"> } = {},
+  { source = globalThis.hotSource?.(entry), log = console, onChange }: {
+    source?: HotSource | null;
+    log?: Pick<Logger, "warn" | "info">;
+    onChange?: (id: string, value: T) => void;
+  } = {},
 ) {
-  if (directory && !path.isAbsolute(directory)) throw new Error("GOGAME_GAME_RELEASES must be absolute");
-  const marker = directory && load ? path.join(directory, "active") : undefined;
-  let active = { id: "base", value: base }, rejected: string | undefined;
-  let checking: Promise<typeof active> | undefined;
+  const initial = { id: source?.id ?? "base", value: base };
+  let active = initial;
   const live = new Map<string, WeakRef<object>>();
   const loading = new Map<string, Promise<T>>();
   async function forId(id: string): Promise<T> {
     if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(id)) throw new Error("Invalid release ID");
     if (id === active.id) return active.value;
-    if (id === "base") return base;
-    if (!load || !directory) throw new Error(`Cannot recover ${entry} release ${id} without a version directory`);
+    if (id === initial.id) return base;
+    if (!source) throw new Error(`Cannot recover ${entry} release ${id}`);
     const previous = live.get(id)?.deref();
     if (previous) return previous as T;
     let task = loading.get(id);
     if (!task) {
-      task = load(path.join(directory, id), entry).then(prepare).then(value => {
+      task = source.load(id).then(prepare).then(value => {
         for (const [key, ref] of live) if (!ref.deref()) live.delete(key);
         if ((typeof value === "object" && value !== null) || typeof value === "function")
           live.set(id, new WeakRef(value as object));
         return value;
-      }).finally(() => loading.delete(id));
+      }).finally(() => { loading.delete(id); });
       loading.set(id, task);
     }
     return task;
   }
-  let readFailed = false;
-  async function readId(marker: string) {
+  source?.watch(async (id, current) => {
+    if (id === active.id) return;
     try {
-      const id = (await readFile(marker, "utf8")).trim();
-      readFailed = false;
-      return id;
+      const value = await forId(id);
+      if (!current()) return;
+      active = { id, value };
+      onChange?.(id, value);
+      log.info?.(`[hot-import] ${entry}: ${id} loaded`);
     } catch (error) {
-      if (!readFailed && (error as NodeJS.ErrnoException).code !== "ENOENT") {
-        readFailed = true;
-        log.warn?.(`[service-release] ${entry}: cannot read active release`, error);
-      }
+      log.warn?.(`[hot-import] ${entry}: rejected ${id}; keeping ${active.id}`, error);
     }
-  }
-  async function select(marker: string) {
-    let id = await readId(marker);
-    while (id !== undefined && id !== active.id && id !== rejected) {
-      try {
-        const value = await forId(id);
-        const observed = await readId(marker);
-        if (observed !== id) { id = observed; continue; }
-        active = { id, value };
-        rejected = undefined;
-        log.info?.(`[service-release] ${entry}: ${id} active`);
-        break;
-      } catch (error) {
-        rejected = id;
-        log.warn?.(`[service-release] ${entry}: rejected ${id}; keeping ${active.id}`, error);
-        id = await readId(marker);
-      }
-    }
-    return active;
-  }
-  function currentSelection() {
-    if (!marker) return Promise.resolve(active);
-    return checking ??= select(marker).finally(() => { checking = undefined; });
-  }
-  return { currentSelection, forId, async current() { return (await currentSelection()).value; } };
+  });
+  return { currentSelection: () => active, current: () => active.value, forId };
 }

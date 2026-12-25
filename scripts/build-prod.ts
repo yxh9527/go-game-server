@@ -129,6 +129,13 @@ export async function buildProduction({
   };
   const writeModule = (file: string, javascript: string): Promise<void> => {
     recordInput(file, javascript);
+    const imports = dependencies.get(file);
+    if (imports) {
+      // 单独覆盖字节码也能识别原始内容；不依赖时间戳或 V8 每次编译生成的随机字节。
+      const hot = { file: compiledName(file), digest: inputHashes.get(file),
+        dependencies: [...imports].filter((value): value is string => !!value).map(compiledName).sort() };
+      javascript += `\nmodule.exports.hot=${JSON.stringify(hot)};\n`;
+    }
     return write(compiledName(file), compileBytecode ? compileBytecode(Module.wrap(javascript)) : javascript);
   };
   async function copy(relativePath: string, modulesOnly = false): Promise<void> {
@@ -141,6 +148,10 @@ export async function buildProduction({
       for (const item of await fs.readdir(source)) await copy(relativePath + "/" + item, modulesOnly);
     } else if (stat.isFile()) {
       if (compilationFiles.has(source) && relativePath.endsWith(".ts")) {
+        if (relativePath === "shared/hot-import.ts") {
+          await writeModule(relativePath, compileSyncCjs(await fs.readFile(source, "utf8"), relativePath));
+          return;
+        }
         const imports = new Set<string | null>();
         dependencies.set(relativePath, imports);
         await writeModule(
@@ -252,7 +263,7 @@ Install dependencies with npm ci --omit=dev (includes the local PM2 CLI). Config
 
 The production package declares \`"type": "commonjs"\`. ${moduleFormat} PM2 starts each service at its workspace's src/boot${extension}. Browser static files and installed third-party dependencies retain their original formats.
 
-Start with npm start. It starts logServer first and waits for the collector before launching the configured business apps. Logs are written to logs/ beside logServer/; give the service write access there. Check each service's health and logs, then run npx pm2 save. Configure boot recovery using npx pm2 startup and the command it prints. Each configured PM2 application uses fork mode with one instance and watch disabled; client-web manages its own workers behind one port. The ecosystem configuration sets NODE_ENV=production, GOGAME_ENV=prod and IS_DEV=0. Set GOGAME_GAME_RELEASES to the immutable release directory for compatible updates. Hall, client-web and slots select handlers per request, Match pins competitions through settlement, and game-server switches at competition, spin or round boundaries. Resident changes require a maintenance deployment. See doc/部署文档.md for activation and rollback.
+Start with npm start. It starts logServer first and waits for the collector before launching the configured business apps. Logs are written to logs/ beside logServer/; give the service write access there. Check each service's health and logs, then run npx pm2 save. Configure boot recovery using npx pm2 startup and the command it prints. Each PM2 app runs in fork mode without process watch. Replace compatible business modules in place; the service batches filesystem events and keeps the last working handlers in memory on load failure. Drain competitions before restarting processes. Resident changes require maintenance.
 
 All production database access is delegated to gogames data-center. Data-center is discovered through the shared Redis registry (go-datacenter by default). Each gRPC channel randomly selects a registered instance and reselects when it disappears. Set data_center_token in ecosystem.config.cjs to match the server. Node services do not require MySQL connection settings. Deploy the matching GogameStorageService protocol, Go implementation and schema changes before enabling these Node adapters. Overlay tests alone do not apply the data-center changes or migrate the database. Authoritative payment integration must be verified separately.
 

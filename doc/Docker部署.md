@@ -172,8 +172,6 @@ docker compose logs -f --tail=100 hall
 
 Compose 先启动 logServer（PM2 应用 `gogame-logServer`），用 WebSocket 握手检查就绪；通过后启动游戏服和 client-web。match 等待所有游戏服，hall 等待游戏服和 match。日志服务仅在内部网络接收连接，不要添加 ports 或配 nginx 公网转发。容器内 pm2-runtime 前台托管应用，不需要 pm2 save/startup。unhealthy 标记本身不自动重建容器。
 
-需要排查部署包的文件变化时，可在 Compose 对应服务的 `environment` 设置 `GOGAME_IMPORT_WATCH_ROOT: /Server/shared`。默认不开启；开启后只记录 `shared/` 清单中 JS／JSC 模块的变化，忽略 `static/`，不会重启或重新加载模块。
-
 首次部署需检查已有进程是否占用映射端口；在实际部署机验证 `docker compose config`、镜像构建和启动。
 
 ## 6. 验证和第三方对接
@@ -229,7 +227,7 @@ bash scripts/deploy-docker.sh --confirm-maintenance --format jsc
 
 切换后若重建或本地健康检查失败，脚本会把新包移到 `.failed.<时间戳>`，恢复旧生产目录并尝试启动旧包。成功更新后旧包保留在 `/opt/gogame/production.backup.<时间戳>`；不要删除它，直到新版本业务验证完成。若同名残留容器无法确认归属，脚本会停止并保留当前生产包供人工检查。更新后再单独运行 `gogame-tool validate-deployment /Server` 做公网路径与 WebSocket 验收。纯 JS 包可将格式参数改成 `js`。
 
-兼容的服务与游戏业务按[部署文档的版本切换流程](部署文档.md#兼容玩法按局发布)发布。首次启用时，在 `hall`、`client-web`、`match` 和所有 `game-server-*`（含扩容实例）的 Compose 配置中只读挂载同一个版本目录，如 `/opt/gogame/releases:/Server/releases:ro`，并设置 `environment.GOGAME_GAME_RELEASES: /Server/releases`。UID 10001 必须可读。首次更新容器后，上传完整新版本并在宿主机原子替换 `active` 即可；不覆盖容器中的启动包。
+兼容业务按[部署文档第 10 节](部署文档.md#兼容玩法按局发布)在宿主机批量覆盖对应的 JS 或 JSC 文件。保留原有只读代码挂载，确保文件变更事件能传入容器。首次升级重建镜像和容器。旧版只保留在进程内存里，重建或扩容前先确认比赛版本可以接管。
 
 ## 8. 常见问题
 

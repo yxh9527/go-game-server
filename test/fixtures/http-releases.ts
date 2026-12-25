@@ -1,25 +1,17 @@
-import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import type { TestContext } from "node:test";
+import { hotSource } from "./hot-source";
 
-/** Install the production selection boundary on a private marker, not a live release directory. */
-export async function httpReleases(
+export function httpReleases(
   t: TestContext,
-  load: NonNullable<typeof globalThis.loadServiceRelease>,
+  load: (id: string, entry: string) => Promise<unknown>,
 ) {
-  const directory = await mkdtemp(path.join(tmpdir(), "gogame-http-release-"));
-  const previous = process.env.GOGAME_GAME_RELEASES, previousLoad = globalThis.loadServiceRelease;
-  process.env.GOGAME_GAME_RELEASES = directory;
-  globalThis.loadServiceRelease = load;
-  t.after(async () => {
-    if (previous === undefined) delete process.env.GOGAME_GAME_RELEASES;
-    else process.env.GOGAME_GAME_RELEASES = previous;
-    globalThis.loadServiceRelease = previousLoad;
-    await rm(directory, { recursive: true, force: true });
-  });
-  return async (id: string) => {
-    await writeFile(path.join(directory, "next"), id);
-    await rename(path.join(directory, "next"), path.join(directory, "active"));
+  const previous = globalThis.hotSource;
+  let publish: (id: string) => Promise<void>;
+  globalThis.hotSource = (entry) => {
+    const hot = hotSource((id) => load(id, entry));
+    publish = hot.publish;
+    return hot.source;
   };
+  t.after(() => { globalThis.hotSource = previous; });
+  return (id: string) => publish(id);
 }

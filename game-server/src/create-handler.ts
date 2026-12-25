@@ -26,16 +26,8 @@ export async function createHandler(rawRuntime: GameRuntime) {
   const messages = await import("./messages");
   const catalog = await import("./games/catalog");
   const games = await catalog.loadGames();
-  const releaseDirectory = runtime.env === "prod" ? process.env.GOGAME_GAME_RELEASES : undefined;
-  const gameReleases = createGameReleases(games, {
-    directory: releaseDirectory,
-    runtime,
-    load: globalThis.loadGameRelease,
-    log: rawRuntime.log,
-  });
+  const gameReleases = createGameReleases(games, { runtime, log: rawRuntime.log });
   const { gameOf } = gameReleases;
-  const refreshSlotRelease = releaseDirectory && globalThis.loadGameRelease ? gameReleases.refreshSlotRelease : undefined;
-  await gameReleases.refresh();
   const fair = await import("./core/fair/fair-code");
   const lifecycle = await import("./core/room/lifecycle");
   const poolModule = await import("./core/room/pool");
@@ -307,7 +299,6 @@ export async function createHandler(rawRuntime: GameRuntime) {
     SEND,
     PUSH,
     gameOf,
-    refreshSlotRelease,
     subscriptions,
     hundredOwner,
     assertHundredAgentOwner,
@@ -378,7 +369,6 @@ export async function createHandler(rawRuntime: GameRuntime) {
     SEND,
     PUSH,
     gameOf,
-    refreshSlotRelease,
     ctxOf,
     tableIo,
     lifecycle,
@@ -437,7 +427,7 @@ export async function createHandler(rawRuntime: GameRuntime) {
     finishPendingLeave,
     leaveTable,
     gameOf,
-    ...(releaseDirectory && { gameReleases }),
+    ...(runtime.env === "prod" && { gameReleases }),
     tableIo,
     lifecycle,
     fair,
@@ -448,7 +438,6 @@ export async function createHandler(rawRuntime: GameRuntime) {
     logGameServerFault,
   });
   function tick(onlyTable?: RoomState) {
-    if (!onlyTable) void gameReleases.refresh();
     return roomTick.tick(
       onlyTable as unknown as import("./core/room/types").TickTable | undefined,
     );

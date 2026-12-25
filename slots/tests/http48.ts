@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
-import { releaseHttpHandler } from "../../shared/http-release";
+import { createSlotsService } from "../src/http/release";
 import { decodeSlotWire, encodeSlotWire, wirePosRaw } from "../../shared/pg-slot-wire";
 import { createHttpHandlers } from "../src/http/handler";
 import { openSlots } from "../src/rpc/index";
@@ -14,9 +14,7 @@ const log = { log: capture, info: capture, warn: capture, error: capture, debug:
 const app = express();
 const runtime = { log, dev: true, services: await openSlots({ env: "dev" }, true, log) };
 app.use("/prod", await createHttpHandlers({ log, dev: false }));
-app.use(
-  releaseHttpHandler("slots/src/http/handler", false, await createHttpHandlers(runtime), [runtime]),
-);
+app.use((await createSlotsService(runtime)).http);
 const server = app.listen(0, "127.0.0.1");
 await once(server, "listening");
 try {

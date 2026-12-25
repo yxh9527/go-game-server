@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import test, { type TestContext } from "node:test";
+import test from "node:test";
+import { hotSource } from "../../fixtures/hot-source";
 import { LocalWallet } from "../../../cache/wallet/LocalWallet";
 import * as bankers from "../../../game-server/src/core/hundred/banker";
 import * as owner from "../../../game-server/src/core/hundred/card-shoe/table-owner";
@@ -11,7 +9,7 @@ import { bindRoomGame, createGameReleases } from "../../../game-server/src/game-
 import { loadGames } from "../../../game-server/src/games/catalog";
 import type { CatalogHundredGame } from "../../../game-server/src/games/catalog-types";
 
-async function fixture(t: TestContext, roomType: number) {
+async function fixture(roomType: number) {
   const base = await loadGames();
   const old = base.byRoomType.get(roomType);
   assert.ok(old?.kind === "hundred");
@@ -26,16 +24,13 @@ async function fixture(t: TestContext, roomType: number) {
     list: base.list.map((game) => game === old ? next : game),
     byRoomType: new Map(base.byRoomType).set(roomType, next),
   };
-  const directory = await mkdtemp(path.join(tmpdir(), "card-shoe-release-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const { source, publish } = hotSource(async () => ({ loadGames: async () => candidate }));
   const releases = createGameReleases(base, {
-    directory,
-    load: async () => ({ loadGames: async () => candidate }),
+    source,
     log: { info() {}, warn() {} },
   });
   async function activate() {
-    await writeFile(path.join(directory, "active"), "v2");
-    await releases.refresh();
+    await publish("v2");
     assert.equal(releases.gameOf(roomType), next);
   }
   function room(roomId: number, playMode: number) {
@@ -57,8 +52,8 @@ async function fixture(t: TestContext, roomType: number) {
 }
 
 for (const roomType of [58, 59]) {
-  test(`card-shoe ${roomType} keeps cancellations and collateral refunds on the bound banker release`, async (t) => {
-    const f = await fixture(t, roomType);
+  test(`card-shoe ${roomType} keeps cancellations and collateral refunds on the bound banker release`, async () => {
+    const f = await fixture(roomType);
     const queued = f.room(10101, 1), funded = f.room(10102, 1), compatible = f.room(10103, 0);
     for (const room of [queued, funded, compatible]) await room.banker(6133, 0);
     await bankers.boundary(funded.ctx, f.config.bankerAreas);
@@ -83,8 +78,8 @@ for (const roomType of [58, 59]) {
     await funded.banker(6133, 1);
   });
 
-  test(`card-shoe ${roomType} finishes the old owner's accepted requests before disabling ownership`, async (t) => {
-    const f = await fixture(t, roomType);
+  test(`card-shoe ${roomType} finishes the old owner's accepted requests before disabling ownership`, async () => {
+    const f = await fixture(roomType);
     const room = f.room(10104, 4);
     await room.cycle(8);
     owner.enter(room.ctx, { vipTableMode: 0 });

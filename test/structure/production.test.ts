@@ -23,6 +23,8 @@ test("business trees contain no tests or static cache imports", async () => {
     for (const file of await fs.readdir(path.join(root, directory), { recursive: true })) {
       assert.doesNotMatch(file, /\.(test|spec)\.[cm]?js$/);
       if (!file.endsWith(".ts")) continue;
+      // slots 的回放脚本在各玩法旁，只有进入产物的模块才受生产依赖约束。
+      if (directory === "slots/src" && !isProductionPath(`${directory}/${file}`)) continue;
       const source = await fs.readFile(path.join(root, directory, file), "utf8");
       assert.doesNotMatch(
         source,
@@ -96,52 +98,43 @@ async function buildReleaseFixtures(releases: string, bytecode: boolean) {
       await fs.rm(outputDir, { recursive: true, force: true });
     }
     const games = path.join(project, "game-server/src/games");
-    for (const [game, override] of [
-      ["holdem", "betTime: 73"],
-      ["ggl-mjhl", "title: 'candidate scratch'"],
-    ]) {
-      const config = path.join(games, game, "config.ts");
-      await fs.rename(config, path.join(games, game, "original-config.ts"));
-      await fs.writeFile(
-        config,
-        `import original from './original-config'; export * from './original-config'; export default { ...original, ${override} };`,
-      );
-    }
+    const holdem = path.join(games, "holdem/config.ts");
+    await fs.writeFile(holdem, (await fs.readFile(holdem, "utf8")).replace("betTime: 11", "betTime: 73"));
+    const scratch = path.join(games, "ggl-mjhl/config.ts");
+    await fs.writeFile(scratch, (await fs.readFile(scratch, "utf8")).replace('title: "麻将胡了"', 'title: "candidate scratch"'));
     for (const game of ["ggl-mjhl", "ggl-queen"]) {
       await fs.writeFile(
         path.join(games, game, "reel-config.ts"),
-        `export default { rows: 4, strips: Array.from({ length: 5 }, () => [1,1,1,1,10,10,10,10]) };`,
+        `import { scratchReelProfile } from "../../core/scratch/reel-profile";
+export default scratchReelProfile({ rows: 4, length: 8, prefix: [1,1,1,1], cycle: [10], offsets: [0,0,0,0,0] });`,
       );
     }
-    // Only games/** may change: shared/hall/match edits alter residentDigest and fail loadGameRelease.
+    const slots = path.join(project, "slots/src");
+    async function changeSlot(file: string, before: string, after: string) {
+      const source = path.join(slots, file);
+      const original = await fs.readFile(source, "utf8");
+      const updated = original.replace(before, after);
+      assert.notEqual(updated, original, `fixture did not change ${file}`);
+      await fs.writeFile(source, updated);
+    }
+    await changeSlot("games/www_24/config.ts", "cs: 0.3, ml: 2", "cs: 0.9, ml: 2");
     await publish("v2");
     // niuniu/hand.ts is reverse-imported by resident core control — patching it changes residentDigest.
     // Patch hundred-niuniu's default adapter and ordinary niuniu config instead (games-local only).
     const hundredHand = path.join(games, "hundred-niuniu/hand.ts");
-    await fs.rename(hundredHand, path.join(games, "hundred-niuniu/original-hand.ts"));
-    await fs.writeFile(
-      hundredHand,
-      `export * from './original-hand';
-import original from './original-hand';
-function tag<T extends { ranks?: Record<string, object> }>(hand: T): T {
-  if (hand.ranks) for (const key of Object.keys(hand.ranks))
-    hand.ranks[key] = { ...hand.ranks[key], cardType: 'release rank' };
-  return hand;
-}
-export default {
-  ...original,
-  createHand: (...args: Parameters<typeof original.createHand>) => tag(original.createHand(...args)),
-  resampleHand: (...args: Parameters<typeof original.resampleHand>) => tag(original.resampleHand(...args)),
-};
-`,
-    );
+    const hundredConfig = path.join(games, "hundred-niuniu/config.ts");
+    await fs.writeFile(hundredConfig, (await fs.readFile(hundredConfig, "utf8")).replace("betSeconds: 20", "betSeconds: 29"));
+    await fs.writeFile(hundredHand, (await fs.readFile(hundredHand, "utf8")).replace(
+      "=> evaluate(cards, rankRules);", '=> ({ ...evaluate(cards, rankRules), cardType: "release rank" });',
+    ));
     const niuConfig = path.join(games, "niuniu/config.ts");
-    await fs.rename(niuConfig, path.join(games, "niuniu/original-config.ts"));
-    await fs.writeFile(
-      niuConfig,
-      `import original from './original-config'; export * from './original-config'; export default { ...original, name: 'release niuniu' };`,
-    );
+    await fs.writeFile(niuConfig, (await fs.readFile(niuConfig, "utf8")).replace('name: "棋牌牛牛"', 'name: "release niuniu"'));
+    await changeSlot("games/www_24/logic.ts", "rl: [...rl]", "rl: [...rl].reverse()");
+    await changeSlot("games/sxlm_48/utils.ts", "`${result}MG#", "`v3:${result}MG#");
+    await changeSlot("games/sxlm_48/utils.ts", "...historyPanel(state),", "...historyPanel(state), revision: 3,");
     await publish("v3");
+    await changeSlot("core/baseLogic.ts", "super(code);", "super('core:' + code);");
+    await publish("core");
   } finally {
     await fs.rm(project, { recursive: true, force: true });
   }
@@ -185,6 +178,16 @@ async function checkProductionBundle(bytecode: boolean) {
     assert.ok(slots?.modules.includes(`slots/src/core/baseLogic.${suffix}`));
     assert.ok(slots?.modules.includes(`slots/src/games/sxlm_48/logic.${suffix}`));
     assert.ok(!slots?.modules.includes(`slots/src/proto/48.${suffix}`));
+    for (const file of runtimeManifest.modules.filter(file => /^slots\/src\/games\/[^/]+\/logic\./.test(file))) {
+      const game = runtimeManifest.serviceReleases?.[file];
+      assert.ok(game && slots.modules.includes(file), file);
+      assert.ok(game.modules.includes(`slots/src/core/baseLogic.${suffix}`), file);
+      for (const dependency of ["config", "utils"]) {
+        const target = file.replace(/logic\.(js|jsc)$/, `${dependency}.${suffix}`);
+        if (outputFiles.has(target)) assert.ok(game.modules.includes(target), target);
+      }
+      assert.ok(!game.modules.some(name => name.startsWith("slots/src/proto/")), file);
+    }
     for (const file of outputFiles) assert.doesNotMatch(file, /^slots\/(?:docs\/|tests\/|testData\/|.*\/logicTest\.)/);
     const loggerSources = await fs.readdir(path.join(root, "logServer"), { recursive: true });
     for (const file of loggerSources) {
@@ -352,7 +355,7 @@ async function checkProductionBundle(bytecode: boolean) {
     assert.ok(pkg.dependencies.pm2);
     assert.equal(lock.packages["node_modules/pm2"].version, pkg.dependencies.pm2);
     assert.deepEqual(lock.packages[""].dependencies, pkg.dependencies);
-    for (const dependency of ["pino", "pino-pretty", "pino-roll", "uWebSockets.js"]) {
+    for (const dependency of ["chokidar", "pino", "pino-pretty", "pino-roll", "uWebSockets.js"]) {
       assert.ok(
         pkg.dependencies[dependency] && lock.packages[`node_modules/${dependency}`],
         dependency,
@@ -386,20 +389,30 @@ Y['prototype']['init']=function(Z){};
     }
     const releases = path.join(outputDir, "releases");
     await buildReleaseFixtures(releases, bytecode);
-    await fs.writeFile(path.join(releases, "active"), "v2\n");
+    const slotSmoke = spawnSync(
+      process.execPath,
+      ["--import", "tsx", path.join(root, "test/fixtures/slots-release-smoke.ts"), outputDir],
+      {
+        cwd: outputDir,
+        encoding: "utf8",
+        timeout: 35000,
+        env: { ...process.env, NODE_ENV: "production", GOGAME_ENV: "prod", IS_DEV: "0" },
+        windowsHide: true,
+      },
+    );
+    assert.equal(slotSmoke.status, 0, (slotSmoke.error?.message ?? "") + slotSmoke.stdout + slotSmoke.stderr);
     const result = spawnSync(
       process.execPath,
       [path.join(root, "test/fixtures/production-smoke.ts"), outputDir],
       {
         cwd: outputDir,
         encoding: "utf8",
-        timeout: 20000,
+        timeout: 45000,
         env: {
           ...process.env,
           NODE_ENV: "production",
           GOGAME_ENV: "prod",
           IS_DEV: "0",
-          GOGAME_GAME_RELEASES: releases,
         },
         windowsHide: true,
       },

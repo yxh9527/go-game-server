@@ -6,7 +6,7 @@ import type { MatchOrchestrationDocument, MatchOrchestrationRepository } from ".
 
 type Selection<T> = { id: string; value: T };
 interface Releases<T> {
-  currentSelection(): Promise<Selection<T>>;
+  currentSelection(): Selection<T>;
   forId(id: string): Promise<T>;
 }
 
@@ -31,7 +31,7 @@ function owner({ row, state }: MatchOrchestrationDocument): string | undefined {
 function createCompetitionDispatch<T>(repo: MatchOrchestrationRepository, releases: Releases<T>) {
   const inflight = new Map<number, { selection: Promise<T>; users: number }>();
   const pinned = new Map<number, Selection<T>>();
-  async function select(id: number, proposed?: Selection<T>) {
+  async function select(id: number, next = releases.currentSelection()) {
     const saved = await repo.readMatch(id);
     if (!saved) {
       pinned.delete(id);
@@ -41,12 +41,11 @@ function createCompetitionDispatch<T>(repo: MatchOrchestrationRepository, releas
     if (existing !== undefined && existing === saved.state.matchRelease) {
       const cached = pinned.get(id);
       if (cached?.id === existing) return cached.value;
-      const value = await releases.forId(existing);
-      pinned.set(id, { id: existing, value });
-      return value;
+      const selection = existing === next.id ? next : { id: existing, value: await releases.forId(existing) };
+      pinned.set(id, selection);
+      return selection.value;
     }
     pinned.delete(id);
-    const next = proposed ?? await releases.currentSelection();
     if (existing === undefined && saved.state.matchRelease === next.id) return next.value;
     // Recheck under the existing SQL authority lock; two requests/processes cannot bind
     // different releases. Never evaluate a staged graph or invoke a wallet inside this lock.
@@ -81,7 +80,6 @@ function createCompetitionDispatch<T>(repo: MatchOrchestrationRepository, releas
 export async function createMatchDispatch(
   runtime: GameRuntime,
   repo = tournamentStore(runtime) as unknown as MatchOrchestrationRepository,
-  options?: { directory?: string; load?: (directory: string, entry: string) => Promise<unknown> },
 ) {
   const base = await createMatchBusiness(runtime, repo);
   type Business = typeof base;
@@ -95,29 +93,29 @@ export async function createMatchDispatch(
         if (typeof Reflect.get(next[group], method) !== "function")
           throw new Error(`Incompatible match release: ${group}.${method}`);
     return next;
-  }, { ...options, log: runtime.log });
+  }, { log: runtime.log });
   const { run, view } = createCompetitionDispatch(repo, releases);
   const atMatch = <A extends unknown[], R>(method: (service: Tournaments) => (id: unknown, ...args: A) => Promise<R>) =>
     (id: unknown, ...args: A) => run(id, (business) => method(business.tournaments)(id, ...args));
   const latest = <A extends unknown[], R>(method: (business: Business) => (...args: A) => Promise<R>) =>
-    async (...args: A) => method(await releases.current())(...args);
+    (...args: A) => method(releases.current())(...args);
   // These services expose only asynchronous operations and hold no event listeners or timers.
   function currentService<K extends "matches" | "meta">(group: K): Business[K] {
-    return Object.fromEntries(Object.keys(base[group]).map((name) => [name, async (...args: unknown[]) => {
-      const service = (await releases.current())[group];
+    return Object.fromEntries(Object.keys(base[group]).map((name) => [name, (...args: unknown[]) => {
+      const service = releases.current()[group];
       const method: (...args: unknown[]) => unknown = Reflect.get(service as object, name);
       return method.apply(service, args);
     }])) as Business[K];
   }
   const matches = currentService("matches");
   matches.create = async (body) => {
-    const selected = await releases.currentSelection();
+    const selected = releases.currentSelection();
     const row = await selected.value.matches.create(body);
     if (Number(row.state) === 1) await run(row.id, async () => row, selected);
     return row;
   };
   matches.publishAll = async (body, requestId, agents, snapshot) => {
-    const selected = await releases.currentSelection();
+    const selected = releases.currentSelection();
     const result = await selected.value.matches.publishAll(body, requestId, agents, snapshot);
     for (const row of result.results) {
       await run(row.matchId, async () => undefined, selected);
@@ -126,14 +124,14 @@ export async function createMatchDispatch(
   };
   const tournaments: Omit<Tournaments, "snapshotView" | "adminView" | "tickOne"> = {
     identify: latest((b) => b.tournaments.identify),
-    async snapshot(user) {
-      const selected = await releases.currentSelection();
+    snapshot(user) {
+      const selected = releases.currentSelection();
       return selected.value.tournaments.snapshot(user, async (doc) =>
         (await view(doc, selected)).tournaments.snapshotView(doc));
     },
     history: latest((b) => b.tournaments.history),
-    async listAdmin(agentId) {
-      const selected = await releases.currentSelection();
+    listAdmin(agentId) {
+      const selected = releases.currentSelection();
       return selected.value.tournaments.listAdmin(agentId, async (doc) =>
         (await view(doc, selected)).tournaments.adminView(doc));
     },
@@ -154,9 +152,9 @@ export async function createMatchDispatch(
     removeDraft: atMatch((t) => t.removeDraft),
     inspect: atMatch((t) => t.inspect),
     flush: atMatch((t) => t.flush),
-    async tick() {
-      const selected = await releases.currentSelection();
-      await selected.value.tournaments.tick(
+    tick() {
+      const selected = releases.currentSelection();
+      return selected.value.tournaments.tick(
         (row, work) => run(row.id, (b) => b.tournaments.tickOne(row, work), selected));
     },
   };

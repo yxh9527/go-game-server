@@ -1020,7 +1020,6 @@ export function createTableMessages({
   SEND,
   PUSH,
   gameOf,
-  refreshSlotRelease,
   ctxOf,
   tableIo,
   lifecycle,
@@ -1050,11 +1049,6 @@ export function createTableMessages({
     const table = runtime.registry.getTable(session.roomId, session.agentId, session.gameId);
     if (!table) {
       return;
-    }
-    if (table.kind === "slots" && refreshSlotRelease) {
-      await refreshSlotRelease();
-      if (!currentSession() || session.roomClosing ||
-        runtime.registry.getTable(session.roomId, session.agentId, session.gameId) !== table) return;
     }
     if (session.inRoom === false) return;
     if (table.mtt?.fault) {

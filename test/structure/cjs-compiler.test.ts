@@ -5,14 +5,13 @@ import os from "node:os";
 import path from "node:path";
 import Module, { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
-import { fork } from "node:child_process";
-import { once } from "node:events";
-import { createInterface } from "node:readline";
+import { EventEmitter, once } from "node:events";
 import { createHash } from "node:crypto";
 import type { compileCode } from "bytenode";
 import { compileCjs, compileSyncCjs } from "../../scripts/compile-cjs";
 import type { CjsManifest, CjsRuntime } from "../../scripts/cjs-types";
 import { gameReleaseManifest } from "../../scripts/game-release-graph";
+import { createServiceRelease } from "../../shared/service-release";
 
 const require = createRequire(import.meta.url);
 
@@ -37,9 +36,13 @@ async function bundle(sources: Record<string, string>, bytecode = false) {
       modules.push(output);
       const outputFile = path.join(directory, output);
       await fs.mkdir(path.dirname(outputFile), { recursive: true });
-      const javascript = compileCjs(sources[file], path.join(directory, file), {
-        root: directory, files, bytecode,
+      const dependencies = new Set<string | null>();
+      let javascript = compileCjs(sources[file], path.join(directory, file), {
+        root: directory, files, bytecode, dependencies,
       });
+      const hot = { file: output, digest: createHash("sha256").update(javascript).digest("hex"),
+        dependencies: [...dependencies].filter(Boolean).map(name => name!.replace(/\.ts$/, extension)) };
+      javascript += `\nmodule.exports.hot=${JSON.stringify(hot)};`;
       if (!file.startsWith("game-server/src/games/")) {
         resident.update(JSON.stringify([file, javascript]));
       }
@@ -49,6 +52,7 @@ async function bundle(sources: Record<string, string>, bytecode = false) {
       modules,
       gameRelease: {
         version: 2, residentDigest: resident.digest("hex"),
+        hotModules: modules.filter(file => file.startsWith("game-server/src/games/")),
         // These standalone loader fixtures allow arbitrary dynamic requests. Only a full
         // production build promises more precise fingerprints than the entire input set.
         fingerprints: Object.fromEntries(modules.filter((file) => /^game-server\/src\/games\/[^/]+\/index\.(js|jsc)$/.test(file))
@@ -64,6 +68,13 @@ async function bundle(sources: Record<string, string>, bytecode = false) {
       }),
     };
     await fs.writeFile(path.join(shared, "cjs-manifest.json"), JSON.stringify(manifest));
+    const hotSource = new URL("../../shared/hot-import.ts", import.meta.url);
+    await fs.writeFile(path.join(shared, "hot-import" + extension),
+      encode(compileSyncCjs(await fs.readFile(hotSource, "utf8"), hotSource.pathname)));
+    await fs.mkdir(path.join(directory, "node_modules"));
+    await fs.symlink(path.dirname(require.resolve("chokidar")), path.join(directory, "node_modules/chokidar"), "junction");
+    if (bytecode) await fs.symlink(path.resolve(path.dirname(require.resolve("bytenode")), ".."),
+      path.join(directory, "node_modules/bytenode"), "junction");
     const runtimeSource = new URL("../../scripts/cjs-runtime.ts", import.meta.url);
     const runtimeFile = path.join(shared, "cjs-runtime" + extension);
     await fs.writeFile(
@@ -256,10 +267,15 @@ for (const bytecode of [false, true]) {
       ...sources("base"),
       [prefix + "base-only.ts"]: `export const version = "base-only";`,
     }, bytecode);
-    t.after(base.cleanup);
+    const source = globalThis.hotSource!(catalog);
+    t.after(async () => {
+      await source.close?.();
+      await base.cleanup();
+    });
     const v2 = await bundle(sources("second"), bytecode);
     t.after(v2.cleanup);
-    const v3 = await bundle(sources("third"), bytecode);
+    // 等长覆盖也必须执行新版，不能复用上一份 V8 脚本。
+    const v3 = await bundle(sources("third!"), bytecode);
     t.after(v3.cleanup);
     const native = path.join(base.directory, "node_modules/fixture-native");
     await fs.mkdir(native, { recursive: true });
@@ -279,20 +295,38 @@ for (const bytecode of [false, true]) {
       shadowed(value: { tag: string; importEx(): string }): string;
     };
     const original = (await base.load(prefix + "catalog." + suffix)) as Catalog;
-    const loadRelease = globalThis.loadGameRelease!;
     const importEx = globalThis.importEx;
-    const second = await loadRelease<Catalog>(v2.directory);
+    const events = new EventEmitter();
+    const service = createServiceRelease(catalog, original, value => value as Catalog, {
+      source,
+      onChange: () => events.emit("changed"),
+    });
+    async function replace(directory: string) {
+      const file = prefix + "version." + suffix;
+      // 实际目录通知与防抖都采用系统时钟；只等切换事件，定时器仅限时。
+      const wait = new AbortController();
+      const timer = setTimeout(() => wait.abort(), 6000);
+      try {
+        const changed = once(events, "changed", { signal: wait.signal });
+        await fs.copyFile(path.join(directory, file), path.join(base.directory, file));
+        await changed;
+        return service.current();
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    const second = await replace(v2.directory);
     original.core.state.value = 42;
     second.shared.state.value = 13;
-    const third = await loadRelease<Catalog>(v3.directory);
+    const third = await replace(v3.directory);
 
-    assert.deepEqual([original.version, second.version, third.version], ["base", "second", "third"]);
-    assert.equal(second.location, pathToFileURL(path.join(v2.directory, prefix, "catalog." + suffix)).href);
+    assert.deepEqual([original.version, second.version, third.version], ["base", "second", "third!"]);
+    assert.equal(second.location, original.location);
     assert.equal(third.core, original.core);
     assert.equal(second.core.state.value, 42);
     assert.equal(second.shared, original.shared);
     assert.equal(third.shared.state.value, 13);
-    assert.equal((await third.lazy()).version, "third");
+    assert.equal((await third.lazy()).version, "third!");
     const olderLazy = await second.legacy();
     assert.equal(olderLazy.version, "second");
     assert.equal(olderLazy, await second.lazy());
@@ -301,106 +335,19 @@ for (const bytecode of [false, true]) {
     assert.equal(second.shadowed({ tag: "ordinary receiver", importEx() { return this.tag; } }), "ordinary receiver");
     assert.equal((await third.native()).default.from, "base");
     assert.equal((await original.missing(original.location)).version, "base-only");
-    await assert.rejects(third.missing(original.location), /missing a compiled module.*base-only/);
+    assert.equal(await third.missing(original.location), await original.missing(original.location));
+    await assert.rejects(service.forId("unknown"), /Unavailable/);
     assert.equal(globalThis.importEx, importEx);
   });
 
-  test(`production ${suffix} rejects invalid releases before gameplay evaluation`, async (t) => {
-    const base = await fixture(sources("base"), bytecode);
-    t.after(base.cleanup);
-    const loadRelease = globalThis.loadGameRelease!;
-    const invalid = { ...sources("invalid"), [catalog]: `throw new Error("release evaluated");` };
-    await assert.rejects(loadRelease(base.directory), /must differ from the base bundle/);
-    await assert.rejects(loadRelease("relative/bundle"), /must be absolute/);
-
-    for (const changed of [core, shared]) {
-      const release = await bundle({ ...invalid, [changed]: `export const state = { value: 1 };` }, bytecode);
-      t.after(release.cleanup);
-      await assert.rejects(loadRelease(release.directory), /Incompatible game release resident modules/);
+  test(`production ${suffix} rejects malformed startup manifests before running any business module`, async t => {
+    const invalid = await bundle({ ...sources("invalid"), [catalog]: `throw new Error("business evaluated");` }, bytecode);
+    t.after(invalid.cleanup);
+    const file = path.join(invalid.directory, "shared/cjs-manifest.json");
+    for (const modules of [["../catalog." + suffix], [...invalid.manifest.modules, "missing/index." + suffix, "missing/index." + suffix]]) {
+      await fs.writeFile(file, JSON.stringify({ ...invalid.manifest, modules }));
+      delete require.cache[file];
+      assert.throws(() => require(invalid.runtimeFile), /Invalid boot manifest/);
     }
-
-    const wrongFormat = await bundle(invalid, !bytecode);
-    t.after(wrongFormat.cleanup);
-    await assert.rejects(loadRelease(wrongFormat.directory), /Incompatible game release runtime target/);
-
-    const missing = await bundle(invalid, bytecode);
-    t.after(missing.cleanup);
-    await fs.unlink(path.join(missing.directory, prefix, "version." + suffix));
-    await assert.rejects(loadRelease(missing.directory), { code: "ENOENT" });
-
-    const malformed = await bundle(invalid, bytecode);
-    t.after(malformed.cleanup);
-    const manifest = path.join(malformed.directory, "shared/cjs-manifest.json");
-    if (malformed.manifest.bytecodeTarget) {
-      await fs.writeFile(manifest, JSON.stringify({
-        ...malformed.manifest,
-        bytecodeTarget: { ...malformed.manifest.bytecodeTarget, node: "0.0.0" },
-      }));
-      await assert.rejects(loadRelease(malformed.directory), /Incompatible game release runtime target/);
-    }
-    await fs.writeFile(manifest, JSON.stringify({ ...malformed.manifest, gameRelease: { ...malformed.manifest.gameRelease, fingerprints: {} } }));
-    await assert.rejects(loadRelease(malformed.directory), /Invalid game release manifest/);
-    const extra = prefix + "added/index." + suffix;
-    await fs.writeFile(manifest, JSON.stringify({ ...malformed.manifest, modules: [...malformed.manifest.modules, extra],
-      gameRelease: { ...malformed.manifest.gameRelease, fingerprints: { ...malformed.manifest.gameRelease.fingerprints, [extra]: "1".repeat(64) } } }));
-    await assert.rejects(loadRelease(malformed.directory), /Incompatible game release entry set/);
-    await fs.writeFile(manifest, JSON.stringify({ ...malformed.manifest, modules: ["../catalog." + suffix] }));
-    await assert.rejects(loadRelease(malformed.directory), /Invalid game release manifest/);
-  });
-
-  test(`production ${suffix} watcher observes shared modules without reloading`, { timeout: 5000 }, async (t) => {
-    const { directory, cleanup } = await fixture({
-      "feature/boot.ts": `
-        await import("../shared/nested/dependency");
-        process.once("message", async () => {
-          console.log((await globalThis.importEx("../shared/nested/dependency")).value);
-          process.disconnect();
-        });
-        console.log("READY");
-      `,
-      "shared/nested/dependency.ts": `export const value = "ORIGINAL";`,
-      "shared/nested/static/asset.ts": `export {};`,
-      "static/asset.ts": `export {};`,
-      "feature/outside.ts": `export {};`,
-    }, bytecode);
-    t.after(cleanup);
-
-    const child = fork(path.join(directory, `feature/boot.${suffix}`), [], {
-      cwd: os.tmpdir(),
-      env: { ...process.env, GOGAME_IMPORT_WATCH_ROOT: path.join(directory, "shared") },
-      execArgv: bytecode ? ["--require", require.resolve("bytenode")] : [],
-      stdio: ["ignore", "pipe", "inherit", "ipc"],
-    });
-    t.signal.addEventListener("abort", () => child.kill());
-    t.after(() => child.kill());
-    const closed = once(child, "close");
-    const lines = createInterface({ input: child.stdout! });
-    const seen: string[] = [];
-    lines.on("line", (line) => seen.push(line));
-    const output = lines[Symbol.asyncIterator]();
-    assert.equal((await output.next()).value, "READY");
-
-    for (const file of [
-      "static/asset",
-      "shared/nested/static/asset",
-      "feature/outside",
-      "shared/nested/unlisted",
-    ]) {
-      await fs.writeFile(path.join(directory, `${file}.${suffix}`), "ignored");
-    }
-    const replacement = path.join(directory, "shared/nested/replacement.tmp");
-    await fs.writeFile(replacement, "not a loadable module");
-    const dependency = path.join("nested", `dependency.${suffix}`);
-    await fs.rename(replacement, path.join(directory, "shared", dependency));
-
-    const notice = (await output.next()).value;
-    assert.ok(notice?.startsWith("[importEx] ") && notice.endsWith(`: ${dependency}`), notice);
-    child.send("check cache");
-    assert.deepEqual(await closed, [0, null]);
-    assert.ok(seen.includes("ORIGINAL"));
-    assert.ok(
-      seen.filter((line) => line.startsWith("[importEx] ")).every((line) => line.endsWith(`: ${dependency}`)),
-      seen.join("\n"),
-    );
   });
 }

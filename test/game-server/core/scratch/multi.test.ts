@@ -10,9 +10,7 @@ import type { FaultWallet } from "../../../fixtures/fault-wallet";
 import { createScratchTickets } from "../../../../cache/game-server/scratch-tickets";
 import { scratchRequest } from "../../../../game-server/src/core/scratch/engine";
 import { ERROR } from "../../../../game-server/src/core/scratch/rules";
-import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
+import { hotSource } from "../../../fixtures/hot-source";
 import { loadGames } from "../../../../game-server/src/games/catalog";
 import type { CatalogEntry } from "../../../../game-server/src/games/catalog-types";
 
@@ -89,15 +87,9 @@ async function fixture(wins = 2, env: "dev" | "prod" = "dev") {
   };
 }
 
-test("first 3701 and 6127 spins on existing rooms read the renamed marker without a tick", async t => {
-  const root = await mkdtemp(path.join(tmpdir(), "slot-request-release-"));
-  const previous = process.env.GOGAME_GAME_RELEASES, loader = globalThis.loadGameRelease;
-  t.after(async () => {
-    if (previous === undefined) delete process.env.GOGAME_GAME_RELEASES;
-    else process.env.GOGAME_GAME_RELEASES = previous;
-    globalThis.loadGameRelease = loader;
-    await rm(root, { recursive: true, force: true });
-  });
+test("first 3701 and 6127 spins on existing rooms use the published release without a tick", async t => {
+  const previous = globalThis.hotSource;
+  t.after(() => { globalThis.hotSource = previous; });
   const base = await loadGames(), byRoomType = new Map<number, CatalogEntry>();
   const list = base.list.map(game => {
     const next = game.kind === "slots" ? Object.create(game, { config: { value: { ...game.config,
@@ -106,16 +98,11 @@ test("first 3701 and 6127 spins on existing rooms read the renamed marker withou
     for (const type of game.roomTypes) byRoomType.set(type, next);
     return next;
   });
-  async function select(id: string) {
-    await writeFile(path.join(root, "next"), id);
-    await rename(path.join(root, "next"), path.join(root, "active"));
-  }
-  process.env.GOGAME_GAME_RELEASES = root;
-  globalThis.loadGameRelease = async <T>(dir: string) => {
-    assert.equal(path.basename(dir), "v2");
-    return { loadGames: async () => ({ list, byRoomType }) } as T;
-  };
-  await select("base");
+  const { source, publish } = hotSource(async id => {
+    assert.equal(id, "v2");
+    return { loadGames: async () => ({ list, byRoomType }) };
+  });
+  globalThis.hotSource = entry => entry === "game-server/src/games/catalog.ts" ? source : previous?.(entry);
   const f = await fixture(2, "prod");
   f.runtime.scratchTickets = createScratchTickets({ draw: ({ table }) => table.ticketRules.drawNatural(table.config, () => 0n) });
   const rooms = await f.register();
@@ -129,7 +116,7 @@ test("first 3701 and 6127 spins on existing rooms read the renamed marker withou
     const direct = () => f.send(3701, { kind: boot.config.ticketKind, faceValue: 100, serialFull: "", revealMode: "RANDOM_BUY_REVEAL" });
     for (const [send, response] of [[direct, 3713], [() => f.buy(room), 6231]] as const) {
       for (const [id, expected] of [["v2", newMask], ["base", oldMask]] as const) {
-        await select(id);
+        await publish(id);
         const before = f.messages.length;
         await send();
         const receipt = f.messages.slice(before).find(frame => frame.msgid === response);

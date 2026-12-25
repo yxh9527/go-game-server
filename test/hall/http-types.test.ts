@@ -284,7 +284,7 @@ test("hall publishes and rolls back on one listener without disturbing an admitt
     metadataReads++;
     return [{ id: 1, name: "boot" }];
   };
-  const select = await httpReleases(t, async (_directory, entry) => {
+  const publish = httpReleases(t, async (_id, entry) => {
     assert.equal(entry, "hall/src/http-handlers.ts");
     return {
       async createHttpHandlers(...args: Parameters<typeof createHttpHandlers>) {
@@ -314,7 +314,7 @@ test("hall publishes and rolls back on one listener without disturbing an admitt
     const pending = server.query({ op: "53", userId: "42", token: "issued" });
     await started;
     f.store.replaceMetadata({ awards: [{ id: 1, name: "live award" }] });
-    await select("v2");
+    await publish("v2");
     const switched = await server.query({ op: "53", userId: "42", token: "issued" });
     assert.deepEqual(switched.body.data, { name: "live award" });
     const health = await (await fetch(server.origin + "/health")).json();
@@ -324,7 +324,7 @@ test("hall publishes and rolls back on one listener without disturbing an admitt
     assert.equal(finished.body.msgCode, 200);
     assert.partialDeepStrictEqual(finished.body.data, { name: "old request" });
     assert.equal(f.auth.length, 1);
-    await select("base");
+    await publish("base");
     const rolledBack = await server.query({ op: "53", userId: "42", token: "issued" });
     assert.deepEqual(rolledBack.body.data, finished.body.data);
     assert.equal(f.auth.length, 2);
@@ -338,13 +338,13 @@ test("hall publishes and rolls back on one listener without disturbing an admitt
 
 test("publishing while a JSON upload is incomplete cannot change that request's handler", async (t) => {
   const f = fixture();
-  const select = await httpReleases(t, async () => ({
-    createHttpHandlers() {
+  const publish = httpReleases(t, async () => ({
+    async createHttpHandlers(...args: Parameters<typeof createHttpHandlers>) {
       const router = express.Router();
       router.post("/api/internal/v1/game-room-route", (req, res) => {
         res.json({ release: "B", roomId: req.body.roomId });
       });
-      return router;
+      return router.use(await createHttpHandlers(...args));
     },
   }));
   const app = await createApp(f.runtime as GameRuntime);
@@ -360,10 +360,9 @@ test("publishing while a JSON upload is incomplete cannot change that request's 
   upload.write('{"roomId":');
   try {
     await receivedHeaders;
-    // Complete any pending selection without completing the first request's body.
+    await publish("B");
     const health = await (await fetch(origin + "/health")).json();
     assert.equal(health.data.service, "hall");
-    await select("B");
     const current = await fetch(target, { method: "POST", headers, body: '{"roomId":23}' });
     assert.deepEqual(await current.json(), { release: "B", roomId: 23 });
     upload.end("23}");

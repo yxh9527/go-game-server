@@ -1,12 +1,10 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
 import express from "express";
-import { releaseHttpHandler } from "../../shared/http-release";
 import { initializeImportEx } from "../../shared/install-import-ex";
 import { createServiceLogger } from "../../shared/logger";
 import { loadServiceConfig } from "../../shared/rpc/env";
-import { createHttpHandlers, type SlotsRuntime } from "./http/handler";
-import { createGameEntries } from "./http/games";
+import { createSlotsService } from "./http/release";
 import { openSlots, closeSlots } from "./rpc/index";
 
 const {
@@ -38,28 +36,18 @@ async function start() {
   if (!host || typeof port !== "number") throw new Error("Invalid slots server_ip or server_port");
 
   const services = await openSlots(config, dev, log);
-  const runtime: SlotsRuntime = { log, dev, services };
+  const slots = await createSlotsService({ log, dev, services });
   const app = express();
   app.disable("x-powered-by");
-  app.use(
-    releaseHttpHandler(
-      "slots/src/http/handler.ts",
-      !dev,
-      await createHttpHandlers(runtime),
-      [runtime],
-      { log, exposeReleaseId: true },
-    ),
-  );
+  app.use(slots.http);
   const server = createServer({ requestTimeout: 10000, headersTimeout: 5000 }, app);
   server.listen({ port, host, reusePort: !dev && process.platform === "linux" });
   await once(server, "listening");
   log.info(`[slots] listening http://${host}:${port} env=${dev ? "dev" : "prod"} release=base`);
 
-  const recovery = createGameEntries(services);
   let sweeping: Promise<void> | undefined;
   const sweep = () => {
-    sweeping ??= Promise.all(recovery.map((game) => game.sweep()))
-      .then(() => {})
+    sweeping ??= slots.sweep()
       .catch((error: Error) => log.error("[slots] sweep failed", new Error(error.message)))
       .finally(() => {
         sweeping = undefined;

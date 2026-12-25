@@ -15,7 +15,12 @@ export interface SlotsRuntime {
 
 /** 每个版本只绑定处理器和无状态规则，运行依赖由常驻进程传入。 */
 export async function createHttpHandlers({ log, dev, services }: SlotsRuntime) {
-  const app = express();
+  const games = services ? createGameEntries(services) : [];
+  const app = Object.assign(express(), {
+    async sweep() {
+      await Promise.all(games.map((game) => game.sweep()));
+    },
+  });
   app.disable("x-powered-by");
   app.use((req, res, next) => {
     if (req.method !== "POST") return next();
@@ -51,7 +56,6 @@ export async function createHttpHandlers({ log, dev, services }: SlotsRuntime) {
   }
 
   const { rpc } = services;
-  const games = createGameEntries(services);
   const bySlug = new Map(games.map((game) => [game.slug, game]));
   const byId = new Map(games.map((game) => [game.id, game]));
   const raw = express.raw({ type: "application/octet-stream", limit: 512, inflate: false });

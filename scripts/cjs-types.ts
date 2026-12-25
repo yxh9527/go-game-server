@@ -7,7 +7,7 @@ export interface CjsCompileOptions {
 }
 export interface CjsManifest {
   modules: string[];
-  gameRelease: { version: 2; residentDigest: string; fingerprints: Record<string, string> };
+  gameRelease: { version: 2; residentDigest: string; fingerprints: Record<string, string>; hotModules?: string[] };
   serviceReleases?: Record<string, { residentDigest: string; digest: string; modules: string[] }>;
   bytecodeTarget?: {
     node: string;
@@ -53,6 +53,7 @@ export function isReleaseManifest(value: unknown): value is CjsManifest {
 export type CjsNamespace = Readonly<Record<string, unknown>>;
 export type CjsImporter = (specifier: string, options?: ImportCallOptions) => Promise<CjsNamespace>;
 export interface CjsDefinition {
+  hot?: { file: string; digest: string; dependencies: string[] };
   imports: readonly string[];
   usesImportEx?: true;
   execute(

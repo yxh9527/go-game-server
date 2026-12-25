@@ -262,7 +262,6 @@ export function createHundredRouting({
   SEND,
   PUSH,
   gameOf,
-  refreshSlotRelease,
   subscriptions,
   hundredOwner,
   assertHundredAgentOwner,
@@ -401,12 +400,7 @@ export function createHundredRouting({
     }
     if (msgid === SEND.MB_GGLE_BET_REQ) {
       const body = payload || {};
-      let table = subscriptions.target(session, body.roomId, body.roomType);
-      if (table?.kind === "slots" && refreshSlotRelease) {
-        await refreshSlotRelease();
-        if (!currentSession() || rawSession.roomClosing) return;
-        if (subscriptions.target(session, body.roomId, body.roomType) !== table) table = null;
-      }
+      const table = subscriptions.target(session, body.roomId, body.roomType);
       const game = table && gameOf(table.roomType, table);
       const enabled =
         table &&

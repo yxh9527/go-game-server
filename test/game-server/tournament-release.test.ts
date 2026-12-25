@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
+import { hotSource } from "../fixtures/hot-source";
 import test, { type TestContext } from "node:test";
 import type { RoomState } from "../../shared/types";
 import { signControl } from "../../shared/tournament-control";
@@ -12,8 +10,6 @@ import type { CatalogEntry, GameCatalog } from "../../game-server/src/games/cata
 import { tournamentRuntime } from "../fixtures/tournament-runtime";
 
 async function fixture(t: TestContext) {
-  const directory = await mkdtemp(path.join(tmpdir(), "gogame-tournament-release-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
   const x = tournamentRuntime();
   t.after(x.close);
   const base = await loadGames();
@@ -24,12 +20,12 @@ async function fixture(t: TestContext) {
   }) as CatalogEntry;
   const candidate: GameCatalog = { list: base.list.map(game => game === holdem ? updated : game), byRoomType: new Map(base.byRoomType) };
   for (const type of updated.roomTypes) candidate.byRoomType.set(type, updated);
+  const { source, publish: select } = hotSource(async id => {
+    if (id !== "v2") throw new Error("release not installed");
+    return { loadGames: async () => candidate };
+  });
   const releases = createGameReleases(base, {
-    directory,
-    load: async dir => {
-      if (path.basename(dir) !== "v2") throw new Error("release not installed");
-      return { loadGames: async () => candidate };
-    },
+    source,
     log: { info() {}, warn() {} },
   });
   const control = await createTournamentControl(x.runtime, releases.tournamentGame, x.io);
@@ -54,7 +50,7 @@ async function fixture(t: TestContext) {
     assert.equal(conf.gameName === "Championship", released, "client config used the tournament's handler");
     assert.equal(releases.pending(table), false);
   }
-  return { call, desk, assertDesk, start, select: (id: string) => writeFile(path.join(directory, "active"), id) };
+  return { call, desk, assertDesk, start, select };
 }
 
 test("publication and rollback affect new competitions, not desks allocated later for an existing roster", async t => {
@@ -88,7 +84,6 @@ test("publication and rollback affect new competitions, not desks allocated late
 
 test("a cold node loads the signed original release for an empty shell and rejects missing or conflicting pins", async t => {
   const f = await fixture(t);
-  await f.select("base");
   const { players, config } = f.start;
   const roster = players.map(p => p.uid);
   const shell = { config: { ...config, distributed: true }, roster, tables: [] };

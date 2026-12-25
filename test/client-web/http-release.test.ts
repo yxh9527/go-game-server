@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import path from "node:path";
 import test from "node:test";
 import express from "express";
 import { createClientApp } from "../../client-web/src/app";
@@ -13,9 +12,8 @@ import { httpReleases } from "../fixtures/http-releases";
 test("a held client request keeps its adapter while new requests switch and roll back on the same listener", async (t) => {
   t.mock.getter(env, "isDev", () => false);
   const admitted = Promise.withResolvers<void>(), resume = Promise.withResolvers<void>();
-  const select = await httpReleases(t, async (dir, entry) => {
+  const publish = httpReleases(t, async (generation, entry) => {
     assert.equal(entry, "client-web/src/http-handlers.ts");
-    const generation = path.basename(dir);
     if (generation === "broken") return { createHttpHandlers: () => null };
     return {
       createHttpHandlers(...args: Parameters<typeof createHttpHandlers>) {
@@ -48,17 +46,17 @@ test("a held client request keeps its adapter while new requests switch and roll
   const original = await initial.text();
   assert.match(original, /<head>/);
   const policy = "content-security-policy";
-  await select("A");
+  await publish("A");
   const pending = fetch(root + "?hold=1");
   try {
     await Promise.race([admitted.promise, pending.then(() => assert.fail("A did not admit the request"))]);
     for (const id of ["B", "broken"]) {
-      await select(id);
+      await publish(id);
       const current = await fetch(root);
       assert.equal(current.headers.get(policy), "report-uri /B/reports");
       assert.equal(await current.text(), original, "new adapters still serve the boot assets");
     }
-    await select("base");
+    await publish("base");
     const rolledBack = await fetch(root);
     assert.equal(rolledBack.headers.get(policy), null);
     assert.equal(await rolledBack.text(), original);

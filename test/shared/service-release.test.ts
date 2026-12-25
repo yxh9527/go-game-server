@@ -1,44 +1,33 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import test from "node:test";
 import { createServiceRelease } from "../../shared/service-release";
+import { hotSource } from "../fixtures/hot-source";
 
-test("an obsolete staged service never receives work; recovery selects the immutable original ID", async t => {
-  const directory = await mkdtemp(path.join(tmpdir(), "service-admission-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
-  const select = async (id: string) => {
-    await writeFile(path.join(directory, "next"), id);
-    await rename(path.join(directory, "next"), path.join(directory, "active"));
-  };
+test("admission never waits for imports; obsolete candidates cannot replace the latest rules", async t => {
   const entered = Promise.withResolvers<void>(), resume = Promise.withResolvers<void>();
   t.after(() => resume.resolve());
   const loads: string[] = [];
-  const service = createServiceRelease("match/src/business.ts", { rules: "A" }, module => ({ rules: String(module) }), {
-    directory,
-    async load(dir) {
-      const id = path.basename(dir);
-      loads.push(id);
-      if (id === "B") { entered.resolve(); await resume.promise; }
-      if (id === "missing") throw Error("no immutable version");
-      return id;
-    },
+  const { source, publish } = hotSource(async id => {
+    loads.push(id);
+    if (id === "B") { entered.resolve(); await resume.promise; }
+    if (id === "missing") throw Error("missing snapshot");
+    return id;
   });
-  await select("B");
-  const pending = service.currentSelection();
+  const service = createServiceRelease("match/src/business.ts", { rules: "A" }, module => ({ rules: String(module) }), { source });
+  const pending = publish("B");
   await entered.promise;
-  await select("C");
-  const duplicate = service.current();
+  assert.equal(service.current().rules, "A");
+  await publish("C");
+  const published = service.currentSelection();
   resume.resolve();
-  const published = await pending;
+  await pending;
   assert.equal(published.id, "C");
   assert.deepEqual(published.value, { rules: "C" });
-  assert.equal(await duplicate, published.value);
-  await select("base");
-  assert.equal((await service.current()).rules, "A");
+  assert.equal(service.current(), published.value);
+  await publish("base");
+  assert.equal(service.current().rules, "A");
   assert.equal(await service.forId("C"), published.value);
   assert.deepEqual(loads, ["B", "C"]);
   await assert.rejects(service.forId("../C"), /Invalid release ID/);
-  await assert.rejects(service.forId("missing"), /no immutable version/);
+  await assert.rejects(service.forId("missing"), /missing snapshot/);
 });

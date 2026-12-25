@@ -11,12 +11,15 @@ export function gameReleaseManifest(
   extension: string,
 ): CjsManifest["gameRelease"] {
   const residentRoots = new Set(residentInputs);
+  const business = new Set<string>();
   function fingerprint(roots: Iterable<string>, resident: boolean) {
     const closure = new Set(roots);
     // Set iteration visits newly added dependencies; cycles are counted exactly once.
     for (const file of closure) {
       // The release loader delegates every module outside games/ to the boot bundle.
       if (!resident && !file.startsWith("game-server/src/games/")) residentRoots.add(file);
+      if (resident) business.delete(file);
+      else if (file.startsWith("game-server/src/games/")) business.add(file);
       for (const target of dependencies.get(file) ?? []) {
         if (target === null) throw new Error(`Cannot determine runtime import in ${file}`);
         if (target.startsWith("cache/")) continue; // source-only development branches, never deployed
@@ -33,7 +36,9 @@ export function gameReleaseManifest(
   for (const file of hashes.keys()) {
     if (entry.test(file)) fingerprints[file.replace(/\.ts$/, extension)] = fingerprint([file], false);
   }
-  return { version: 2, residentDigest: fingerprint(residentRoots, true), fingerprints };
+  const residentDigest = fingerprint(residentRoots, true);
+  const hotModules = [...business].map(file => file.replace(/\.ts$/, extension)).sort();
+  return { version: 2, residentDigest, fingerprints, hotModules };
 }
 
 /** Follow actual boot imports up to the admission boundary. Code also reachable
@@ -45,8 +50,9 @@ export function serviceReleaseManifests(
 ): NonNullable<CjsManifest["serviceReleases"]> {
   const entries: NonNullable<CjsManifest["serviceReleases"]> = {};
   const compiled = (file: string) => file.replace(/\.ts$/, extension);
-  function digest(files: Set<string>) {
+  function digest(files: Set<string>, roots?: string[]) {
     const hash = createHash("sha256");
+    if (roots) hash.update(JSON.stringify(roots));
     for (const file of [...files].sort()) hash.update(JSON.stringify([file, hashes.get(file)]));
     return hash.digest("hex");
   }
@@ -88,7 +94,25 @@ export function serviceReleaseManifests(
     walk(owned);
     walk(resident);
     for (const file of resident) owned.delete(file);
-    entries[compiled(entry)] = { residentDigest: digest(resident), digest: digest(owned), modules: [...owned].map(compiled).sort() };
+    // 玩法入口集合固定；只把实际依赖的版本模块纳入各自的指纹，协议和 RPC 留在常驻包。
+    const games = service === "slots"
+      ? [...hashes.keys()].filter(file => /^slots\/src\/games\/[^/]+\/logic\.ts$/.test(file)).sort()
+      : undefined;
+    const residentDigest = digest(resident, games);
+    function register(root: string, files: Set<string>) {
+      entries[compiled(root)] = { residentDigest, digest: digest(files), modules: [...files].map(compiled).sort() };
+    }
+    register(entry, owned);
+    for (const game of games ?? []) {
+      if (!owned.has(game)) throw new Error(`Slot logic is outside the release graph: ${game}`);
+      const closure = new Set([game]);
+      for (const file of closure) {
+        for (const target of dependencies.get(file) ?? []) {
+          if (target && owned.has(target)) closure.add(target);
+        }
+      }
+      register(game, closure);
+    }
   }
   return entries;
 }

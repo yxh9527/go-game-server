@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import test, { type TestContext } from "node:test";
+import test from "node:test";
+import { hotSource } from "../fixtures/hot-source";
 import type { GameRuntime, RoomState } from "../../shared/types";
 import { bindRoomGame, createGameReleases } from "../../game-server/src/game-release";
 import { loadGames } from "../../game-server/src/games/catalog";
@@ -31,23 +29,19 @@ function nextCatalog(base: GameCatalog): GameCatalog {
   return { list, byRoomType };
 }
 
-async function fixture(t: TestContext, load?: (id: string, catalog: GameCatalog) => Promise<GameCatalog>) {
-  const directory = await mkdtemp(path.join(tmpdir(), "gogame-release-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+async function fixture(load?: (id: string, catalog: GameCatalog) => Promise<GameCatalog>) {
   const base = await loadGames();
   const next = nextCatalog(base);
   const warnings: unknown[][] = [];
   const runtime: GameRuntime = { env: "dev", registry: createRegistry(), configs: [] };
+  const { source, publish: select } = hotSource(async id => ({
+    loadGames: async () => load ? load(id, next) : next,
+  }));
   const releases = createGameReleases(base, {
-    directory,
+    source,
     runtime,
-    load: async (root) => ({ loadGames: async () => load ? load(path.basename(root), next) : next }),
     log: { info() {}, warn: (...args: unknown[]) => warnings.push(args) },
   });
-  async function select(id: string) {
-    await writeFile(path.join(directory, "active.tmp"), `${id}\n`);
-    await rename(path.join(directory, "active.tmp"), path.join(directory, "active"));
-  }
   function create(roomType: number, roomId = 190000) {
     const game = releases.gameOf(roomType)!;
     return bindRoomGame(game.createTable(roomId, roomType, {}), game);
@@ -57,8 +51,8 @@ async function fixture(t: TestContext, load?: (id: string, catalog: GameCatalog)
 
 const at = 10000;
 
-for (const type of [61, 63]) test(`slot ${type} pins an accepted spin and a queued purchase across publish and rollback`, async (t) => {
-  const f = await fixture(t);
+for (const type of [61, 63]) test(`slot ${type} pins an accepted spin and a queued purchase across publish and rollback`, async () => {
+  const f = await fixture();
   const boot = f.base.byRoomType.get(type)!, next = f.next.byRoomType.get(type)!;
   if (boot.kind !== "slots" || next.kind !== "slots") throw Error("Expected a slot game");
   const profile = { rows: 4, strips: Array.from({ length: 5 }, () => [1, 1, 1, 1, 10, 10, 10, 10]) };
@@ -138,10 +132,8 @@ for (const type of [61, 63]) test(`slot ${type} pins an accepted spin and a queu
   let purchase: Promise<Reply>;
   try {
     await f.select("v2");
-    await f.releases.refresh();
     purchase = request(SEND.GGL_PURCHASE, { kind, serialFulls: ["owned"], faceValue: 100, purchaseMode: "RANDOM_SINGLE" });
     await f.select("base");
-    await f.releases.refresh();
   } finally { resume.resolve(); }
   await first;
   assert.deepEqual((await purchase!).newTickets, [publicTicket("owned")]);
@@ -159,13 +151,12 @@ for (const type of [61, 63]) test(`slot ${type} pins an accepted spin and a queu
   assert.equal((await multiSpin()).code, 0);
   assert.equal(reelVersionOf(reveals.at(-1)!), version(boot));
   await f.select("v2");
-  await f.releases.refresh();
   assert.equal((await multiSpin()).winAmount, 100 * 10000);
   assert.equal(reelVersionOf(reveals.at(-1)!), version(next));
 });
 
-test("an incompatible paid-ticket contract rejects the release before exposing it to existing or new rooms", async t => {
-  const f = await fixture(t, async (id, next) => {
+test("an incompatible paid-ticket contract rejects the release before exposing it to existing or new rooms", async () => {
+  const f = await fixture(async (id, next) => {
     if (id === "good") return next;
     const candidate = nextCatalog(next), game = candidate.byRoomType.get(63)!;
     if (game.kind !== "slots") throw Error("Expected a slot game");
@@ -177,19 +168,17 @@ test("an incompatible paid-ticket contract rejects the release before exposing i
   });
   const existing = f.create(63);
   await f.select("good");
-  await f.releases.refresh();
   const good = f.releases.gameOf(63)!;
   for (const id of ["evaluator", "winSymbol", "ticketKind", "denominations", "winMultipliers"]) {
     await f.select(id);
-    await f.releases.refresh();
     assert.equal(f.releases.gameOf(63, existing), good);
     assert.equal(f.releases.gameOf(63), good);
     assert.equal(f.releases.gameOf(19), f.next.byRoomType.get(19));
   }
 });
 
-test("cash desks switch independently without migrating tournament desks", async (t) => {
-  const f = await fixture(t);
+test("cash desks switch independently without migrating tournament desks", async () => {
+  const f = await fixture();
   const playing = f.create(19), idle = f.create(19, 190001), tournament = f.create(101);
   f.runtime.registry!.setTable(idle.roomId!, idle, 0, "holdem");
   const members = playing.members, observers = playing.observers;
@@ -199,7 +188,6 @@ test("cash desks switch independently without migrating tournament desks", async
   const before = captureGameState(f.runtime);
 
   await f.select("v2");
-  await f.releases.refresh();
   const old = f.base.byRoomType.get(19), next = f.next.byRoomType.get(19);
   assert.equal(f.releases.gameOf(19, f.create(19, 190002)), next);
   assert.equal(f.releases.atBoundary(playing, at), old);
@@ -225,12 +213,11 @@ test("cash desks switch independently without migrating tournament desks", async
   assert.equal(playing.observers, observers);
   assert.equal(playing.inning, 10);
   await f.select("base");
-  await f.releases.refresh();
   assert.equal(f.releases.atBoundary(playing, at), old);
 });
 
-test("incompatible seat funding rejects the whole release before it reaches a new or existing cash table", async (t) => {
-  const f = await fixture(t, async (id, next) => {
+test("incompatible seat funding rejects the whole release before it reaches a new or existing cash table", async () => {
+  const f = await fixture(async (id, next) => {
     if (id === "good") return next;
     const candidate = nextCatalog(next);
     if (id === "previous") return candidate;
@@ -247,7 +234,6 @@ test("incompatible seat funding rejects the whole release before it reaches a ne
     return candidate;
   });
   await f.select("previous");
-  await f.releases.refresh();
   const old = f.releases.gameOf(31)!;
   const oldNiuniu = f.releases.gameOf(24)!;
   assert.notEqual(old, f.base.byRoomType.get(31));
@@ -255,7 +241,6 @@ test("incompatible seat funding rejects the whole release before it reaches a ne
   const regular = old.createTable(310002, 31, { play_mode: 0 });
   for (const id of ["bad-casino", "bad-niuniu", "bad-default", "bad-method"]) {
     await f.select(id);
-    await f.releases.refresh();
     const selected = f.releases.gameOf(31)!;
     const fresh = selected.createTable(310003, 31, { play_mode: 1 });
     assert.equal(f.releases.gameOf(31, fresh), old);
@@ -269,21 +254,19 @@ test("incompatible seat funding rejects the whole release before it reaches a ne
   }
   assert.equal(f.warnings.length, 4);
   await f.select("good");
-  await f.releases.refresh();
   const next = f.next.byRoomType.get(31)!;
   assert.equal(f.releases.atBoundary(casino, at), next);
   assert.equal(f.releases.atBoundary(regular, at), next);
   assert.equal(f.releases.gameOf(31, f.create(31)), next);
 });
 
-test("a funding method override cannot bind a new cash table or reclassify an existing one", async (t) => {
-  const f = await fixture(t);
+test("a funding method override cannot bind a new cash table or reclassify an existing one", async () => {
+  const f = await fixture();
   const old = f.base.byRoomType.get(24)!;
   const table = old.createTable(240001, 24, { play_mode: 1 });
   const next = f.next.byRoomType.get(24)!;
   if (next.kind !== "normal") throw new Error("Expected a seat game");
   await f.select("v2");
-  await f.releases.refresh();
   const active = f.releases.gameOf(24)!;
   assert.equal(active, next);
   const declared = next.seatFundingMode.bind(next);
@@ -297,8 +280,8 @@ test("a funding method override cannot bind a new cash table or reclassify an ex
   assert.equal(f.releases.pending(table), false);
 });
 
-test("hundred rooms keep the old dispatch through bet settlement and preserve their roads and shoe", async (t) => {
-  const f = await fixture(t);
+test("hundred rooms keep the old dispatch through bet settlement and preserve their roads and shoe", async () => {
+  const f = await fixture();
   const bairen = f.create(50), shoe = f.create(58) as RoomState & BaccaratTable;
   const ways = bairen.ways, deck = shoe.deck;
   const oldBairen = f.base.byRoomType.get(50)!, nextBairen = f.next.byRoomType.get(50)!;
@@ -311,7 +294,6 @@ test("hundred rooms keep the old dispatch through bet settlement and preserve th
   const io = { broadcast() {}, send() {}, sendUser() {}, forEachPlayer() {} };
 
   await f.select("v2");
-  await f.releases.refresh();
   assert.equal(f.releases.atBoundary(bairen, at), oldBairen);
   assert.equal(f.releases.atBoundary(shoe, at), oldShoe);
   assert.throws(() => baccarat.applyCycle(io, shoe, 8), /unsettled/);
@@ -343,11 +325,11 @@ test("hundred rooms keep the old dispatch through bet settlement and preserve th
   assert.equal(f.releases.gameOf(50, created), nextBairen, "old room requests create siblings on the active release");
 });
 
-test("an obsolete import and an incompatible release never change the active gameplay", async (t) => {
+test("an obsolete import and an incompatible release never change the active gameplay", async () => {
   let started!: () => void, finish!: () => void;
   const entered = new Promise<void>((resolve) => { started = resolve; });
   const gate = new Promise<void>((resolve) => { finish = resolve; });
-  const f = await fixture(t, async (id, next) => {
+  const f = await fixture(async (id, next) => {
     if (id === "slow") {
       started();
       await gate;
@@ -355,35 +337,34 @@ test("an obsolete import and an incompatible release never change the active gam
     if (id === "broken") return { ...next, byRoomType: new Map() };
     return next;
   });
-  await f.select("slow");
-  const pending = f.releases.refresh();
+  const pending = f.select("slow");
   await entered;
   await f.select("broken");
-  assert.equal(f.releases.refresh(), pending);
+  assert.equal(f.releases.gameOf(19), f.base.byRoomType.get(19));
   finish();
   await pending;
   assert.equal(f.releases.gameOf(19), f.base.byRoomType.get(19));
-  await f.releases.refresh();
-  assert.equal(f.releases.gameOf(19), f.base.byRoomType.get(19));
-  await f.releases.refresh();
   assert.equal(f.warnings.length, 1);
   await f.select("v3");
-  await f.releases.refresh();
   assert.equal(f.releases.gameOf(19), f.next.byRoomType.get(19));
 });
 
-test("competition admission does not pin stale gameplay when a publication overtakes an in-flight load", async t => {
+test("competition admission does not pin stale gameplay when a publication overtakes an in-flight load", async () => {
   const loading = Promise.withResolvers<void>(), gate = Promise.withResolvers<void>();
-  const f = await fixture(t, async (id, catalog) => {
+  const f = await fixture(async (id, catalog) => {
     if (id === "superseded") { loading.resolve(); await gate.promise; }
     return catalog;
   });
-  await f.select("superseded");
-  const refresh = f.releases.refresh();
+  const pending = f.select("superseded");
   await loading.promise;
+  const before = await f.releases.tournamentGame();
+  assert.equal(before.id, "base");
+  assert.equal(before.game, f.base.byRoomType.get(101));
   await f.select("championship");
-  const admission = f.releases.tournamentGame();
+  const admission = await f.releases.tournamentGame();
+  assert.equal(admission.id, "championship");
+  assert.equal(admission.game, f.next.byRoomType.get(101));
   gate.resolve();
-  await refresh;
-  assert.equal((await admission).id, "championship");
+  await pending;
+  assert.equal((await f.releases.tournamentGame()).id, "championship");
 });
