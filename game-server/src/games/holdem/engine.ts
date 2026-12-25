@@ -743,6 +743,7 @@ function announceInsurance(io: HoldemIO, table: PlayingHoldemTable): void {
     if (!offer || !io.sendUser) continue;
     io.sendUser(player.uid, PUSH.DZPK_PUSH_INSURANCE_TIPS_MSG, {
       uid: player.uid,
+      outs: offer.outs.length,
       commonPokerList: [...hand.board, -1],
       poolTipsList: [
         {
@@ -787,6 +788,7 @@ export function onTexasInsurance(
   const insurance = hand?.insurance;
   const offer = insurance?.offers.get(uid);
   const player = table.members.find((item) => item.uid === uid);
+  const poolAmountValid = mainPool === amount || mainPool === offer.fullPool;
   if (
     !hand ||
     !insurance ||
@@ -819,7 +821,7 @@ export function onTexasInsurance(
     sideIndex !== 0 ||
     mainPool < 0 ||
     sidePool !== 0 ||
-    mainPool + sidePool !== amount ||
+    !poolAmountValid ||
     amount > offer.fullPool ||
     amount > player.point
   )
