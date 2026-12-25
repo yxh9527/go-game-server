@@ -20,7 +20,7 @@ export default {
   // The client settle sequence takes about four seconds (winner/card/coin
   // animations followed by table reset). Leave a buffer before dealing again.
   nextHandDelayMs: 6000,
-  openInsurance: false,
+  openInsurance: true,
   taxType: 0,
   taxPercent: 0,
 };

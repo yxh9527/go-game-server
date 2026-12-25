@@ -7,6 +7,7 @@ import type {
   HoldemBlindExports,
   HoldemRoomInfo,
   HoldemSeat,
+  HoldemInsuranceRequest,
 } from "./types";
 import config from "./config";
 import { SEND, PUSH } from "../../messages";
@@ -136,6 +137,10 @@ export class HoldemGame extends SeatGame<HoldemEntryTable> {
     if (msgid === SEND.DZPK_SEND_ACTION) {
       const action = engine.onTexasAction(ctx.io, ctx.table, ctx.session, payload || {});
       return action ? action.then(() => true) : true;
+    }
+    if (msgid === SEND.DZPK_SEND_BUY_INSURANCE_REQ) {
+      engine.onTexasInsurance(ctx.io, ctx.table, ctx.session, payload as HoldemInsuranceRequest);
+      return true;
     }
     if (msgid === SEND.DZPK_HAND_CARD_REQ) {
       engine.onHandCardReq(ctx.send, ctx.table, ctx.session);

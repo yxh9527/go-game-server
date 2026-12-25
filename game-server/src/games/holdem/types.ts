@@ -96,6 +96,12 @@ export interface HoldemHand {
   advanceStreetAfterDeparture?: boolean;
   seatReserveOutcome?: unknown;
   seatRejectedPrepayOutcome?: unknown;
+  insurance?: {
+    offers: Map<number, { outs: number[]; odds: number; fullPool: number; baoBen: number }>;
+    purchases: Map<number, { amount: number; odds: number; hit: boolean; profit: number }>;
+    resolved: Set<number>;
+    announced: boolean;
+  };
 }
 export interface CriticalTable {
   criticalFlag?: boolean;
@@ -166,6 +172,14 @@ export interface HoldemActionRequest {
   uid?: unknown;
   operation?: unknown;
   operationData?: unknown;
+}
+export interface HoldemInsuranceRequest {
+  cancel?: unknown;
+  amount?: unknown;
+  mainPool?: unknown;
+  mainIndex?: unknown;
+  sidePool?: unknown;
+  sideIndex?: unknown;
 }
 export interface HoldemShowRequest {
   card?: unknown;

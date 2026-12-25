@@ -15,6 +15,7 @@ import type {
   HoldemIO,
   HoldemSend,
   HoldemActionRequest,
+  HoldemInsuranceRequest,
   HoldemShowRequest,
   HoldemResult,
 } from "./types";
@@ -133,7 +134,7 @@ export function dzpkParams(table: HoldemTable) {
     criticalAnte: table.criticalAnte ?? 100,
     criticalInterval: table.criticalInterval ?? "5-8",
     delayLook: true,
-    openInsurance: false,
+    openInsurance: Number(table.roomType) === 19 && ![8, 9].includes(Number(table.playMode)),
     forceShowCard: table.forceShowCard,
     forceShowType: 1,
     gameName: table.cfg?.name || gameConfig.name,
@@ -307,6 +308,12 @@ export function tickPlaying(io: HoldemIO, room: HoldemTable, now = Date.now()) {
   }
   if (room.hand.controlTask) return room.hand.controlTask;
   const table = room as PlayingHoldemTable;
+  if (table.hand.insurance?.announced) {
+    const insurance = table.hand.insurance;
+    if (now < table.hand.deadline) return;
+    for (const uid of insurance.offers.keys()) insurance.resolved.add(uid);
+    return nextStreet(io, table);
+  }
   if (table.hand.aof) {
     return tickAof(io, table, now);
   }
@@ -319,9 +326,12 @@ export function tickPlaying(io: HoldemIO, room: HoldemTable, now = Date.now()) {
     return;
   }
   let botAction: void | Promise<void> = undefined;
-  if (robot.tickBot(table, actor, now, (uid, operation, data) => {
-    botAction = applyAction(io, table, uid, operation, data);
-  })) return botAction;
+  if (
+    robot.tickBot(table, actor, now, (uid, operation, data) => {
+      botAction = applyAction(io, table, uid, operation, data);
+    })
+  )
+    return botAction;
   if (now >= table.hand.deadline) {
     const canCheck = actor.streetBet >= table.hand.currentBet;
     return applyAction(io, table, actor.uid, canCheck ? OP.PASS : OP.ABANDON, 0);
@@ -674,6 +684,152 @@ function canAct(m: HoldemPlayer) {
   return !m.folded && !m.allIn && m.point > 0;
 }
 
+function announceInsurance(io: HoldemIO, table: PlayingHoldemTable): void {
+  const hand = table.hand;
+  if (
+    hand.insurance?.announced ||
+    Number(table.roomType) !== 19 ||
+    [8, 9].includes(Number(table.playMode)) ||
+    hand.street !== "BET_TURN" ||
+    hand.board.length !== 4
+  )
+    return;
+  const players = live(table);
+  if (players.length < 2) return;
+  const known = new Set<number>(hand.board);
+  for (const player of players) for (const card of player.hole) known.add(card);
+  const remaining = Array.from({ length: 52 }, (_, card) => card).filter(
+    (card) => !known.has(card),
+  );
+  const offers = new Map<
+    number,
+    { outs: number[]; odds: number; fullPool: number; baoBen: number }
+  >();
+  for (const player of players) {
+    const current = evaluate7([...player.hole, ...hand.board]);
+    if (!current) continue;
+    const opponents = players.filter((other) => other.uid !== player.uid);
+    const ahead = opponents.some((other) => {
+      const rank = evaluate7([...other.hole, ...hand.board]);
+      return rank && compareRank(rank, current) > 0;
+    });
+    if (!ahead) continue;
+    const outs = remaining.filter((card) => {
+      const own = evaluate7([...player.hole, ...hand.board, card]);
+      return Boolean(
+        own &&
+        opponents.every((other) => {
+          const rank = evaluate7([...other.hole, ...hand.board, card]);
+          return rank && compareRank(own, rank) > 0;
+        }),
+      );
+    });
+    if (!outs.length) continue;
+    const odds = (remaining.length - outs.length) / outs.length;
+    const fullPool = Math.max(1, Math.ceil(hand.pot / odds));
+    offers.set(player.uid, {
+      outs,
+      odds,
+      fullPool,
+      baoBen: Math.max(1, Math.ceil(player.totalBet / odds)),
+    });
+  }
+  hand.insurance = { offers, purchases: new Map(), resolved: new Set(), announced: true };
+  if (!offers.size) return;
+  hand.deadline = Date.now() + 25_000;
+  io.broadcast(PUSH.DZPK_PUSH_INSURANCE_HIT_POOL_MSG, { pools: {}, state: 0 });
+  for (const player of players) {
+    const offer = offers.get(player.uid);
+    if (!offer || !io.sendUser) continue;
+    io.sendUser(player.uid, PUSH.DZPK_PUSH_INSURANCE_TIPS_MSG, {
+      uid: player.uid,
+      commonPokerList: [...hand.board, -1],
+      poolTipsList: [
+        {
+          outCardsList: offer.outs,
+          odds: Math.round(offer.odds * 100),
+          pot: hand.pot,
+          totalPot: hand.pot,
+          bet: player.totalBet,
+          baoBen: offer.baoBen,
+          fullPool: offer.fullPool,
+          minInsurance: 0,
+          index: 1,
+          insurePot: offer.fullPool,
+          riverMinAmount: 0,
+          forceAmount: 0,
+          handCard: players.map((item) => ({
+            uid: item.uid,
+            nickName: String(item.name || item.uid),
+            handCard: item.uid === player.uid ? item.hole : [-1, -1],
+          })),
+        },
+      ],
+      opTime: 25,
+      leftTime: 25,
+      leftCardNum: remaining.length,
+      stage: 1,
+      switchOn: false,
+      ratio: 0,
+    });
+  }
+}
+
+export function onTexasInsurance(
+  io: HoldemIO,
+  room: HoldemTable,
+  session: HoldemSession,
+  body: HoldemInsuranceRequest,
+): void {
+  const table = room as PlayingHoldemTable;
+  const hand = table.hand;
+  const uid = Number(session.userId);
+  const insurance = hand?.insurance;
+  const offer = insurance?.offers.get(uid);
+  const player = table.members.find((item) => item.uid === uid);
+  if (
+    !hand ||
+    !insurance ||
+    !offer ||
+    !player ||
+    hand.street !== "BET_TURN" ||
+    player.folded ||
+    Date.now() >= hand.deadline
+  )
+    return;
+  const cancel = body.cancel === true;
+  if (cancel) {
+    if (!insurance.purchases.has(uid))
+      io.broadcast(PUSH.DZPK_PUSH_BUY_INSURANCE_MSG, { cancel: true, uid, amount: 0 });
+    insurance.resolved.add(uid);
+    if (insurance.resolved.size === insurance.offers.size) void nextStreet(io, table);
+    return;
+  }
+  if (insurance.purchases.has(uid)) return;
+  const amount = Number(body.amount);
+  const mainPool = Number(body.mainPool);
+  const mainIndex = Number(body.mainIndex);
+  const sidePool = Number(body.sidePool || 0);
+  const sideIndex = Number(body.sideIndex || 0);
+  if (
+    !Number.isSafeInteger(amount) ||
+    amount <= 0 ||
+    !Number.isSafeInteger(mainPool) ||
+    mainPool !== offer.fullPool ||
+    mainIndex !== 1 ||
+    sidePool !== 0 ||
+    sideIndex !== 0 ||
+    amount > offer.fullPool ||
+    amount > player.point
+  )
+    return;
+  player.point -= amount;
+  insurance.purchases.set(uid, { amount, odds: offer.odds, hit: false, profit: 0 });
+  insurance.resolved.add(uid);
+  io.broadcast(PUSH.DZPK_PUSH_BUY_INSURANCE_MSG, { cancel: false, uid, amount });
+  if (insurance.resolved.size === insurance.offers.size) void nextStreet(io, table);
+}
+
 function applyAction(
   io: HoldemIO,
   table: PlayingHoldemTable,
@@ -888,6 +1044,15 @@ function firstActorUid(table: PlayingHoldemTable) {
 
 function nextStreet(io: HoldemIO, table: PlayingHoldemTable): void | Promise<void> {
   const hand = table.hand;
+  if (
+    hand.street === "BET_TURN" &&
+    Number(table.roomType) === 19 &&
+    ![8, 9].includes(Number(table.playMode)) &&
+    !hand.insurance?.announced
+  ) {
+    announceInsurance(io, table);
+    if (hand.insurance?.offers.size) return;
+  }
   for (const m of table.members) {
     m.streetBet = 0;
   }
@@ -1175,12 +1340,26 @@ function finishSettle(io: HoldemIO, table: PlayingHoldemTable, contenders: Holde
     PUSH.DZPK_BIANCHI_PUSH,
     awards.pots.map((pot) => pot.amount),
   );
+  const insuranceResults = new Map<number, { bet: number; profit: number; hit: boolean }>();
+  for (const [uid, purchase] of hand.insurance?.purchases || []) {
+    const hit =
+      !participants.find((item) => item.uid === uid)?.folded &&
+      hand.board.length === 5 &&
+      hand.board[4] != null &&
+      (hand.insurance?.offers.get(uid)?.outs.includes(hand.board[4]) || false);
+    const profit = hit ? Math.ceil(purchase.amount * purchase.odds) : -purchase.amount;
+    purchase.hit = hit;
+    purchase.profit = profit;
+    insuranceResults.set(uid, { bet: purchase.amount, profit, hit });
+  }
   const results: HoldemResult[] = participants.map((m) => {
     const row = ranked.find((r) => r.member.uid === m.uid);
     const won = awards.winners.has(m.uid);
     const payout = awards.payout.get(m.uid) || 0;
-    const score = payout - m.totalBet;
+    const insurance = insuranceResults.get(m.uid);
+    const score = payout - m.totalBet + (insurance?.profit || 0);
     m.point += payout;
+    if (insurance?.hit) m.point += insurance.bet + insurance.profit;
     const evals = row?.eval;
     // Uncontested pots require no showdown. Folded holes must stay private
     // through every field, including the nested cardTypeInfo fallback.
@@ -1203,8 +1382,8 @@ function finishSettle(io: HoldemIO, table: PlayingHoldemTable, contenders: Holde
           }
         : {}),
       cardTypeId: shownEval?.cardTypeId || 0,
-      insuranceBet: 0,
-      insuranceProfit: 0,
+      insuranceBet: insurance?.bet || 0,
+      insuranceProfit: insurance?.profit || 0,
       isWin: won,
       uid: m.uid,
       score,
@@ -1218,6 +1397,19 @@ function finishSettle(io: HoldemIO, table: PlayingHoldemTable, contenders: Holde
       pos: m.pos,
     };
   });
+  if (insuranceResults.size) {
+    io.broadcast(PUSH.DZPK_PUSH_INSURANCE_HIT_POOL_MSG, {
+      pools: Object.fromEntries(
+        [...insuranceResults.entries()].map(([uid, result]) => [
+          uid,
+          result.hit ? [hand.board[4]] : [],
+        ]),
+      ),
+      state: 1,
+    });
+    for (const [uid, result] of insuranceResults)
+      io.broadcast(PUSH.DZPK_PUSH_BUY_INSURANCE_SETTLE_MSG, { uid, score: result.profit });
+  }
   if (!table.mtt && Number(table.roomType) !== 101) recordRoomHistory(table, hand, results);
   const revealed = results.filter((result) => result.showCards.length === 2);
   if (revealed.length) {
@@ -1282,11 +1474,7 @@ export function settle(
   const uncontested = liveContenders.length <= 1;
 
   const wallet = walletOf(io);
-  if (
-    !uncontested &&
-    usesLottery(wallet, table as never) &&
-    hasShowdownHuman(table)
-  ) {
+  if (!uncontested && usesLottery(wallet, table as never) && hasShowdownHuman(table)) {
     // Product: PrePay natural → on fail rewrite unrevealed holes/board → commit fair.
     // No mid-hand deck reshuffle (keeps opening fair consistent until settle replace).
     const task = (async () => {
