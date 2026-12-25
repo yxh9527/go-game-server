@@ -1,4 +1,9 @@
 import type { GameRuntime } from "../../../shared/types";
+import { ticketRateFraction } from "../../../shared/tournament-payment";
+import { normalizeTournamentLevels } from "../../../shared/tournament-blinds";
+import { AppError } from "../errors";
+import { validateAwardJSON } from "../award";
+import { DEFAULT_CURRENCY } from "../constants";
 import type {
   MatchMetaInput,
   MatchMetaRow,
@@ -10,13 +15,8 @@ function nowSec() {
   return Math.floor(Date.now() / 1000);
 }
 
-export async function createMetaService(rawRuntime: GameRuntime) {
+export function createMetaService(rawRuntime: GameRuntime) {
   const runtime = rawRuntime as unknown as MatchMetaRuntime;
-  const { AppError } = await import("../errors");
-  const { validateAwardJSON } = await import("../award");
-  const { DEFAULT_CURRENCY } = await import("../constants");
-  const { ticketRateFraction } = await import("../../../shared/tournament-payment");
-  const { normalizeTournamentLevels } = await import("../../../shared/tournament-blinds");
   const store = runtime.store;
   function ticketFields(body: MatchMetaInput, old?: MatchMetaRow): MatchTicketFields {
     const row = { ...old, ...body },

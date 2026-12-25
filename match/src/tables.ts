@@ -22,13 +22,15 @@ import type {
   TournamentTablePlacement,
   TournamentPlacementList,
 } from "./types";
+import { requestControl, controlError } from "../../shared/tournament-control";
+import { selectGameServer, normalizeGameServers } from "../../shared/game-server-routing";
+import { normalizeTournamentLevels } from "../../shared/tournament-blinds";
+import { createDistributedTournamentTables } from "./distributed-tables";
 
 export async function createTournamentTables(
   runtime: GameRuntime,
 ): Promise<TournamentTablesService> {
-  const { requestControl, controlError } = await import("../../shared/tournament-control");
-  const { selectGameServer, normalizeGameServers } = await import("../../shared/game-server-routing");
-  const { normalizeTournamentLevels } = await import("../../shared/tournament-blinds");
+  // Production packages exclude the development control secret.
   const secret =
     runtime.config?.match_control_secret ||
     (runtime.env === "dev"
@@ -80,7 +82,6 @@ export async function createTournamentTables(
     }
   }
   if (runtime.config?.game_server_directory && runtime.config?.distributed_tournaments !== false) {
-    const { createDistributedTournamentTables } = await import("./distributed-tables");
     return createDistributedTournamentTables(runtime as GameRuntime & { config: ServiceConfig }, {
       requestControl,
       blindPlan,

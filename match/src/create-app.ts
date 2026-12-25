@@ -8,13 +8,14 @@ import type {
   MatchHttpError,
 } from "./types";
 import express from "express";
+import { createAdminScope } from "./admin-scope";
 import { ensureTournamentScheduler } from "./scheduler-loop";
 import { createMatchDispatch } from "./match-release";
+import { createGameServerDirectory } from "../../shared/game-server-routing";
 import { tournamentSnapshot } from "../../shared/tournament-snapshot";
 
 export async function createApp(rawRuntime: GameRuntime): Promise<Application> {
   const runtime = rawRuntime as unknown as MatchHttpRuntime;
-  const { createAdminScope } = await import("./admin-scope");
   const { matches, meta, tournaments } = await createMatchDispatch(rawRuntime);
 
   const app = express();
@@ -32,7 +33,6 @@ export async function createApp(rawRuntime: GameRuntime): Promise<Application> {
     (req, res, next) => {
       Promise.resolve(fn(req, res, next)).catch(next);
     };
-  const { createGameServerDirectory } = await import("../../shared/game-server-routing");
   const instanceDirectory = () =>
     createGameServerDirectory(
       (runtime.bus?.redis || runtime.rpc?.bus?.redis)!,

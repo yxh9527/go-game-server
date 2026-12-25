@@ -19,7 +19,7 @@ import { SEND, PUSH } from "../../../game-server/src/messages";
 import { installUserCenter } from "../../../game-server/src/core/history/user-center";
 import { flushFairProof } from "../../../game-server/src/core/fair/fair-code";
 
-const games = await loadGames(),
+const games = loadGames(),
   configs = seedRooms();
 async function fixture(game) {
   const cfg: RoomConfig = {

@@ -24,6 +24,7 @@ import type { GameRuntime, RoomConfig } from "../../../../shared/types";
 
 import * as lifecycle from "./lifecycle";
 import { publicHundredProof } from "../fair/fair-code";
+import { listHundredLobbyRooms } from "../hundred/lobby";
 import { bindRoomGame, boundRoomGame } from "../../game-release";
 import { independentHumanRooms } from "../robot/policy";
 
@@ -729,7 +730,6 @@ export function createRoomQuery({
       if (body.action === "hundred-list") {
         await hundredOwner(agentId);
         assertHundredAgentOwner(rawRuntime, agentId);
-        const { listHundredLobbyRooms } = await import("../hundred/lobby");
         respond({
           code: 200,
           data: listHundredLobbyRooms(

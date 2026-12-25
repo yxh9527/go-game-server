@@ -45,7 +45,7 @@ async function fixture(options: Record<string, any> = {}) {
     },
     ...options,
   };
-  const matches = await createMatchService(runtime),
+  const matches = createMatchService(runtime),
     t = await createTournaments(runtime, matches);
   async function create(patch: Record<string, any> = {}) {
     return matches.create({

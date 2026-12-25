@@ -18,6 +18,7 @@ export async function initRpc(
 ) {
   loadEnv(config);
   if (!env.isDev) {
+    // 仅正式 RPC 初始化时加载 Redis；内存开发环境不创建外部连接。
     const Redis = (await import("ioredis")).Redis;
     const [host, port] = String(config.redis?.host?.[0] || "127.0.0.1:6379").split(":");
     const redis = new Redis({

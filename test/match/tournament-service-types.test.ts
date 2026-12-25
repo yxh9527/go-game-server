@@ -11,7 +11,7 @@ import type {
   MatchMainRuntime,
 } from "../../match/src/types";
 
-async function fixture() {
+function fixture() {
   const now = Date.UTC(2026, 11, 3),
     store = createMemoryStore(),
     auth: { token: string; uid: number }[] = [];
@@ -51,7 +51,7 @@ async function fixture() {
       },
     },
   };
-  const matches = await createMatchService(runtime);
+  const matches = createMatchService(runtime);
   return {
     runtime,
     store,
@@ -66,7 +66,7 @@ async function fixture() {
 }
 
 test("main service contracts reject unvalidated history and identity values before calling the gateway", async () => {
-  const x = await fixture(),
+  const x = fixture(),
     service = await createTournaments(x.runtime, x.matches);
   for (const input of [
     {},
@@ -105,7 +105,7 @@ test("main service contracts reject unvalidated history and identity values befo
 });
 
 test("tournament authentication lets an accepted identity query finish with its original gateway and rejects later mismatched identities", async () => {
-  const x = await fixture();
+  const x = fixture();
   let release!: () => void, accepted!: () => void;
   const gate = new Promise<void>((resolve) => {
       release = resolve;
@@ -136,7 +136,7 @@ test("tournament authentication lets an accepted identity query finish with its 
 });
 
 test("development history reads original registrations with trusted scope, without creating participation or issuing money operations", async () => {
-  const x = await fixture(),
+  const x = fixture(),
     service = await createTournaments(x.runtime, x.matches);
   const row = await x.matches.create({
     agent_id: 7,
@@ -189,7 +189,7 @@ test("development history reads original registrations with trusted scope, witho
 });
 
 test("production history queries use the original gateway result and never read local matches", async () => {
-  const x = await fixture();
+  const x = fixture();
   x.runtime.env = "prod";
   let release!: () => void, accepted!: () => void;
   const gate = new Promise<void>((resolve) => {

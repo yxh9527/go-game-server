@@ -17,7 +17,7 @@ import type {
   ScratchRpcAccepted,
   ScratchRpcError,
 } from "./types";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { ERROR } from "./rules";
 import { list as persistedHistory } from "./history";
 import { prepareScratchRevealCandidates } from "./control-plan";
@@ -251,7 +251,6 @@ export function createRpcScratchTickets(
         throw fail("Invalid scratch ticket selection", ERROR.INVALID);
       if (book) {
         // The authority's serial checksum is SHA-256(prefix)[0] % 10.
-        const { createHash } = await import("node:crypto");
         serials = (refs as readonly string[]).flatMap((ref) =>
           Array.from({ length: 20 }, (_, i) => {
             const prefix = ref + "-" + String(i + 1).padStart(2, "0");

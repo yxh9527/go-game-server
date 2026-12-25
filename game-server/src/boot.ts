@@ -126,6 +126,7 @@ async function main() {
 
   let handler: GameBootHandler;
   try {
+    // 玩法在模块初始化时读取环境；先选好 RPC 环境，加载失败也必须走下面的租约释放。
     const { createHandler } = await import("./create-handler");
     handler = await createHandler(runtime);
   } catch (error) {

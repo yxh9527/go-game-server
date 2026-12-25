@@ -18,7 +18,7 @@ import * as niuniu from "../../game-server/src/games/niuniu/engine";
 import * as blackjack from "../../game-server/src/games/blackjack/engine";
 import { comparison } from "../../game-server/src/games/sss/engine";
 
-const games = await loadGames(),
+const games = loadGames(),
   rows = seedRooms();
 const invalid = [
   -1,

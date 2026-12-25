@@ -17,6 +17,7 @@ import * as history from "./history";
 import { walletOf } from "../../wallet/index";
 import { validWager } from "../wager";
 
+// Production omits cache/ and uses the RPC ticket service.
 const local = env.isDev
   ? ((await import("../../../../cache/game-server/scratch-tickets")) as unknown as DevelopmentScratchTicketsExports)
   : null;

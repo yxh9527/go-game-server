@@ -3,7 +3,7 @@ import test from "node:test";
 import { loadGames, gameOf } from "../../game-server/src/games/catalog";
 
 test("typed catalog classifies every real default entry and preserves its dispatcher metadata without creating a room", async () => {
-  const games = await loadGames();
+  const games = loadGames();
   assert.equal(games.list.length, 21);
   for (const game of games.list) {
     assert.equal(typeof game.id, "string");

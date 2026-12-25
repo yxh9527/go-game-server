@@ -48,7 +48,7 @@ type EngineTable<Type extends keyof SeatTables> = {
   [K in Type]: { type: K; engineTable: SeatTables[K] };
 }[Type];
 
-const games = await loadGames(),
+const games = loadGames(),
   configs = seedRooms();
 async function fixture<Type extends keyof SeatTables>(type: Type, count?: number, patch: Record<string, unknown> = {}) {
   const game = games.byRoomType.get(type),

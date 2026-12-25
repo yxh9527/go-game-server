@@ -50,6 +50,7 @@ export async function createPlayerPanel(host: GameRuntime, gameOf: (roomType: nu
   const runtime = host as PanelRuntime;
   const dev = runtime.env !== "prod",
     gateway = (runtime.gateway || runtime.rpc?.gateway) as PanelGateway;
+  // The in-memory panel and notes are under cache/, absent in production.
   const local = dev
     ? ((await import("../../../../cache/game-server/player-panel")) as unknown as DevelopmentPanelExports)
     : null;

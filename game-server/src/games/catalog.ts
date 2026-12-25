@@ -1,31 +1,33 @@
 import type { GameCatalog, CatalogEntry } from "./catalog-types";
+import holdem from "./holdem/index";
+import baccarat from "./baccarat/index";
+import dragonTiger from "./dragon-tiger/index";
+import gglMjhl from "./ggl-mjhl/index";
+import gglQueen from "./ggl-queen/index";
+import zjh from "./zjh/index";
+import niuniu from "./niuniu/index";
+import sss from "./sss/index";
+import blackjack from "./blackjack/index";
+import sgay from "./sgay/index";
+import mahjong from "./mahjong/index";
+import hundredHoldem from "./hundred-holdem/index";
+import hundredZjh from "./hundred-zjh/index";
+import hundredNiuniu from "./hundred-niuniu/index";
+import hundredBlackjack from "./hundred-blackjack/index";
+import hundredMahjong from "./hundred-mahjong/index";
+import bcbm from "./arcade-bcbm/index";
+import slwh from "./arcade-slwh/index";
+import fqzs from "./arcade-fqzs/index";
+import mjzl from "./arcade-mjzl/index";
+import qwby from "./arcade-qwby/index";
 
-export async function loadGames(): Promise<GameCatalog> {
-  const mods = await Promise.all([
-    import("./holdem/index"),
-    import("./baccarat/index"),
-    import("./dragon-tiger/index"),
-    import("./ggl-mjhl/index"),
-    import("./ggl-queen/index"),
-    import("./zjh/index"),
-    import("./niuniu/index"),
-    import("./sss/index"),
-    import("./blackjack/index"),
-    import("./sgay/index"),
-    import("./mahjong/index"),
-    import("./hundred-holdem/index"),
-    import("./hundred-zjh/index"),
-    import("./hundred-niuniu/index"),
-    import("./hundred-blackjack/index"),
-    import("./hundred-mahjong/index"),
-    import("./arcade-bcbm/index"),
-    import("./arcade-slwh/index"),
-    import("./arcade-fqzs/index"),
-    import("./arcade-mjzl/index"),
-    import("./arcade-qwby/index"),
-  ]);
-  // Each concrete game owns its table types; dispatch uses their common contract.
-  const list = mods.map((mod) => mod.default) as unknown as CatalogEntry[];
+// 每个目录实例只引用本批绑定的玩法；业务请求不再解析模块。
+export function loadGames(): GameCatalog {
+  const list = [
+    holdem, baccarat, dragonTiger, gglMjhl, gglQueen, zjh, niuniu, sss, blackjack, sgay, mahjong,
+    hundredHoldem, hundredZjh, hundredNiuniu, hundredBlackjack, hundredMahjong,
+    bcbm, slwh, fqzs, mjzl, qwby,
+  ] as CatalogEntry[];
   const byRoomType = new Map<number, CatalogEntry>();
   for (const game of list) {
     for (const roomType of game.roomTypes) {

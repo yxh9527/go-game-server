@@ -1,5 +1,9 @@
 import type { GameRuntime } from "../../../shared/types";
 import { createHash } from "node:crypto";
+import * as constants from "../constants";
+import { newEnvelope } from "../envelope";
+import { validateAwardJSON } from "../award";
+import { AppError } from "../errors";
 import type {
   MatchInput,
   MatchPreparedTemplate,
@@ -86,12 +90,8 @@ function stableConfig(value: unknown): unknown {
   return value;
 }
 
-export async function createMatchService(rawRuntime: GameRuntime) {
+export function createMatchService(rawRuntime: GameRuntime) {
   const runtime = rawRuntime as unknown as MatchTemplateRuntime;
-  const constants = await import("../constants");
-  const { newEnvelope } = await import("../envelope");
-  const { validateAwardJSON } = await import("../award");
-  const { AppError } = await import("../errors");
   const store = runtime.store;
 
   async function publish(event: string, payload: unknown): Promise<void> {

@@ -128,7 +128,7 @@ test("native tournament detail serves all three tabs from resident caches withou
 test("reward and blind edits publish configured values through the existing match channel", async () => {
   const events = [],
     store = createMemoryStore();
-  const service = await createMetaService({
+  const service = createMetaService({
     store,
     bus: {
       publish: async (channel, value) => events.push({ channel, envelope: JSON.parse(value) }),
@@ -157,7 +157,7 @@ test("reward and blind edits publish configured values through the existing matc
 
 test("ticket rate configuration rejects zero, nondecimal and unsafe currency before persistence", async () => {
   const store = createMemoryStore(),
-    service = await createMetaService({ store });
+    service = createMetaService({ store });
   for (const rate of ["0", "-1", "NaN", "1e2", "0.000000001"])
     await assert.rejects(
       () => service.upsertRate({ currency: "CNY", rate }),

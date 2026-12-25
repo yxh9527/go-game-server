@@ -168,13 +168,6 @@ export interface DevelopmentWalletCommon {
   debit?(userId: number | undefined, amount: unknown, meta?: WalletMetadata): WalletBalanceResult;
   credit?(userId: number | undefined, amount: unknown, meta?: WalletMetadata): WalletBalanceResult;
 }
-export type AuthoritativeWalletFactory = Pick<
-  typeof import("./authoritative"),
-  "createAuthoritativeWallet"
->;
-export interface RpcServiceModule {
-  readonly rpcService: WalletRpc | null;
-}
 export type WalletOutcome = WalletResult | void | PromiseLike<WalletResult | void>;
 export interface ResolvedWalletBase extends Omit<
   CarryMethods,

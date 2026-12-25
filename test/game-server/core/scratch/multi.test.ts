@@ -90,7 +90,7 @@ async function fixture(wins = 2, env: "dev" | "prod" = "dev") {
 test("first 3701 and 6127 spins on existing rooms use the published release without a tick", async t => {
   const previous = globalThis.hotSource;
   t.after(() => { globalThis.hotSource = previous; });
-  const base = await loadGames(), byRoomType = new Map<number, CatalogEntry>();
+  const base = loadGames(), byRoomType = new Map<number, CatalogEntry>();
   const list = base.list.map(game => {
     const next = game.kind === "slots" ? Object.create(game, { config: { value: { ...game.config,
       reelProfile: { rows: 4, strips: Array.from({ length: 5 }, () => [1, 1, 1, 1, 2, 2, 2, 2]) },
@@ -100,7 +100,7 @@ test("first 3701 and 6127 spins on existing rooms use the published release with
   });
   const { source, publish } = hotSource(async id => {
     assert.equal(id, "v2");
-    return { loadGames: async () => ({ list, byRoomType }) };
+    return { loadGames: () => ({ list, byRoomType }) };
   });
   globalThis.hotSource = entry => entry === "game-server/src/games/catalog.ts" ? source : previous?.(entry);
   const f = await fixture(2, "prod");

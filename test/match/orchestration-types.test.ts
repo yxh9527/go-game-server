@@ -15,7 +15,7 @@ import type {
   MatchTickContext,
 } from "../../match/src/types";
 
-async function fixture() {
+function fixture() {
   const at = Date.UTC(2026, 11, 3, 2),
     base = createMemoryStore(),
     messages: string[] = [],
@@ -36,7 +36,7 @@ async function fixture() {
     },
   };
   const repo = createDevTournamentStore(runtime) as unknown as MatchOrchestrationRepository,
-    matches = await createMatchService(runtime);
+    matches = createMatchService(runtime);
   const fail = (status: number, message: string) => Object.assign(Error(message), { status });
   const context = () => {
     const withMatch: MatchOrchestrationTransaction = (id, work) =>
@@ -92,7 +92,7 @@ async function fixture() {
 }
 
 test("orchestration contracts retain concrete transaction results and validate IDs before entering storage", async () => {
-  const x = await fixture(),
+  const x = fixture(),
     row = await x.matches.create({
       agent_id: 7,
       state: 1,
@@ -131,7 +131,7 @@ test("orchestration contracts retain concrete transaction results and validate I
 });
 
 test("schedule retries retain occurrence identity and original repository queues while stale and foreign schedule updates are rejected", async () => {
-  const x = await fixture();
+  const x = fixture();
   const body = {
     agent_id: 7,
     schedule_kind: "once",
@@ -173,7 +173,7 @@ test("schedule retries retain occurrence identity and original repository queues
 });
 
 test("concurrent transactions retain pending writes and ordered callbacks on the original development repository", async () => {
-  const x = await fixture(),
+  const x = fixture(),
     row = await x.matches.create({
       agent_id: 7,
       state: 1,
@@ -216,7 +216,7 @@ test("concurrent transactions retain pending writes and ordered callbacks on the
 });
 
 test("outbox failures retain the original envelope and new full snapshots supersede only old snapshots", async () => {
-  const x = await fixture(),
+  const x = fixture(),
     row = await x.matches.create({
       agent_id: 7,
       state: 1,

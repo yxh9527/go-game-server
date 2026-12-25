@@ -58,7 +58,7 @@ function fixture() {
 
 test("template preparation types retain numeric validations, original raw display values and the finite configuration whitelist", async () => {
   const x = fixture(),
-    service = await createMatchService(x.runtime),
+    service = createMatchService(x.runtime),
     currency = { symbol: "provider-owned" },
     display = { text: "unparsed" };
   const input = {
@@ -101,7 +101,7 @@ test("template preparation types retain numeric validations, original raw displa
 
 test("invalid fees, chip limits and initial states fail before store writes or publications", async () => {
   const x = fixture(),
-    service = await createMatchService(x.runtime);
+    service = createMatchService(x.runtime);
   for (const patch of [
     { agent_id: 0 },
     { register_gold: -1 },
@@ -141,10 +141,10 @@ test("match services complete the original hanging insert once and retains store
     return originalInsert(row);
   };
   try {
-    const service = await createMatchService(x.runtime),
+    const service = createMatchService(x.runtime),
       pending = service.create({ ...x.spec, state: 1 });
     await started;
-    const current = await createMatchService(x.runtime);
+    const current = createMatchService(x.runtime);
     release();
     const created = await pending;
     assert.equal(attempts, 1);
@@ -167,7 +167,7 @@ test("match services complete the original hanging insert once and retains store
 
 test("running template updates preserve locked economic fields and reject cross-agent or terminal mutations", async () => {
   const x = fixture(),
-    service = await createMatchService(x.runtime),
+    service = createMatchService(x.runtime),
     created = await service.create({ ...x.spec, state: 1 });
   x.rows.set(created.id, { ...created, state: 2 });
   const saved = await service.update(created.id, {

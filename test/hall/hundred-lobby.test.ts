@@ -15,7 +15,7 @@ import { seedRooms } from "../../cache/rpc/seed";
 import { canonicalHundredRows } from "../../shared/game-server-routing";
 
 test("hundred lobby snapshots cover every game without creating rooms or leaking future results", async () => {
-  const games = await loadGames();
+  const games = loadGames();
   const rows = seedRooms().filter((row) => gameOf(games, row.room_type)?.kind === "hundred");
   const runtime: GameRuntime = { configs: rows, registry: createRegistry() };
   const select = (type) => gameOf(games, type);
@@ -146,7 +146,7 @@ test("op 38 reads authenticated live phases, wheels and roads without joining a 
   assert.equal(cold.msgCode, 200);
   assert.equal(cold.data[0].roomInfoData.length, 5);
   assert.equal(registry.tables.size, 0);
-  const games = await loadGames(),
+  const games = loadGames(),
     row = rows[0],
     game = gameOf(games, row.room_type);
   assert.ok(game?.kind === "hundred");

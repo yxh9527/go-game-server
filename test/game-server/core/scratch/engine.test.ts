@@ -18,7 +18,7 @@ import { list } from "../../../../game-server/src/core/scratch/history";
 import { createHandler } from "../../../../game-server/src/create-handler";
 import { createRegistry } from "../../../../game-server/src/registry";
 import { encodeFrame, decodeFrame } from "../../../../game-server/src/codec";
-const games = await loadGames();
+const games = loadGames();
 const mask = (n) => [...Array(n).fill(1), ...Array(20 - n).fill(8)];
 function fixture(type = 61, wins = 9, game = games.byRoomType.get(type)!) {
   const table = game.createTable(type * 10000 + 26, type, {});

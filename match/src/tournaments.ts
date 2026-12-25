@@ -38,54 +38,59 @@ import type {
 } from "./types";
 
 import { tournamentStore } from "../../shared/rpc/tournaments";
+import {
+  tournamentSnapshot,
+  isTournamentParticipant as participant,
+} from "../../shared/tournament-snapshot";
+import { userCenterMatch } from "../../shared/user-center-matches";
+import { lateRegistrationOpen, registrationOpen } from "../../shared/tournament-registration";
+import { verifyTournamentCharge, tournamentPaymentMode } from "../../shared/tournament-payment";
+import {
+  tournamentEliminationOrder,
+  validateTournamentFinalRanks,
+} from "../../shared/tournament-ranking";
+import { terminationRequest } from "./termination-request";
+import {
+  scheduleSlot,
+  notifyTournament,
+  runMatchTransaction,
+  flushTournamentOutbox,
+  saveTournamentSchedule,
+  tickTournaments,
+  tickTournament,
+} from "./schedule";
+import {
+  adminMatch,
+  cancelTournament,
+  drainTournamentPayments,
+  syncTournamentPause,
+  setTournamentPause,
+  archiveTournament,
+  removeTournamentDraft,
+  terminateTournament,
+} from "./admin-match";
+import {
+  createMatchPayments,
+  processRegistrationPayment,
+  processTournamentAwards,
+} from "./payments";
+import {
+  processTournamentCheckpoint,
+  startTournament,
+  voidTournament,
+  invalidateTournament,
+  closeInvalidTournamentTables,
+  requestTournamentTable,
+} from "./tables";
 
 export async function createTournaments(
   rawRuntime: GameRuntime,
-  matches: Pick<
-    Awaited<ReturnType<typeof import("./services/match").createMatchService>>,
-    "prepare"
-  >,
+  matches: MatchSaveScheduleContext["matches"],
   repo = tournamentStore(rawRuntime) as unknown as MatchOrchestrationRepository,
 ) {
   const runtime = rawRuntime as unknown as MatchMainRuntime;
-  const {
-    scheduleSlot,
-    notifyTournament,
-    runMatchTransaction,
-    flushTournamentOutbox,
-    saveTournamentSchedule,
-    tickTournaments,
-    tickTournament,
-  } = await import("./schedule");
-  const { tournamentSnapshot, isTournamentParticipant: participant } = await import("../../shared/tournament-snapshot");
-  const { userCenterMatch } = await import("../../shared/user-center-matches");
-  const { lateRegistrationOpen, registrationOpen } = await import("../../shared/tournament-registration");
-  const { verifyTournamentCharge, tournamentPaymentMode } = await import("../../shared/tournament-payment");
-  const { terminationRequest } = await import("./termination-request");
-  const { tournamentEliminationOrder, validateTournamentFinalRanks } = await import("../../shared/tournament-ranking");
-  const {
-    adminMatch,
-    cancelTournament,
-    drainTournamentPayments,
-    syncTournamentPause,
-    setTournamentPause,
-    archiveTournament,
-    removeTournamentDraft,
-    terminateTournament,
-  } = await import("./admin-match");
-  const local =
-    runtime.env === "dev"
-      ? await import("../../cache/match/payments")
-      : null;
-  const { createMatchPayments, processRegistrationPayment, processTournamentAwards } = await import("./payments");
-  const {
-    processTournamentCheckpoint,
-    startTournament,
-    voidTournament,
-    invalidateTournament,
-    closeInvalidTournamentTables,
-    requestTournamentTable,
-  } = await import("./tables");
+  // Production packages exclude the development payment provider.
+  const local = runtime.env === "dev" ? await import("../../cache/match/payments") : null;
   const payments: MatchPaymentAuthority | undefined =
     runtime.matchPayments ||
     local?.createDevMatchPayments(rawRuntime) ||
@@ -377,7 +382,7 @@ export async function createTournaments(
     return saveTournamentSchedule(id, body, {
       amount,
       repo,
-      matches: matches as MatchSaveScheduleContext["matches"],
+      matches,
       scheduleSlot,
       now,
       fail,

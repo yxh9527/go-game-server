@@ -134,7 +134,7 @@ test("all-agent publication is platform-only, idempotent and retains independent
 test("publication retry republishes committed matches after a broadcast outage", async () => {
   const store = createMemoryStore();
   let offline = true;
-  const service = await createMatchService({
+  const service = createMatchService({
     env: "dev",
     store,
     bus: {
@@ -168,7 +168,7 @@ test("production Match sends batch publication through the lobby adapter to data
       throw new Error("unexpected match transaction");
     },
   }));
-  const service = await createMatchService({
+  const service = createMatchService({
     env: "prod",
     store: lobby,
     bus: { publish: async () => {} },

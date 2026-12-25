@@ -11,8 +11,8 @@ const at = (hour) => midnight + hour * 3600_000;
 const row = { game_type: 19 };
 const room = { carryMin: 500, roomType: 19, totalPeople: 0 };
 
-test("all daily segments follow Shanghai time and meet continuously at midnight", async () => {
-  const population = await createRoomPopulation({
+test("all daily segments follow Shanghai time and meet continuously at midnight", () => {
+  const population = createRoomPopulation({
     randomAmplitude: 0,
     minPeople: 0,
     maxPeople: 100,
@@ -35,16 +35,16 @@ test("all daily segments follow Shanghai time and meet continuously at midnight"
   assert.equal(counts[3], Math.min(...counts));
   assert.deepEqual(counts.slice(3, 7), Array(4).fill(counts[3]));
   assert.ok(Math.abs(population.decorate(room, row, at(24) - 5000).totalPeople - counts[24]) <= 1);
-  const utc = await createRoomPopulation({ randomAmplitude: 0, timeZone: "UTC" });
-  const shanghai = await createRoomPopulation({ randomAmplitude: 0 });
+  const utc = createRoomPopulation({ randomAmplitude: 0, timeZone: "UTC" });
+  const shanghai = createRoomPopulation({ randomAmplitude: 0 });
   assert.equal(
     utc.decorate(room, row, at(12) + 8 * 3600_000).totalPeople,
     shanghai.decorate(room, row, at(12)).totalPeople,
   );
 });
 
-test("entry amount reduces population throughout the day for every game type", async () => {
-  const population = await createRoomPopulation();
+test("entry amount reduces population throughout the day for every game type", () => {
+  const population = createRoomPopulation();
   for (const gameType of [19, 21, 1000, 1002, 1004, 99999]) {
     for (let hour = 0; hour < 24; hour += 0.5) {
       const counts = [100, 500, 5000, 30000, 100000000].map(
@@ -61,7 +61,7 @@ test("entry amount reduces population throughout the day for every game type", a
   }
 });
 
-test("minimum stake supports games without carryMin and malformed amounts remain finite", async () => {
+test("minimum stake supports games without carryMin and malformed amounts remain finite", () => {
   assert.equal(roomEntryAmount({ carryMin: "500", hundredMinBet: 10 }), 500);
   assert.equal(roomEntryAmount({ carryMin: 0, hundredMinBet: 100 }), 100);
   assert.equal(roomEntryAmount({ carryMin: 0 }, { hundred_min_bet: 200 }), 200);
@@ -70,15 +70,15 @@ test("minimum stake supports games without carryMin and malformed amounts remain
   assert.equal(roomEntryAmount({ bigBlind: 200, smallBlind: 100 }), 200);
   assert.equal(roomEntryAmount({ smallBlind: 100 }), 100);
   assert.equal(roomEntryAmount({ carryMin: -1, hundredMinBet: "bad", bigBlind: Infinity }), 0);
-  const population = await createRoomPopulation();
+  const population = createRoomPopulation();
   for (const carryMin of [undefined, null, "NaN", NaN, Infinity, -1, "", {}, true]) {
     assert.ok(Number.isSafeInteger(population.decorate({ carryMin }, row, at(12)).totalPeople));
   }
 });
 
-test("random variation is smooth, request-independent and consistent across halls", async () => {
-  const first = await createRoomPopulation();
-  const next = await createRoomPopulation();
+test("random variation is smooth, request-independent and consistent across halls", () => {
+  const first = createRoomPopulation();
+  const next = createRoomPopulation();
   const start = at(4);
   const counts = [];
   for (let i = 0; i < 120; i++) {
@@ -93,44 +93,44 @@ test("random variation is smooth, request-independent and consistent across hall
   assert.ok(new Set<any>(counts).size > 1);
   assert.ok(counts.filter((count, i) => i && count !== counts[i - 1]).length > 30);
   assert.ok(counts.every((count, i) => !i || Math.abs(count - counts[i - 1]) <= 15));
-  const alternate = await createRoomPopulation({ seed: "other" });
+  const alternate = createRoomPopulation({ seed: "other" });
   assert.notDeepEqual(
     counts,
     counts.map((_, i) => alternate.decorate(room, row, start + i * 5000).totalPeople),
   );
 });
 
-test("range, entry decay and each time-period amplitude are configurable", async () => {
+test("range, entry decay and each time-period amplitude are configurable", () => {
   const baseConfig = { randomAmplitude: 0, minPeople: 0, maxPeople: 100 };
-  const base = await createRoomPopulation(baseConfig);
-  const lowerPeak = await createRoomPopulation({ ...baseConfig, activity: { noon: 0.5 } });
+  const base = createRoomPopulation(baseConfig);
+  const lowerPeak = createRoomPopulation({ ...baseConfig, activity: { noon: 0.5 } });
   assert.ok(
     lowerPeak.decorate(room, row, at(12)).totalPeople <
       base.decorate(room, row, at(12)).totalPeople,
   );
-  const shallow = await createRoomPopulation({ ...baseConfig, entryDecay: 0.2 });
-  const steep = await createRoomPopulation({ ...baseConfig, entryDecay: 1 });
+  const shallow = createRoomPopulation({ ...baseConfig, entryDecay: 0.2 });
+  const steep = createRoomPopulation({ ...baseConfig, entryDecay: 1 });
   assert.ok(
     shallow.decorate(room, row, at(12)).totalPeople > steep.decorate(room, row, at(12)).totalPeople,
   );
-  const reference = await createRoomPopulation({ ...baseConfig, entryReference: 5000 });
+  const reference = createRoomPopulation({ ...baseConfig, entryReference: 5000 });
   assert.ok(
     reference.decorate(room, row, at(12)).totalPeople >
       base.decorate(room, row, at(12)).totalPeople,
   );
-  const fixed = await createRoomPopulation({ minPeople: 100, maxPeople: 100 });
+  const fixed = createRoomPopulation({ minPeople: 100, maxPeople: 100 });
   for (let hour = 0; hour < 24; hour++)
     assert.equal(fixed.decorate(room, row, at(hour)).totalPeople, 100);
-  const wider = await createRoomPopulation({ ...baseConfig, randomAmplitude: 0.2 });
+  const wider = createRoomPopulation({ ...baseConfig, randomAmplitude: 0.2 });
   const baseline = base.decorate(room, row, at(4)).totalPeople;
   const noisy = wider.decorate(room, row, at(4)).totalPeople;
   assert.ok(Math.abs(noisy - baseline) <= baseline * 0.2 + 1);
   assert.notEqual(noisy, baseline);
 });
 
-test("high-entry rooms retain daily trends and visible variation within short refresh windows", async () => {
-  const population = await createRoomPopulation();
-  const trend = await createRoomPopulation({ randomAmplitude: 0 });
+test("high-entry rooms retain daily trends and visible variation within short refresh windows", () => {
+  const population = createRoomPopulation();
+  const trend = createRoomPopulation({ randomAmplitude: 0 });
   for (const gameType of [19, 21, 1000, 1002, 1004, 99999]) {
     for (const carryMin of [500, 5000, 30000, 100000000]) {
       const source = { game_type: gameType };
@@ -156,14 +156,14 @@ test("high-entry rooms retain daily trends and visible variation within short re
       }
     }
   }
-  const fixed = await createRoomPopulation({ minPeople: 42, maxPeople: 42 });
+  const fixed = createRoomPopulation({ minPeople: 42, maxPeople: 42 });
   assert.equal(fixed.decorate({ carryMin: 100000000 }, row, at(4)).totalPeople, 42);
-  const legacy = await createRoomPopulation({ minimumActivityShare: 0, randomAmplitude: 0 });
+  const legacy = createRoomPopulation({ minimumActivityShare: 0, randomAmplitude: 0 });
   assert.equal(legacy.decorate({ carryMin: 100000000 }, row, at(4)).totalPeople, 8);
 });
 
-test("invalid settings are normalized without NaN or inverted time trends", async () => {
-  const population = await createRoomPopulation({
+test("invalid settings are normalized without NaN or inverted time trends", () => {
+  const population = createRoomPopulation({
     timeZone: "invalid/time-zone",
     refreshSeconds: -1,
     randomPeriodSeconds: 0,
@@ -186,13 +186,13 @@ test("invalid settings are normalized without NaN or inverted time trends", asyn
   }
 });
 
-test("each room stays within 100 even at peak activity with noise and oversized overrides", async () => {
+test("each room stays within 100 even at peak activity with noise and oversized overrides", () => {
   for (const settings of [
     {},
     { maxPeople: 1200, randomAmplitude: 0.5 },
     { minPeople: 1000, maxPeople: 10000 },
   ]) {
-    const population = await createRoomPopulation(settings);
+    const population = createRoomPopulation(settings);
     assert.equal(population.settings.maxPeople, 100);
     assert.ok(population.settings.minPeople <= 100);
     for (const gameType of [19, 21, 1000, 1002, 1004, 99999]) {
@@ -208,12 +208,12 @@ test("each room stays within 100 even at peak activity with noise and oversized 
   }
 });
 
-test("disabled mode retains real data; decoration does not mutate configuration or room state", async () => {
+test("disabled mode retains real data; decoration does not mutate configuration or room state", () => {
   const original = Object.freeze({ ...room, totalPeople: 7, arbitraryProtocolField: "preserved" });
   const source = Object.freeze({ ...row, carry_min: 500 });
-  const disabled = await createRoomPopulation({ enabled: false });
+  const disabled = createRoomPopulation({ enabled: false });
   assert.equal(disabled.decorate(original, source, at(12)), original);
-  const enabled = await createRoomPopulation();
+  const enabled = createRoomPopulation();
   const output = enabled.decorate(original, source, at(12));
   assert.equal(original.totalPeople, 7);
   assert.equal(output.arbitraryProtocolField, "preserved");

@@ -9,7 +9,7 @@ import { AREA_IDS, winningAreas, roomRules, betNet } from "../../../game-server/
 import bcbm from "../../../game-server/src/games/arcade-bcbm/config";
 import slwh from "../../../game-server/src/games/arcade-slwh/config";
 import { TurntableGame } from "../../../game-server/src/core/hundred/turntable/TurntableGame";
-const games = await loadGames();
+const games = loadGames();
 function fixture(type = 53, rng = () => 0) {
   const game = games.byRoomType.get(type),
     row = seedRooms().find((r) => r.room_type === type);
@@ -131,7 +131,7 @@ for (const [type, key, firstOuter, firstInner, areaNineOdds, reverseColourOdds] 
       assert.deepEqual(table.ways[2].ways, [{ innerValue: firstInner, outerValue: firstOuter }]);
       const road = [hand.winningAreas[0]];
       assert.deepEqual(result.ways[2].ways, road);
-      const catalog = await loadGames();
+      const catalog = loadGames();
       const restoredGame = catalog.byRoomType.get(type);
       assert.ok(restoredGame?.kind === "hundred");
       const settledSnapshot = restoredGame.enterSnapshot(table, session);

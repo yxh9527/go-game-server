@@ -8,7 +8,7 @@ import {
 import { loadGames } from "../../game-server/src/games/catalog";
 
 test("production finance configuration covers every registered cash game and preserves the scratch authority boundary", async () => {
-  const games = await loadGames();
+  const games = loadGames();
   const actual = new Set<any>(
     games.list
       .filter((game) => game.kind !== "slots")

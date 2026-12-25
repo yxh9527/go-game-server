@@ -1,3 +1,5 @@
+import { roomPopulationConfig as defaults } from "./room-population-config";
+
 // Common per-room display ceiling, including configuration overrides.
 const MAX_PEOPLE = 100;
 const ENTRY_FIELDS = [
@@ -57,8 +59,7 @@ function randomUnit(key: string, bucket: number): number {
   return (hash >>> 0) / 4294967295;
 }
 
-export async function createRoomPopulation(overrides: Record<string, unknown> = {}) {
-  const { roomPopulationConfig: defaults } = await import("./room-population-config");
+export function createRoomPopulation(overrides: Record<string, unknown> = {}) {
   const input = overrides && typeof overrides === "object" ? overrides : {};
   const minPeople = Math.round(bounded(input.minPeople, defaults.minPeople, 0, MAX_PEOPLE));
   const refreshSeconds = bounded(input.refreshSeconds, defaults.refreshSeconds, 1, 3600);

@@ -27,6 +27,7 @@ export function publicGameServerDomain(
 ): string {
   return instanceDomain(node, hundred);
 }
+// 开发补丁不随生产包分发，不能从业务模块静态引入。
 export const HALL_DEV_PATCH = env.isDev
   ? (await import("../../cache/hall/dev-patch")).HALL_DEV_PATCH
   : "";

@@ -14,7 +14,7 @@ import { hundredWalletContext } from "../../../game-server/src/core/robot/robot"
 import { flushFairProof } from "../../../game-server/src/core/fair/fair-code";
 import { PUSH, SEND } from "../../../game-server/src/messages";
 
-const games = await loadGames(),
+const games = loadGames(),
   configs = seedRooms();
 for (const { type, robotBettor } of [
   { type: 58, robotBettor: false },

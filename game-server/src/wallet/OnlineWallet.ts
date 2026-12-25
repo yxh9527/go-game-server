@@ -5,11 +5,10 @@ import type {
   WalletOptions,
   WalletRpc,
   RpcWallet,
-  RpcServiceModule,
 } from "./types";
+import * as services from "../../../shared/rpc/index";
 import { WalletAdapter } from "./WalletAdapter";
 import { createRpcWallet } from "./rpcWallet";
-const services: RpcServiceModule = await import("../../../shared/rpc/index");
 
 export class OnlineWallet extends WalletAdapter {
   declare rpc: WalletRpc | undefined;

@@ -30,13 +30,14 @@ function nextCatalog(base: GameCatalog): GameCatalog {
 }
 
 async function fixture(load?: (id: string, catalog: GameCatalog) => Promise<GameCatalog>) {
-  const base = await loadGames();
+  const base = loadGames();
   const next = nextCatalog(base);
   const warnings: unknown[][] = [];
   const runtime: GameRuntime = { env: "dev", registry: createRegistry(), configs: [] };
-  const { source, publish: select } = hotSource(async id => ({
-    loadGames: async () => load ? load(id, next) : next,
-  }));
+  const { source, publish: select } = hotSource(async id => {
+    const candidate = load ? await load(id, next) : next;
+    return { loadGames: () => candidate };
+  });
   const releases = createGameReleases(base, {
     source,
     runtime,

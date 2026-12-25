@@ -521,7 +521,7 @@ test("settleNet negative totalNet does not REPLACE stale remote hash", async () 
 });
 
 test("sss beginSeatFinance does not reserve LIABILITY_CAP", async () => {
-  const games = await loadGames(),
+  const games = loadGames(),
     configs = seedRooms(),
     type = 27,
     game = games.byRoomType.get(type)!,
@@ -587,7 +587,7 @@ test("sss beginSeatFinance does not reserve LIABILITY_CAP", async () => {
 });
 
 test("niuniu beginSeatFinance does not reserve LIABILITY_CAP", async () => {
-  const games = await loadGames(),
+  const games = loadGames(),
     configs = seedRooms(),
     type = 24,
     game = games.byRoomType.get(type)!,

@@ -12,7 +12,7 @@ import { tournamentRuntime } from "../fixtures/tournament-runtime";
 async function fixture(t: TestContext) {
   const x = tournamentRuntime();
   t.after(x.close);
-  const base = await loadGames();
+  const base = loadGames();
   const holdem = base.byRoomType.get(101)!;
   const updated = Object.create(holdem, {
     config: { value: { ...holdem.config, betTime: 73 } },
@@ -22,7 +22,7 @@ async function fixture(t: TestContext) {
   for (const type of updated.roomTypes) candidate.byRoomType.set(type, updated);
   const { source, publish: select } = hotSource(async id => {
     if (id !== "v2") throw new Error("release not installed");
-    return { loadGames: async () => candidate };
+    return { loadGames: () => candidate };
   });
   const releases = createGameReleases(base, {
     source,

@@ -156,8 +156,8 @@ export function createGameReleases(
   base: GameCatalog,
   { runtime, source = runtime?.env === "prod" ? undefined : null, log = console }: ReleaseOptions = {},
 ): GameReleases {
-  const release = createServiceRelease("game-server/src/games/catalog.ts", base, async raw => {
-    const candidate = await (raw as typeof CatalogModule).loadGames();
+  const release = createServiceRelease("game-server/src/games/catalog.ts", base, raw => {
+    const candidate = (raw as typeof CatalogModule).loadGames();
     validateCatalog(base, candidate);
     return candidate;
   }, {

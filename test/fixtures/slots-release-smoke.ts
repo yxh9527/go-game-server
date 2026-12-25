@@ -53,7 +53,7 @@ const slotsEntry = "[hot-import] slots/src/http/handler.ts";
 const catalogEntry = "[hot-import] game-server/src/games/catalog.ts";
 const catalog = await loader.load(path.join(root, "game-server/src/games/catalog" + extension));
 const registry = await loader.load(path.join(root, "game-server/src/game-release" + extension));
-const games = await (catalog.loadGames as typeof loadGames)();
+const games = (catalog.loadGames as typeof loadGames)();
 const rounds = (registry.createGameReleases as typeof createGameReleases)(games, {
   source: globalThis.hotSource!("game-server/src/games/catalog.ts"), log,
 });

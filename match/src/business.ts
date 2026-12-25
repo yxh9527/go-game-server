@@ -10,10 +10,10 @@ export async function createMatchBusiness(rawRuntime: GameRuntime, repo: MatchOr
   // Each production handler graph owns its table-control methods, not another Redis/RPC client.
   const runtime: GameRuntime = rawRuntime.env === "prod" ? Object.create(rawRuntime) : rawRuntime;
   runtime.tournamentTables ??= await createTournamentTables(runtime);
-  const matches = await createMatchService(runtime);
+  const matches = createMatchService(runtime);
   return {
     matches,
-    meta: await createMetaService(runtime),
+    meta: createMetaService(runtime),
     tournaments: await createTournaments(runtime, matches, repo),
   };
 }

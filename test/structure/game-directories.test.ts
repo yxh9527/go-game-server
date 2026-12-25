@@ -7,7 +7,7 @@ import type { GameDefinition } from "../../shared/types";
 
 test("each game directory is reachable through the catalog and owns the configuration its rooms use", async () => {
   const games = new URL("../../game-server/src/games/", import.meta.url);
-  const catalog = await loadGames();
+  const catalog = loadGames();
   const entries = new Set<CatalogEntry>();
   const configs = new Set<GameDefinition>();
   for (const dir of await readdir(games, { withFileTypes: true })) {

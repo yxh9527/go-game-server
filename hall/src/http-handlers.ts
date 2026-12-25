@@ -22,6 +22,7 @@ import {
   hundredGameServerForAgent,
 } from "../../shared/game-server-routing";
 import { assertHoldemPlayable } from "../../shared/holdem-room";
+import { queryGameHistoryDetail } from "../../shared/game-history-detail";
 import * as decode from "./decode";
 import * as toClient from "./to-client";
 import * as roomMod from "./rooms";
@@ -76,7 +77,7 @@ export async function createHttpHandlers(
   runtime: HallHttpRuntime,
   financeRoutes: FinanceRouteIndex | null,
 ) {
-  const population = await createRoomPopulation(runtime.config.room_population);
+  const population = createRoomPopulation(runtime.config.room_population);
   const rooms = roomMod.createRoomLogic(decode);
   // This source-only adapter does not exist in the production bundle.
   const localRecords =
@@ -331,7 +332,6 @@ export async function createHttpHandlers(
         }
         if (!roomHistoryRead) {
           const profile = await gateway!.getLoginData!(userId);
-          const { queryGameHistoryDetail } = await import("../../shared/game-history-detail");
           data = await queryGameHistoryDetail(
             runtime,
             {

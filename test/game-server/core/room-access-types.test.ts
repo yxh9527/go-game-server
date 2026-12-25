@@ -13,7 +13,7 @@ import type {
 import * as roomPoolModule from "../../../game-server/src/core/room/pool";
 import { loadGames } from "../../../game-server/src/games/catalog";
 
-const catalog = await loadGames();
+const catalog = loadGames();
 
 function fixture(
   configs: RoomConfig[] = [

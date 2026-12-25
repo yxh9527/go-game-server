@@ -191,7 +191,7 @@ test("seated players cannot bypass exit policy by requesting another game room",
 });
 
 test("all normal seat games enforce leave-after-standing, while hundred rooms exit directly", async () => {
-  const games = await loadGames();
+  const games = loadGames();
   for (const type of [19, 24, 25, 26, 27, 28, 30, 31, 32, 50]) {
     const registry = createRegistry(),
       game = gameOf(games, type),
@@ -271,7 +271,7 @@ for (const [type, name, engine] of [
     name +
       ": actual dealing, deferred standing, settlement and explicit exit preserve the room and balance",
     async () => {
-      const games = await loadGames(),
+      const games = loadGames(),
         game = gameOf(games, type),
         registry = createRegistry();
       const cfg = seedRooms().find(

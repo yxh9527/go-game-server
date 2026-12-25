@@ -15,7 +15,7 @@ import * as niuniu from "../../game-server/src/games/niuniu/engine";
 import * as sgay from "../../game-server/src/games/sgay/engine";
 import * as blackjack from "../../game-server/src/games/blackjack/engine";
 
-const games = await loadGames(),
+const games = loadGames(),
   rows = seedRooms(),
   covered = new Set();
 async function fixture(game, row) {

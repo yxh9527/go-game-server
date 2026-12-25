@@ -252,7 +252,7 @@ test("a hall request can check a player's authoritative carry before a game sock
 });
 
 test("an existing carry blocks allocation of regular blackjack but not the wallet-funded casino", async () => {
-  const games = await loadGames();
+  const games = loadGames();
   const f = fixture((type) => games.byRoomType.get(Number(type)));
   f.runtime.configs = [
     { room_type: 31, play_mode: 0, game_room_config_id: 3100 },
@@ -350,7 +350,7 @@ test("internal query contracts retain unknown input and reject unauthenticated o
 });
 
 test("room-history detail is read from the authenticated current holdem room", async () => {
-  const game = (await loadGames()).byRoomType.get(19)!;
+  const game = loadGames().byRoomType.get(19)!;
   const f = fixture((type) => (Number(type) === 19 ? game : null));
   const viewer: RoomQuerySession = {
     userId: 42,

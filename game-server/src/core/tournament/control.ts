@@ -24,7 +24,27 @@ import type {
   PlayerSession,
 } from "../../../../shared/types";
 import { randomUUID } from "node:crypto";
+import {
+  normalizeGameServers,
+  selectGameServer,
+  gameServerSlot,
+} from "../../../../shared/game-server-routing";
+import {
+  normalizeTournamentLevels,
+  blindAt,
+  updateTournamentClock,
+  tournamentRestSeconds,
+  resumeTournamentClock,
+} from "../../../../shared/tournament-blinds";
+import { verifyControl, controlError } from "../../../../shared/tournament-control";
+import {
+  createTournamentIdempotency,
+  tournamentRequestKey,
+} from "../../../../shared/tournament-idempotency";
+import { validateTournamentFinalRanks } from "../../../../shared/tournament-ranking";
+import { lateRegistrationOpen } from "../../../../shared/tournament-registration";
 import { bindRoomGame } from "../../game-release";
+import { PUSH } from "../../messages";
 
 export async function createTournamentControl(
   rawRuntime: GameRuntime,
@@ -32,20 +52,8 @@ export async function createTournamentControl(
   ioOf: TournamentGameIoOf,
 ) {
   const runtime = rawRuntime as unknown as TournamentGameRuntime;
-  const { verifyControl, controlError } = await import("../../../../shared/tournament-control");
-  const { normalizeGameServers, selectGameServer, gameServerSlot } = await import("../../../../shared/game-server-routing");
-  const { PUSH } = await import("../../messages");
-  const {
-    normalizeTournamentLevels,
-    blindAt,
-    updateTournamentClock,
-    tournamentRestSeconds,
-    resumeTournamentClock,
-  } = await import("../../../../shared/tournament-blinds");
-  const { lateRegistrationOpen } = await import("../../../../shared/tournament-registration");
-  const { validateTournamentFinalRanks } = await import("../../../../shared/tournament-ranking");
-  const { createTournamentIdempotency, tournamentRequestKey } = await import("../../../../shared/tournament-idempotency");
   const dedup = createTournamentIdempotency(runtime as unknown as GameRuntime);
+  // The development secret and wallet live in cache/, outside production deployments.
   const secret =
     runtime.config?.match_control_secret ||
     (runtime.env === "dev"

@@ -39,7 +39,7 @@ test("metadata contracts retain numeric ticket fields and leave unnormalized cur
   };
   void verify;
   const x = fixture(),
-    service = await createMetaService(x.runtime);
+    service = createMetaService(x.runtime);
   const input = {
     name: "  issued ticket  ",
     price: "10",
@@ -72,7 +72,7 @@ test("metadata services complete an accepted issuance once and reuses original i
     return { agentId: 7 };
   };
   try {
-    const first = await createMetaService(x.runtime);
+    const first = createMetaService(x.runtime);
     const ticket = await first.createTicket({
         name: "original ticket",
         num: 10,
@@ -82,7 +82,7 @@ test("metadata services complete an accepted issuance once and reuses original i
       request = { userId: 42, count: 2, requestId: "original:issuance" };
     const pending = first.issueTickets(ticket.id, request, { agentId: 7 });
     await started;
-    const current = await createMetaService(x.runtime);
+    const current = createMetaService(x.runtime);
     release();
     assert.equal(((await pending) as { issued: number }).issued, 2);
     assert.equal(
@@ -122,14 +122,14 @@ test("metadata updates preserve a stored blind template after publication failur
     attempts++;
     throw failure;
   };
-  const first = await createMetaService(x.runtime);
+  const first = createMetaService(x.runtime);
   const name = "original new template",
     levels = [{ type: 1, min: 10, max: 20, bet: 0, interval: 60 }];
   await assert.rejects(first.createBlinds({ name, data: levels }), (error) => error === failure);
   const stored = (await x.store.listBlinds()).find((row) => row.name === name);
   assert.ok(stored);
   assert.equal(attempts, 1);
-  const current = await createMetaService(x.runtime);
+  const current = createMetaService(x.runtime);
   assert.ok((await current.listBlinds()).some((row) => row.id === stored.id));
   assert.equal(attempts, 1);
   x.runtime.bus!.publish = async (_channel, message) => {
@@ -146,7 +146,7 @@ test("metadata updates preserve a stored blind template after publication failur
 
 test("metadata validation preserves rate precision and protects blind templates referenced by schedules or matches", async () => {
   const x = fixture(),
-    service = await createMetaService(x.runtime),
+    service = createMetaService(x.runtime),
     rate = "123.45678901";
   const saved = await service.upsertRate({ currency: "CNY", rate });
   assert.equal(saved.rate, rate);
@@ -177,7 +177,7 @@ test("metadata validation preserves rate precision and protects blind templates 
   assert.equal(removed.deleted, true);
   assert.equal(x.events.length, baseline + 1);
   await assert.rejects(service.deleteBlinds(blind.id));
-  const noBus = await createMetaService({ ...x.runtime, bus: undefined });
+  const noBus = createMetaService({ ...x.runtime, bus: undefined });
   assert.equal(
     (
       await noBus.createBlinds({

@@ -20,7 +20,7 @@ import { SEND as BJ } from "../../game-server/src/games/blackjack/messages";
 import { SEND as SG } from "../../game-server/src/games/sgay/messages";
 import { ZJH_SEND } from "../../game-server/src/games/zjh/messages";
 
-const games = await loadGames(),
+const games = loadGames(),
   configs = seedRooms();
 function fixture(game, roomType) {
   const cfg = configs.find((r) => Number(r.room_type) === roomType) || { room_type: roomType };

@@ -5,14 +5,13 @@ import type {
   WalletBalanceResult,
   WalletRpc,
   DevelopmentWalletCommon,
-  AuthoritativeWalletFactory,
   RpcWallet,
   CashRpc,
 } from "./types";
 import { env } from "../../../shared/rpc/env";
 import { bindBalance, unavailable, walletOperation } from "./operations";
 import { enableCarry } from "./carry";
-const { createAuthoritativeWallet } = ((await import("./authoritative")) as unknown as AuthoritativeWalletFactory);
+import { createAuthoritativeWallet } from "./authoritative";
 
 const accountsKey = Symbol.for("gogame.wallet.accounts");
 

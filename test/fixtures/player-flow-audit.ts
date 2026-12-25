@@ -12,7 +12,7 @@ import { createMatchStore, createRoomStore } from "../../hall/src/store";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const backend = path.resolve(process.argv[2] || "D:/project/gogames");
-const games = await loadGames(),
+const games = loadGames(),
   rows = seedRooms();
 const token = "SESSION@audit-placeholder";
 const redirected = new URL(

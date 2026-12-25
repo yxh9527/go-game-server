@@ -141,7 +141,7 @@ test("installed hall chunks render shared badges and visible cards for every hun
       Object.defineProperty(target, key, { get });
   };
   require.n = (value) => () => value;
-  const games = await loadGames(),
+  const games = loadGames(),
     rows = seedRooms();
   const runtime: GameRuntime = { configs: rows, registry: createRegistry() };
   const cards = listHundredLobbyRooms(runtime, (type) => gameOf(games, type), 1);

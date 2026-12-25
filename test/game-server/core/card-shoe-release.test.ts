@@ -10,7 +10,7 @@ import { loadGames } from "../../../game-server/src/games/catalog";
 import type { CatalogHundredGame } from "../../../game-server/src/games/catalog-types";
 
 async function fixture(roomType: number) {
-  const base = await loadGames();
+  const base = loadGames();
   const old = base.byRoomType.get(roomType);
   assert.ok(old?.kind === "hundred");
   const config = old.config as CardShoeSettings;
@@ -24,7 +24,7 @@ async function fixture(roomType: number) {
     list: base.list.map((game) => game === old ? next : game),
     byRoomType: new Map(base.byRoomType).set(roomType, next),
   };
-  const { source, publish } = hotSource(async () => ({ loadGames: async () => candidate }));
+  const { source, publish } = hotSource(async () => ({ loadGames: () => candidate }));
   const releases = createGameReleases(base, {
     source,
     log: { info() {}, warn() {} },
