@@ -117,13 +117,13 @@ docker compose stop game-server-2
 | gogame:game-server-registry:v2 | 节点元数据、健康、排空及统计；token 必须与当前租约一致才作为在线节点；离线条目保留排空意图 |
 | gogame:hundred-agent-owners:v1 | 可信代理 ID → 唯一百人实例 ID，首次选择通过 Lua 原子固定；不设过期，新增实例不改已有归属，原实例失效不另建替代房间 |
 | gogame:game-server-room-allocation-cursor | 新普通桌轮转游标 |
-| gogame:room-index:v2:代理:游戏:配置 | 原子全局高水位，预留 128 个 roomIndex；成员变化、重启不重用旧桌身份，必须保留 |
+| gogame:room-index:v2:代理:游戏:配置 | 原子全局高水位，预留 128 个 roomIndex；高水位达到上限后扫描并循环复用已关闭的本地 roomIndex，必须保留 |
 | gogame:tournament-room-sequence:v2 | 比赛全局桌号序列，必须保留 |
 | gogame:tournament-control-sequence:v2 | 控制请求单调序列，阻止旧协调者延迟请求覆盖新状态，必须保留 |
 | gogame:tournament-plan:v2:代理:比赛 | 活动分桌协调计划、版本及节点进程身份，不保存进行中的手牌；完成回收/作废后固定保留一小时，重复清理不续期 |
 | 同计划键后缀 :lock | 30 秒带 token 协调锁，8 秒续期，提交检查锁归属 |
 
-普通 roomId 仍是 `cfgId * 10000 + roomIndex`。某配置索引 0～9999 用尽会拒绝继续开桌，需要维护时轮换配置身份，不能清空高水位“释放容量”。Redis 丢失不承诺无损恢复旧身份。
+普通 roomId 仍是 `cfgId * 10000 + roomIndex`。roomIndex 范围为 0～9999。高水位达到上限后，房间池只循环选择当前 registry 中没有活动房间的索引，不清空 Redis 高水位，也不复用仍在运行的房间身份。Redis 丢失不承诺无损恢复旧身份。
 
 租约失效后停止接收 HTTP、WS 和新 tick；在途权威资金操作保留原幂等编号。比赛重新遇到已更换或状态丢失的进程会作废退款，不在新进程重建已进行的牌局。游戏进程保留一小时终态标记，作废/回收后拒绝迟到开桌；等待中的权威读取返回后也再次检查，重复清理不续期。
 

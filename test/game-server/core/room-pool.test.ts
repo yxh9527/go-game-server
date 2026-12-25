@@ -6,7 +6,13 @@ import { HoldemGame } from "../../../game-server/src/games/holdem/HoldemGame";
 import { ZjhGame } from "../../../game-server/src/games/zjh/ZjhGame";
 import * as roomPoolModule from "../../../game-server/src/core/room/pool";
 import { createRoomPool } from "../../../game-server/src/core/room/pool";
-import { ROOM_LIFETIME_MS, capacitySnapshot, expansionCount, initializeLifetime, isExpired } from "../../../game-server/src/core/room/lifecycle";
+import {
+  ROOM_LIFETIME_MS,
+  capacitySnapshot,
+  expansionCount,
+  initializeLifetime,
+  isExpired,
+} from "../../../game-server/src/core/room/lifecycle";
 import {
   setRobotPolicyProvider,
   parseRobotPolicy,
@@ -234,7 +240,7 @@ test("fixed server slots allocate disjoint room indexes and skip reserved identi
   );
 });
 
-test("exhausted configuration indexes do not interrupt expansion of other pools", () => {
+test("configuration indexes recycle closed rooms without interrupting other pools", () => {
   const { pool, cfg, fill, registry, game } = fixture();
   fill(pool.create(709999, 19, 1, cfg));
   fill(pool.create(710000, 19, 1, { ...cfg, game_room_config_id: 71 }));
@@ -246,7 +252,7 @@ test("exhausted configuration indexes do not interrupt expansion of other pools"
   const created = next.expand();
   assert.deepEqual(
     created.map((table) => table.roomId),
-    [710001],
+    [700000, 710001],
   );
-  assert.equal(errors.length, 1);
+  assert.equal(errors.length, 0);
 });

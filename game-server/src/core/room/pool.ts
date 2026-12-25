@@ -104,10 +104,15 @@ return redis.call('INCRBY',KEYS[1],ARGV[1])`;
       if (!Number.isSafeInteger(end) || end < 128)
         throw new Error("Invalid room index reservation");
       const start = slot + (end - 128) * count;
-      if (start >= 10000)
-        throw new Error("Room indexes exhausted; configuration identity must be rotated");
-      state.ranges!.set(sequence, { start, end: Math.min(slot + (end - 1) * count, 9999) });
-      state.nextIndexes.set(sequence, start);
+      if (start >= 10000) {
+        // Keep the Redis high-water mark for audit purposes, then scan for a
+        // closed local index instead of requiring a configuration rotation.
+        state.ranges!.set(sequence, { start: slot, end: 9999 });
+        state.nextIndexes.set(sequence, slot);
+      } else {
+        state.ranges!.set(sequence, { start, end: Math.min(slot + (end - 1) * count, 9999) });
+        state.nextIndexes.set(sequence, start);
+      }
     })();
     state.reservations!.set(sequence, task);
     try {
@@ -191,9 +196,35 @@ return redis.call('INCRBY',KEYS[1],ARGV[1])`;
       if (roomIndex >= 0 && roomIndex < 10000 && ownsIndex(roomIndex))
         index = Math.max(index, roomIndex + count);
     }
-    if (index >= 10000) throw new Error("Room indexes exhausted for this configuration");
-    if (distributed && index > (state.ranges!.get(sequenceKey)?.end ?? -1))
-      throw new Error("Room index reservation exhausted; allocate before expanding");
+    const used = new Set(
+      occupied
+        .map((table) => Number(table.roomId) - base)
+        .filter((roomIndex) => roomIndex >= 0 && roomIndex < 10000 && ownsIndex(roomIndex)),
+    );
+    if (
+      index >= 10000 ||
+      used.has(index) ||
+      (distributed && index > (state.ranges!.get(sequenceKey)?.end ?? -1))
+    ) {
+      const start = slot + (((index % 10000) - slot + count) % count);
+      let recycled = -1;
+      for (let candidate = start; candidate < 10000; candidate += count) {
+        if (!used.has(candidate)) {
+          recycled = candidate;
+          break;
+        }
+      }
+      if (recycled < 0)
+        for (let candidate = slot; candidate < start; candidate += count) {
+          if (!used.has(candidate)) {
+            recycled = candidate;
+            break;
+          }
+        }
+      if (recycled < 0)
+        throw new Error("All room indexes are currently active for this configuration");
+      index = recycled;
+    }
     state.nextIndexes.set(sequenceKey, index + count);
     return create(
       base + index,
