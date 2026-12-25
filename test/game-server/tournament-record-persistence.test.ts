@@ -45,7 +45,7 @@ async function fixture() {
     }),
   };
   const io = () => ({ broadcast() {}, send() {}, sendUser() {}, forEachPlayer() {} });
-  let control = await createTournamentControl(runtime, () => ({ id: "base", game }), io);
+  const control = await createTournamentControl(runtime, () => game, io);
   const call = async (action, more: Record<string, any> = {}, matchId = 99) => {
     let response;
     await control.handle(

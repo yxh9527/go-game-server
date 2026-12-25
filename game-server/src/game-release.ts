@@ -4,7 +4,7 @@ import type { GameDefinition, GameRuntime, Logger, RoomConfig, RoomState } from 
 import type * as CatalogModule from "./games/catalog";
 import type { CatalogEntry, GameCatalog } from "./games/catalog-types";
 import { assertCompatibleSeatFunding, seatFundingOf } from "./core/seat/funding-policy";
-import type { TournamentGame, TournamentGameRelease } from "./core/tournament/types";
+import type { TournamentGame } from "./core/tournament/types";
 
 const roomGame = Symbol("room game release");
 const roomCreationGames = new WeakMap<GameRuntime, GameReleases["gameOf"]>();
@@ -37,7 +37,7 @@ export interface GameReleaseRounds {
 }
 export interface GameReleases extends GameReleaseRounds {
   gameOf(roomType: unknown, table?: object): CatalogEntry | null;
-  tournamentGame(): TournamentGameRelease;
+  tournamentGame(): TournamentGame;
 }
 interface RoundTable {
   roomType: number;
@@ -168,11 +168,10 @@ export function createGameReleases(
   const rejected = new WeakMap<object, CatalogEntry>();
 
   // 比赛控制器在开赛和每手结算检查点选版，普通房的 tick 不单独替比赛桌换版。
-  function tournamentGame(): TournamentGameRelease {
-    const { id, value } = release.currentSelection();
-    const game = value.byRoomType.get(101);
-    if (!isTournamentGame(game)) throw new Error(`Game release ${id} lacks tournament Holdem`);
-    return { id, game };
+  function tournamentGame(): TournamentGame {
+    const game = release.current().byRoomType.get(101);
+    if (!isTournamentGame(game)) throw new Error("Game catalog lacks tournament Holdem");
+    return game;
   }
 
   function gameOf(roomType: unknown, table?: object): CatalogEntry | null {

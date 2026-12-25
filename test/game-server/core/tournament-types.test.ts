@@ -32,7 +32,7 @@ async function call(control: Controller, secret: string, payload: unknown) {
 const runtimeView = (x: ReturnType<typeof tournamentRuntime>) =>
   x.runtime as unknown as TournamentGameRuntime;
 const gameOf = (x: ReturnType<typeof tournamentRuntime>) => () =>
-  ({ id: "base", game: x.game as unknown as TournamentGame });
+  x.game as unknown as TournamentGame;
 const ioOf = (x: ReturnType<typeof tournamentRuntime>) => x.io as TournamentGameIoOf;
 const payload = (action: string, more: Record<string, unknown> = {}) => ({
   action,
@@ -137,7 +137,6 @@ test("distributed checkpoint prepare and commit survive controller replacement a
     const checkpoint = {
       version: 1,
       digest: "original-checkpoint",
-      gameRelease: "base",
       roster: [42, 43],
       reentries: {},
       tables: [

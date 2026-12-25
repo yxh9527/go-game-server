@@ -9,7 +9,7 @@ import type {
   TournamentGamePayload,
   TournamentGameState,
   TournamentGameIoOf,
-  TournamentGameRelease,
+  TournamentGame,
   TournamentGameRuntime,
   TournamentGameSocket,
   TournamentDevSecret,
@@ -48,7 +48,7 @@ import { PUSH } from "../../messages";
 
 export async function createTournamentControl(
   rawRuntime: GameRuntime,
-  selectGame: () => TournamentGameRelease,
+  selectGame: () => TournamentGame,
   ioOf: TournamentGameIoOf,
 ) {
   const runtime = rawRuntime as unknown as TournamentGameRuntime;
@@ -153,7 +153,6 @@ export async function createTournamentControl(
     const { nextUpBlindTime, ...blind } = blindAt(m.config, now(), clock);
     return {
       processId: resident.processId,
-      gameRelease: m.release.id,
       gameServerId: String(runtime.config?.game_server_instance_id || ""),
       rebuyLimit: Number(m.config.rebuyLimit || 0),
       revision: m.revision || 0,
@@ -210,7 +209,7 @@ export async function createTournamentControl(
       finished: Boolean(m.finished),
     };
   }
-  function start(body: TournamentGamePayload, release: TournamentGameRelease) {
+  function start(body: TournamentGamePayload) {
     const { agentId, matchId, config, players } = body,
       key = keyOf(agentId, matchId);
     const old = resident.matches.get(key);
@@ -263,14 +262,14 @@ export async function createTournamentControl(
       level.bet < 0
     )
       throw controlError(400, "比赛盲注无效");
-    const { game } = release,
+    const game = selectGame(),
       count = Math.ceil(players.length / game.config.maxPeople),
       groups = Array.from({ length: count }, (): TournamentGamePlayer[] => []);
     players.forEach((p, i) => groups[i % count].push(p));
     const m: TournamentGameMatch = {
       id: matchId,
       agentId,
-      release,
+      game,
       config,
       roster: players.map((p) => p.uid),
       reentries: new Map(),
@@ -302,7 +301,7 @@ export async function createTournamentControl(
     return snapshot(m);
   }
   function allocateTable(m: TournamentGameMatch, index: number, assignedRoomId?: number) {
-    const { game } = m.release,
+    const { game } = m,
       level = blindAt(m.config, now(), m.clock);
     const nodes = normalizeGameServers(runtime.config || {}),
       slot = gameServerSlot(runtime.config || {}).slot;
@@ -340,14 +339,13 @@ export async function createTournamentControl(
     return table;
   }
   // 只在结算检查点同步更新整批桌。保留席位、积分、赛事时钟与已确认的手牌结果。
-  function bindNextHand(m: TournamentGameMatch, release: TournamentGameRelease) {
-    if (m.release.game !== release.game) {
-      for (const table of m.tables) {
-        table.config = release.game.config;
-        bindRoomGame(table, release.game);
-      }
+  function bindNextHand(m: TournamentGameMatch, game: TournamentGame) {
+    if (m.game === game) return;
+    for (const table of m.tables) {
+      table.config = game.config;
+      bindRoomGame(table, game);
     }
-    m.release = release;
+    m.game = game;
   }
   function advance(m: TournamentGameMatch, body: TournamentGamePayload) {
     // Lost acknowledgments and repeated scheduler calls may not apply a checkpoint twice.
@@ -386,7 +384,7 @@ export async function createTournamentControl(
       } else if (m.roster.includes(p.uid)) throw controlError(409, "玩家已经参加比赛");
       seen.add(p.uid);
     }
-    const { game } = m.release;
+    const { game } = m;
     for (const p of admissions) {
       const used = new Set<number>(m.tables[0].members.map((p) => p.pos));
       const pos =
@@ -460,7 +458,7 @@ export async function createTournamentControl(
     }
     delete m.waitingForReentry;
     bindNextHand(m, selectGame());
-    const count = Math.ceil(live.length / game.config.maxPeople);
+    const count = Math.ceil(live.length / m.game.config.maxPeople);
     while (m.tables.length < count) allocateTable(m, m.tables.length);
     const targets = m.tables.slice(0, count);
     const min = Math.floor(live.length / count),
@@ -487,7 +485,7 @@ export async function createTournamentControl(
     ) {
       ioOf(from).broadcast(PUSH.USER_STANDUP_ROOM, member.uid);
       const used = new Set<number>(target.members.map((p) => p.pos));
-      member.pos = Array.from({ length: game.config.maxPeople }, (_, i) => i).find(
+      member.pos = Array.from({ length: m.game.config.maxPeople }, (_, i) => i).find(
         (p) => !used.has(p),
       )!;
       target.members.push(member);
@@ -529,7 +527,7 @@ export async function createTournamentControl(
               ),
             );
           }
-        ioOf(t).broadcast(PUSH.ROOM_INFO, m.release.game.roomInfo(t as unknown as RoomState));
+        ioOf(t).broadcast(PUSH.ROOM_INFO, m.game.roomInfo(t as unknown as RoomState));
       }
     }
     m.revision++;
@@ -632,7 +630,7 @@ export async function createTournamentControl(
     }
   }
 
-  function distributedStart(p: TournamentGamePayload, release: TournamentGameRelease) {
+  function distributedStart(p: TournamentGamePayload) {
     const key = keyOf(p.agentId, p.matchId),
       existing = resident.matches.get(key);
     if (existing) {
@@ -659,11 +657,12 @@ export async function createTournamentControl(
       p.roster.some((uid) => !Number.isSafeInteger(uid) || uid <= 0)
     )
       throw controlError(400, "比赛名单无效");
+    const game = selectGame();
     const m = {
       id: p.matchId,
       agentId: p.agentId,
       controlVersion: p.controlVersion,
-      release,
+      game,
       config,
       roster: p.roster,
       reentries: new Map(),
@@ -686,7 +685,7 @@ export async function createTournamentControl(
         clubId: 0,
       }));
       table.standby = false;
-      release.game.queueStart(table as unknown as RoomState);
+      game.queueStart(table as unknown as RoomState);
       table.mtt.paused = true;
     }
     resident.matches.set(key, m);
@@ -726,8 +725,7 @@ export async function createTournamentControl(
     if (!target || !Number.isSafeInteger(target.version) || typeof target.digest !== "string")
       throw controlError(400, "比赛协调检查点无效");
     if (m.revision === target.version) {
-      if (m.committedDigest !== target.digest || (m.tables.length && target.gameRelease !== m.release.id))
-        throw controlError(409, "比赛检查点摘要或玩法版本冲突");
+      if (m.committedDigest !== target.digest) throw controlError(409, "比赛检查点摘要冲突");
       if (p.action === "distributed-release" && m.releasedRevision !== target.version)
         releaseDistributed(m, target);
       return snapshot(m);
@@ -747,17 +745,15 @@ export async function createTournamentControl(
     );
     validateDistributedTables({ ...m, roster: nextRoster }, local);
     if (p.action === "distributed-prepare") {
-      const release = local.length && !target.finished ? selectGame() : m.release;
-      m.prepared = { digest: target.digest, release };
-      return { processId: resident.processId, prepared: true, gameRelease: release.id };
+      // 同一检查点的重试不能因本机刚收到热更新而重选玩法。
+      if (m.prepared && m.prepared.digest !== target.digest) throw controlError(409, "比赛检查点摘要冲突");
+      m.prepared ??= { digest: target.digest, game: local.length && !target.finished ? selectGame() : m.game };
+      return { processId: resident.processId, prepared: true };
     }
     const prepared = m.prepared;
-    if (p.action !== "distributed-commit" || !prepared || prepared.digest !== target.digest ||
-        (local.length && prepared.release.id !== target.gameRelease))
-      throw controlError(409, "比赛检查点或玩法版本尚未准备");
-    // prepare 后即使再次发布，commit 重试也必须使用同一个已确认的实例。
-    bindNextHand(m, prepared.release);
-    delete m.prepared;
+    if (p.action !== "distributed-commit" || !prepared || prepared.digest !== target.digest)
+      throw controlError(409, "比赛检查点尚未准备");
+    bindNextHand(m, prepared.game);
     const previous = m.tables,
       oldMembers = new Map<number, TournamentGameMember>(
         previous.flatMap((table: TournamentGameTable) =>
@@ -811,6 +807,7 @@ export async function createTournamentControl(
     m.tables = retained;
     m.revision = target.version;
     m.committedDigest = target.digest;
+    delete m.prepared;
     m.finished = Boolean(target.finished);
     m.waitingForReentry = Boolean(target.waitingForReentry);
     return snapshot(m);
@@ -836,7 +833,7 @@ export async function createTournamentControl(
       table.startAt = Math.max(table.startAt, now() + 500);
       if (m.finished) ioOf(table).broadcast(20007, { mttId: m.id });
       else
-        ioOf(table).broadcast(PUSH.ROOM_INFO, m.release.game.roomInfo(table as unknown as RoomState));
+        ioOf(table).broadcast(PUSH.ROOM_INFO, m.game.roomInfo(table as unknown as RoomState));
     }
   }
   async function handle(ws: TournamentGameSocket, body: unknown) {
@@ -894,12 +891,7 @@ export async function createTournamentControl(
           throw controlError(409, "比赛不允许创建牌桌");
       }
       assertNotClosed(p);
-      const existing = resident.matches.get(keyOf(p.agentId, p.matchId));
-      const distributed = p.action === "distributed-start";
-      const release = existing?.release ?? selectGame();
-      if (distributed && p.gameRelease !== undefined && p.gameRelease !== release.id)
-        throw controlError(409, "比赛游戏版本与分桌计划冲突");
-      return distributed ? distributedStart(p, release) : start(p, release);
+      return p.action === "distributed-start" ? distributedStart(p) : start(p);
     } else if (p.action === "payment") {
       if (!payment) throw controlError(403, "本地比赛钱包不适用于生产");
       data = await payment(p);

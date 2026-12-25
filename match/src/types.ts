@@ -300,7 +300,6 @@ export interface DistributedCheckpoint extends Record<string, unknown> {
 }
 export interface DistributedPendingCheckpoint extends Record<string, unknown> {
   version: number;
-  gameRelease?: string;
   tables: DistributedPlacement[];
   finished: boolean;
   waitingForReentry: boolean;
@@ -313,7 +312,6 @@ export interface DistributedTournamentPlan extends Record<string, unknown> {
   matchId: number;
   controlVersion: number;
   processId: string;
-  gameRelease?: string;
   rosterDigest: string;
   roster: number[];
   config: DistributedMatchConfig;
@@ -347,7 +345,6 @@ export interface DistributedRemoteSnapshot extends Record<string, unknown> {
   tableStates?: DistributedRemoteTable[];
   checkpointReady: boolean;
   processId?: string;
-  gameRelease?: string;
   released?: boolean;
   invalidated?: boolean;
   acknowledged?: boolean;

@@ -7,59 +7,48 @@ import { requestControl } from "../../shared/tournament-control";
 import { createDistributedTournamentTables } from "../../match/src/distributed-tables";
 import type { DistributedTournamentOptions } from "../../match/src/types";
 
-test("each checkpoint requires identical next-hand rules and retries a lost commit without reselecting", async (t) => {
+test("staggered updates do not block opening or moving desks after lost start and commit replies", async (t) => {
   const f = await distributedGames(t);
   if (!f) return;
-  const starts: { node: string; release?: string }[] = [];
-  const available = new Map(f.nodes.map((n) => [n.address, n.id === "node-0" ? "v2" : "base"]));
-  let conflict = true, lost = true, lostCommit = true;
-  const commits: string[] = [];
-  const request: DistributedTournamentOptions["requestControl"] = async <T>(address: string, _secret: string, raw: unknown) => {
-    const command = raw as { action: string; gameRelease?: string; checkpoint: { gameRelease: string } };
-    const node = f.nodes.find((n) => n.address === address)!;
-    if (command.action === "distributed-start") {
-      starts.push({ node: node.id, release: command.gameRelease });
-      if (node.id === "node-2" && lost) { lost = false; throw Error("lost start acknowledgement"); }
-      const gameRelease = conflict && node.id === "node-1" ? "base" : command.gameRelease ?? available.get(address);
-      return { processId: node.id, gameRelease } as T;
+  let lostStart = true, lostCommit = true;
+  const request: DistributedTournamentOptions["requestControl"] = async <T>(address: string, secret: string, raw: unknown) => {
+    const { action } = raw as { action: string };
+    const result = await requestControl<T>(address, secret, raw);
+    // 在真实节点已经执行操作后丢弃响应，覆盖创建迁入桌及部分提交成功两种重放。
+    if (action === "distributed-start" && address === f.nodes[2]?.address && lostStart) {
+      lostStart = false;
+      throw Error("lost start acknowledgement");
     }
-    if (command.action === "distributed-prepare") return { processId: node.id, gameRelease: available.get(address) } as T;
-    if (command.action === "distributed-commit") {
-      commits.push(command.checkpoint.gameRelease);
-      if (lostCommit) { lostCommit = false; throw Error("lost commit acknowledgement"); }
+    if (action === "distributed-commit" && lostCommit) {
+      lostCommit = false;
+      throw Error("lost commit acknowledgement");
     }
-    return { processId: node.id, checkpointReady: true, players: f.players(14)
-      .filter((_, i) => i % 2 === node.slot).map((p) => ({ uid: p.userId, point: p.points })) } as T;
+    // 滚动部署时旧节点可能仍上报自身指纹，各节点不必相同。
+    if (action === "distributed-start" || action === "distributed-prepare") {
+      return { ...result, gameRelease: address === f.nodes[0].address ? "local-a" : "local-b" };
+    }
+    return result;
   };
   const coordinator = createDistributedTournamentTables({ ...f.runtime, config: f.runtime.config! }, {
     requestControl: request, blindPlan: async () => [{ type: 1, min: 5, max: 10, interval: 0, bet: 0 }],
   });
-  await assert.rejects(coordinator.start(f.row, f.players(14)), { reason: "MATCH_INTEGRITY_FAILURE" });
-  assert.equal(JSON.parse((await f.redis.get("gogame:tournament-plan:v2:17:900"))!).gameRelease, "v2");
-  conflict = false;
-  available.set(f.nodes[0].address, "base");
-  await coordinator.start(f.row, f.players(14));
-  assert.deepEqual(starts, [
-    { node: "node-0", release: undefined }, { node: "node-1", release: "v2" },
-    { node: "node-0", release: "v2" }, { node: "node-1", release: "v2" },
-  ]);
+  const first = await coordinator.start(f.row, f.players(14));
+  assert.deepEqual(first.map(table => table.gameServerId), ["node-0", "node-1"]);
   await coordinator.release(f.row);
+  f.settle();
   await f.add();
   await f.directory.drain("node-1", true);
   const checkpoint = { revision: 0, admissions: [] };
   await assert.rejects(coordinator.advance(f.row, checkpoint), /lost start acknowledgement/);
-  available.set(f.nodes[2].address, "v3");
-  await assert.rejects(coordinator.advance(f.row, checkpoint), /玩法版本尚未一致/);
-  assert.deepEqual(commits, []);
-  available.set(f.nodes[0].address, "v3");
   await assert.rejects(coordinator.advance(f.row, checkpoint), /lost commit acknowledgement/);
-  available.set(f.nodes[0].address, "v4");
-  available.set(f.nodes[2].address, "v4");
   const next = await coordinator.advance(f.row, checkpoint);
-  assert.deepEqual(commits, ["v3", "v3", "v3", "v3"]);
-  assert.equal(JSON.parse((await f.redis.get("gogame:tournament-plan:v2:17:900"))!).gameRelease, "v3");
-  assert.deepEqual(next.tables.map((table) => table.gameServerId), ["node-0", "node-2"]);
-  assert.deepEqual(starts.slice(-2), [{ node: "node-2", release: undefined }, { node: "node-2", release: undefined }]);
+  assert.deepEqual(next.tables.map(table => table.gameServerId), ["node-0", "node-2"]);
+  await coordinator.release(f.row);
+  const members = f.tables().flatMap(table => table.members);
+  assert.equal(members.length, 14);
+  assert.equal(new Set(members.map(player => player.uid)).size, 14);
+  assert.equal(members.reduce((sum, player) => sum + player.point, 0), 1400);
+  assert.ok(f.tables().every(table => !table.mtt.paused));
 });
 
 test("real Redis and signed WS controls split one tournament across instances and migrate only after a committed checkpoint", async (t) => {

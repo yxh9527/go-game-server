@@ -130,10 +130,8 @@ try {
   assert.equal(cashV2.config.betTime, 73);
   assert.equal(original.config.betTime, 11);
   assert.equal(rounds.gameOf(52), hundred);
-  const tournamentV2 = rounds.tournamentGame();
-  assert.notEqual(tournamentV2.id, tournament.id);
-  assert.equal(tournamentV2.game, cashV2);
-  assert.equal(tournament.game, original);
+  assert.equal(rounds.tournamentGame(), cashV2);
+  assert.equal(tournament, original);
   const atk = wallet.open(48)!.atk;
   const admitted = Promise.withResolvers<void>();
   const getUser = rpc.getUser.bind(rpc);

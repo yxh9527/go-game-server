@@ -78,7 +78,7 @@ export interface TournamentGameTable {
 export interface TournamentGameMatch {
   id: number;
   agentId: number;
-  release: TournamentGameRelease;
+  game: TournamentGame;
   config: TournamentGameConfig;
   roster: number[];
   tables: TournamentGameTable[];
@@ -90,7 +90,7 @@ export interface TournamentGameMatch {
   invalidated?: boolean;
   waitingForReentry?: boolean;
   controlVersion?: number;
-  prepared?: { digest: string; release: TournamentGameRelease };
+  prepared?: { digest: string; game: TournamentGame };
   committedDigest?: string;
   releasedRevision?: number;
   initialReleased?: boolean;
@@ -109,7 +109,6 @@ export interface TournamentGamePlacement {
 }
 export interface TournamentGameCheckpoint {
   version: number;
-  gameRelease?: string;
   digest: string;
   roster: number[];
   tables: TournamentGamePlacement[];
@@ -127,7 +126,6 @@ export interface TournamentGamePayload extends Record<string, unknown> {
   agentId: number;
   matchId: number;
   action: string;
-  gameRelease?: string;
   config: TournamentGameConfig;
   players: TournamentGamePlayer[];
   roster: number[];
@@ -172,10 +170,6 @@ export interface TournamentGame {
   queueStart(table: RoomState): unknown;
   watch(table: RoomState, session: PlayerSession): unknown;
   roomInfo(table: RoomState): unknown;
-}
-export interface TournamentGameRelease {
-  readonly id: string;
-  readonly game: TournamentGame;
 }
 export interface TournamentGameRuntime {
   env?: string;
