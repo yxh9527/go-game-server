@@ -89,7 +89,13 @@ export function installUserCenter(host: GameRuntime) {
       );
     const highlights = new Map<
       number,
-      (typeof rows)[number] & { winRate: number; joinPercent: number; tableJoinPercent: number }
+      (typeof rows)[number] & {
+        winRate: number;
+        joinPercent: number;
+        tableJoinPercent: number;
+        manualBetNum: number;
+        walksNum: number;
+      }
     >();
     for (const row of [topScore, topTakeIn, lowScore]) {
       if (!row || !Number.isSafeInteger(row.uid)) continue;
@@ -102,6 +108,10 @@ export function installUserCenter(host: GameRuntime) {
         tableJoinPercent: row.voluntaryKnownHands
           ? Math.round(((row.voluntaryHands || 0) / row.voluntaryKnownHands) * 10000) / 100
           : 0,
+        // The deployed user-center page calculates the displayed entry rate
+        // from these legacy room-summary fields.
+        manualBetNum: row.voluntaryHands || 0,
+        walksNum: Math.max(0, row.totalInningNum - (row.voluntaryKnownHands || 0)),
       });
     }
     return [...highlights.values()];
@@ -362,6 +372,9 @@ export function installUserCenter(host: GameRuntime) {
           const profile = profileOf(result, member);
           return {
             ...publicResult,
+            // The client renders the seat abbreviation from posName. The
+            // settlement result omits it, so copy it from the hand participant.
+            posName: p?.posName ?? member?.posName ?? publicResult.posName,
             userName: profile.name,
             userIcon: profile.icon,
             isBot: Boolean(member?.bot || uid >= 90000000),

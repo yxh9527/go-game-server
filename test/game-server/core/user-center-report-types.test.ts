@@ -107,7 +107,7 @@ test("ordinary settlement reports keep personal data while one room document ret
     kind: "normal",
     currentInning: 1,
     members: [
-      { uid: 42, point: 100 },
+      { uid: 42, point: 100, posName: 1 },
       { uid: 43, point: 100 },
       { uid: 90000001, bot: true, point: 100 },
     ],
@@ -130,6 +130,7 @@ test("ordinary settlement reports keep personal data while one room document ret
   assert.equal(runtime.userCenterState!.roomOutgoing.size, 1);
   const room = [...runtime.userCenterState!.roomOutgoing.values()][0];
   assert.equal(room.players.length, 3);
+  assert.equal(room.players[0].posName, 1);
   assert.equal(room.players[2].isBot, true);
   assert.equal(finalReports.length, 2);
   for (const reports of finalReports) {
@@ -224,6 +225,8 @@ test("Holdem personal reports retain only the MVP, richest and biggest-loser sum
     winRate: number;
     joinPercent: number;
     tableJoinPercent: number;
+    manualBetNum: number;
+    walksNum: number;
   }[];
   assert.deepEqual(
     storedHighlights.map((row) => row.uid),
@@ -242,6 +245,14 @@ test("Holdem personal reports retain only the MVP, richest and biggest-loser sum
     [
       [70, 70],
       [54.55, 54.55],
+      [0, 0],
+    ],
+  );
+  assert.deepEqual(
+    storedHighlights.map((row) => [row.manualBetNum, row.walksNum]),
+    [
+      [7, 0],
+      [6, 0],
       [0, 0],
     ],
   );
