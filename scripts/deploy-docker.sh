@@ -196,12 +196,17 @@ for file in "${required_files[@]}"; do
   fi
 done
 
+if [[ ! -s $stage_dir/ecosystem.config.cjs ]]; then
+  echo "Exported candidate is missing ecosystem.config.cjs: $stage_dir" >&2
+  exit 1
+fi
+
 docker run --rm --user 0 --entrypoint node \
-  --mount "type=bind,source=$stage_dir,target=/candidate,readonly" \
+  --mount "type=bind,src=$stage_dir,dst=/candidate,ro" \
   "$image" --check /candidate/ecosystem.config.cjs
 # Reject an old mounted PM2 topology before stopping any live service.
 docker run --rm --env GOGAME_DOCKER=1 --env NODE_PATH=/Server/node_modules --entrypoint node \
-  --mount "type=bind,source=$stage_dir,target=/candidate,readonly" \
+  --mount "type=bind,src=$stage_dir,dst=/candidate,ro" \
   "$image" -e '
     const { apps } = require("/candidate/ecosystem.config.cjs");
     const config = name => JSON.parse(apps.find(a => a.name === name).env.GOGAME_SERVICE_CONFIG);
