@@ -37,7 +37,7 @@ export interface GameReleaseRounds {
 }
 export interface GameReleases extends GameReleaseRounds {
   gameOf(roomType: unknown, table?: object): CatalogEntry | null;
-  tournamentGame(id?: string): Promise<TournamentGameRelease>;
+  tournamentGame(): TournamentGameRelease;
 }
 interface RoundTable {
   roomType: number;
@@ -167,12 +167,10 @@ export function createGameReleases(
   });
   const rejected = new WeakMap<object, CatalogEntry>();
 
-  async function tournamentGame(requested?: string): Promise<TournamentGameRelease> {
-    // A new competition takes the published snapshot, never an in-flight candidate.
-    const selected = release.currentSelection();
-    const id = requested === undefined ? selected.id : requested;
-    const catalog = id === selected.id ? selected.value : await release.forId(id);
-    const game = catalog.byRoomType.get(101);
+  // 比赛控制器在开赛和每手结算检查点选版，普通房的 tick 不单独替比赛桌换版。
+  function tournamentGame(): TournamentGameRelease {
+    const { id, value } = release.currentSelection();
+    const game = value.byRoomType.get(101);
     if (!isTournamentGame(game)) throw new Error(`Game release ${id} lacks tournament Holdem`);
     return { id, game };
   }

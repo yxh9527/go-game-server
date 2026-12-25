@@ -147,8 +147,8 @@ function seatPlayers(table: typeof cash) {
 }
 seatPlayers(cash);
 const baseSeconds = Number(original(19).config.betTime);
-function dealCashHand(table: typeof cash, seconds: number) {
-  const game = rounds.gameOf(19, table);
+function dealHoldemHand(table: typeof cash, seconds: number) {
+  const game = rounds.gameOf(table.roomType, table);
   assert.ok(game && "startRound" in game && typeof game.startRound === "function");
   let promptSeconds: number | undefined;
   const io = {
@@ -177,7 +177,7 @@ function dealCashHand(table: typeof cash, seconds: number) {
     assert.equal(table.hand, null);
   };
 }
-const finishBaseHand = dealCashHand(cash, baseSeconds);
+const finishBaseHand = dealHoldemHand(cash, baseSeconds);
 Object.assign(niu, { phase: "idle", startAt: 0 });
 const config = unrelated.config;
 await select("v2");
@@ -203,8 +203,8 @@ assert.equal(rounds.atBoundary(cash, cash.startAt!), original(19));
 assert.equal(cash.roundAdmission, admission, "a publication cannot interrupt a funded admission");
 delete cash.roundAdmission;
 assert.equal(rounds.atBoundary(cash, cash.startAt!), cashV2);
-dealCashHand(cash, 73)();
-const finishNewHand = dealCashHand(newCash, 73);
+dealHoldemHand(cash, 73)();
+const finishNewHand = dealHoldemHand(newCash, 73);
 const hundredDesk = desk(52);
 const hundredIo = { wallet: runtime.wallet, broadcast() {}, sendUser() {}, forEachPlayer() {} };
 async function advanceHundred(table: typeof hundredDesk) {
@@ -259,7 +259,7 @@ assert.equal(rounds.atBoundary(cash, cash.startAt!), original(19));
 assert.equal(rounds.atBoundary(newCash, Date.now()), cashV2);
 finishNewHand();
 assert.equal(rounds.atBoundary(newCash, newCash.startAt!), original(19));
-dealCashHand(newCash, baseSeconds)();
+dealHoldemHand(newCash, baseSeconds)();
 assert.equal(rounds.pending(niu), false);
 await select("v3");
 assert.equal(
@@ -279,11 +279,19 @@ Object.assign(runtime, {
     },
   },
 });
+async function competitionCommand(matchId: number, command: Record<string, unknown>) {
+  const request = signControl(runtime.config.match_control_secret, { agentId: 1, matchId, ...command });
+  let reply: { code: number; error?: string; data: { tables: { room_id: number }[] } };
+  await handler.onMessage(
+    { readyState: 1, send(message) { reply = JSON.parse(String(message)); } },
+    Buffer.from(JSON.stringify(request)),
+  );
+  assert.equal(reply!.code, 200, reply!.error);
+  return reply!.data;
+}
 async function startCompetition(matchId: number) {
-  const request = signControl(runtime.config.match_control_secret, {
+  const data = await competitionCommand(matchId, {
     action: "start",
-    agentId: 1,
-    matchId,
     config: {
       startedAt: Date.now(),
       initPoint: 1000,
@@ -291,26 +299,30 @@ async function startCompetition(matchId: number) {
     },
     players: [1, 2].map((uid) => ({ uid: matchId * 10 + uid, name: `p${uid}`, point: 1000 })),
   });
-  let reply: { code: number; error?: string; data: { tables: { room_id: number }[] } };
-  await handler.onMessage(
-    {
-      readyState: 1,
-      send(message) {
-        reply = JSON.parse(String(message));
-      },
-    },
-    Buffer.from(JSON.stringify(request)),
-  );
-  assert.equal(reply!.code, 200, reply!.error);
-  return registry.getTable(reply!.data.tables[0].room_id, 1, "holdem");
+  return registry.getTable(data.tables[0].room_id, 1, "holdem");
 }
 await select("base");
 const competitionA = await startCompetition(1);
+const settleFirst = dealHoldemHand(competitionA, baseSeconds);
 await select("v2");
 const competitionB = await startCompetition(2);
 assert.equal(rounds.atBoundary(competitionA, Date.now()), original(101));
 assert.equal(rounds.atBoundary(competitionB, Date.now()), cashV2);
+settleFirst();
+competitionA.startAt = 0;
+competitionA.mtt.paused = true;
+await competitionCommand(1, { action: "advance", revision: 0 });
+assert.equal(rounds.gameOf(101, competitionA), cashV2);
+assert.equal(competitionA.config.betTime, 73);
+const settleSecond = dealHoldemHand(competitionA, 73);
 await select("base");
+assert.equal(rounds.gameOf(101, competitionA), cashV2);
+settleSecond();
+competitionA.startAt = 0;
+competitionA.mtt.paused = true;
+await competitionCommand(1, { action: "advance", revision: 1 });
+assert.equal(rounds.gameOf(101, competitionA), original(101));
+assert.equal(competitionA.config.betTime, baseSeconds);
 assert.equal(rounds.atBoundary(competitionB, Date.now()), cashV2);
 assert.equal(rounds.atBoundary(await startCompetition(3), Date.now()), original(101));
 // A paid spin passes through the real JS/JSC entry, sampler, RPC adapter and claim validator.

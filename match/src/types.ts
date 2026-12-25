@@ -300,6 +300,7 @@ export interface DistributedCheckpoint extends Record<string, unknown> {
 }
 export interface DistributedPendingCheckpoint extends Record<string, unknown> {
   version: number;
+  gameRelease?: string;
   tables: DistributedPlacement[];
   finished: boolean;
   waitingForReentry: boolean;

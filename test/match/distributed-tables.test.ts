@@ -7,20 +7,26 @@ import { requestControl } from "../../shared/tournament-control";
 import { createDistributedTournamentTables } from "../../match/src/distributed-tables";
 import type { DistributedTournamentOptions } from "../../match/src/types";
 
-test("an initial peer and a later migration must acknowledge the first node's pinned release, even after lost replies", async (t) => {
+test("each checkpoint requires identical next-hand rules and retries a lost commit without reselecting", async (t) => {
   const f = await distributedGames(t);
   if (!f) return;
   const starts: { node: string; release?: string }[] = [];
   const available = new Map(f.nodes.map((n) => [n.address, n.id === "node-0" ? "v2" : "base"]));
-  let conflict = true, lost = true;
+  let conflict = true, lost = true, lostCommit = true;
+  const commits: string[] = [];
   const request: DistributedTournamentOptions["requestControl"] = async <T>(address: string, _secret: string, raw: unknown) => {
-    const command = raw as { action: string; gameRelease?: string };
+    const command = raw as { action: string; gameRelease?: string; checkpoint: { gameRelease: string } };
     const node = f.nodes.find((n) => n.address === address)!;
     if (command.action === "distributed-start") {
       starts.push({ node: node.id, release: command.gameRelease });
       if (node.id === "node-2" && lost) { lost = false; throw Error("lost start acknowledgement"); }
       const gameRelease = conflict && node.id === "node-1" ? "base" : command.gameRelease ?? available.get(address);
       return { processId: node.id, gameRelease } as T;
+    }
+    if (command.action === "distributed-prepare") return { processId: node.id, gameRelease: available.get(address) } as T;
+    if (command.action === "distributed-commit") {
+      commits.push(command.checkpoint.gameRelease);
+      if (lostCommit) { lostCommit = false; throw Error("lost commit acknowledgement"); }
     }
     return { processId: node.id, checkpointReady: true, players: f.players(14)
       .filter((_, i) => i % 2 === node.slot).map((p) => ({ uid: p.userId, point: p.points })) } as T;
@@ -42,9 +48,18 @@ test("an initial peer and a later migration must acknowledge the first node's pi
   await f.directory.drain("node-1", true);
   const checkpoint = { revision: 0, admissions: [] };
   await assert.rejects(coordinator.advance(f.row, checkpoint), /lost start acknowledgement/);
+  available.set(f.nodes[2].address, "v3");
+  await assert.rejects(coordinator.advance(f.row, checkpoint), /玩法版本尚未一致/);
+  assert.deepEqual(commits, []);
+  available.set(f.nodes[0].address, "v3");
+  await assert.rejects(coordinator.advance(f.row, checkpoint), /lost commit acknowledgement/);
+  available.set(f.nodes[0].address, "v4");
+  available.set(f.nodes[2].address, "v4");
   const next = await coordinator.advance(f.row, checkpoint);
+  assert.deepEqual(commits, ["v3", "v3", "v3", "v3"]);
+  assert.equal(JSON.parse((await f.redis.get("gogame:tournament-plan:v2:17:900"))!).gameRelease, "v3");
   assert.deepEqual(next.tables.map((table) => table.gameServerId), ["node-0", "node-2"]);
-  assert.deepEqual(starts.slice(-2), [{ node: "node-2", release: "v2" }, { node: "node-2", release: "v2" }]);
+  assert.deepEqual(starts.slice(-2), [{ node: "node-2", release: undefined }, { node: "node-2", release: undefined }]);
 });
 
 test("real Redis and signed WS controls split one tournament across instances and migrate only after a committed checkpoint", async (t) => {

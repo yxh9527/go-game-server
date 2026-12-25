@@ -358,14 +358,14 @@ test("competition admission does not pin stale gameplay when a publication overt
   });
   const pending = f.select("superseded");
   await loading.promise;
-  const before = await f.releases.tournamentGame();
+  const before = f.releases.tournamentGame();
   assert.equal(before.id, "base");
   assert.equal(before.game, f.base.byRoomType.get(101));
   await f.select("championship");
-  const admission = await f.releases.tournamentGame();
+  const admission = f.releases.tournamentGame();
   assert.equal(admission.id, "championship");
   assert.equal(admission.game, f.next.byRoomType.get(101));
   gate.resolve();
   await pending;
-  assert.equal((await f.releases.tournamentGame()).id, "championship");
+  assert.equal(f.releases.tournamentGame().id, "championship");
 });

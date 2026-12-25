@@ -60,7 +60,7 @@ const rounds = (registry.createGameReleases as typeof createGameReleases)(games,
 const original = rounds.gameOf(19)!;
 const hundred = rounds.gameOf(52)!;
 const unrelated = rounds.gameOf(58);
-const tournament = await rounds.tournamentGame();
+const tournament = rounds.tournamentGame();
 const service = await load("http/release") as { createSlotsService: typeof createSlotsService };
 const { SlotsRpcDev: Rpc } = await load("rpc/dev") as { SlotsRpcDev: typeof SlotsRpcDev };
 const wallet = new DemoWallet();
@@ -130,9 +130,10 @@ try {
   assert.equal(cashV2.config.betTime, 73);
   assert.equal(original.config.betTime, 11);
   assert.equal(rounds.gameOf(52), hundred);
-  const tournamentV2 = await rounds.tournamentGame();
+  const tournamentV2 = rounds.tournamentGame();
   assert.notEqual(tournamentV2.id, tournament.id);
-  assert.equal((await rounds.tournamentGame(tournament.id)).game, tournament.game);
+  assert.equal(tournamentV2.game, cashV2);
+  assert.equal(tournament.game, original);
   const atk = wallet.open(48)!.atk;
   const admitted = Promise.withResolvers<void>();
   const getUser = rpc.getUser.bind(rpc);

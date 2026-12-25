@@ -117,12 +117,7 @@ export function createDistributedTournamentTables(
       const plan = JSON.parse(
         (await redis.get!(key)) || "null",
       ) as DistributedTournamentPlan | null;
-      if (plan) {
-        plan.controlVersion = controlVersion;
-        // Pre-release plans already running (or partly acknowledged) ran the boot rules.
-        if (plan.phase !== "starting" || Object.values(plan.nodes).some((node) => node.processId))
-          plan.gameRelease ??= "base";
-      }
+      if (plan) plan.controlVersion = controlVersion;
       return await work(plan, save, controlVersion);
     } finally {
       clearInterval(timer);
@@ -146,18 +141,20 @@ export function createDistributedTournamentTables(
     body: Record<string, unknown> = {},
   ): Promise<DistributedRemoteSnapshot> {
     const node = await nodeOf(id);
+    // 迁入节点先创建无牌局的空壳，下一手版本由参与本轮的节点共同确认。
+    const initial = action === "distributed-start" && plan.phase === "starting";
     const result = await requestControl<DistributedRemoteSnapshot>(node.address, secret as string, {
       agentId: plan.agentId,
       matchId: plan.matchId,
       controlVersion: plan.controlVersion,
       action,
-      ...(action === "distributed-start" && plan.gameRelease ? { gameRelease: plan.gameRelease } : {}),
+      ...(initial && plan.gameRelease ? { gameRelease: plan.gameRelease } : {}),
       ...body,
     });
     const expected = plan.nodes[id]?.processId;
     if (expected && result.processId && expected !== result.processId)
       throw failure("比赛实例进程已更换", 404, "MATCH_STATE_LOST");
-    if (action === "distributed-start") {
+    if (initial) {
       const release = result.gameRelease;
       if (typeof release !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(release) ||
           (plan.gameRelease !== undefined && plan.gameRelease !== release))
@@ -430,10 +427,25 @@ export function createDistributedTournamentTables(
         });
         await save(plan);
       }
-      for (const action of ["distributed-prepare", "distributed-commit"])
+      if (!target.gameRelease) {
+        let selected: string | undefined;
+        const owners = new Set(target.tables.map(table => table.gameServerId));
         for (const id of Object.keys(plan.nodes)) {
-          await call(plan, id, action, { checkpoint: target, clock: plan.clock });
+          const reply = await call(plan, id, "distributed-prepare", { checkpoint: target, clock: plan.clock });
+          if (!owners.has(id)) continue;
+          const version = reply.gameRelease;
+          if (!version || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(version) || (selected && version !== selected))
+            throw failure("比赛桌下一手玩法版本尚未一致", 409);
+          selected = version;
         }
+        // 提交前持久化；即使响应丢失也不重新选择下一手版本。
+        target.gameRelease = selected ?? plan.gameRelease;
+        await save(plan);
+      }
+      for (const id of Object.keys(plan.nodes)) {
+        await call(plan, id, "distributed-commit", { checkpoint: target, clock: plan.clock });
+      }
+      plan.gameRelease = target.gameRelease;
       plan.tables = target.tables;
       plan.revision = target.version;
       plan.finished = target.finished;

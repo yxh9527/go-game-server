@@ -28,4 +28,4 @@ await closeLog();
 - Docker 默认 `docker compose build hall` 构建 JSC；改为纯 JS 时用 `docker compose build --build-arg GOGAME_SERVER_FORMAT=js hall`。
 - `GOGAME_SERVER_FORMAT` 只控制 Docker 构建格式。运行时 `ecosystem.config.cjs` 按挂载包的 `shared/cjs-manifest.json` 选择 `boot.jsc` 或 `boot.js`；发布包的服务目录和 `shared/` 必须配套。`bytenode` 是 npm 生产依赖，不需要 Docker 插件；JSC 要求构建与运行的 Node.js、V8、系统和架构一致。详见 `doc/Docker部署.md`。
 - 生产的动态 `import()` 接入 `global.importEx`，按调用文件解析并复用同一份模块实例。开发模式不启用产物热加载。
-- 生产兼容业务按原路径覆盖 JS/JSC，`shared/hot-import.ts` 监听文件变化并防抖，正常请求只读内存。Hall/Web 按 HTTP 请求，Match 和比赛桌按整场比赛，普通现金桌和百人桌按已结清的局，Slot 按 spin。常驻状态和外部资金合同不随热更新切换。见 `doc/部署文档.md` 第 10 节。
+- 生产兼容业务按原路径覆盖 JS/JSC，`shared/hot-import.ts` 监听文件变化并防抖，正常请求只读内存。Hall/Web 按 HTTP 请求，Slot 按 spin，普通现金桌和百人桌按已结清的局，比赛桌在全桌结算检查点统一选择下一手玩法；Match 报名、排名和派奖仍按整场固定。常驻状态和外部资金合同不随热更新切换。见 `doc/部署文档.md` 第 10 节。

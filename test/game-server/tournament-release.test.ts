@@ -46,14 +46,15 @@ async function fixture(t: TestContext) {
     const table = desk(roomId);
     const dispatch = releases.atBoundary(table, Number.MAX_SAFE_INTEGER)!;
     const conf = dispatch.buildConf(table);
-    assert.equal(conf.betTime, released ? 73 : holdem.config.betTime, "table factory kept the tournament's timer");
+    assert.equal(conf.betTime, released ? 73 : holdem.config.betTime, "桌面倒计时跟随当前手牌");
+    assert.equal(table.config, dispatch.config, "配置和玩法同时切换");
     assert.equal(conf.gameName === "Championship", released, "client config used the tournament's handler");
     assert.equal(releases.pending(table), false);
   }
-  return { call, desk, assertDesk, start, select };
+  return { call, desk, assertDesk, start, select, advanceTime: x.advance };
 }
 
-test("publication and rollback affect new competitions, not desks allocated later for an existing roster", async t => {
+test("a tournament binds the latest rules only after every hand settles, including split desks and retries", async t => {
   const f = await fixture(t);
   const players = Array.from({ length: 7 }, (_, i) => ({ uid: i + 1, point: 100 }));
   const request = { config: f.start.config, players };
@@ -66,37 +67,55 @@ test("publication and rollback affect new competitions, not desks allocated late
   assert.equal(next.data.gameRelease, "v2");
   f.assertDesk(first.data.tables[0].room_id, false);
   f.assertDesk(next.data.tables[0].room_id, true);
-  await f.select("base");
-  const rollback = await f.call(12, "start", request);
-  assert.equal(rollback.code, 200, rollback.error);
-  f.assertDesk(rollback.data.tables[0].room_id, false);
-  const desk = f.desk(next.data.tables[0].room_id);
-  Object.assign(desk, { phase: "idle", startAt: 0 });
+  const desk = f.desk(first.data.tables[0].room_id);
+  const requestNext = { revision: 0, admissions: [{ uid: 8, point: 100, key: "match:7:10:8:1" }] };
+  Object.assign(desk, { phase: "playing", hand: { pot: 20 }, startAt: 0 });
+  assert.equal((await f.call(10, "advance", requestNext)).code, 409);
+  f.assertDesk(desk.roomId, false);
+  Object.assign(desk, { phase: "idle", hand: null });
   desk.mtt.paused = true;
-  const expanded = await f.call(11, "advance", { revision: 0, admissions: [{ uid: 8, point: 100, key: "match:7:11:8:1" }] });
+  const expanded = await f.call(10, "advance", requestNext);
   assert.equal(expanded.code, 200, expanded.error);
   assert.equal(expanded.data.tables.length, 2);
   for (const { room_id } of expanded.data.tables) {
     assert.equal(f.desk(room_id).members.length, 4, "rebalance moved players into the new desk");
     f.assertDesk(room_id, true);
   }
+  await f.select("base");
+  assert.equal((await f.call(10, "advance", requestNext)).code, 200);
+  const other = f.desk(expanded.data.tables[1].room_id);
+  desk.mtt.paused = true;
+  f.advanceTime(6000);
+  Object.assign(other, { phase: "playing", hand: { pot: 10 } });
+  assert.equal((await f.call(10, "advance", { revision: 1 })).code, 409);
+  f.assertDesk(desk.roomId, true);
+  f.assertDesk(other.roomId, true);
+  Object.assign(other, { phase: "idle", hand: null });
+  other.mtt.paused = true;
+  const rolled = await f.call(10, "advance", { revision: 1 });
+  assert.equal(rolled.code, 200, rolled.error);
+  assert.equal(rolled.data.gameRelease, "base");
+  for (const { room_id } of rolled.data.tables) f.assertDesk(room_id, false);
 });
 
-test("a cold node loads the signed original release for an empty shell and rejects missing or conflicting pins", async t => {
+test("a migrating desk pins the prepared hand, not the old competition or a later publication", async t => {
   const f = await fixture(t);
   const { players, config } = f.start;
   const roster = players.map(p => p.uid);
   const shell = { config: { ...config, distributed: true }, roster, tables: [] };
-  assert.equal((await f.call(99, "distributed-start", shell)).code, 409);
-  assert.equal((await f.call(99, "distributed-start", { ...shell, gameRelease: "missing" })).code, 503);
-  const started = await f.call(99, "distributed-start", { ...shell, gameRelease: "v2" });
+  assert.equal((await f.call(99, "distributed-start", { ...shell, gameRelease: "missing" })).code, 409);
+  const started = await f.call(99, "distributed-start", shell);
   assert.equal(started.code, 200, started.error);
-  assert.equal(started.data.gameRelease, "v2");
+  assert.equal(started.data.gameRelease, "base");
   assert.deepEqual(started.data.tables, []);
-  assert.equal((await f.call(99, "distributed-start", { ...shell, gameRelease: "base" })).code, 409);
+  await f.select("v2");
   const tables = [{ gameServerId: "game-server-1", room_id: 81000100, room_index: 1, players }];
-  const checkpoint = { digest: "moving-in", version: 1, roster, tables };
-  for (const action of ["distributed-prepare", "distributed-commit", "distributed-release"]) {
+  const checkpoint = { digest: "moving-in", version: 1, roster, tables, gameRelease: "v2" };
+  const prepared = await f.call(99, "distributed-prepare", { checkpoint });
+  assert.equal(prepared.data.gameRelease, "v2");
+  await f.select("base");
+  assert.equal((await f.call(99, "distributed-commit", { checkpoint: { ...checkpoint, gameRelease: "base" } })).code, 409);
+  for (const action of ["distributed-commit", "distributed-release"]) {
     const reply = await f.call(99, action, { checkpoint });
     assert.equal(reply.code, 200, reply.error);
   }

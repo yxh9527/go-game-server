@@ -48,6 +48,7 @@ export interface TournamentGameTable {
   gameId: string;
   agentId?: number;
   cfg: RoomConfig;
+  config: TournamentGame["config"];
   members: TournamentGameMember[];
   observers: unknown[];
   phase: string;
@@ -89,7 +90,7 @@ export interface TournamentGameMatch {
   invalidated?: boolean;
   waitingForReentry?: boolean;
   controlVersion?: number;
-  preparedDigest?: string;
+  prepared?: { digest: string; release: TournamentGameRelease };
   committedDigest?: string;
   releasedRevision?: number;
   initialReleased?: boolean;
@@ -108,6 +109,7 @@ export interface TournamentGamePlacement {
 }
 export interface TournamentGameCheckpoint {
   version: number;
+  gameRelease?: string;
   digest: string;
   roster: number[];
   tables: TournamentGamePlacement[];

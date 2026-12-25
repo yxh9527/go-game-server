@@ -137,6 +137,7 @@ test("distributed checkpoint prepare and commit survive controller replacement a
     const checkpoint = {
       version: 1,
       digest: "original-checkpoint",
+      gameRelease: "base",
       roster: [42, 43],
       reentries: {},
       tables: [
@@ -160,7 +161,7 @@ test("distributed checkpoint prepare and commit survive controller replacement a
       200,
     );
     assert.equal(match.revision, 0);
-    assert.equal(match.preparedDigest, checkpoint.digest);
+    assert.equal(match.prepared?.digest, checkpoint.digest);
     const module: typeof import("../../../game-server/src/core/tournament/control") = tournamentModule,
       next = await module.createTournamentControl(x.runtime, gameOf(x), ioOf(x));
     assert.equal(
