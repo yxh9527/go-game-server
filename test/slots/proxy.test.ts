@@ -3,7 +3,8 @@ import { once } from "node:events";
 import http from "node:http";
 import test, { type TestContext } from "node:test";
 import express from "express";
-import { mountSlotsProxy } from "../../hall/src/slots-proxy";
+import { mountSlotsProxy } from "../../cache/hall/slots-proxy";
+import { createApp } from "../../hall/src/create-app";
 
 async function listen(t: TestContext, server: http.Server, host = "127.0.0.1") {
   server.listen(0, host);
@@ -24,6 +25,36 @@ async function proxy(t: TestContext, target: string, timeout?: number) {
   const origin = "http://" + (await listen(t, http.createServer(app)));
   return { url: origin + "/game-api/a%2Fb/v4/Spin?q=a%26b", errors };
 }
+
+test("production hall never relays either slots API even with a legacy config", async (t) => {
+  const requests: string[] = [];
+  const target = await listen(
+    t,
+    http.createServer((req, res) => {
+      requests.push(req.url!);
+      res.end();
+    }),
+  );
+  const hall = await createApp({
+    env: "prod",
+    config: { slots_server: target, public: { hall_url: "http://hall.example" } },
+    log: console,
+    matchStore: { listMatches: () => [] },
+    roomStore: { list: () => [] },
+  });
+  const base = "http://" + (await listen(t, http.createServer(hall)));
+  for (const path of [
+    "/game-api/double-fortune/v4/Spin",
+    "/web-api/game-proxy/v2/BetSummary/Get",
+  ]) {
+    const response = await fetch(base + path, { method: "POST" });
+    assert.equal(response.status, 404);
+  }
+  assert.deepEqual(requests, []);
+  const page = await fetch(base + "/48/index.html");
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /<title>Double Fortune<\/title>/);
+});
 
 test("slots unavailable: return 502 and log the failure without query or cookie", async (t) => {
   const server = http.createServer();

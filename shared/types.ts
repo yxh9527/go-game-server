@@ -78,6 +78,7 @@ export interface ServiceConfig extends Record<string, unknown> {
   registry_addr?: string;
   registry_port?: number;
   game_ws_port?: number;
+  /** 仅开发环境代替 nginx 的同源代理目标。 */
   slots_server?: string;
   data_center_service?: string;
   data_center_token?: string;

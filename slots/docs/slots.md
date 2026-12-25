@@ -272,6 +272,8 @@ npm run typecheck
 
 电子服务可以独立启动：开发用 `node --import tsx slots/src/boot.ts`，Docker 用 `docker compose up -d slots`。不要和已启动的同端口进程重复运行。只有 hall 对浏览器提供页面，单独启动 slots 不会提供试玩页。
 
+同源转发只在开发环境由 hall 提供。生产环境将 `/web-api/` 和 `/game-api/` 直接从 nginx 转给 slots，保留路径、Host 和 Cookie，关闭自动重试。静态页面和 `op=45` 仍由 hall 提供。Docker 跨机网关设置见 [网络与端口](../../doc/Docker部署.md#1-网络与端口)。
+
 正式 `op=45` 的签发接口为 `gateway.getSlotsGameUrl(userId, gameId)`。大厅先验证目录和登录身份，再返回签发方提供的完整 HTTP(S) URL，不重写签名参数。签发服务尚未接入时返回 `msgCode: 503`，不能用开发 `ot=local` 替代。接入时核验正式会话、网关 Host 和数字游戏入口，不再使用旧资源端口或 `/elec/` 路径。`slots_paid_enabled` 只控制新付费局，不控制进程启动或已有交易的回收。
 
 正式联调应使用隔离测试账户和奖池，逐项对照钱包流水、预占、资金凭证和历史，而不是只看 HTTP 200。

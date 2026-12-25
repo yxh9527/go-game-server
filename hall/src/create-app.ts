@@ -4,7 +4,6 @@ import { loadGameRoutes } from "../../shared/rpc/game-routes";
 import { releaseHttpHandler } from "../../shared/http-release";
 import type { GameRuntime } from "../../shared/types";
 import { createHttpHandlers } from "./http-handlers";
-import { mountSlotsProxy } from "./slots-proxy";
 import type { HallHttpError, HallHttpRequest, HallHttpResponse, HallHttpRuntime } from "./types";
 
 export async function createApp(rawRuntime: GameRuntime) {
@@ -24,7 +23,11 @@ export async function createApp(rawRuntime: GameRuntime) {
   }
 
   const app = express();
-  if (runtime.config.slots_server) mountSlotsProxy(app, runtime.config.slots_server, runtime.log);
+  if (runtime.env === "dev" && runtime.config.slots_server) {
+    // 本地没有 nginx；生产包不包含 cache 下的开发代理。
+    const { mountSlotsProxy } = await import("../../cache/hall/slots-proxy");
+    mountSlotsProxy(app, runtime.config.slots_server, runtime.log);
+  }
   app.use((req, res, next) => {
     const origin = req.headers.origin;
     if (origin) {

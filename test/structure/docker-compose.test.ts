@@ -97,7 +97,7 @@ test("Compose publishes four independent game-server instances with the shared b
   const ports = {
     hall: ["0.0.0.0:11042:11042"],
     match: ["0.0.0.0:10040:11040"],
-    slots: undefined,
+    slots: ["127.0.0.1:9748:9748"],
     "game-server-1": ["0.0.0.0:11041:11041", "0.0.0.0:11045:11045"],
     "game-server-2": ["0.0.0.0:11142:11041", "0.0.0.0:11046:11045"],
     "game-server-3": ["0.0.0.0:11143:11041", "0.0.0.0:11047:11045"],
@@ -181,7 +181,6 @@ test("Compose publishes four independent game-server instances with the shared b
       `${name} must not wait for slots`,
     );
   }
-  assert.deepEqual(compose.services.slots.expose, ["9748"]);
   const scaleOut = yaml.load(fs.readFileSync(path.join(root, "compose.scale-out.yaml"), "utf8"), {
     schema: yaml.DEFAULT_SCHEMA.extend(new yaml.Type("!override", { kind: "sequence" })),
   });
@@ -267,7 +266,7 @@ test("central ecosystem resolves container DNS and ignores old business environm
   assert.equal(hall.hundred_server, "game-server-1:11045");
   assert.equal(hall.game_http_server, "game-server-1:11041");
   assert.equal(hall.match_server, "match:11040");
-  assert.equal(hall.slots_server, "slots:9748");
+  assert.equal(hall.slots_server, undefined);
   assert.equal(match.game_server, hall.game_server);
   assert.equal(match.server_port, 11040);
   assert.equal(match.registry_port, 10040);

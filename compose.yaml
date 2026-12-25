@@ -171,7 +171,8 @@ services:
         read_only: true
         bind: { create_host_path: false }
     command: ["start", "ecosystem.config.cjs", "--only", "gogame-slots"]
-    expose: ["9748"]
+    # Only the reverse proxy needs this port. For a remote gateway, bind the host's private IP.
+    ports: ["127.0.0.1:9748:9748"]
     healthcheck:
       <<: *health
       test: ["CMD", "/usr/local/bin/gogame-tool", "healthcheck", "slots"]

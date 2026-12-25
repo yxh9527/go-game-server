@@ -22,7 +22,7 @@ Docker 默认始终使用线上模式：NODE_ENV=production、GOGAME_ENV=prod、
 ```text
 浏览器 → 第三方平台 nginx
            ├─ 大厅入口 → Docker主机:11042 → hall:11042
-           │                         └─ 电子 API → slots:9748（容器内网）
+           ├─ 同一入口 /web-api/、/game-api/ → Docker主机:9748 → slots:9748
            ├─ WS入口A  → Docker主机:11045 → game-server-1:11045
            ├─ WS入口B  → Docker主机:11046 → game-server-2:11045
            ├─ WS入口C  → Docker主机:11047 → game-server-3:11045
@@ -37,7 +37,9 @@ Node → 既有 data-center、lottery、Redis
 
 默认端口写在 Compose 各服务 ports，例如 `0.0.0.0:11042:11042`。第一个地址是宿主机绑定网卡，中间是宿主机端口，最后是容器内部端口。可将 0.0.0.0 改为平台可达的内网网卡，或修改宿主机端口避免占用。不要随意改最后的内部端口，否则需同步服务配置、内部连接和健康检查。
 
-第三方平台需要 Docker 主机可达 IP、大厅端口、四个 WS 映射端口。公开域名和端口与后端独立。同一游戏公开入口按是否升级协议转发：WS 走 11045～11048，普通 HTTP 继续走各实例原端口 11041、11142、11143、11144。
+第三方平台需要 Docker 主机可达 IP、大厅端口、电子 API 端口、四个 WS 映射端口。公开域名和端口与后端独立。同一游戏公开入口按是否升级协议转发：WS 走 11045～11048，普通 HTTP 继续走各实例原端口 11041、11142、11143、11144。
+
+slots 默认只映射到宿主机 `127.0.0.1:9748`，适用于同机 nginx。跨机器部署时，把 `compose.yaml` 中 `services.slots.ports` 的 `127.0.0.1:9748:9748` 改为宿主机内网映射，例如 `172.21.211.219:9748:9748`，限制只允许网关访问。不要设为公网地址。已有部署先执行 `docker compose up -d --no-deps --force-recreate slots`，再从网关检查 `http://内网IP:9748/health`。先切 nginx 分流并确认两类电子请求到达 slots，再升级 hall。仅重启容器不会更新端口映射。
 
 ## 2. 实际挂载目录
 
@@ -54,7 +56,7 @@ compose.yaml 的 x-node.volumes 配置公共代码与配置挂载。只有 hall 
 /opt/gogame/static                          → /Server/static（仅 hall）
 ```
 
-静态资源只读挂载到 hall，包含 `hall/`、`client/<版本>/`、`client/slots/` 和 `avator/`。大厅、游戏 iframe、电子入口和 API 共用 `hall_url`。`services.hall.slots_server` 为 `slots:9748`，slots 容器监听 `0.0.0.0:9748`，不发布宿主机端口。
+静态资源只读挂载到 hall，包含 `hall/`、`client/<版本>/`、`client/slots/` 和 `avator/`。大厅、游戏 iframe、电子入口和 API 共用 `hall_url`。slots 容器监听 `0.0.0.0:9748`，由 nginx 直连宿主机映射端口。生产 hall 不需要配置 slots 上游。
 
 挂载为只读，容器读取宿主机发布的文件。不要整体挂载 `/Server`：`/Server/node_modules` 由镜像提供，不由宿主机覆盖。目录内必须是配套编译后的生产包；缺少挂载源直接报错，不会创建空目录冒充代码/配置。运行账号 UID 10001 需要读取文件和遍历目录。
 
@@ -134,7 +136,7 @@ const publicProduction = {
 };
 ```
 
-只填写一个 `hall_url`，不带页面、版本目录或查询参数。nginx 将页面、静态资源和电子 API 原路径转给 hall，保留 Host；WS 和 `/hundred` 的路由不变。
+只填写一个 `hall_url`，不带页面、版本目录或查询参数。nginx 将 `/web-api/`、`/game-api/` 的 POST 请求直接转给 slots，保留原路径、查询串、Host 和 Cookie，不重试下注。页面、静态资源及大厅 API 仍交给 hall，WS 和 `/hundred` 的路由不变。
 
 ### 比赛凭证与电子服务
 
@@ -172,7 +174,7 @@ docker compose logs -f --tail=100 hall
 
 `docker compose up -d` 默认启动全部容器。需要分开验收时用上面的两条命令：hall 等游戏服和 match，不等 slots；`docker compose up -d slots` 只拉起 slots 及其日志依赖，不拉起 hall。两者都先等 logServer 完成握手，日志服务仅在内网开放。不要对全栈使用 `--wait` 作为大厅发布条件，否则电子服务异常仍会使发布失败。
 
-单独检查 slots 的 `/health` 和日志。slots 不可达时，hall 的电子业务转发返回 502，不会自动重试下注。恢复配置或依赖后可单独重启 slots，不必重启 hall。容器的 unhealthy 标记本身不触发重建；已开放的业务必须持续监控未结清交易和回收任务。
+单独检查 slots 的 `/health` 和日志。电子接口出现 502 或 504 时，查 nginx 到 slots 的连接，不会回退到 hall 或自动重试下注。恢复配置或依赖后可单独重启 slots，不必重启 hall。容器的 unhealthy 标记本身不触发重建；已开放的业务必须持续监控未结清交易和回收任务。
 
 首次部署需检查已有进程是否占用映射端口；在实际部署机验证 `docker compose config`、镜像构建和启动。
 

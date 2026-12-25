@@ -16,6 +16,8 @@
 
 ## 1. 准备镜像和静态资源
 
+本例网关通过宿主机内网 IP 访问电子服务。部署前把 `compose.yaml` 的 `services.slots.ports` 改为 `["172.21.211.219:9748:9748"]`，仅允许网关访问该端口。同机 nginx 可使用默认的 `127.0.0.1:9748:9748`。
+
 将 `hall/`、`client/`（含 `slots/`）和 `avator/` 放到 `/opt/gogame/static/` 下。只给 hall 挂载该目录；镜像构建及生产包导出无需静态资源。
 
 线上只拿到编译产物时，将配套的 `compose.yaml` 放到 `/root/games/go/game-server`，用 `docker load -i 镜像文件.tar` 导入镜像，再进入第 2 节。只有构建机需要完整源码，在构建机的源码目录执行：
@@ -190,6 +192,7 @@ chmod 640 /opt/gogame/production/ecosystem.config.cjs
 | 平台公开入口 | 普通 HTTP 上游 | WS 上游 |
 | --- | --- | --- |
 | http://8.217.56.130:10030 | 172.21.211.219:11042 大厅、游戏资源与 API | — |
+| 同一入口 POST /web-api/、/game-api/ | 172.21.211.219:9748 电子业务 | — |
 | 8.217.56.130:10033 | 172.21.211.219:11041 | 172.21.211.219:11045 游戏服 1 |
 | 8.217.56.130:10034 | 172.21.211.219:11142 | 172.21.211.219:11046 游戏服 2 |
 | 8.217.56.130:10035 | 172.21.211.219:11143 | 172.21.211.219:11047 游戏服 3 |
@@ -197,7 +200,7 @@ chmod 640 /opt/gogame/production/ecosystem.config.cjs
 
 每个公开游戏入口的 / 和 /hundred 都固定转到对应游戏服。带 WebSocket Upgrade 的请求走 WS 上游，保留 Upgrade、Connection 和原路径。
 
-大厅、捕鱼、游戏 iframe、静态资源和电子 API 全部走 `10030 → hall:11042`。保留请求 Host、路径和查询参数。hall 读取静态卷，向内网 `slots:9748` 转发电子业务请求。取消旧资源入口 `10032`，不要发布 `4000` 或 `9748`。首次迁移须使用新版生产 CJS，把原凭证和后端配置逐项迁入；备份后在维护窗口切换，网关执行 `nginx -t` 后再 reload。
+大厅、捕鱼、游戏 iframe、静态资源走 `10030 → hall:11042`，电子 API 走 `10030 → slots:9748`。保留请求 Host、路径和查询参数。先更新 slots 容器映射及网关，执行 `nginx -t` 并 reload，确认分流后再升级 hall。不要向公网开放 9748 或恢复旧资源端口。首次迁移须使用新版生产 CJS，把原凭证和后端配置逐项迁入，备份后在维护窗口切换。
 
 比赛后台从现有 NewAdminclient 进入。平台网关把 `/api/auth/v1/gogame-match/*` 转发给 web-api，保留路径。`web-api/config.yaml` 中的 `match_admin_token` 与 `services.match.admin_token` 一致。Match 使用 `registry_addr: '172.21.211.219'` 和 `registry_port: 10040` 注册到 Redis。这个内网入口应能从 web-api 访问，并转发到 Match 容器的 `11040`。
 

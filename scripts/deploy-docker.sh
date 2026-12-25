@@ -210,7 +210,7 @@ docker run --rm --env GOGAME_DOCKER=1 --env NODE_PATH=/Server/node_modules --ent
         hall.public.client_url !== hall.public.hall_url)
       throw Error("Migrate the mounted ecosystem.config.cjs to a single hall origin before deploying");
     const slots = apps.some(a => a.name === "gogame-slots") && config("gogame-slots");
-    if (hall.slots_server !== "slots:9748" || slots.server_ip !== "0.0.0.0" || slots.server_port !== 9748)
+    if (slots.server_ip !== "0.0.0.0" || slots.server_port !== 9748)
       console.warn("WARNING: check the separately managed slots endpoint and PM2 configuration");
   '
 chown -R 10001:10001 "$stage_dir"

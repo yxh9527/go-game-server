@@ -1,6 +1,6 @@
 import http from "node:http";
 import type { IRouter } from "express";
-import type { HallHttpRuntime } from "./types";
+import type { HallHttpRuntime } from "../../hall/src/types";
 
 export function mountSlotsProxy(
   app: IRouter,

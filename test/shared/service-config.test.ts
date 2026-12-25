@@ -20,6 +20,7 @@ test("services read the central config in direct and PM2 startup modes", () => {
     assert.equal(development.env, "dev");
     if (service !== "slots") assert.equal(development.wallet.mode, "local");
     assert.equal(production.env, "prod");
+    assert.equal(production.slots_server, undefined);
     assert.equal(production.wallet.mode, "online");
     assert.equal(production.wallet.local_balance, undefined);
     assert.deepEqual(production, loadServiceConfig(service, { argv: [], environment: app.env }));
@@ -39,7 +40,7 @@ test("services read the central config in direct and PM2 startup modes", () => {
   assert.equal(hall.public.hundred_ws_url, "ws://127.0.0.1:11045/hundred");
   assert.equal(hall.public.client_url, hall.public.hall_url);
   assert.equal(hall.slots_server, `${slots.server_ip}:${slots.server_port}`);
-  assert.ok(!ecosystem.apps.some(app => app.name === "gogame-client-web"));
+  assert.ok(!ecosystem.apps.some((app) => app.name === "gogame-client-web"));
   hall.public.client_url = "mutated";
   assert.notEqual(
     loadServiceConfig("hall", { argv: [], environment: {} }).public.client_url,

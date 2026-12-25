@@ -10,7 +10,7 @@ test("service configuration names native endpoints while opaque extensions and u
     env: "prod",
     server_ip: "127.0.0.1",
     server_port: 11041,
-    slots_server: "slots:9748",
+    slots_server: "127.0.0.1:9748",
     data_center_service: "go-datacenter",
     data_center_token: "isolated",
     data_center_timeout_ms: "3000",
@@ -24,7 +24,7 @@ test("service configuration names native endpoints while opaque extensions and u
   const service: string | undefined = config.data_center_service,
     target: string | undefined = config.slots_server;
   assert.equal(service, "go-datacenter");
-  assert.equal(target, "slots:9748");
+  assert.equal(target, "127.0.0.1:9748");
   assert.equal(resolveLotteryAddress(config.lottery, 7), "127.0.0.1:50053");
   const verify = () => {
     // @ts-expect-error Extension nodes require their actual consumer's contract.

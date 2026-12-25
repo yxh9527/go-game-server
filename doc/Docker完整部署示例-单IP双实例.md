@@ -24,7 +24,8 @@
 
 | 浏览器/平台入口 | 平台固定转发目标 | 用途 |
 | --- | --- | --- |
-| http://172.21.211.219:10031 | http://172.21.211.216:11042 | hall 页面、游戏资源、API（含电子）和 /health |
+| http://172.21.211.219:10031 | http://172.21.211.216:11042 | hall 页面、游戏资源、大厅 API 和 /health |
+| 同一入口 POST /web-api/、/game-api/ | http://172.21.211.216:9748 | slots 电子业务 |
 | ws://172.21.211.219:10033/ 和 /hundred | http://172.21.211.216:11045/ 和 /hundred | game-server-1 |
 | ws://172.21.211.219:10034/ 和 /hundred | http://172.21.211.216:11046/ 和 /hundred | game-server-2 |
 | ws://172.21.211.219:10035/ 和 /hundred | http://172.21.211.216:11047/ 和 /hundred | game-server-3 |
@@ -36,13 +37,15 @@
 | http://172.21.211.219:10039/health | http://172.21.211.216:10040/health | match 健康检查 |
 | http://172.21.211.219:10040 | http://172.21.211.216:10040 | web-api 内网访问 Match，保留路径 |
 
-平台将页面、`/2.0.1279/` 等资源和电子 API 按原路径转给 hall，保留含端口的 Host。hall 从本地挂载读取资源，将电子业务请求转给内网 `slots:9748`；平台不直连 slots，也不直接读 static。
+平台保留含端口的 Host、路径和查询参数。电子请求直接交给 slots，页面与 `/2.0.1279/` 等资源交给 hall。平台不直接读 static。
 
 平台保持 WebSocket Upgrade、Connection 和长连接，公开端口 10033～10036 各自固定一个实例。四个端口的 /hundred 都转发到对应实例。match 的 `/internal/v1/tournament` 只供内网 hall 调用。10039 只转发健康检查，10040 仅允许内网 web-api 访问。
 
 本例沿用 [单实例测试模板](deploy/nginx-test.conf) 的大厅入口 10031。四个游戏端口的分流可参考 [多实例模板](deploy/gogame-10030-10036.conf)，该模板将 10031 留给后台，大厅用 10030；套用时要同步调整大厅监听端口、公开地址和上游 IP。表中的 Match 转发需由平台另配。
 
 平台 IP 与 Docker 宿主机也可以是同一台；此时只需把转发目标 IP 换成同一地址，不改业务结构。跨机器时平台访问的是宿主机端口，不是 Docker 服务名。
+
+本例将 `compose.yaml` 的 `services.slots.ports` 改为 `["172.21.211.216:9748:9748"]`，只允许平台访问 9748。同机 nginx 可以保留默认映射并将电子上游设为 `127.0.0.1:9748`。
 
 ## 3. 准备源码和 Docker
 
@@ -57,7 +60,7 @@ docker compose config --quiet
 
 Docker Engine 必须已运行。使用 Compose V2，第五实例扩容文件的 `!override` 要求 Compose 2.24.4 或更新版本，参见 [Docker 官方合并说明](https://docs.docker.com/reference/compose-file/merge/#replace-value)。
 
-默认 [compose.yaml](../compose.yaml) 已对应本例的后端端口和挂载，路径相同则不需要改它。将同一版本的 `hall/`、`client/`（含 `2.0.1279/` 和 `slots/`）和 `avator/` 放到 `/opt/gogame/static/` 下，确保 UID 10001 可读。镜像导出不包含静态资源；下文资源版本按实际目录替换。
+除上面的电子服务绑定地址外，默认 [compose.yaml](../compose.yaml) 已对应本例的后端端口和挂载。将同一版本的 `hall/`、`client/`（含 `2.0.1279/` 和 `slots/`）和 `avator/` 放到 `/opt/gogame/static/` 下，确保 UID 10001 可读。镜像导出不包含静态资源；下文资源版本按实际目录替换。
 
 ## 4. 构建镜像并导出 CJS 包
 
@@ -189,7 +192,7 @@ tournament_scheduler: true,
 
 需要代理管理员时再填 `admin_agents: [{ agent_id: 实际代理ID, token: '独立代理管理凭证' }]`，不能使用玩家 token 或复用平台管理凭证。
 
-保留 `services.hall.slots_server` 的 Docker 地址 `slots:9748`。slots 是独立的电子业务服务，生产默认关闭新付费局，开放条件见 [slots 接入说明](../slots/docs/slots.md)。game-server 每实例保持一个 fork 进程，不通过 PM2 instances 复制桌主。
+生产 hall 不配置电子上游，slots 独立运行。生产默认关闭新付费局，开放条件见 [slots 接入说明](../slots/docs/slots.md)。game-server 每实例保持一个 fork 进程，不通过 PM2 instances 复制桌主。
 
 保存后设置配置权限并检查可解析性：
 
@@ -278,7 +281,7 @@ curl -fsS http://172.21.211.219:10034/
 docker compose exec hall /usr/local/bin/gogame-tool validate-deployment /Server
 ```
 
-最后的只读检查验证公开 hall、资源、Redis 在线目录、四个实例主 WS 和百人 WS 心跳。电子服务另在容器内检查，不需要发布 9748：
+最后的只读检查验证公开 hall、资源、Redis 在线目录、四个实例主 WS 和百人 WS 心跳。电子服务另从网关检查 `http://172.21.211.216:9748/health`，并在容器内检查：
 
 ```bash
 docker compose exec slots /usr/local/bin/gogame-tool healthcheck slots
@@ -354,7 +357,7 @@ const publicProduction = {
 | 权限错误 | UID 10001 能否遍历生产目录并读取配置 |
 | 游戏服反复退出 | Redis 连通性、实例 ID 重复、lottery/资金映射、控制密钥、启动日志 |
 | 平台 502 | 平台能否访问 216 的宿主机映射端口 |
-| 大厅正常，仅电子 API 返回 502 | 检查 `docker compose ps slots`、slots 日志和 hall 到 `slots:9748` 的内网连接 |
+| 大厅正常，仅电子 API 返回 502 | 检查 `docker compose ps slots`、slots 日志和网关到宿主机 9748 的内网连接 |
 | 只有实例 1 可进 | 平台第二入口的 WS 升级（含 /hundred）是否转到 11046，公开 URL 是否匹配 |
 | 仍显示 dev/local | 是否用到旧容器、旧镜像、源码 ecosystem 或手工旧启动命令 |
 | 配置改了没有生效 | 是否修改挂载配置，以及是否按维护流程更新启动快照 |

@@ -132,7 +132,6 @@ const services: Record<BusinessService, ServiceConfig> = {
     hundred_server: configuredGameServers[0]!.address,
     game_http_server: gameHttpAddress,
     match_server: matchAddress,
-    slots_server: docker ? "slots:9748" : "127.0.0.1:9748",
   },
   "game-server": {
     server_ip: "0.0.0.0",
@@ -200,6 +199,9 @@ function configuration(
       : {}),
     env: development ? "dev" : "prod",
     wallet: development ? { mode: "local", local_balance: 1000000 } : { mode: "online" },
+    ...(service === "hall" && development
+      ? { slots_server: `${docker ? "slots" : "127.0.0.1"}:${services.slots.server_port}` }
+      : {}),
     // iframe 与大厅共用公开入口；只配置一次域名和端口。
     ...(service === "hall" ? { public: { ...endpoints, client_url: endpoints.hall_url } } : {}),
   };
