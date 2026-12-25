@@ -13,6 +13,16 @@ failed="${production}.failed.${stamp}"
 stop_attempted=0
 completed=0
 
+# Slots is an optional production endpoint while paid slots remain disabled.
+# Do not let its independent health state roll back the cash-game deployment.
+start_services() {
+  docker compose -f "$source_root/compose.yaml" up -d --no-build --force-recreate --wait --wait-timeout 180 \
+    logServer match game-server-1 game-server-2 game-server-3 game-server-4 hall
+  if ! docker compose -f "$source_root/compose.yaml" up -d --no-build --no-deps --force-recreate slots; then
+    echo "WARNING: slots failed to start; inspect 'docker compose logs slots'" >&2
+  fi
+}
+
 rollback() {
   rc=$?
   trap - EXIT
@@ -36,7 +46,7 @@ rollback() {
       fi
     fi
     if [[ $stop_attempted -eq 1 && -d "$production" ]]; then
-      docker compose -f "$source_root/compose.yaml" up -d --no-build --force-recreate --wait --wait-timeout 180
+      start_services
     fi
   fi
   if [[ -n "$stage" && -d "$stage" ]]; then
@@ -90,7 +100,7 @@ mv -- "$production" "$backup"
 mv -- "$stage" "$production"
 stage=""
 
-docker compose -f "$source_root/compose.yaml" up -d --no-build --force-recreate --wait --wait-timeout 180
+start_services
 echo "Checking hall health..."
 curl -fsS http://127.0.0.1:11042/health
 echo "Checking production deployment dependencies and public routes..."
