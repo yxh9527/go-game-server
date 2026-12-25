@@ -173,11 +173,11 @@ test("Holdem personal reports retain only the MVP, richest and biggest-loser sum
       roomFeatures: {
         players: new Map(
           [
-            { uid: 1, score: 20, takeIn: 100, hands: 8, wins: 4 },
-            { uid: 2, score: -1, takeIn: 500, hands: 9, wins: 2 },
-            { uid: 3, score: 30, takeIn: 200, hands: 10, wins: 8 },
-            { uid: 4, score: -20, takeIn: 150, hands: 7, wins: 2 },
-            { uid: 5, score: 10, takeIn: 900, hands: 11, wins: 5 },
+            { uid: 1, score: 20, takeIn: 100, hands: 8, wins: 4, vpip: 3 },
+            { uid: 2, score: -1, takeIn: 500, hands: 9, wins: 2, vpip: 4 },
+            { uid: 3, score: 30, takeIn: 200, hands: 10, wins: 8, vpip: 7 },
+            { uid: 4, score: -20, takeIn: 150, hands: 7, wins: 2, vpip: 0 },
+            { uid: 5, score: 10, takeIn: 900, hands: 11, wins: 5, vpip: 6 },
           ].map((row) => [
             row.uid,
             {
@@ -186,6 +186,8 @@ test("Holdem personal reports retain only the MVP, richest and biggest-loser sum
               carryOutPoint: 0,
               totalHands: row.hands,
               winHands: row.wins,
+              voluntaryHands: row.vpip,
+              voluntaryKnownHands: row.hands,
               totalStream: 0,
               winLostScore: row.score,
               userInfo: userInfoOf({ uid: row.uid, name: `p${row.uid}`, icon: "icon" }),
@@ -220,8 +222,13 @@ test("Holdem personal reports retain only the MVP, richest and biggest-loser sum
     score: number;
     takeIn: number;
     winRate: number;
+    joinPercent: number;
+    tableJoinPercent: number;
   }[];
-  assert.deepEqual(storedHighlights.map((row) => row.uid), [3, 5, 4]);
+  assert.deepEqual(
+    storedHighlights.map((row) => row.uid),
+    [3, 5, 4],
+  );
   assert.deepEqual(
     storedHighlights.map((row) => [row.score, row.takeIn, row.winRate]),
     [
@@ -230,7 +237,19 @@ test("Holdem personal reports retain only the MVP, richest and biggest-loser sum
       [-20, 150, 29],
     ],
   );
+  assert.deepEqual(
+    storedHighlights.map((row) => [row.joinPercent, row.tableJoinPercent]),
+    [
+      [70, 70],
+      [54.55, 54.55],
+      [0, 0],
+    ],
+  );
   assert.equal(storedHighlights.length, 3);
   assert.equal(saved.room?.totalTakeIn, 1850);
-  assert.equal(room.players.length, 5, "the single room-history document keeps replay participants");
+  assert.equal(
+    room.players.length,
+    5,
+    "the single room-history document keeps replay participants",
+  );
 });

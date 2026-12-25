@@ -70,6 +70,8 @@ export function installUserCenter(host: GameRuntime) {
       takeIn: number;
       totalInningNum: number;
       winHands: number;
+      voluntaryHands?: number;
+      voluntaryKnownHands?: number;
       userInfo: unknown;
     }[],
   ) {
@@ -85,13 +87,20 @@ export function installUserCenter(host: GameRuntime) {
         (best, row) => (!best || row.score < best.score ? row : best),
         undefined,
       );
-    const highlights = new Map<number, (typeof rows)[number] & { winRate: number }>();
+    const highlights = new Map<
+      number,
+      (typeof rows)[number] & { winRate: number; joinPercent: number; tableJoinPercent: number }
+    >();
     for (const row of [topScore, topTakeIn, lowScore]) {
       if (!row || !Number.isSafeInteger(row.uid)) continue;
       highlights.set(row.uid, {
         ...row,
-        winRate: row.totalInningNum
-          ? Math.round((row.winHands / row.totalInningNum) * 100)
+        winRate: row.totalInningNum ? Math.round((row.winHands / row.totalInningNum) * 100) : 0,
+        joinPercent: row.voluntaryKnownHands
+          ? Math.round(((row.voluntaryHands || 0) / row.voluntaryKnownHands) * 10000) / 100
+          : 0,
+        tableJoinPercent: row.voluntaryKnownHands
+          ? Math.round(((row.voluntaryHands || 0) / row.voluntaryKnownHands) * 10000) / 100
           : 0,
       });
     }
@@ -418,6 +427,8 @@ export function installUserCenter(host: GameRuntime) {
                     takeIn: p.totalPoint,
                     totalInningNum: p.totalHands,
                     winHands: p.winHands,
+                    voluntaryHands: p.voluntaryHands,
+                    voluntaryKnownHands: p.voluntaryKnownHands,
                     userInfo: p.userInfo,
                   })),
                 ),

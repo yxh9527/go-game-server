@@ -14,6 +14,34 @@ import { recordRoomPlayerHand } from "../history/player-panel-records";
 import { seatFundingOf } from "../seat/funding-policy";
 
 const number = (value: unknown): number => (Number.isFinite(Number(value)) ? Number(value) : 0);
+const holdemPreflopState = 4;
+const holdemPaidOperations = new Set([3, 4, 5, 7, 8, 9, 12, 13, 14, 15]);
+
+function holdemVoluntaryPlayers(table: RoomStatsTable): Set<number> | undefined {
+  if (Number(table.roomType) !== 19 || !Array.isArray(table.hand?.replayActions)) return;
+  const actions = table.hand.replayActions;
+  if (
+    actions.some(
+      (action) =>
+        !Number.isSafeInteger(action.uid) ||
+        !Number.isSafeInteger(action.operationType) ||
+        !Number.isSafeInteger(action.gameState) ||
+        !Number.isSafeInteger(action.bet) ||
+        Number(action.bet) < 0,
+    )
+  )
+    return;
+  return new Set(
+    actions
+      .filter(
+        (action) =>
+          action.gameState === holdemPreflopState &&
+          action.bet! > 0 &&
+          holdemPaidOperations.has(action.operationType!),
+      )
+      .map((action) => Number(action.uid)),
+  );
+}
 
 export function initializeRoomStats(table: RoomStatsTable): RoomStats {
   const timed = lifecycle.initializeLifetime(table);
@@ -91,6 +119,7 @@ export function finishHandStats<R extends RoomResult>(
   table.finishSeatFinance?.(table.hand, results, publicResult);
   const participants =
     table.hand?.statsPlayers || (table.members || []).filter((member) => member.hole?.length);
+  const holdemVoluntary = holdemVoluntaryPlayers(table);
   const byUid = new Map(results.map((result) => [Number(result.uid), result]));
   let stream = 0;
   for (const member of participants) {
@@ -98,6 +127,11 @@ export function finishHandStats<R extends RoomResult>(
     const row = player(table, member, number(member.openingPoint));
     const bet = result ? number(result.xiaZhuData) : number(member.totalBet);
     row.totalHands += 1;
+    if (holdemVoluntary) {
+      row.voluntaryKnownHands = number(row.voluntaryKnownHands) + 1;
+      row.voluntaryHands =
+        number(row.voluntaryHands) + Number(holdemVoluntary.has(Number(member.uid)));
+    }
     if (result && number(result.score) > 0) row.winHands = number(row.winHands) + 1;
     row.winLostScore += result ? number(result.score) : -number(member.totalBet);
     row.totalStream = number(row.totalStream) + bet;
@@ -128,9 +162,7 @@ export function observerList(table: RoomStatsTable) {
         ...member,
         winLostScore: row?.winLostScore || 0,
         totalHands: row?.totalHands || 0,
-        winRate: row?.totalHands
-          ? Math.round((number(row.winHands) / row.totalHands) * 100)
-          : 0,
+        winRate: row?.totalHands ? Math.round((number(row.winHands) / row.totalHands) * 100) : 0,
       });
     });
 }

@@ -89,6 +89,8 @@ export interface RoomPlayerStats {
   carryOutPoint: number;
   totalHands: number;
   winHands: number;
+  voluntaryHands?: number;
+  voluntaryKnownHands?: number;
   totalStream: number;
   winLostScore: number;
   userInfo?: UserInfo;
@@ -107,6 +109,12 @@ export interface RoomStats {
 export interface RoomStatsHand extends GameplayClock {
   statsPlayers?: RoomPerson[];
   pot?: number;
+  replayActions?: readonly {
+    uid?: number;
+    operationType?: number;
+    gameState?: number;
+    bet?: number;
+  }[];
 }
 export interface RoomResult {
   uid?: number;

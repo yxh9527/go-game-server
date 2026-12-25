@@ -3,7 +3,13 @@ import type { PlayerSession } from "../../../shared/types";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { SeatGame } from "../../../game-server/src/core/seat/SeatGame";
-import { beginHandStats, finishHandStats, observerList, ranking, pushRanking } from "../../../game-server/src/core/room/features";
+import {
+  beginHandStats,
+  finishHandStats,
+  observerList,
+  ranking,
+  pushRanking,
+} from "../../../game-server/src/core/room/features";
 import { HoldemGame } from "../../../game-server/src/games/holdem/HoldemGame";
 import {
   createTexasTable,
@@ -160,7 +166,9 @@ test("new game inherits robot, ranking and observer integration with room-local 
   const ledger = table.roomFeatures;
   messages.length = 0;
   assert.equal(
-    updated.onMessage(fixtureGameContext(ctx), SEND.DATA_REPORT, { buttonCode: "realtime_rank_main_btn" }),
+    updated.onMessage(fixtureGameContext(ctx), SEND.DATA_REPORT, {
+      buttonCode: "realtime_rank_main_btn",
+    }),
     true,
   );
   assert.deepEqual(
@@ -291,6 +299,33 @@ test("ranking win rate uses only wins and hands recorded in the current room", (
   assert.equal(report.obMemberList.find((row) => row.uid === 1)?.winRate, 50);
 });
 
+test("holdem room statistics count voluntary preflop contributions and exclude forced posts", () => {
+  const { table } = fixture();
+  table.roomType = 19;
+  const a = { uid: 1, name: "a", point: 100, totalBet: 0 };
+  const b = { uid: 2, name: "b", point: 100, totalBet: 0 };
+  table.members = [a, b];
+  table.currentInning = 1;
+  table.hand = {
+    pot: 40,
+    replayActions: [
+      { uid: 1, operationType: 2, gameState: 2, bet: 10 },
+      { uid: 2, operationType: 2, gameState: 2, bet: 20 },
+      { uid: 1, operationType: 7, gameState: 4, bet: 10 },
+      { uid: 2, operationType: 10, gameState: 4, bet: 0 },
+    ],
+  };
+  beginHandStats(table, [a, b]);
+  finishHandStats(table, [
+    { uid: 1, score: 20, xiaZhuData: 20 },
+    { uid: 2, score: -20, xiaZhuData: 20 },
+  ]);
+  assert.equal(table.roomFeatures?.players.get(1)?.voluntaryHands, 1);
+  assert.equal(table.roomFeatures?.players.get(1)?.voluntaryKnownHands, 1);
+  assert.equal(table.roomFeatures?.players.get(2)?.voluntaryHands, 0);
+  assert.equal(table.roomFeatures?.players.get(2)?.voluntaryKnownHands, 1);
+});
+
 test("empty and live ranking requests always return all client numeric fields", () => {
   const { game, table, ctx, messages } = fixture();
   assert.equal(game.onMessage(fixtureGameContext(ctx), SEND.SEND_GAME_RANKING_REQ, {}), true);
@@ -314,7 +349,6 @@ test("empty and live ranking requests always return all client numeric fields", 
   table.members[0].point = 300;
   assert.equal(ranking(table).totalTakeIn, 500);
 });
-
 
 test("ranking counts down eight hours from creation regardless of older configuration", () => {
   const { table } = fixture();
