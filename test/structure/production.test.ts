@@ -359,7 +359,14 @@ async function checkProductionBundle(bytecode: boolean) {
       );
     }
     assert.equal(lock.packages["node_modules/gogame-logserver"].resolved, "logServer");
-    for (const service of pkg.workspaces) assert.ok(lock.packages[service]);
+    for (const service of pkg.workspaces) {
+      assert.ok(lock.packages[service]);
+      const workspace = JSON.parse(
+        await fs.readFile(path.join(outputDir, service, "package.json"), "utf8"),
+      );
+      assert.equal(workspace.devDependencies, undefined, `${service} production devDependencies`);
+    }
+    assert.equal(lock.packages["node_modules/playwright-core"], undefined);
     const page = "<!doctype html><head></head><body>production fixture</body>";
     for (const [file, content] of Object.entries({
       "fixture-static/hall/21/0/index.html": page,

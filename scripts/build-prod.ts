@@ -176,6 +176,8 @@ export async function buildProduction({
       await fs.readFile(path.join(root, service, "package.json"), "utf8"),
     ) as ProductionPackage;
     pkg.type = "commonjs";
+    // Workspace development tools are not part of the production package or its lockfile.
+    delete pkg.devDependencies;
     pkg.scripts = { start: launch("../ecosystem.config.cjs", service) };
     const packageFile = service + "/package.json";
     const packageJson = JSON.stringify(pkg, null, 2) + "\n";
