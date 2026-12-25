@@ -815,10 +815,11 @@ export function onTexasInsurance(
     !Number.isSafeInteger(amount) ||
     amount <= 0 ||
     !Number.isSafeInteger(mainPool) ||
-    mainPool !== offer.fullPool ||
     mainIndex !== 1 ||
-    sidePool !== 0 ||
     sideIndex !== 0 ||
+    mainPool < 0 ||
+    sidePool !== 0 ||
+    mainPool + sidePool !== amount ||
     amount > offer.fullPool ||
     amount > player.point
   )
