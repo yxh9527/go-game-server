@@ -4,6 +4,7 @@ import { loadGameRoutes } from "../../shared/rpc/game-routes";
 import { releaseHttpHandler } from "../../shared/http-release";
 import type { GameRuntime } from "../../shared/types";
 import { createHttpHandlers } from "./http-handlers";
+import { mountSlotsProxy } from "./slots-proxy";
 import type { HallHttpError, HallHttpRequest, HallHttpResponse, HallHttpRuntime } from "./types";
 
 export async function createApp(rawRuntime: GameRuntime) {
@@ -23,6 +24,7 @@ export async function createApp(rawRuntime: GameRuntime) {
   }
 
   const app = express();
+  if (runtime.config.slots_server) mountSlotsProxy(app, runtime.config.slots_server, runtime.log);
   app.use((req, res, next) => {
     const origin = req.headers.origin;
     if (origin) {
@@ -55,8 +57,21 @@ export async function createApp(rawRuntime: GameRuntime) {
       { before: express.json({ limit: "1mb" }), log: rawRuntime.log },
     ),
   );
-  app.use((err: unknown, _req: HallHttpRequest, res: HallHttpResponse, _next: NextFunction) => {
+  app.use((err: unknown, req: HallHttpRequest, res: HallHttpResponse, next: NextFunction) => {
     runtime.log.error(err);
+    if (res.headersSent) return next(err);
+    const { status, headers } = err as { status?: number; headers?: Record<string, string> };
+    if (
+      (req.method === "GET" || req.method === "HEAD") &&
+      typeof status === "number" &&
+      status >= 400 &&
+      status < 500
+    ) {
+      // sendFile 的 Range 错误通过 headers 提供真实的 Content-Range。
+      if (headers) res.set(headers);
+      res.sendStatus(status);
+      return;
+    }
     res
       .status(500)
       .json({ msgCode: 500, errMsg: (err as HallHttpError).message || "error", data: null });

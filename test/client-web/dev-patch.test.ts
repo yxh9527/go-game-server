@@ -11,6 +11,7 @@ function browser({
   handler = true,
   nativeStart = false,
   nativeMessage = false,
+  nativeLoading,
 }: Record<string, any> = {}) {
   let now = 0;
   let nextTimer = 0;
@@ -27,7 +28,7 @@ function browser({
   const classes: { [key: string]: any } = {};
   class Notify {
     emitModule(..._extra: unknown[]) {
-      return "original-notification";
+      return nativeLoading ?? "original-notification";
     }
   }
   function WebHallOb() {}
@@ -200,6 +201,35 @@ test("shared loading notification opens the requested Zjh bundle and retires cal
   page.advance(3000);
   assert.equal(page.runs.length, 1);
   assert.equal(page.loaded.length, count);
+});
+
+test("native loading owns the scene until its asynchronous notification settles", async () => {
+  const loading = Promise.withResolvers<string>();
+  const page = browser({ nativeLoading: loading.promise });
+  page.open(63010026, 63);
+  const notification = page.requestScene({ module: "Scratch", scene: "gglsj" });
+  page.advance(1000);
+  assert.deepEqual(page.loads, [], "the fallback must not race the native load");
+  page.setScene("gglsj");
+  loading.resolve("native completion");
+  assert.equal(await notification, "native completion");
+  page.setScene("webHallOb");
+  page.advance(3000);
+  assert.deepEqual(page.runs, [], "a completed entry must not reopen after exit");
+});
+
+test("a blocked native notification permits fallback but cannot restart the game after exit", async () => {
+  const loading = Promise.withResolvers<void>();
+  const page = browser({ nativeLoading: loading.promise });
+  page.open(700000, 19);
+  const notification = page.requestScene({ module: "Holdem", scene: "gameHoldem" });
+  page.advance(3000);
+  assert.deepEqual(page.runs, ["gameHoldem"]);
+  page.setScene("webHallOb");
+  loading.resolve();
+  await notification;
+  page.advance(3000);
+  assert.deepEqual(page.runs, ["gameHoldem"]);
 });
 
 test("the native message consumer owns entry before the fallback and is never called twice", () => {

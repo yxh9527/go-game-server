@@ -11,7 +11,6 @@ export interface BrowserEndpoints extends PublicEndpoints {
 export const staticRoot = fileURLToPath(new URL("../static/", import.meta.url));
 const clientRoot = join(staticRoot, "client");
 
-// The hall can look up the client version without loading the client HTTP app.
 export function clientVersion(root = clientRoot): string {
   if (!fs.existsSync(root)) return "2.0.1279";
   const names = fs

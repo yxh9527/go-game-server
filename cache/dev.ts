@@ -13,7 +13,7 @@ const serviceArgs = ["--watch", "--watch-preserve-output", "--import", "tsx"];
 const processes = [
   { name: "match", args: [...serviceArgs, "match/src/boot.ts"], color: "36" },
   { name: "game-server", args: [...serviceArgs, "game-server/src/boot.ts"], color: "33" },
-  { name: "client-web", args: [...serviceArgs, "client-web/src/boot.ts"], color: "35" },
+  { name: "slots", args: [...serviceArgs, "slots/src/boot.ts"], color: "94" },
   { name: "hall", args: [...serviceArgs, "hall/src/boot.ts"], color: "32" },
   {
     name: "tsc",
@@ -119,5 +119,5 @@ console.log("浏览器打开：");
 console.log(
   `  大厅 ${publicConfig.hall_url || "http://lobby.localhost:11042"}/21/0?userId=10001&userToken=dev&openId=10001&v=2.0.1279`,
 );
-console.log(`  游戏静态站 ${publicConfig.client_url || "http://localhost:4000"}/`);
+console.log(`  电子试玩 ${publicConfig.hall_url || "http://lobby.localhost:11042"}/48`);
 console.log("进德州：大厅里点「德州」");

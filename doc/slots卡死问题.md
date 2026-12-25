@@ -1,5 +1,7 @@
 # slots 本地试玩卡死问题
 
+本文记录当时的复现、修复和验证结果，游戏编号与覆盖数量不是当前上线清单。现在由 hall 提供试玩页面和静态资源，并将电子 API 转发给独立的 slots 服务。当前接入范围见 [slots 说明](../slots/docs/slots.md)。
+
 ## 现象
 
 - 打开本地游戏（最初在 54 赏金船长复现）能进入游戏界面，余额、下注和盘面显示正常，但 **Spin 按钮点击无反应**。
@@ -9,8 +11,8 @@
 
 ## 复现步骤
 
-1. 启动本地开发服务：`npm run slots`（`127.0.0.1:9748`，`env=dev`）。
-2. 打开游戏 54：`http://127.0.0.1:9748/54/index.html?ot=local&l=zh&btt=2&or=%2F%2F127.0.0.1%3A9748`，点击“开始”。
+1. 启动本地开发服务：`npm run dev`。
+2. 打开游戏 54：`http://127.0.0.1:11042/54`，点击“开始”。
 3. 点击 Spin，直到出现连消/免费阶段（响应 `nst != 1`，例如 54 返回 `nst=4`）。
 4. 在客户端把该局后续 Spin 发完之前刷新、切页或关闭。
 5. 再次打开同一游戏：`GameInfo` 返回该局中间态（`nst != 1`），客户端卡住，Spin 按钮无法点击。
@@ -32,7 +34,7 @@ HTTP 侧最小复现：
 这也解释了“像缓存问题”：
 
 - 开发环境 `slots` 使用进程内 `MemoryStore` + `DemoWallet`（`slots/src/rpc/index.ts` dev 分支），**不使用 Redis**；重启服务清空内存后恢复。
-- 生产环境同类未完成局保存在 Redis 中；仅清浏览器缓存无效，重启进程/清对应 store 才会消失。
+- 生产环境同类未完成局保存在共享 Redis 中；清浏览器缓存或重启进程不会清掉它。应走正常结算和恢复流程，不能直接删除资金状态。
 - 本地 Docker `my-redis`（6379）中的 971 个 key 与本地 slots dev 无关，不要用 `FLUSHALL` 清理。
 
 ## 修复
@@ -45,7 +47,7 @@ HTTP 侧最小复现：
   - `defineGame` / `defineLegacyGame` 的 `info` 调用 `rounds.play(user, undefined, { settleActive: true })`。
   - `balance` 查询仍调用 `rounds.play(user)`，避免钱包查询误触发结清。
 - 所有接入 `createGameEntries` 的 v4 游戏与 60 legacy v2 共用 `GameInfo` 路径，因此该修复统一覆盖全部 25 个可开发游戏（24 无数据不做）。
-- 另发现原版客户端在快速刷新/打断后存在极低概率的初始化竞态：TSM 仍停在 `setup`，UI 已进入 `IdleState`，`QM/od/pd` 保持 false，Spin 按钮不可交互；刷新可恢复。本地 dev 壳 `cache/slots/shell.ts` 增加自愈 watchdog：离开开始界面后若 TSM 停在 `setup` 超过 6 秒，自动刷新一次（15 秒节流，`sessionStorage` 记录），避免用户面对不可点击页面。
+- 另发现原版客户端在快速刷新/打断后存在极低概率的初始化竞态：TSM 仍停在 `setup`，UI 已进入 `IdleState`，`QM/od/pd` 保持 false，Spin 按钮不可交互；刷新可恢复。自愈 watchdog 现由 hall 的本地开发壳 `cache/client-web/slots.ts` 注入：离开开始界面后若 TSM 停在 `setup` 超过 6 秒，自动刷新一次（15 秒节流，`sessionStorage` 记录），避免用户面对不可点击页面。
 
 ## 验证
 

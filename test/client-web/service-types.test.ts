@@ -2,25 +2,18 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import http from "node:http";
 import fs from "node:fs";
-import { createClientApp } from "../../client-web/src/app";
+import { createClientApp } from "../../hall/src/client/app";
 import { env, loadEnv } from "../../shared/rpc/env";
 import type {
   ClientAppExports,
-  ClientServiceConfig,
   ClientLanguageModule,
   ClientScriptAdapter,
-} from "../../client-web/src/types";
-import * as actualScratchAdapter from "../../client-web/src/scratch-multi-response";
+} from "../../hall/src/client/types";
+import * as actualScratchAdapter from "../../hall/src/client/scratch-multi-response";
 
-test("client service contracts constrain worker settings, HTTP entry modules and string resource adapters", () => {
+test("hall asset contracts constrain HTTP entry modules and string resource adapters", () => {
   const adapter: ClientScriptAdapter = actualScratchAdapter.adaptScratchMultiResponse;
-  const verify = (
-    config: ClientServiceConfig,
-    module: ClientAppExports,
-    files: ClientLanguageModule,
-  ): void => {
-    // @ts-expect-error Configured listening ports use numeric values.
-    config.client_web_port = "4000";
+  const verify = (module: ClientAppExports, files: ClientLanguageModule): void => {
     // @ts-expect-error HTTP modules return an Express application.
     module.createClientApp = () => 100;
     // @ts-expect-error Discovered language indexes are filenames or null.

@@ -4,9 +4,7 @@ import type { TestContext } from "node:test";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { WebSocket, WebSocketServer } from "ws";
-import { proxyToClientWeb } from "../../hall/src/static-proxy";
 import { attachGameProxy } from "../../hall/src/game-proxy";
-import type { HallProxyLogger } from "../../hall/src/types";
 
 async function listen(t: TestContext, work: http.RequestListener) {
   const server = http.createServer(work);
@@ -20,55 +18,6 @@ async function listen(t: TestContext, work: http.RequestListener) {
   );
   return { server, port: (server.address() as AddressInfo).port };
 }
-
-test("typed static proxy preserves streamed method, encoded path, original headers and upstream response", async (t) => {
-  const requests: {
-    method: string | undefined;
-    url: string | undefined;
-    headers: http.IncomingHttpHeaders;
-    body: string;
-  }[] = [];
-  const target = await listen(t, async (req, res) => {
-    let body = "";
-    for await (const chunk of req) body += chunk;
-    requests.push({ method: req.method, url: req.url, headers: req.headers, body });
-    res.writeHead(206, { "content-type": "application/json", "x-upstream": "original" });
-    res.end(JSON.stringify({ ok: true }));
-  });
-  const logger: HallProxyLogger = { error: () => assert.fail("successful proxy logged a failure") };
-  const hall = await listen(t, (req, res) =>
-    proxyToClientWeb(req, res, "127.0.0.1:" + target.port, logger),
-  );
-  const response = await fetch("http://127.0.0.1:" + hall.port + "/asset%20name?value=a%2Bb", {
-    method: "POST",
-    headers: { authorization: "original-token", "content-type": "text/plain" },
-    body: "original body",
-  });
-  assert.equal(response.status, 206);
-  assert.equal(response.headers.get("x-upstream"), "original");
-  assert.deepEqual(await response.json(), { ok: true });
-  assert.equal(requests[0].method, "POST");
-  assert.equal(requests[0].url, "/asset%20name?value=a%2Bb");
-  assert.equal(requests[0].headers.host, "127.0.0.1:" + target.port);
-  assert.equal(requests[0].headers.authorization, "original-token");
-  assert.equal(requests[0].body, "original body");
-});
-
-test("typed static proxy retains a single logged unavailable response when upstream connection fails", async (t) => {
-  const target = await listen(t, (_req, res) => res.end("unused"));
-  await new Promise<void>((resolve) => target.server.close(() => resolve()));
-  const errors: unknown[][] = [];
-  const hall = await listen(t, (req, res) =>
-    proxyToClientWeb(req, res, "127.0.0.1:" + target.port, {
-      error: (...args) => errors.push(args),
-    }),
-  );
-  const response = await fetch("http://127.0.0.1:" + hall.port + "/asset");
-  assert.equal(response.status, 502);
-  assert.equal(await response.text(), "game static site unavailable");
-  assert.equal(errors.length, 1);
-  assert.equal(errors[0][0], "[hall] client-web proxy");
-});
 
 test("typed websocket proxy flushes queued text and binary frames in order and preserves the client close reason", async (t) => {
   const target = await listen(t, (_req, res) => res.end("unused")),

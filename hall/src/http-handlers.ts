@@ -565,42 +565,47 @@ export async function createHttpHandlers(
     ];
   }
 
-  async function enterRoom(params: HallHttpParams, req: HallHttpRequest) {
-    if (Number(params.gameType) === electronicGameType) {
-      if (runtime.env !== "dev")
-        throw Object.assign(
-          new Error("Electronic games require the upstream op=45 launch service"),
-          {
-            code: 503,
-          },
-        );
-      const id = Number(params.playMode);
-      if (!electronicCatalog[0].slotList.some((game) => game.platGameId === id))
-        throw Object.assign(new Error("Electronic game shell is not in the local catalog"), {
-          code: 404,
-        });
+  async function getSlotsGameUrl(params: HallHttpParams, req: HallHttpRequest): Promise<string> {
+    const id = Number(params.playMode);
+    if (!electronicCatalog[0].slotList.some((game) => game.platGameId === id))
+      throw Object.assign(new Error("Unknown electronic game"), { code: 404 });
+
+    if (runtime.env === "dev") {
       const host = req.get("host") || "127.0.0.1:11042";
       const url = new URL(`/${id}/index.html`, `${req.protocol}://${host}`);
-      for (const [key, value] of Object.entries({
+      url.search = new URLSearchParams({
         l: "zh",
-        ot: "dev",
-        ops: "dev",
-        btt: "1",
-        or: host,
-        gdid: "2196",
-        ogid: String(id),
+        ot: "local",
+        btt: "2",
+        or: `//${host}`,
         gid: String(id),
-        tid: "1",
         uid: String(params.userId || params.uid || "10001"),
-        vv: "45e883",
-        vh: "verify.pgsoft3.com",
-        __hv: "dev",
-        pop: "0",
-        merchant: "dev",
-      }))
-        url.searchParams.set(key, value);
-      return { gameUrl: url.href };
+      }).toString();
+      return url.href;
     }
+
+    const gateway = runtime.gateway || runtime.rpc?.gateway;
+    if (!gateway?.getSlotsGameUrl || !gateway.authenticate)
+      throw Object.assign(new Error("电子启动服务未配置"), { code: 503 });
+    const uid = Number(params.userId ?? params.uid);
+    const token = params.token || params.userToken;
+    if (!Number.isSafeInteger(uid) || uid <= 0 || typeof token !== "string" || !token)
+      throw Object.assign(new Error("缺少登录凭证"), { code: 401 });
+    const auth = await gateway.authenticate(token, uid);
+    if (!auth.success || auth.userId !== uid)
+      throw Object.assign(new Error("登录凭证无效"), { code: 401 });
+
+    // 保留签发方原始 URL 和查询参数，不能用试玩参数重组或重签。
+    const signed = await gateway.getSlotsGameUrl(uid, id);
+    const url = URL.parse(signed);
+    if (!url || (url.protocol !== "https:" && url.protocol !== "http:"))
+      throw Object.assign(new Error("电子启动地址无效"), { code: 502 });
+    return signed;
+  }
+
+  async function enterRoom(params: HallHttpParams, req: HallHttpRequest) {
+    if (Number(params.gameType) === electronicGameType)
+      return { gameUrl: await getSlotsGameUrl(params, req) };
     const selected = rooms.findRoom(runtime.roomStore.list(), params);
     if (!selected) {
       return [];
@@ -795,6 +800,6 @@ export async function createHttpHandlers(
   });
   app.get("/internal/v1/do", wrap(handleDo));
   app.get("/api/internal/v1/do", wrap(handleDo));
-  await web.mountWeb(app, runtime as HallWebRuntime);
+  web.mountWeb(app, runtime as HallWebRuntime);
   return app;
 }

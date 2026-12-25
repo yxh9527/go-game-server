@@ -98,8 +98,11 @@ export const installHallDevelopmentPatch = function (): void {
           return;
         }
       }
-      if (data && data.type === "gameLoaded") {
-        onLoaded();
+      if (data && data.type === "gogameOpening") {
+        returnedToHall = false;
+      } else if (data && data.type === "gameLoaded") {
+        // gameBack 先于 Cocos 切回大厅场景，期间旧场景仍可能重发 gameLoaded。
+        if (!returnedToHall) onLoaded();
         // Official hall does router.push("/game") on gameLoaded, which remounts
         // the iframe and drops the already-running holdem scene.
         if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();

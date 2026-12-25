@@ -83,7 +83,7 @@ test("real health CLI checks all four service responses and rejects stale, malfo
       const script = [
         "const assert=require('node:assert/strict'),http=require('node:http'),get=http.get;",
         'process.argv=[process.execPath,"healthcheck",' + JSON.stringify(service) + "];",
-        "const endpoints={hall:[11042,'/health'],match:[11040,'/health'],'game-server':[11041,'/'],'client-web':[4000,'/']};",
+        "const endpoints={hall:[11042,'/health'],match:[11040,'/health'],'game-server':[11041,'/'],slots:[9748,'/health']};",
         'http.get=(options,callback)=>{const expected=endpoints[process.argv[2]];assert.equal(options.hostname,"127.0.0.1");assert.equal(options.port,expected[0]);assert.equal(options.path,expected[1]);return get({...options,port:' +
           port +
           "},callback);};",
@@ -110,7 +110,7 @@ test("real health CLI checks all four service responses and rejects stale, malfo
         resolve({ code, stderr });
       });
     });
-  for (const service of ["hall", "match", "game-server"] as const) {
+  for (const service of ["hall", "match", "game-server", "slots"] as const) {
     reply = {
       status: 200,
       body: JSON.stringify({ code: 0, data: { service, env: "prod" } }),
@@ -150,16 +150,15 @@ test("real health CLI checks all four service responses and rejects stale, malfo
     },
     { service: "hall", status: 200, body: "invalid json", code: 1 },
     {
-      service: "client-web",
+      service: "slots",
       status: 200,
-      body: "<html><script>window.__GOGAME_ENDPOINTS__={}</script></html>",
-      code: 0,
+      body: JSON.stringify({ code: 0, data: { service: "slots", env: "dev" } }),
+      code: 1,
     },
-    { service: "client-web", status: 200, body: "<html>missing adapter</html>", code: 1 },
     {
-      service: "client-web",
+      service: "slots",
       status: 302,
-      body: "<html>window.__GOGAME_ENDPOINTS__</html>",
+      body: JSON.stringify({ code: 0, data: { service: "slots", env: "prod" } }),
       code: 1,
     },
   ];

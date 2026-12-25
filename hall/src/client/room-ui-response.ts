@@ -1,4 +1,4 @@
-import { browserFunctionSource } from "../../shared/browser-function-source";
+import { browserFunctionSource } from "../../../shared/browser-function-source";
 const menuMethod = "aE['prototype']['onShowBtnsClick']=function(aF,aG){";
 const menuGuard =
   "/* GOGAME_ROOM_UI_V1 */aE['prototype']['onShowBtnsClick']=function(aF,aG){if(!cc['app']||!cc['app']['gameRoom']||typeof cc['app']['gameRoom']['getRoomInfo']!=='function'||!cc['app']['gameRoom']['getRoomInfo']()){if(this['btnLayer'])this['btnLayer']['active']=!1;return;}";

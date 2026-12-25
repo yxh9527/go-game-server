@@ -302,7 +302,7 @@ test("development launcher waits for logServer before starting services and stop
   assert.deepEqual(services.map((call) => call.args.at(-1)), [
     "match/src/boot.ts",
     "game-server/src/boot.ts",
-    "client-web/src/boot.ts",
+    "slots/src/boot.ts",
     "hall/src/boot.ts",
   ]);
   assert.ok(services.every((call) => call.args.includes("--watch")));

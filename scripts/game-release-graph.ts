@@ -6,7 +6,6 @@ const entry = /^game-server\/src\/games\/[^/]+\/index\.ts$/;
 const slotProtocol = (file: string) => file === "slots/src/core/pgEncryption.ts" || file.startsWith("slots/src/proto/");
 const services = [
   ["hall", "http-handlers"],
-  ["client-web", "http-handlers"],
   ["match", "business"],
   ["slots", "http/handler"],
 ];

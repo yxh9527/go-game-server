@@ -49,7 +49,7 @@ package_switched=0
 
 cleanup_stale_compose_containers() {
   local service ids id details name image_name compose_service running
-  local -a services=(logServer game-server-1 game-server-2 game-server-3 game-server-4 client-web match hall)
+  local -a services=(logServer game-server-1 game-server-2 game-server-3 game-server-4 slots match hall)
   for service in "${services[@]}"; do
     ids=$(docker ps -aq --filter "name=_gogame-${service}-1")
     [[ -n $ids ]] || continue
@@ -77,6 +77,14 @@ cleanup_stage() {
   fi
 }
 
+# hall pulls in match, game servers and logServer. A slots outage must not roll them back.
+start_services() {
+  docker compose -f "$compose_file" up -d --no-build --force-recreate --wait --wait-timeout 180 hall || return 1
+  if ! docker compose -f "$compose_file" up -d --no-build --no-deps --force-recreate slots; then
+    echo "WARNING: slots failed to start; inspect 'docker compose logs slots' and restart it separately." >&2
+  fi
+}
+
 restore_previous_package() {
   local failed_dir="${production_dir}.failed.${stamp}"
   set +e
@@ -92,7 +100,7 @@ restore_previous_package() {
     mv "$backup_dir" "$production_dir" || return 1
   fi
   cleanup_stale_compose_containers || return 1
-  docker compose -f "$compose_file" up -d --no-build --force-recreate --wait --wait-timeout 180
+  start_services
 }
 
 on_exit() {
@@ -105,7 +113,7 @@ on_exit() {
     elif ((services_stopped)); then
       echo "Deployment stopped before package switch; restarting current package." >&2
       cleanup_stale_compose_containers || true
-      docker compose -f "$compose_file" up -d --no-build --wait --wait-timeout 180 || true
+      start_services || echo "Automatic restart failed; inspect Compose." >&2
     fi
   fi
   cleanup_stage
@@ -134,6 +142,10 @@ fi
 if [[ ! -d $static_dir || -L $static_dir ]]; then
   echo "Static asset directory is missing or is a symlink: $static_dir" >&2
   exit 1
+fi
+[[ -s $static_dir/hall/21/0/index.html ]] || { echo "Hall template missing" >&2; exit 1; }
+if [[ ! -s $static_dir/client/slots/common/go_brand_loader.js ]]; then
+  echo "WARNING: slots static assets are missing." >&2
 fi
 if [[ -e $backup_dir ]]; then
   echo "Backup path already exists: $backup_dir" >&2
@@ -171,6 +183,8 @@ required_files=(
   shared/cjs-manifest.json
   "shared/rpc/game-routes.${extension}"
   "hall/src/boot.${extension}"
+  "hall/src/client/http-handlers.${extension}"
+  "slots/src/boot.${extension}"
   "game-server/src/boot.${extension}"
   "match/src/boot.${extension}"
   "game-server/src/games/holdem/history.${extension}"
@@ -185,6 +199,20 @@ done
 docker run --rm --user 0 --entrypoint node \
   --mount "type=bind,source=$stage_dir,target=/candidate,readonly" \
   "$image" --check /candidate/ecosystem.config.cjs
+# Reject an old mounted PM2 topology before stopping any live service.
+docker run --rm --env GOGAME_DOCKER=1 --env NODE_PATH=/Server/node_modules --entrypoint node \
+  --mount "type=bind,source=$stage_dir,target=/candidate,readonly" \
+  "$image" -e '
+    const { apps } = require("/candidate/ecosystem.config.cjs");
+    const config = name => JSON.parse(apps.find(a => a.name === name).env.GOGAME_SERVICE_CONFIG);
+    const hall = config("gogame-hall");
+    if (apps.some(a => a.name === "gogame-client-web") || !hall.public?.hall_url ||
+        hall.public.client_url !== hall.public.hall_url)
+      throw Error("Migrate the mounted ecosystem.config.cjs to a single hall origin before deploying");
+    const slots = apps.some(a => a.name === "gogame-slots") && config("gogame-slots");
+    if (hall.slots_server !== "slots:9748" || slots.server_ip !== "0.0.0.0" || slots.server_port !== 9748)
+      console.warn("WARNING: check the separately managed slots endpoint and PM2 configuration");
+  '
 chown -R 10001:10001 "$stage_dir"
 
 services_stopped=1
@@ -196,8 +224,9 @@ package_switched=1
 mv "$stage_dir" "$production_dir"
 stage_dir=
 
-docker compose -f "$compose_file" up -d --no-build --force-recreate --wait --wait-timeout 180
+start_services
 curl --fail --silent --show-error http://127.0.0.1:11042/health
+curl --fail --silent --show-error http://127.0.0.1:11042/index.html -o /dev/null
 curl --fail --silent --show-error http://127.0.0.1:10040/health
 docker compose -f "$compose_file" ps
 

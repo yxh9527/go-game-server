@@ -1,9 +1,0 @@
-{
-  "name": "gogame-client-web",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "start": "node --import tsx src/boot.ts",
-    "test": "node --import tsx ../test/run.ts client-web"
-  }
-}

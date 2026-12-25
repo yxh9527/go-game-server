@@ -7,7 +7,6 @@ import { createWallet } from "../../game-server/src/wallet/index";
 import { createApp } from "../../hall/src/create-app";
 import { seedRooms } from "../../cache/rpc/seed";
 import { encodeFrame, decodeFrame } from "../../game-server/src/codec";
-import { isGameStaticHost, isHallApiPath, proxyToClientWeb } from "../../hall/src/static-proxy";
 
 // Isolated real settlement for browser regression; never inserts display records.
 export async function settledUserCenter() {
@@ -68,11 +67,7 @@ export async function settledUserCenter() {
     matchStore: { listMatches: () => [] },
     roomStore: { list: () => configs },
   });
-  const hall = http.createServer((req, res) => {
-    if (isGameStaticHost(req.headers.host) && !isHallApiPath(req.url))
-      proxyToClientWeb(req, res, "127.0.0.1:4000", runtime.log as any);
-    else app(req, res);
-  });
+  const hall = http.createServer(app);
   await new Promise<any>((resolve: (value?: any) => void) => hall.listen(0, "127.0.0.1", resolve));
   return {
     origin: "http://lobby.localhost:" + (hall.address() as import("node:net").AddressInfo).port,

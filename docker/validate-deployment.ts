@@ -49,7 +49,7 @@ async function main(): Promise<void> {
     if (body.data?.env !== "prod" || body.data?.service !== "hall")
       throw Error("unexpected hall service");
   });
-  await http("public resources", endpoints.client_url!, async (response) => {
+  await http("public resources", new URL("/index.html", endpoints.hall_url), async (response) => {
     if (!(await response.text()).includes("__GOGAME_ENDPOINTS__"))
       throw Error("client response adapter missing");
   });

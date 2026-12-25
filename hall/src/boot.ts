@@ -1,5 +1,4 @@
 import type {
-  HallBootConfig,
   HallBootRuntime,
   HallBootError,
   HallMatchPlayerRow,
@@ -12,7 +11,6 @@ import { initializeImportEx } from "../../shared/install-import-ex";
 import { closeRpc, env, initRpc, loadServiceConfig } from "../../shared/rpc/index";
 import { createRpcWallet } from "../../game-server/src/wallet/rpcWallet";
 import { attachGameProxy } from "./game-proxy";
-import { isGameStaticHost, isHallApiPath, proxyToClientWeb } from "./static-proxy";
 import { createMatchStore, createRoomStore } from "./store";
 import {
   createRobotPolicyStore,
@@ -22,10 +20,6 @@ import {
 
 const { log, close: closeLog } = createServiceLogger("hall");
 const REDIS_CHANNEL_MATCH = "match";
-
-function loadConfig(): HallBootConfig {
-  return loadServiceConfig("hall");
-}
 
 async function loadSnapshot(runtime: HallBootRuntime) {
   const matches = await runtime.rpc.lobby.listMatches();
@@ -50,7 +44,7 @@ async function loadSnapshot(runtime: HallBootRuntime) {
 
 async function main() {
   initializeImportEx();
-  const config = loadConfig();
+  const config = loadServiceConfig("hall");
   const rpc = await initRpc(config, log);
   const matchStore = createMatchStore();
   const roomStore = createRoomStore();
@@ -81,14 +75,7 @@ async function main() {
   // Initialize RPC and environment before loading the application.
   const { createApp } = await import("./create-app");
   const app = await createApp(runtime);
-  const clientWeb = config.client_web || `127.0.0.1:${config.client_web_port || 4000}`;
-  const server = http.createServer((req, res) => {
-    if (env.isDev && isGameStaticHost(req.headers.host) && !isHallApiPath(req.url)) {
-      proxyToClientWeb(req, res, clientWeb, log);
-      return;
-    }
-    app(req, res);
-  });
+  const server = http.createServer(app);
   if (env.isDev) {
     attachGameProxy(server, config.game_server || "127.0.0.1:11045", log);
   }
@@ -100,7 +87,7 @@ async function main() {
   log.info(`[hall] listening http://${host}:${port} env=${runtime.env}`);
   if (env.isDev) {
     log.info(
-      `[hall] open http://lobby.localhost:${port}/21/0?userId=10001&userToken=dev&openId=10001&v=2.0.1279`,
+      `[hall] open ${config.public?.hall_url || `http://lobby.localhost:${port}`}/21/0?userId=10001&userToken=dev&openId=10001&v=2.0.1279`,
     );
   }
 

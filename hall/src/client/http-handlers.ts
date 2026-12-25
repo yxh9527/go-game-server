@@ -1,13 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import express from "express";
-import { env } from "../../shared/rpc/env";
+import { env } from "../../../shared/rpc/env";
 import {
   browserEndpoints,
   clientEndpointScript,
   staticRoot as defaultStaticRoot,
-} from "../../shared/client-version";
-import { hallTemplatePath, mountHallAssets } from "../../shared/hall-assets";
+} from "../../../shared/client-version";
+import { mountHallAssets } from "../../../shared/hall-assets";
+import type { ServiceConfig } from "../../../shared/types";
 import { adaptScratchMultiResponse } from "./scratch-multi-response";
 import { adaptHoldemReplayResponse } from "./holdem-replay-response";
 import { adaptPlayerPanelResponse } from "./player-panel-response";
@@ -19,8 +20,10 @@ import type { ClientLanguageModule } from "./types";
 
 // The browser development patch does not exist in the production bundle.
 const CLIENT_DEV_PATCH = env.isDev
-  ? (await import("../../cache/client-web/dev-patch")).CLIENT_DEV_PATCH
+  ? (await import("../../../cache/client-web/dev-patch")).CLIENT_DEV_PATCH
   : "";
+
+const devSlots = env.isDev ? await import("../../../cache/client-web/slots") : null;
 
 const LANG_MODULES = ["common", "login", "server", "web", "payment"];
 const FINGERPRINTED_ASSET = /(?:^|[._-])[a-f0-9]{5,}(?:[._-]|$)/i;
@@ -44,10 +47,10 @@ export function langModuleFiles(clientDir: string, name: string): ClientLanguage
   };
 }
 
-function serveIndex(clientDir: string, res: Response) {
+function serveIndex(clientDir: string, res: Response, config: ServiceConfig) {
   const file = path.join(clientDir, "index.html");
   let html = fs.readFileSync(file, "utf8");
-  html = html.replace("<head>", `<head>${CLIENT_DEV_PATCH}${clientEndpointScript(env.config)}`);
+  html = html.replace("<head>", `<head>${CLIENT_DEV_PATCH}${clientEndpointScript(config)}`);
   res.set("Cache-Control", "no-store").type("html").send(html);
 }
 
@@ -55,20 +58,19 @@ export function createHttpHandlers(
   version: string,
   clientDir: string,
   staticRoot = defaultStaticRoot,
+  config = env.config,
 ) {
   const app = express.Router();
 
   app.use("/avator", express.static(path.join(staticRoot, "avator")));
-  app.get(hallTemplatePath, (_req, res) => {
-    res.set("X-Gogame-Client-Version", version).set("Cache-Control", "no-store");
-    res.sendFile(path.join(staticRoot, "hall/21/0/index.html"));
-  });
-  const electronicRoot = path.join(staticRoot, "client/elec");
-  const localElectronicGames = env.isDev && fs.existsSync(electronicRoot);
-  mountHallAssets(app, staticRoot, browserEndpoints(env.config).client_url, localElectronicGames);
-  app.get(["/", `/${version}`, `/${version}/`, `/${version}/index.html`], (_req, res) => {
-    serveIndex(clientDir, res);
-  });
+  devSlots?.mountDevSlots(app, staticRoot);
+  mountHallAssets(app, staticRoot, browserEndpoints(config).client_url, env.isDev);
+  app.get(
+    ["/", "/index.html", `/${version}`, `/${version}/`, `/${version}/index.html`],
+    (_req, res) => {
+      serveIndex(clientDir, res, config);
+    },
+  );
   app.get(`/${version}/js/webHallEarly.js`, (_req, res) => {
     const source = fs.readFileSync(path.join(clientDir, "js/webHallEarly.js"), "utf8");
     // Tell the hall as soon as the pre-Cocos bridge can receive the queued room entry.
@@ -113,9 +115,20 @@ if (window.__webHallEarly) {
     }
 
   for (const bundle of [
-    "Holdem", "Zjh", "Qznn", "Sgay", "KszQznn", "Dzjh", "Dznn", "Bjk", "Sss",
-    "Csmj", "Jsmj", "Guandan",
-    "Bairen", "BairenMultyBet",
+    "Holdem",
+    "Zjh",
+    "Qznn",
+    "Sgay",
+    "KszQznn",
+    "Dzjh",
+    "Dznn",
+    "Bjk",
+    "Sss",
+    "Csmj",
+    "Jsmj",
+    "Guandan",
+    "Bairen",
+    "BairenMultyBet",
   ]) {
     const bundleDir = path.join(clientDir, "assets", bundle);
     if (fs.existsSync(bundleDir))

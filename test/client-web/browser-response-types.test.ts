@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { adaptRoomUiResponse } from "../../client-web/src/room-ui-response";
+import { adaptRoomUiResponse } from "../../hall/src/client/room-ui-response";
 import type {
   NativeNotifications,
   NativeRawSocket,
@@ -8,9 +8,9 @@ import type {
   NativeUnregisterView,
   NativeUnregisterProtocol,
   ClientScriptAdapter,
-} from "../../client-web/src/types";
-import * as hundred from "../../client-web/src/hundred-cleanup-response";
-import * as holdem from "../../client-web/src/holdem-replay-response";
+} from "../../hall/src/client/types";
+import * as hundred from "../../hall/src/client/hundred-cleanup-response";
+import * as holdem from "../../hall/src/client/holdem-replay-response";
 
 function notifications() {
   const listeners = new Map<string | number, Map<object, () => void>>();

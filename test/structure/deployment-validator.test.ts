@@ -60,7 +60,7 @@ test("deployment CLI validates real HTTP/Redis/WS routes, detects redirects and 
   const settings = {
     game_server_primary_id: "primary",
     game_servers: [node, { ...node, id: "fourth", slot: 3 }],
-    public: { hall_url: "http://" + address, client_url: "http://" + address },
+    public: { hall_url: "http://" + address },
     redis: { host: ["127.0.0.1:" + redis.options.port] },
     data_center_token: "private-storage-secret",
   };
@@ -105,6 +105,7 @@ test("deployment CLI validates real HTTP/Redis/WS routes, detects redirects and 
   const good = await run();
   assert.equal(good.code, 0);
   assert.equal(good.report.passed, true);
+  assert.deepEqual(requests, ["/health", "/index.html"]);
   assert.equal(good.report.checks.filter((check) => check.name.startsWith("public WS")).length, 4);
   assert.ok(!good.output.includes("private-"));
   assert.ok(frames.every((frame) => frame.msgid === 1001 && frame.payload === null));

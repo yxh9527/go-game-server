@@ -1,12 +1,12 @@
 # 线上 Docker 部署手册
 
-本手册按你的服务器配置。Docker 宿主机是 **172.21.211.219**，Redis 是 **172.21.211.219:9531**。一共启动八个容器：日志、大厅、游戏资源、比赛和四个独立的游戏服。
+本手册按你的服务器配置。Docker 宿主机是 **172.21.211.219**，Redis 是 **172.21.211.219:9531**。一共启动八个容器：日志、大厅、电子服务、比赛和四个独立的游戏服。
 
 | 项目 | 路径或地址 |
 | --- | --- |
 | Compose 所在目录 | `/root/games/go/game-server` |
 | 生产包和挂载配置 | `/opt/gogame/production` |
-| 独立静态资源 | `/opt/gogame/static`，仅挂给 client-web |
+| 独立静态资源 | `/opt/gogame/static`，仅挂给 hall |
 | Docker 镜像 | `gogame-node:production` |
 | Nginx 公网 IP | `8.217.56.130` |
 
@@ -16,7 +16,7 @@
 
 ## 1. 准备镜像和静态资源
 
-将原版 `hall/`、`client/`、`avator/` 分别放到 `/opt/gogame/static/` 下。Docker 构建和导出生产包都不需要这个目录，只有资源服启动时会挂载它。大厅从 client-web 读取资源，四个游戏服只用包内的头像文件名。
+将 `hall/`、`client/`（含 `slots/`）和 `avator/` 放到 `/opt/gogame/static/` 下。只给 hall 挂载该目录；镜像构建及生产包导出无需静态资源。
 
 线上只拿到编译产物时，将配套的 `compose.yaml` 放到 `/root/games/go/game-server`，用 `docker load -i 镜像文件.tar` 导入镜像，再进入第 2 节。只有构建机需要完整源码，在构建机的源码目录执行：
 
@@ -57,7 +57,7 @@
 )
 ```
 
-导出后，/opt/gogame/production 包含 ecosystem.config.cjs、logServer/、hall/、client-web/、match/、game-server/ 和 shared/。static 单独部署到 /opt/gogame/static。线上使用镜像导出的 CJS。
+导出后，/opt/gogame/production 包含 ecosystem.config.cjs、logServer/、hall/、slots/、match/、game-server/ 和 shared/。static 单独部署到 /opt/gogame/static。线上使用镜像导出的 CJS。
 
 `gogame-tool` 使用镜像内 `/usr/local/lib/gogame/` 的工具，工具的执行格式与挂载包的 JS 或 JSC 格式无关。Docker 工具和镜像依赖不会导出到宿主机。
 
@@ -115,7 +115,8 @@ NODE
     --mount "type=bind,source=$stage,target=/export" \
     "$image" export-production
   test -s "$stage/$wallet.jsc"
-  cp -p "$prod/ecosystem.config.cjs" "$stage/ecosystem.config.cjs"
+  # 从原配置迁入真实凭证和后端地址，保留新版应用清单和单一 Web 入口。
+  vi "$stage/ecosystem.config.cjs"
   chown -R 10001:10001 "$stage"
 
   previous="$stage.previous"
@@ -123,7 +124,8 @@ NODE
   mv -T "$prod" "$previous"
   mv -T "$stage" "$prod"
   printf '旧生产包保存在 %s\n' "$previous"
-  docker compose up -d --no-build --force-recreate --wait --wait-timeout 180
+  docker compose up -d --remove-orphans --no-build --force-recreate --wait --wait-timeout 180 hall
+  docker compose up -d --no-build --force-recreate slots
   docker compose ps
 )
 ```
@@ -167,7 +169,6 @@ const matchControlSecret = "<比赛服与游戏服共用的随机签名密钥>";
 
 const publicProduction = {
   hall_url: "http://8.217.56.130:10030",
-  client_url: "http://8.217.56.130:10032",
   game_ws_url: "ws://8.217.56.130:10033",
   hundred_ws_url: "ws://8.217.56.130:10033/hundred",
 };
@@ -188,27 +189,26 @@ chmod 640 /opt/gogame/production/ecosystem.config.cjs
 
 | 平台公开入口 | 普通 HTTP 上游 | WS 上游 |
 | --- | --- | --- |
-| http://8.217.56.130:10030 | 172.21.211.219:11042 大厅 | — |
-| http://8.217.56.130:10032 | 172.21.211.219:4000 游戏资源 | — |
+| http://8.217.56.130:10030 | 172.21.211.219:11042 大厅、游戏资源与 API | — |
 | 8.217.56.130:10033 | 172.21.211.219:11041 | 172.21.211.219:11045 游戏服 1 |
 | 8.217.56.130:10034 | 172.21.211.219:11142 | 172.21.211.219:11046 游戏服 2 |
 | 8.217.56.130:10035 | 172.21.211.219:11143 | 172.21.211.219:11047 游戏服 3 |
 | 8.217.56.130:10036 | 172.21.211.219:11144 | 172.21.211.219:11048 游戏服 4 |
 
-每个公开游戏入口的 / 和 /hundred 都固定转到对应游戏服。带 WebSocket Upgrade 的请求走 WS 上游，保留 Upgrade、Connection 和原路径。如果资源域收到 /internal/v1/do 或 /api/internal/v1/do，将这两个路径转到大厅 11042。
+每个公开游戏入口的 / 和 /hundred 都固定转到对应游戏服。带 WebSocket Upgrade 的请求走 WS 上游，保留 Upgrade、Connection 和原路径。
 
-大厅页面和 API 转发到 hall。原版页面引用的 `/_next/`、`/l01/`、`/avator/` 默认由 hall 转发到 client-web，浏览器仍访问大厅域名。网关也可以把这些资源路径直接转发到 client-web，保留 `/_next/data/` 在 hall，以继续提供大厅的动态响应。Docker 中 hall 的内网资源地址默认是 `client-web:4000`。跨主机部署时，在生产 CJS 的 `services.hall.client_web` 填资源服的可达内网 `主机:端口`。
+大厅、捕鱼、游戏 iframe、静态资源和电子 API 全部走 `10030 → hall:11042`。保留请求 Host、路径和查询参数。hall 读取静态卷，向内网 `slots:9748` 转发电子业务请求。取消旧资源入口 `10032`，不要发布 `4000` 或 `9748`。首次迁移须使用新版生产 CJS，把原凭证和后端配置逐项迁入；备份后在维护窗口切换，网关执行 `nginx -t` 后再 reload。
 
 比赛后台从现有 NewAdminclient 进入。平台网关把 `/api/auth/v1/gogame-match/*` 转发给 web-api，保留路径。`web-api/config.yaml` 中的 `match_admin_token` 与 `services.match.admin_token` 一致。Match 使用 `registry_addr: '172.21.211.219'` 和 `registry_port: 10040` 注册到 Redis。这个内网入口应能从 web-api 访问，并转发到 Match 容器的 `11040`。
 
 ## 5. 启动并验收
 
-先用临时容器检查镜像和挂载包是否兼容。它使用 `client-web` 的正式挂载，以容器自己的运行账号检查配置、JSC 入口与静态资源。命令不启动应用，也不会输出凭证。
+先用临时容器检查镜像和挂载包是否兼容。它使用 `hall` 的正式挂载，以容器自己的运行账号检查配置、JSC 入口与静态资源。命令不启动应用，也不会输出凭证。
 
 ```bash
 cd /root/games/go/game-server
 docker compose config --quiet
-docker compose run --rm --no-deps -T --entrypoint node client-web - <<'NODE'
+docker compose run --rm --no-deps -T --entrypoint node hall - <<'NODE'
 const fs = require('node:fs');
 const path = require('node:path');
 const root = '/Server';
@@ -219,7 +219,7 @@ require(root + '/shared/cjs-runtime' + ext);
 if (config.apps.length !== 8) throw Error('Expected eight production apps');
 for (const app of config.apps) {
   if (!app.script.endsWith(ext)) throw Error('Wrong entry format: ' + app.name);
-  fs.accessSync(app.script, fs.constants.R_OK);
+  if (app.name !== 'gogame-slots') fs.accessSync(app.script, fs.constants.R_OK);
 }
 const assets = path.join(root, 'static');
 for (const file of ['hall/21/0/index.html', 'client/2.0.1279/index.html', 'avator']) {
@@ -249,7 +249,7 @@ NODE
     logServer/src/boot
     hall/src/boot
     match/src/boot
-    client-web/src/boot
+    slots/src/boot
     game-server/src/boot
     shared/cjs-runtime
   )
@@ -260,12 +260,13 @@ NODE
     }
   done
 
-  docker compose up -d --no-build --wait --wait-timeout 180
+  docker compose up -d --remove-orphans --no-build --wait --wait-timeout 180 hall
+  docker compose up -d --no-build slots
   docker compose ps
 )
 ```
 
-日志服务先就绪，其余容器陆续启动。八个容器都健康后，在服务器执行：
+日志服务先就绪；hall 不等 slots。电子服务独立检查 `docker compose exec slots /usr/local/bin/gogame-tool healthcheck slots`，并核对宿主机 `static/client/slots`。在服务器验收大厅主链：
 
 ```bash
 cd /root/games/go/game-server
@@ -276,7 +277,7 @@ for port in 11041 11142 11143 11144; do
   curl -fsS "http://127.0.0.1:$port/"
   printf '\n'
 done
-curl -fsSI http://127.0.0.1:4000/2.0.1279/
+curl -fsSI http://127.0.0.1:11042/2.0.1279/
 docker compose exec -T hall /usr/local/bin/gogame-tool validate-deployment /Server
 ```
 
@@ -286,7 +287,7 @@ docker compose exec -T hall /usr/local/bin/gogame-tool validate-deployment /Serv
 
 | 报错 | 检查项 |
 | --- | --- |
-| ENOENT: /build/static | 使用了旧 Dockerfile。新版 Docker 构建使用 `--no-static`；资源随 client-web 单独挂载。 |
+| ENOENT: /build/static | 使用了旧 Dockerfile。新版 Docker 构建使用 `--no-static`；资源随 hall 单独挂载。 |
 | bind source path does not exist | 核对报错指向 `/opt/gogame/production` 还是 `/opt/gogame/static`，补齐对应包。 |
 | 找不到旧版 gogame-export.cjs | 新镜像使用 `/usr/local/bin/gogame-tool export-production`。复制第 2 节完整命令块。 |
 | Incompatible JSC bundle 或 cachedDataRejected | 核对发行镜像和挂载包是否配套。检查 Node.js、V8、操作系统和 CPU 架构，在兼容的构建环境重新生成。 |

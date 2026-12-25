@@ -6,12 +6,11 @@ import { createRequire } from "node:module";
 import type { CjsManifest } from "./scripts/cjs-types";
 import type { ServiceConfig, PublicEndpoints, GameServerNode } from "./shared/types";
 import type {
-  DeploymentService,
+  DeploymentService as Pm2Service,
   Pm2Environment,
   Pm2Application,
   Pm2Configuration,
 } from "./docker/deployment-types";
-type Pm2Service = DeploymentService | "slots";
 type BusinessService = Exclude<Pm2Service, "logServer">;
 
 // Docker 默认运行一个日志服务和四个 game-server 实例。
@@ -79,8 +78,6 @@ const matchControlSecret = "bf168675df81c7e1d03c3c5257484e545eb9b72d8e8dc47e87cf
 const publicProduction: PublicEndpoints = {
   // 不带 /21/0 和查询参数。
   hall_url: "http://8.217.56.130:10030",
-  // 不带版本目录，大厅自动拼接；nginx 转发到 client-web:4000。
-  client_url: "http://8.217.56.130:10032",
   // 第一个 game-server 实例的公开入口；其余实例顺序使用相邻端口。
   game_ws_url: "ws://8.217.56.130:10033",
   hundred_ws_url: "ws://8.217.56.130:10033/hundred",
@@ -88,7 +85,6 @@ const publicProduction: PublicEndpoints = {
 // npm run dev / PM2 --env development 使用；生产不要使用开发凭证。
 const publicDevelopment: PublicEndpoints = {
   hall_url: "http://127.0.0.1:11042",
-  client_url: "http://127.0.0.1:4000",
   game_ws_url: `ws://127.0.0.1:${gameWsPort}`,
   hundred_ws_url: `ws://127.0.0.1:${gameWsPort}/hundred`,
 };
@@ -126,7 +122,7 @@ function gameServers(development: boolean): GameServerNode[] {
 const configuredGameServers = gameServers(false);
 
 const services: Record<BusinessService, ServiceConfig> = {
-  slots: { server_ip: "127.0.0.1", server_port: 9748 },
+  slots: { server_ip: docker ? "0.0.0.0" : "127.0.0.1", server_port: 9748 },
   hall: {
     // 同机 nginx 可改为 127.0.0.1；跨机器代理需监听可达的内网地址。
     server_ip: "0.0.0.0",
@@ -136,14 +132,7 @@ const services: Record<BusinessService, ServiceConfig> = {
     hundred_server: configuredGameServers[0]!.address,
     game_http_server: gameHttpAddress,
     match_server: matchAddress,
-    ...(docker ? { client_web: "client-web:4000" } : {}),
-  },
-  "client-web": {
-    server_ip: "0.0.0.0",
-    // 多个 worker 共用该端口；nginx 只需一个 upstream。
-    client_web_port: 4000,
-    // auto 按 CPU 数选择，最多 4 个；也可填 1～64，1 为单进程。
-    client_web_workers: "auto",
+    slots_server: docker ? "slots:9748" : "127.0.0.1:9748",
   },
   "game-server": {
     server_ip: "0.0.0.0",
@@ -196,6 +185,7 @@ function configuration(
       slots_paid_enabled: false,
     };
   }
+  const endpoints = development ? publicDevelopment : publicProduction;
   return {
     ...common,
     ...services[service],
@@ -210,10 +200,8 @@ function configuration(
       : {}),
     env: development ? "dev" : "prod",
     wallet: development ? { mode: "local", local_balance: 1000000 } : { mode: "online" },
-    // hall 与 client-web 使用同一组 public，避免两份地址不一致。
-    ...(["hall", "client-web"].includes(service)
-      ? { public: development ? publicDevelopment : publicProduction }
-      : {}),
+    // iframe 与大厅共用公开入口；只配置一次域名和端口。
+    ...(service === "hall" ? { public: { ...endpoints, client_url: endpoints.hall_url } } : {}),
   };
 }
 
@@ -251,7 +239,6 @@ function app(
     interpreter: process.execPath,
     ...(nodeArgs && { node_args: nodeArgs }),
     ...(service === "logServer" && { wait_ready: true, listen_timeout: 30000 }),
-    // client-web owns its own Node cluster; PM2 manages only its primary.
     exec_mode: "fork",
     instances: 1,
     // Deployments replace code explicitly; file edits must not restart a service.
@@ -260,7 +247,6 @@ function app(
     min_uptime: 30000,
     max_restarts: 5,
     restart_delay: 5000,
-    // client-web drains requests for up to 10s; allow cluster cleanup to finish.
     kill_timeout: 15000,
     time: true,
     env: environment(service, false, gameServerNode),
@@ -272,7 +258,6 @@ export const apps: Pm2Configuration["apps"] = [
   app("logServer"),
   ...configuredGameServers.map((node) => app("game-server", node.id, node)),
   app("match"),
-  app("client-web"),
   app("hall"),
   app("slots"),
 ];

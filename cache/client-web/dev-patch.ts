@@ -173,6 +173,9 @@ export const CLIENT_DEV_PATCH = `<script>
     resetEntry();
     entryRetired = false;
     savedOpenGame = sitOpenGame(data);
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ type: "gogameOpening" }, "*");
+    }
   }
   function retireReturnedEntry() {
     var scene = window.cc && cc.director && cc.director.getScene();
@@ -548,9 +551,20 @@ export const CLIENT_DEV_PATCH = `<script>
           loadedSends = 0;
         }
         var version = entryVersion;
-        setTimeout(function () {
+        // 原生 Notify.emitModule 会等待 loading 面板完成异步切场景。
+        // 在它完成前重复 loadScene 会令退出后的旧场景再次覆盖大厅。
+        function fallback() {
           if (currentEntry(version)) loadGameScene(options);
-        }, 0);
+        }
+        if (result && typeof result.then === "function") {
+          // 缺少原生加载面板的入口可能一直等场景完成才释放通知。
+          var deadline = setTimeout(fallback, 1500);
+          return result.finally(function () {
+            clearTimeout(deadline);
+            fallback();
+          });
+        }
+        setTimeout(fallback, 0);
       }
       return result;
     };

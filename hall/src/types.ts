@@ -17,11 +17,8 @@ import type { RobotPolicyStore } from "../../game-server/src/core/robot/policy-t
 
 // Boot
 /** The service entry supplies these RPC and store instances to the app. */
-export interface HallBootConfig extends ServiceConfig {
-  client_web?: string;
-}
 export interface HallBootRuntime {
-  config: HallBootConfig;
+  config: ServiceConfig;
   env: Environment;
   log: ServiceLogger;
   rpc: RpcAdapter;
@@ -518,6 +515,8 @@ export interface HallHttpProfile {
   currency?: string | { symbol?: string };
 }
 export interface HallHttpGateway {
+  /** 正式签发服务可选；仅接收网关认证后的用户 ID 和目录内的游戏 ID。 */
+  getSlotsGameUrl?(userId: number, gameId: number): Promise<string>;
   authenticate?(
     token: unknown,
     userId: number,

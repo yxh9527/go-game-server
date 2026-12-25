@@ -13,7 +13,6 @@ import { createRpcWallet } from "../../game-server/src/wallet/rpcWallet";
 import { createHandler } from "../../game-server/src/create-handler";
 import { createApp } from "../../hall/src/create-app";
 import { createRoomStore, createMatchStore } from "../../hall/src/store";
-import { isGameStaticHost, isHallApiPath, proxyToClientWeb } from "../../hall/src/static-proxy";
 import { attachGameProxy } from "../../hall/src/game-proxy";
 import { decodeFrame } from "../../game-server/src/codec";
 import * as engine from "../../game-server/src/games/mahjong/engine";
@@ -78,11 +77,7 @@ const app = await createApp({
   store: rpc.lobby,
   log,
 });
-const hall = http.createServer((req, res) =>
-  isGameStaticHost(req.headers.host) && !isHallApiPath(req.url)
-    ? proxyToClientWeb(req, res, "127.0.0.1:4000", log as any)
-    : app(req, res),
-);
+const hall = http.createServer(app);
 const proxies = attachGameProxy(hall, target, log as any);
 await new Promise<any>((r: (value?: any) => void) => hall.listen(0, "127.0.0.1", r));
 const tick = setInterval(() => {

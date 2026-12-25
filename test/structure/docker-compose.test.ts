@@ -49,7 +49,6 @@ test("image tools export a production package without overwriting an existing de
         "logs",
         "hall/src",
         "match",
-        "client-web",
         "game-server",
         "slots",
         "shared",
@@ -86,7 +85,6 @@ test("image tools export a production package without overwriting an existing de
 
 test("Compose publishes four independent game-server instances with the shared backends", () => {
   assert.deepEqual(Object.keys(compose.services).sort(), [
-    "client-web",
     "game-server-1",
     "game-server-2",
     "game-server-3",
@@ -94,11 +92,12 @@ test("Compose publishes four independent game-server instances with the shared b
     "hall",
     "logServer",
     "match",
+    "slots",
   ]);
   const ports = {
     hall: ["0.0.0.0:11042:11042"],
     match: ["0.0.0.0:10040:11040"],
-    "client-web": ["0.0.0.0:4000:4000"],
+    slots: undefined,
     "game-server-1": ["0.0.0.0:11041:11041", "0.0.0.0:11045:11045"],
     "game-server-2": ["0.0.0.0:11142:11041", "0.0.0.0:11046:11045"],
     "game-server-3": ["0.0.0.0:11143:11041", "0.0.0.0:11047:11045"],
@@ -123,14 +122,13 @@ test("Compose publishes four independent game-server instances with the shared b
     assert.deepEqual(
       targets,
       [
-        "/Server/client-web",
         "/Server/ecosystem.config.cjs",
-        "/Server/game-server",
-        "/Server/hall",
+        ...(service === "slots" ? [] : ["/Server/game-server", "/Server/hall"]),
         "/Server/logServer",
-        "/Server/match",
+        ...(service === "slots" ? [] : ["/Server/match"]),
         "/Server/shared",
-        ...(service === "client-web" ? ["/Server/static"] : []),
+        ...(service === "slots" ? ["/Server/slots"] : []),
+        ...(service === "hall" ? ["/Server/static"] : []),
       ],
       "host mounts must not hide image dependencies",
     );
@@ -162,7 +160,7 @@ test("Compose publishes four independent game-server instances with the shared b
     "logServer",
   ]);
   for (const consumer of [
-    "client-web",
+    "slots",
     "game-server-1",
     "game-server-2",
     "game-server-3",
@@ -175,7 +173,15 @@ test("Compose publishes four independent game-server instances with the shared b
     assert.equal(compose.services.hall.depends_on[name].condition, "service_healthy");
     assert.deepEqual(compose.services[name].expose, ["11041", "11045"]);
   }
-  assert.equal(compose.services.hall.depends_on["client-web"].condition, "service_healthy");
+  assert.deepEqual(Object.keys(compose.services.slots.depends_on), ["logServer"]);
+  for (const name of Object.keys(compose.services)) {
+    assert.equal(
+      compose.services[name].depends_on?.slots,
+      undefined,
+      `${name} must not wait for slots`,
+    );
+  }
+  assert.deepEqual(compose.services.slots.expose, ["9748"]);
   const scaleOut = yaml.load(fs.readFileSync(path.join(root, "compose.scale-out.yaml"), "utf8"), {
     schema: yaml.DEFAULT_SCHEMA.extend(new yaml.Type("!override", { kind: "sequence" })),
   });
@@ -256,13 +262,12 @@ test("central ecosystem resolves container DNS and ignores old business environm
     }),
   );
   const hall = configs["gogame-hall"],
-    client = configs["gogame-client-web"],
     match = configs["gogame-match"];
   assert.equal(hall.game_server, "game-server-1:11045");
   assert.equal(hall.hundred_server, "game-server-1:11045");
   assert.equal(hall.game_http_server, "game-server-1:11041");
   assert.equal(hall.match_server, "match:11040");
-  assert.equal(hall.client_web, "client-web:4000");
+  assert.equal(hall.slots_server, "slots:9748");
   assert.equal(match.game_server, hall.game_server);
   assert.equal(match.server_port, 11040);
   assert.equal(match.registry_port, 10040);
@@ -284,15 +289,15 @@ test("central ecosystem resolves container DNS and ignores old business environm
     assert.equal(node.public_hundred_ws_url, `ws://8.217.56.130:${10033 + slot}/hundred`);
   }
   assert.equal(hall.game_server_legacy_index_count, 2);
-  assert.equal(client.client_web_workers, "auto");
-  assert.deepEqual(hall.public, client.public);
-  assert.equal(client.public.hall_url, "http://8.217.56.130:10030");
-  assert.equal(client.public.client_url, "http://8.217.56.130:10032");
-  assert.equal(client.public.game_ws_url, "ws://8.217.56.130:10033");
+  assert.equal(hall.public.hall_url, "http://8.217.56.130:10030");
+  assert.equal(hall.public.client_url, hall.public.hall_url);
+  assert.equal(hall.public.game_ws_url, "ws://8.217.56.130:10033");
   assert.equal(match.admin_token, "e7f64ce602ae54a9b8deec51820206f0");
   assert.ok(match.admin_token !== "test-admin-token");
   const { "gogame-slots": slots, ...rpcServices } = configs;
   assert.equal(slots.env, "prod");
+  assert.equal(slots.server_ip, "0.0.0.0");
+  assert.equal(slots.server_port, 9748);
   assert.deepEqual(slots.redis, hall.redis);
   assert.equal(slots.lottery_service, hall.lottery_service);
   assert.equal(slots.data_center_service, hall.data_center_service);

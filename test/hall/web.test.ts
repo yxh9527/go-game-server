@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 import http from "node:http";
@@ -85,13 +84,6 @@ test("withLoginQuery keeps an existing openId", () => {
   const out = withLoginQuery("/21/0?userId=9&userToken=dev&openId=abc&v=2.0.1279", "2.0.1279");
   const q = new URL(out, "http://lobby.localhost").searchParams;
   assert.equal(q.get("openId"), "abc");
-});
-
-test("hall mountWeb does not serve Cocos client assets", () => {
-  const src = fs.readFileSync(new URL("../../hall/src/web.ts", import.meta.url), "utf8");
-  assert.match(src, /renderHall/);
-  assert.doesNotMatch(src, /CLIENT_DEV_PATCH/);
-  assert.doesNotMatch(src, /serveClientIndex/);
 });
 
 test("hall overlay observer does not watch its own style writes", () => {
@@ -271,6 +263,7 @@ test("exit uncovers the hall through rerenders and a second entry/exit without n
     window.$loading(true);
     assert.equal(loadingCalls.at(-1), true);
     assert.equal(loading.style.getPropertyValue("display"), "", "entry can show loading again");
+    dispatch("gogameOpening");
     assert.equal(dispatch("gameLoaded"), true);
     assert.equal(holder.style.getPropertyValue("visibility"), "visible");
     assert.equal(frame.style.getPropertyValue("pointer-events"), "auto");
@@ -278,6 +271,7 @@ test("exit uncovers the hall through rerenders and a second entry/exit without n
     assert.equal(holder.style.getPropertyValue("visibility"), "visible");
     assert.equal(dispatch("gameBack"), true);
     assert.equal(dispatch("gameBack"), true, "duplicate exits must not navigate outside the hall");
+    assert.equal(dispatch("gameLoaded"), true, "late retries cannot cover the hall after exit");
     assert.equal(holder.classList.contains(visible), false);
     assert.equal(holder.style.getPropertyValue("visibility"), "hidden");
     assert.equal(holder.style.getPropertyValue("z-index"), "-1");
@@ -294,6 +288,7 @@ test("exit uncovers the hall through rerenders and a second entry/exit without n
     assert.equal(holder.style.getPropertyValue("visibility"), "hidden");
     assert.equal(backCalls, 0);
   }
+  dispatch("gogameOpening");
   dispatch("gameLoaded");
   assert.equal(dispatch("errText"), false, "preserve native error handling");
   assert.equal(holder.style.getPropertyValue("visibility"), "hidden");

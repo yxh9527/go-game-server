@@ -260,13 +260,19 @@ flowchart TD
 仓库根目录执行：
 
 ```sh
-npm run slots
+npm run dev
 node --import tsx slots/src/games/sxlm_48/logicTest.ts
 npm test --workspace=slots
 npm run typecheck
 ```
 
-[本机 48 完整试玩入口](http://127.0.0.1:9748/48/index.html?ot=local&l=zh&btt=2&or=%2F%2F127.0.0.1%3A9748)。`logicTest` 只接入内存检查点，用历史盘面逐把重算，不连 Redis、不调用钱包、不因奖池重抽。跨实例集成测试使用临时 Redis，可用 `GOGAME_TEST_REDIS_SERVER` 指定本机 `redis-server` 可执行文件；无可执行文件时这部分测试跳过。
+`npm run dev` 等日志服务就绪后同时启动大厅和 slots 等业务进程。从大厅进入电子游戏，或打开 [48 本地试玩](http://127.0.0.1:11042/48)。hall 从 `static/client/slots` 提供页面、`common`、`shared` 和 `loader`，并把同源 `/web-api/`、`/game-api/` 请求转给 slots。默认 `127.0.0.1:9748` 只提供业务接口，不再提供页面。
+
+`logicTest` 只接入内存检查点，用历史盘面逐把重算，不连 Redis、不调用钱包、不因奖池重抽。跨实例集成测试使用临时 Redis，可用 `GOGAME_TEST_REDIS_SERVER` 指定本机 `redis-server` 可执行文件；无可执行文件时这部分测试跳过。
+
+电子服务可以独立启动：开发用 `node --import tsx slots/src/boot.ts`，Docker 用 `docker compose up -d slots`。不要和已启动的同端口进程重复运行。只有 hall 对浏览器提供页面，单独启动 slots 不会提供试玩页。
+
+正式 `op=45` 的签发接口为 `gateway.getSlotsGameUrl(userId, gameId)`。大厅先验证目录和登录身份，再返回签发方提供的完整 HTTP(S) URL，不重写签名参数。签发服务尚未接入时返回 `msgCode: 503`，不能用开发 `ot=local` 替代。接入时核验正式会话、网关 Host 和数字游戏入口，不再使用旧资源端口或 `/elec/` 路径。`slots_paid_enabled` 只控制新付费局，不控制进程启动或已有交易的回收。
 
 正式联调应使用隔离测试账户和奖池，逐项对照钱包流水、预占、资金凭证和历史，而不是只看 HTTP 200。
 

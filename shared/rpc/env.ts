@@ -21,7 +21,7 @@ export function loadServiceConfig(
   service: string,
   { argv = process.argv, environment = process.env }: LoadServiceOptions = {},
 ): ServiceConfig {
-  if (!["hall", "match", "client-web", "game-server", "slots"].includes(service))
+  if (!["hall", "match", "game-server", "slots"].includes(service))
     throw new Error("Unknown service: " + service);
   const index = argv.indexOf("--config");
   let config: unknown;

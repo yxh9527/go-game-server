@@ -162,6 +162,30 @@ test("electronic op 38 publishes the catalog and independent hot and new ranking
   assert.equal(entry.body.data, null);
 });
 
+test("production op45 only returns the issuer's original game URL for an authenticated player", async (t) => {
+  const f = fixture();
+  const app = await createApp(f.runtime as GameRuntime);
+  const server = await listen(t, () => app);
+  const params = { op: "45", gameType: "2000", playMode: "48", userId: "42", token: "issued" };
+  const unavailable = await server.query(params);
+  assert.equal(unavailable.body.msgCode, 503);
+  assert.equal(unavailable.body.data, null);
+  const signed = "https://games.example/48/index.html?or=%2f%2fgames.example&a=x%20y&a=z";
+  const calls: number[][] = [];
+  f.runtime.gateway!.getSlotsGameUrl = async (userId, gameId) => {
+    calls.push([userId, gameId]);
+    return signed;
+  };
+  assert.equal((await server.query({ ...params, token: "invalid" })).body.msgCode, 401);
+  assert.equal((await server.query({ ...params, playMode: "999" })).body.msgCode, 404);
+  const result = await server.query(params);
+  assert.deepEqual(calls, [[42, 48]]);
+  assert.deepEqual(result.body.data, { gameUrl: signed });
+  assert.equal(result.response.headers.get("cache-control"), "no-store");
+  f.runtime.gateway!.getSlotsGameUrl = async () => "/missing-origin";
+  assert.equal((await server.query(params)).body.msgCode, 502);
+});
+
 test("development electronic op45 returns a local captured-shell gameUrl", async (t) => {
   const f = fixture();
   f.runtime.env = "dev";
@@ -183,7 +207,9 @@ test("development electronic op45 returns a local captured-shell gameUrl", async
   const gameUrl = new URL(data.gameUrl);
   assert.equal(gameUrl.origin, server.origin);
   assert.equal(gameUrl.pathname, "/135/index.html");
-  assert.equal(gameUrl.searchParams.get("or"), new URL(server.origin).host);
+  assert.equal(gameUrl.searchParams.get("or"), `//${new URL(server.origin).host}`);
+  assert.equal(gameUrl.searchParams.get("btt"), "2");
+  assert.equal(gameUrl.searchParams.get("ot"), "local");
   assert.equal(gameUrl.searchParams.get("uid"), "42");
   assert.equal(
     (await server.query({ op: "45", gameType: "2000", roomType: "2000", playMode: "999" })).body

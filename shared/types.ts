@@ -78,9 +78,7 @@ export interface ServiceConfig extends Record<string, unknown> {
   registry_addr?: string;
   registry_port?: number;
   game_ws_port?: number;
-  client_web_port?: number;
-  client_web?: string;
-  client_web_workers?: unknown;
+  slots_server?: string;
   data_center_service?: string;
   data_center_token?: string;
   data_center_timeout_ms?: unknown;

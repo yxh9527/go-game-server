@@ -271,7 +271,7 @@ export function compileCjs(
         recordImport(node.arguments.length <= 2 && request?.type === "Literal" && typeof request.value === "string"
           ? request.value : undefined);
         (scopedImportNames ??= new Set()).add(property);
-        if (gameModule || /^(?:(hall|match|client-web|slots)\/src|shared)\//.test(sourceName)) {
+        if (gameModule || /^(?:(hall|match|slots)\/src|shared)\//.test(sourceName)) {
           usesImportEx = true;
           const { start, end, name } = object;
           edits.push({ start, end, text: `(${releaseGlobals} ? ${releaseGlobals}(${name}) : ${name})` });
@@ -320,7 +320,7 @@ export function compileCjs(
     .relative(path.dirname(file), path.join(root, "shared/cjs-runtime" + extension))
     .replaceAll("\\", "/");
   if (!runtime.startsWith(".")) runtime = "./" + runtime;
-  // PM2 and its cluster workers require the boot entry instead of making it the Node main module.
+  // PM2 requires the boot entry instead of making it the Node main module.
   const runtimeSpecifier = JSON.stringify(runtime);
   const entryCondition =
     path.basename(file) === "boot.ts" && !gameModule

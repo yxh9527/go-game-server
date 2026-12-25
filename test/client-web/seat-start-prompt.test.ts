@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { adaptSeatStartPrompt } from "../../client-web/src/seat-start-prompt";
+import { adaptSeatStartPrompt } from "../../hall/src/client/seat-start-prompt";
 
 const clientRoot = path.resolve("static/client/2.0.1279/assets");
 

@@ -4,7 +4,6 @@
   "type": "module",
   "workspaces": [
     "hall",
-    "client-web",
     "game-server",
     "match",
     "logServer",
@@ -13,12 +12,9 @@
   "scripts": {
     "dev": "node --import tsx cache/dev.ts",
     "hall": "node --import tsx hall/src/boot.ts",
-    "client-web": "node --import tsx client-web/src/boot.ts",
     "game-server": "node --import tsx game-server/src/boot.ts",
     "match": "node --import tsx match/src/boot.ts",
     "logServer": "node --import tsx logServer/src/boot.ts",
-    "slots": "node --import tsx slots/src/boot.ts",
-    "slots:preview": "node --import tsx slots/tests/preview48.ts",
     "test": "node --import tsx test/run.ts",
     "build:prod": "npm run typecheck && node --import tsx scripts/build-prod.ts",
     "build:prodJs": "npm run typecheck && node --import tsx scripts/build-prod.ts --js",
@@ -26,15 +22,14 @@
     "prod:hall": "node --import tsx scripts/prod.ts hall",
     "prod:game-server": "node --import tsx scripts/prod.ts game-server",
     "prod:match": "node --import tsx scripts/prod.ts match",
-    "prod:client-web": "node --import tsx scripts/prod.ts client-web",
     "prod:logServer": "node --import tsx scripts/prod.ts logServer",
     "prod:slots": "node --import tsx scripts/prod.ts slots",
     "typecheck": "tsc --noEmit && tsc --noEmit -p test",
     "proto:slots": "node --import tsx tools/generate-slot-proto-ts.ts",
     "check": "npm run typecheck && npm test",
     "audit:types": "node --import tsx scripts/audit-types.ts",
-    "format": "prettier --write \"{hall,client-web,game-server,match,shared,cache,scripts,docker,test}/**/*.ts\" \"tools/*.ts\" ecosystem.config.ts",
-    "format:check": "prettier --check \"{hall,client-web,game-server,match,shared,cache,scripts,docker,test}/**/*.ts\" \"tools/*.ts\" ecosystem.config.ts"
+    "format": "prettier --write \"{hall,game-server,match,shared,cache,scripts,docker,test}/**/*.ts\" \"tools/*.ts\" ecosystem.config.ts",
+    "format:check": "prettier --check \"{hall,game-server,match,shared,cache,scripts,docker,test}/**/*.ts\" \"tools/*.ts\" ecosystem.config.ts"
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.14.6",

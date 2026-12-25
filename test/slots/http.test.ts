@@ -1,62 +1,87 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
-import { createSlotsService } from "../src/http/release";
-import { decodeSlotWire, encodeSlotWire, wirePosRaw } from "../src/core/pgEncryption";
-import { createHttpHandlers } from "../src/http/handler";
-import { openSlots } from "../src/rpc/index";
-import { DoubleFortuneBetRequest, SlotCommonResponse, SlotGameInfoRequest } from "../src/proto/48";
+import test from "node:test";
+import { createApp } from "../../hall/src/create-app";
+import { createSlotsService } from "../../slots/src/http/release";
+import { decodeSlotWire, encodeSlotWire, wirePosRaw } from "../../slots/src/core/pgEncryption";
+import { createHttpHandlers } from "../../slots/src/http/handler";
+import { openSlots } from "../../slots/src/rpc/index";
+import {
+  DoubleFortuneBetRequest,
+  SlotCommonResponse,
+  SlotGameInfoRequest,
+} from "../../slots/src/proto/48";
 import express from "express";
 
-const logs: string[] = [];
-const capture = (...args: unknown[]) => logs.push(JSON.stringify(args));
-const log = { log: capture, info: capture, warn: capture, error: capture, debug: capture };
-const app = express();
-const runtime = { log, dev: true, services: await openSlots({ env: "dev" }, true, log) };
-app.use("/prod", await createHttpHandlers({ log, dev: false }));
-app.use((await createSlotsService(runtime)).http);
-const server = app.listen(0, "127.0.0.1");
-await once(server, "listening");
-try {
+test("Web 提供页面并同源转发试玩、续登、旋转和历史，slots 端口只提供业务", async (t) => {
+  const logs: string[] = [];
+  const capture = (...args: unknown[]) => logs.push(JSON.stringify(args));
+  const log = { log: capture, info: capture, warn: capture, error: capture, debug: capture };
+  const app = express();
+  const runtime = { log, dev: true, services: await openSlots({ env: "dev" }, true, log) };
+  app.use("/prod", await createHttpHandlers({ log, dev: false }));
+  app.use((await createSlotsService(runtime)).http);
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(async () => {
+    server.close();
+    await runtime.services.store.close();
+  });
   const address = server.address();
   assert.ok(address && typeof address !== "string");
-  const host = `http://127.0.0.1:${address.port}`;
-  const preview = await fetch(host + "/");
+  const api = `http://127.0.0.1:${address.port}`;
+  for (const path of ["/", "/48", "/48/index.html", "/common/go_brand_loader.js"]) {
+    assert.equal((await fetch(api + path, { redirect: "manual" })).status, 404, path);
+  }
+  const health = await (await fetch(api + "/health")).json();
+  assert.deepEqual(health.data, { service: "slots", env: "dev" });
+  const web = await createApp({
+    env: "dev",
+    config: {
+      slots_server: `127.0.0.1:${address.port}`,
+      public: { hall_url: "http://hall.example" },
+    },
+    log: console,
+    matchStore: { listMatches: () => [] },
+    roomStore: { list: () => [] },
+  });
+  const frontend = web.listen(0, "127.0.0.1");
+  t.after(() => frontend.close());
+  await once(frontend, "listening");
+  const webAddress = frontend.address();
+  assert.ok(webAddress && typeof webAddress !== "string");
+  const host = `http://127.0.0.1:${webAddress.port}`;
+  for (const path of ["/48/", "/slots/48/", "/slots/48/index.html"]) {
+    const response = await fetch(host + path + "?l=en&gid=48");
+    const canonical = new URL(response.url);
+    assert.equal(canonical.pathname, "/48/index.html");
+    assert.equal(canonical.searchParams.get("l"), "en");
+    assert.equal(canonical.searchParams.get("gid"), "48");
+    assert.equal(canonical.searchParams.get("or"), "//" + canonical.host);
+    assert.equal(response.status, 200, path);
+    assert.match(await response.text(), /\/common\/go_brand_loader\.js/);
+  }
+  const preview = await fetch(host + "/slots/48?l=en");
   const entry = new URL(preview.url);
   assert.equal(entry.origin, host);
   assert.equal(entry.pathname, "/48/index.html");
+  assert.equal(entry.searchParams.get("l"), "en");
+  assert.equal(entry.searchParams.get("or"), "//" + entry.host);
   assert.equal(entry.searchParams.get("btt"), "2");
   assert.equal(entry.searchParams.get("ot"), "local");
-  const full = await fetch(
-    host + "/48/index.html?ot=demo-token&l=en&btt=2&or=opaque&__hv=hv&__sv=sv",
-    {
-      redirect: "manual",
-    },
-  );
-  assert.equal(full.status, 200);
-  await full.body?.cancel();
-  const partial = await fetch(host + "/48/index.html?ot=demo-token&__hv=hv&__sv=sv", {
-    redirect: "manual",
-  });
-  assert.equal(partial.status, 302);
-  const location = new URL(partial.headers.get("location")!, host);
-  assert.equal(location.searchParams.get("ot"), "demo-token");
-  assert.equal(location.searchParams.get("__hv"), "hv");
-  assert.equal(location.searchParams.get("__sv"), "sv");
-  assert.equal(location.searchParams.get("l"), "zh");
-  assert.equal(location.searchParams.get("btt"), "2");
   assert.equal(preview.headers.get("referrer-policy"), "no-referrer");
   assert.equal(preview.status, 200);
-  assert.match(preview.headers.get("content-type")!, /^text\/html/);
-  await preview.body?.cancel();
-  assert.equal((await fetch(host + "/prod/48/index.html")).status, 503);
+  assert.match(await preview.text(), /<title>Double Fortune<\/title>/);
   const base = "/game-api/double-fortune/v4/";
   const pos = wirePosRaw(48);
   const post = (path: string, body: URLSearchParams | Buffer<ArrayBuffer>, cookie = "") =>
     fetch(host + path, {
       method: "POST",
       body,
-      headers: Buffer.isBuffer(body) ? { "content-type": "application/octet-stream" } : { cookie },
+      headers: Buffer.isBuffer(body)
+        ? { origin: host, "content-type": "application/octet-stream" }
+        : { origin: host, cookie },
     });
   const login = (tk: string, cookie = "") =>
     post(
@@ -64,6 +89,11 @@ try {
       new URLSearchParams({ gi: "48", btt: "2", pf: "2", otk: "local", tk, l: "zh" }),
       cookie,
     );
+  const crossOrigin = await fetch(host + "/web-api/auth/session/v2/verifySession", {
+    method: "POST",
+    headers: { origin: "https://other.example" },
+  });
+  assert.equal(crossOrigin.status, 403);
   const initial = await login("null");
   const cookie = initial.headers.get("set-cookie")!.split(";")[0];
   const { dt: guest } = await initial.json();
@@ -193,11 +223,10 @@ try {
   );
   assert.equal((await post(base + "Spin", Buffer.alloc(1))).status, 400);
   assert.equal((await post(base + "Spin", Buffer.alloc(513))).status, 413);
-  assert.equal((await post("/prod" + base + "Spin", Buffer.alloc(1))).status, 503);
+  assert.equal(
+    (await fetch(api + "/prod" + base + "Spin", { method: "POST", body: Buffer.alloc(1) })).status,
+    503,
+  );
   assert.ok(logs.some((line) => line.includes(first.sid)));
   assert.ok(logs.every((line) => !line.includes(atk)));
-  console.log("48 HTTP: session, retry, resume, settlement, history, limits and logs passed");
-} finally {
-  server.close();
-  await runtime.services.store.close();
-}
+});

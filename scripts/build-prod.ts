@@ -16,7 +16,6 @@ import type {
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const serviceSources = {
   hall: "hall/src",
-  "client-web": "client-web/src",
   "game-server": "game-server/src",
   match: "match/src",
   logServer: "logServer",
@@ -271,7 +270,7 @@ Start with npm start. It starts logServer first and waits for the collector befo
 
 All production database access is delegated to gogames data-center. Data-center is discovered through the shared Redis registry (go-datacenter by default). Each gRPC channel randomly selects a registered instance and reselects when it disappears. Set data_center_token in ecosystem.config.cjs to match the server. Node services do not require MySQL connection settings. Deploy the matching GogameStorageService protocol, Go implementation and schema changes before enabling these Node adapters. Overlay tests alone do not apply the data-center changes or migrate the database. Authoritative payment integration must be verified separately.
 
-To start one PM2 application, use npm run logServer, npm run hall, npm run game-server (instance 1), npm run match, npm run client-web or npm run slots. The slots service rejects gameplay until an authoritative wallet adapter is configured; no demo accounts are available in production. Start the collector before business services when launching them individually. scripts/, docker/, test/ and cache/ are intentionally absent. Existing runtime room/ranking state and production Redis caching remain in the service code. The production package disables the development launch profile; online wallet and all cash finance room types are defined centrally. The source repository's doc/部署文档.md describes the outer nginx and full deployment sequence; its templates are distributed separately.
+To start one PM2 application, use npm run logServer, npm run hall, npm run game-server (instance 1), npm run match or npm run slots. Hall serves the browser assets from static/ at the package root. If built with --no-static, mount that directory before starting hall. Set public.client_url to the same origin as public.hall_url. The slots service rejects gameplay until an authoritative wallet adapter is configured; no demo accounts are available in production. Start the collector before business services when launching them individually. scripts/, docker/, test/ and cache/ are intentionally absent. Existing runtime room/ranking state and production Redis caching remain in the service code. The production package disables the development launch profile; online wallet and all cash finance room types are defined centrally. The source repository's doc/部署文档.md describes the outer nginx and full deployment sequence; its templates are distributed separately.
 `,
   );
   manifest.files.sort();

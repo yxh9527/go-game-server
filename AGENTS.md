@@ -6,7 +6,7 @@ hall、game-server、match 使用 TypeScript（Node.js 24.14.1+）。源码统�
 
 ## 业务日志
 
-每个业务进程在启动入口调用一次 `shared/logger.ts` 的 `createServiceLogger`，传入服务名（`hall`、`game-server`、`match` 或 `client-web`）。将返回的 `log` 注入业务模块；已有 `runtime.log` 就直接使用，不要在请求、房间或热更新模块中另建连接。以下以 `hall/src/boot.ts` 的导入路径为例：
+每个业务进程在启动入口调用一次 `shared/logger.ts` 的 `createServiceLogger`，传入服务名（`hall`、`game-server`、`match` 或 `slots`）。将返回的 `log` 注入业务模块；已有 `runtime.log` 就直接使用，不要在请求、房间或热更新模块中另建连接。以下以 `hall/src/boot.ts` 的导入路径为例：
 
 ```ts
 import { createServiceLogger } from "../../shared/logger";

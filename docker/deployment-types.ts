@@ -1,6 +1,6 @@
 import type { GameServerNode, PublicEndpoints, RedisSettings } from "../shared/types";
 
-export type DeploymentService = "logServer" | "hall" | "match" | "game-server" | "client-web";
+export type DeploymentService = "logServer" | "hall" | "match" | "game-server" | "slots";
 export interface DeploymentHealthBody {
   code?: unknown;
   data?: { service?: unknown; env?: unknown } | null;

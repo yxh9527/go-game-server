@@ -4,19 +4,20 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import test from "node:test";
 import express from "express";
-import { createClientApp } from "../../client-web/src/app";
-import { createHttpHandlers } from "../../client-web/src/http-handlers";
+import { createApp } from "../../hall/src/create-app";
+import { createHttpHandlers } from "../../hall/src/http-handlers";
 import { env } from "../../shared/rpc/env";
 import { httpReleases } from "../fixtures/http-releases";
 
 test("a held client request keeps its adapter while new requests switch and roll back on the same listener", async (t) => {
   t.mock.getter(env, "isDev", () => false);
-  const admitted = Promise.withResolvers<void>(), resume = Promise.withResolvers<void>();
+  const admitted = Promise.withResolvers<void>(),
+    resume = Promise.withResolvers<void>();
   const publish = httpReleases(t, async (generation, entry) => {
-    assert.equal(entry, "client-web/src/http-handlers.ts");
+    assert.equal(entry, "hall/src/http-handlers.ts");
     if (generation === "broken") return { createHttpHandlers: () => null };
     return {
-      createHttpHandlers(...args: Parameters<typeof createHttpHandlers>) {
+      async createHttpHandlers(...args: Parameters<typeof createHttpHandlers>) {
         const router = express.Router();
         router.use((req, res, next) => {
           const serve = () => {
@@ -27,11 +28,19 @@ test("a held client request keeps its adapter while new requests switch and roll
           admitted.resolve();
           resume.promise.then(serve).catch(next);
         });
-        return router.use(createHttpHandlers(...args));
+        return router.use(await createHttpHandlers(...args));
       },
     };
   });
-  const server = http.createServer(createClientApp());
+  const server = http.createServer(
+    await createApp({
+      env: "prod",
+      config: { public: { hall_url: "http://hall.example" } },
+      log: console,
+      matchStore: { listMatches: () => [] },
+      roomStore: { list: () => [] },
+    }),
+  );
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(async () => {
@@ -40,7 +49,7 @@ test("a held client request keeps its adapter while new requests switch and roll
     server.closeAllConnections();
     await closed;
   });
-  const root = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+  const root = `http://127.0.0.1:${(server.address() as AddressInfo).port}/index.html`;
   const initial = await fetch(root);
   assert.equal(initial.status, 200);
   const original = await initial.text();
@@ -49,7 +58,10 @@ test("a held client request keeps its adapter while new requests switch and roll
   await publish("A");
   const pending = fetch(root + "?hold=1");
   try {
-    await Promise.race([admitted.promise, pending.then(() => assert.fail("A did not admit the request"))]);
+    await Promise.race([
+      admitted.promise,
+      pending.then(() => assert.fail("A did not admit the request")),
+    ]);
     for (const id of ["B", "broken"]) {
       await publish(id);
       const current = await fetch(root);

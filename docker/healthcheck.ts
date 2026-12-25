@@ -18,7 +18,7 @@ function checkService(service: string | undefined): void {
     hall: [11042, "/health"],
     match: [11040, "/health"],
     "game-server": [11041, "/"],
-    "client-web": [4000, "/"],
+    slots: [9748, "/health"],
   };
   if (!Object.hasOwn(endpoints, service!)) process.exit(1);
   const [port, path] = endpoints[service as keyof typeof endpoints];
@@ -31,14 +31,9 @@ function checkService(service: string | undefined): void {
     response.on("end", () => {
       try {
         if (response.statusCode !== 200) throw new Error("HTTP status");
-        if (service === "client-web") {
-          if (!/<html[\s>]/i.test(body) || !body.includes("window.__GOGAME_ENDPOINTS__"))
-            throw new Error("client not ready");
-        } else {
-          const result = JSON.parse(body) as DeploymentHealthBody;
-          if (result.code !== 0 || result.data?.service !== service || result.data?.env !== "prod") {
-            throw new Error("business handler not ready");
-          }
+        const result = JSON.parse(body) as DeploymentHealthBody;
+        if (result.code !== 0 || result.data?.service !== service || result.data?.env !== "prod") {
+          throw new Error("business handler not ready");
         }
         process.exit(0);
       } catch {

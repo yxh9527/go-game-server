@@ -55,6 +55,10 @@ export async function createHttpHandlers({ log, dev, services }: SlotsRuntime) {
     return app;
   }
 
+  app.get("/health", (_req, res) => {
+    res.json({ code: 0, data: { service: "slots", env: dev ? "dev" : "prod" } });
+  });
+
   const { rpc } = services;
   const bySlug = new Map(games.map((game) => [game.slug, game]));
   const byId = new Map(games.map((game) => [game.id, game]));
@@ -231,7 +235,7 @@ export async function createHttpHandlers({ log, dev, services }: SlotsRuntime) {
     },
   );
   if (dev) {
-    // 本地静态壳不进入生产包；正式令牌由上游签发。
+    // 本地试玩会话不进入生产包；正式令牌由上游签发。
     const shell = await import("../../../cache/slots/shell");
     shell.mountShell(app, SHELL_GAMES, async (gameId, atk) => {
       const game = byId.get(gameId);

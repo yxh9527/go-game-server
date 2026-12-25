@@ -35,12 +35,6 @@ x-node: &node
       target: /Server/match
       read_only: true
       bind: { create_host_path: false }
-    - &client-code
-      type: bind
-      source: /opt/gogame/production/client-web
-      target: /Server/client-web
-      read_only: true
-      bind: { create_host_path: false }
     - &game-code
       type: bind
       source: /opt/gogame/production/game-server
@@ -164,14 +158,30 @@ services:
       <<: *health
       test: ["CMD", "/usr/local/bin/gogame-tool", "healthcheck", "match"]
 
-  client-web:
+  slots:
     <<: *node
     depends_on: *log-ready
     volumes:
       - *log-code
+      - *shared-code
+      - *ecosystem
+      - type: bind
+        source: /opt/gogame/production/slots
+        target: /Server/slots
+        read_only: true
+        bind: { create_host_path: false }
+    command: ["start", "ecosystem.config.cjs", "--only", "gogame-slots"]
+    expose: ["9748"]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "/usr/local/bin/gogame-tool", "healthcheck", "slots"]
+
+  hall:
+    <<: *node
+    volumes:
+      - *log-code
       - *hall-code
       - *match-code
-      - *client-code
       - *game-code
       - *shared-code
       - *ecosystem
@@ -180,23 +190,11 @@ services:
         target: /Server/static
         read_only: true
         bind: { create_host_path: false }
-    command: ["start", "ecosystem.config.cjs", "--only", "gogame-client-web"]
-    expose: ["4000"]
-    ports:
-      - "0.0.0.0:4000:4000"
-    healthcheck:
-      <<: *health
-      test: ["CMD", "/usr/local/bin/gogame-tool", "healthcheck", "client-web"]
-
-  hall:
-    <<: *node
     command: ["start", "ecosystem.config.cjs", "--only", "gogame-hall"]
     expose: ["11042"]
     ports:
       - "0.0.0.0:11042:11042"
     depends_on:
-      client-web:
-        condition: service_healthy
       game-server-1:
         condition: service_healthy
       game-server-2:

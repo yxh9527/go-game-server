@@ -1,4 +1,4 @@
-import { browserFunctionSource } from "../../shared/browser-function-source";
+import { browserFunctionSource } from "../../../shared/browser-function-source";
 import type {
   NativeRoomSocket,
   NativeSocketSelection,

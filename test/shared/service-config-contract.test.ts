@@ -10,8 +10,7 @@ test("service configuration names native endpoints while opaque extensions and u
     env: "prod",
     server_ip: "127.0.0.1",
     server_port: 11041,
-    client_web_port: 4000,
-    client_web_workers: "auto",
+    slots_server: "slots:9748",
     data_center_service: "go-datacenter",
     data_center_token: "isolated",
     data_center_timeout_ms: "3000",
@@ -23,16 +22,15 @@ test("service configuration names native endpoints while opaque extensions and u
     tournament_scheduler: false,
   };
   const service: string | undefined = config.data_center_service,
-    port: number | undefined = config.client_web_port;
+    target: string | undefined = config.slots_server;
   assert.equal(service, "go-datacenter");
-  assert.equal(port, 4000);
+  assert.equal(target, "slots:9748");
   assert.equal(resolveLotteryAddress(config.lottery, 7), "127.0.0.1:50053");
   const verify = () => {
     // @ts-expect-error Extension nodes require their actual consumer's contract.
     config.customPlugin.enabled;
-    // @ts-expect-error Worker counts are checked by the original worker startup path.
-    const workers: number = config.client_web_workers;
-    void workers;
+    // @ts-expect-error The upstream is a host:port string.
+    config.slots_server = 9748;
     // @ts-expect-error Raw manager credentials are interpreted by the existing authorization parser.
     config.admin_agents.map((agent) => agent.agent_id);
     // @ts-expect-error The Redis registry name is a string.
@@ -47,7 +45,6 @@ test("service snapshots preserve unknown controls and agent endpoint ownership w
   const source = {
     env: "prod",
     server_port: 11041,
-    client_web_workers: "2",
     data_center_timeout_ms: "7000",
     lottery: {
       agents: { 7: "primary", 8: "secondary" },
@@ -63,7 +60,6 @@ test("service snapshots preserve unknown controls and agent endpoint ownership w
       environment: { GOGAME_SERVICE_CONFIG: encoded },
     });
   assert.deepEqual(config, source);
-  assert.equal(config.client_web_workers, "2");
   assert.equal(config.data_center_timeout_ms, "7000");
   assert.equal(config.tournament_scheduler, "disabled");
   assert.equal(resolveLotteryAddress(config.lottery, 7), "127.0.0.1:50051");

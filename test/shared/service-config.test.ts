@@ -6,8 +6,8 @@ import { validateProductionFinance } from "../../shared/finance-policy";
 
 const ecosystem = createRequire(import.meta.url)("../../ecosystem.config.cjs");
 
-test("all four services read the central config in direct and PM2 startup modes", () => {
-  for (const service of ["hall", "match", "client-web", "game-server"]) {
+test("services read the central config in direct and PM2 startup modes", () => {
+  for (const service of ["hall", "match", "game-server", "slots"]) {
     const app =
       ecosystem.apps.find((app) => app.name === `gogame-${service}`) ||
       ecosystem.apps.find((app) => app.name === `gogame-${service}-1`);
@@ -18,7 +18,7 @@ test("all four services read the central config in direct and PM2 startup modes"
       environment: { GOGAME_ENV: "prod", IS_DEV: "0" },
     });
     assert.equal(development.env, "dev");
-    assert.equal(development.wallet.mode, "local");
+    if (service !== "slots") assert.equal(development.wallet.mode, "local");
     assert.equal(production.env, "prod");
     assert.equal(production.wallet.mode, "online");
     assert.equal(production.wallet.local_balance, undefined);
@@ -31,15 +31,15 @@ test("all four services read the central config in direct and PM2 startup modes"
     assert.equal(app.instances, 1);
   }
   const hall = loadServiceConfig("hall", { argv: [], environment: {} });
-  const client = loadServiceConfig("client-web", { argv: [], environment: {} });
+  const slots = loadServiceConfig("slots", { argv: [], environment: {} });
   const game = loadServiceConfig("game-server", { argv: [], environment: {} });
   assert.equal(game.server_port, 11041);
   assert.equal(game.game_ws_port, 11045);
   assert.equal(hall.public.game_ws_url, "ws://127.0.0.1:11045");
   assert.equal(hall.public.hundred_ws_url, "ws://127.0.0.1:11045/hundred");
-  assert.deepEqual(hall.public, client.public);
-  assert.equal(client.client_web_workers, "auto");
-  assert.equal(client.client_web_port, 4000);
+  assert.equal(hall.public.client_url, hall.public.hall_url);
+  assert.equal(hall.slots_server, `${slots.server_ip}:${slots.server_port}`);
+  assert.ok(!ecosystem.apps.some(app => app.name === "gogame-client-web"));
   hall.public.client_url = "mutated";
   assert.notEqual(
     loadServiceConfig("hall", { argv: [], environment: {} }).public.client_url,

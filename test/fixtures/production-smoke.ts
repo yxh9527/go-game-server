@@ -436,6 +436,11 @@ table.history.push({
 });
 assert.ok(engine.texasHistoryDetail(table, 1));
 assert.equal(engine.texasHistoryPayload(table).totalNum, 1);
+// Simulate mounting static/ into the production package just before hall starts.
+fs.renameSync(path.join(root, "fixture-static"), path.join(root, "static"));
+const publicOrigin = "https://lobby.example.com";
+const hallConfig = { public: { hall_url: publicOrigin, client_url: publicOrigin } };
+loadEnv(hallConfig);
 const web = await fromBundle("hall/src/web.ts");
 assert.equal(web.HALL_DEV_PATCH, "");
 const { createMatchStore, createRoomStore } = await fromBundle("hall/src/store.ts");
@@ -445,19 +450,24 @@ roomStore.replace([
   { game_type: 1004, room_type: 61, game_room_config_id: 6101, carry_min: 500, state: 1 },
   { game_type: 19, room_type: 19, game_room_config_id: 1901, play_mode: 7, state: 1 },
 ]);
-const { createClientApp } = await fromBundle("client-web/src/app.ts");
-const client = createClientApp(console, path.join(root, "fixture-static"));
-const upstream = http.createServer(client);
-upstream.listen(0, "127.0.0.1");
-await once(upstream, "listening");
+const hall = await createApp({
+  env: "prod",
+  config: hallConfig,
+  matchStore: createMatchStore(),
+  roomStore,
+  log: runtime.log,
+});
+const listener = http.createServer(hall).listen(0, "127.0.0.1");
+await once(listener, "listening");
 try {
-  const hall = await createApp({
-    env: "prod",
-    config: { client_web: "127.0.0.1:" + (upstream.address() as AddressInfo).port },
-    matchStore: createMatchStore(),
-    roomStore,
-    log: runtime.log,
-  });
+  const origin = `http://127.0.0.1:${(listener.address() as AddressInfo).port}`;
+  const get = async (url: string) => {
+    const response = await fetch(origin + url, { redirect: "error" });
+    assert.equal(response.status, 200, url);
+    const body = await response.text();
+    assert.doesNotMatch(body, /GOGAME-DEV|GOGAME-HALL|skip hundred cleanup/);
+    return body;
+  };
   // 只覆盖一份共享模块。两个入口必须独立发现变化，已绑定的旧游戏不可变。
   const sharedRule = "shared/holdem-room" + extension;
   const deployed = path.join(root, sharedRule);
@@ -465,28 +475,20 @@ try {
   const candidate = fs.readFileSync(path.join(root, "releases/core", sharedRule));
   const oldGame = rounds.gameOf(19)!;
   const otherGame = rounds.gameOf(52)!;
-  const listener = http.createServer(hall).listen(0, "127.0.0.1");
-  await once(listener, "listening");
-  try {
-    const url = `http://127.0.0.1:${(listener.address() as AddressInfo).port}/api/internal/v1/do?op=45&gameType=19&roomType=19&playMode=7`;
-    for (const [bytes, label, interval] of [[candidate, "新版德州", "6-9"], [previous, "该德州", "5-8"]] as const) {
-      const signal = AbortSignal.timeout(6500);
-      const applied = Promise.all([once(notifications, "hall", { signal }), once(notifications, "published", { signal })]);
-      fs.writeFileSync(deployed, bytes);
-      await applied;
-      const result = await (await fetch(url, { redirect: "error" })).json();
-      assert.equal(result.msgCode, 503);
-      assert.equal(result.errMsg, label + "玩法尚未开放");
-      const current = rounds.gameOf(19)!;
-      assert.equal(current.createTable(190002, 19, {}).criticalInterval, interval);
-      assert.equal(oldGame.createTable(190003, 19, {}).criticalInterval, "5-8");
-      assert.equal(rounds.gameOf(52), otherGame);
-    }
-    assert.equal(rounds.gameOf(19), oldGame);
-  } finally {
-    listener.closeAllConnections();
-    listener.close();
+  for (const [bytes, label, interval] of [[candidate, "新版德州", "6-9"], [previous, "该德州", "5-8"]] as const) {
+    const signal = AbortSignal.timeout(6500);
+    const applied = Promise.all([once(notifications, "hall", { signal }), once(notifications, "published", { signal })]);
+    fs.writeFileSync(deployed, bytes);
+    await applied;
+    const result = JSON.parse(await get("/api/internal/v1/do?op=45&gameType=19&roomType=19&playMode=7"));
+    assert.equal(result.msgCode, 503);
+    assert.equal(result.errMsg, label + "玩法尚未开放");
+    const current = rounds.gameOf(19)!;
+    assert.equal(current.createTable(190002, 19, {}).criticalInterval, interval);
+    assert.equal(oldGame.createTable(190003, 19, {}).criticalInterval, "5-8");
+    assert.equal(rounds.gameOf(52), otherGame);
   }
+  assert.equal(rounds.gameOf(19), oldGame);
   const match = await fromBundle("match/src/create-app.ts");
   await match.createApp({
     env: "prod",
@@ -494,72 +496,34 @@ try {
     store: {},
     bus: {},
   });
-  const scriptUrl = "/2.0.1279/assets/main/index.smoke.js";
-  for (const [app, url] of [
-    [hall, "/21/0?userId=1&userToken=smoke&openId=1&v=2.0.1279"],
-    [hall, "/api/internal/v1/do?op=38&gameType=1004"],
-    [hall, "/l01/asset.txt"],
-    [hall, "/avator/90024.png"],
-    [client, "/2.0.1279/"],
-    [client, scriptUrl],
-  ]) {
-    const server = http.createServer(app);
-    await new Promise<any>((resolve: (value?: any) => void) =>
-      server.listen(0, "127.0.0.1", resolve),
-    );
-    try {
-      const response = await new Promise<any>((resolve: (value?: any) => void, reject) => {
-        http
-          .get(
-            {
-              hostname: "127.0.0.1",
-              port: (server.address() as import("node:net").AddressInfo).port,
-              path: url,
-              headers: { Host: "lobby.example.com" },
-            },
-            (res) => {
-              let body = "";
-              res.setEncoding("utf8");
-              res.on("data", (chunk) => {
-                body += chunk;
-              });
-              res.on("end", () => resolve({ status: res.statusCode, body }));
-            },
-          )
-          .on("error", reject);
-      });
-      assert.equal(
-        response.status,
-        200,
-        "isolated smoke request must not redirect to a running dev service",
-      );
-      assert.doesNotMatch(response.body, /GOGAME-DEV|GOGAME-HALL|skip hundred cleanup/);
-      if (url.includes("op=38")) {
-        const body = JSON.parse(response.body);
-        assert.equal(body.msgCode, 200);
-        const count = body.data[0].roomInfoData[0].totalPeople;
-        assert.ok(
-          Number.isSafeInteger(count) && count > 0,
-          "shared population is available without dev cache",
-        );
-      } else if (url === "/l01/asset.txt") {
-        assert.equal(response.body, "hall resource from client-web");
-      } else if (url === "/avator/90024.png") {
-        assert.equal(response.body, "avatar fixture");
-      } else if (url === scriptUrl) {
-        assert.match(response.body, /\bfunction preventSeatedRoomExit\(/);
-        assert.match(response.body, /\bfunction selectHundredRoomSocket\s*\(/);
-        assert.match(response.body, /\bfunction canonicalPanelProfile\s*\(/);
-        new Script(response.body);
-      }
-    } finally {
-      await new Promise<any>((resolve: (value?: any) => void) => server.close(resolve));
-    }
+  const login = "?userId=1&userToken=smoke&openId=1&v=2.0.1279";
+  assert.match(await get("/21/0" + login), /hall fixture/);
+  const fish = await get("/fish" + login);
+  assert.match(fish, /pages\/fish-abcde\.js/);
+  assert.match(fish, /css\/abcde\.css/);
+  const body = JSON.parse(await get("/api/internal/v1/do?op=38&gameType=1004"));
+  assert.equal(body.msgCode, 200);
+  const count = body.data[0].roomInfoData[0].totalPeople;
+  assert.ok(Number.isSafeInteger(count) && count > 0, "shared population is available without dev cache");
+  assert.equal(await get("/l01/asset.txt"), "hall resource");
+  assert.equal(await get("/avator/90024.png"), "avatar fixture");
+  assert.equal(await get("/slots/48/asset.txt"), "slot resource");
+  assert.equal(await get("/48/asset.txt"), "slot resource");
+  for (const url of ["/2.0.1279/", "/index.html"]) {
+    const page = await get(url);
+    assert.match(page, /client fixture/);
+    assert.match(page, /window\.__GOGAME_ENDPOINTS__/);
+    assert.ok(page.includes(publicOrigin));
   }
+  const script = await get("/2.0.1279/assets/main/index.smoke.js");
+  assert.match(script, /\bfunction preventSeatedRoomExit\(/);
+  assert.match(script, /\bfunction selectHundredRoomSocket\s*\(/);
+  assert.match(script, /\bfunction canonicalPanelProfile\s*\(/);
+  new Script(script);
 } finally {
-  upstream.closeAllConnections();
-  await new Promise<void>((resolve, reject) =>
-    upstream.close((err) => (err ? reject(err) : resolve())),
-  );
+  const closed = once(listener, "close");
+  listener.close();
+  listener.closeAllConnections();
+  await closed;
 }
-console.log("production modules and HTTP apps work with separate client-web assets");
+console.log("production modules and HTTP apps work with assets served by hall");

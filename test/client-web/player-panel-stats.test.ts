@@ -7,8 +7,8 @@ import {
   renderPanelGameStats,
   updatePanelGameTab,
   adaptPlayerPanelResponse,
-} from "../../client-web/src/player-panel-response";
-import * as panelHelpers from "../../client-web/src/player-panel-response";
+} from "../../hall/src/client/player-panel-response";
+import * as panelHelpers from "../../hall/src/client/player-panel-response";
 import type {
   NativePanelNode,
   NativePanelLabel,
@@ -19,7 +19,7 @@ import type {
   NativeAvatarTarget,
   NativePanelRateKey,
   NativePanelCountKey,
-} from "../../client-web/src/types";
+} from "../../hall/src/client/types";
 
 const data = {
   playerId: 42,

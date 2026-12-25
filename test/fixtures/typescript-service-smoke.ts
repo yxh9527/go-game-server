@@ -19,23 +19,17 @@ async function port(): Promise<number> {
   return value;
 }
 try {
-  const [game, gameWs, hall, match, client] = await Promise.all([
-    port(),
-    port(),
-    port(),
-    port(),
-    port(),
-  ]);
+  const [game, gameWs, hall, match] = await Promise.all([port(), port(), port(), port()]);
+  const hallUrl = `http://127.0.0.1:${hall}`;
   const publicEndpoints = {
-    hall_url: `http://127.0.0.1:${hall}`,
-    client_url: `http://localhost:${client}`,
+    hall_url: hallUrl,
+    client_url: hallUrl,
     game_ws_url: `ws://127.0.0.1:${gameWs}`,
     hundred_ws_url: `ws://127.0.0.1:${gameWs}/hundred`,
   };
   for (const [service, listen] of [
     ["game-server", game],
     ["match", match],
-    ["client-web", client],
     ["hall", hall],
   ] as const) {
     const config: ServiceConfig = {
@@ -43,8 +37,6 @@ try {
       server_ip: "127.0.0.1",
       server_port: listen,
       game_ws_port: gameWs,
-      client_web_port: client,
-      client_web_workers: 1,
       game_http_server: `127.0.0.1:${game}`,
       game_server: `127.0.0.1:${gameWs}`,
       hundred_server: `127.0.0.1:${gameWs}`,
@@ -73,8 +65,8 @@ try {
   for (const [name, url] of [
     ["game-server", `http://127.0.0.1:${game}/`],
     ["match", `http://127.0.0.1:${match}/health`],
-    ["client", publicEndpoints.client_url],
-    ["hall", `http://127.0.0.1:${hall}/health`],
+    ["hall", `${hallUrl}/health`],
+    ["client", `${hallUrl}/index.html`],
   ]) {
     let ready = false;
     for (let attempt = 0; attempt < 80; attempt++) {
@@ -141,13 +133,12 @@ try {
   console.log(
     "PASS_TYPESCRIPT_SERVICES",
     JSON.stringify({
-      services: 4,
+      services: children.length,
       isolatedPorts: true,
       game,
       gameWs,
       hall,
       match,
-      client,
       browser: process.argv.includes("--browser"),
     }),
   );

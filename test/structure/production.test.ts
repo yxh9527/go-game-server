@@ -16,7 +16,6 @@ test("business trees contain no tests or static cache imports", async () => {
     "hall/src",
     "game-server/src",
     "match/src",
-    "client-web/src",
     "slots/src",
     "logServer",
   ]) {
@@ -44,7 +43,7 @@ test("production filter excludes development files but retains runtime caches an
     "static/.tmp-debug.js",
     "game-server/src/example.spec.mts",
     "slots/src/games/sxlm_48/logicTest.ts",
-    "slots/tests/http48.ts",
+    "slots/tests/testRtp/48.ts",
     "slots/testData/48-1.json",
   ]) {
     assert.equal(isProductionPath(file), false, file);
@@ -74,7 +73,7 @@ async function buildReleaseFixtures(releases: string, bytecode: boolean) {
       ...["build-prod", "compile-cjs", "cjs-runtime", "cjs-types", "game-release-graph"].map(
         (s) => `scripts/${s}.ts`,
       ),
-      ...["hall", "client-web", "game-server", "match", "slots"].flatMap((s) => [
+      ...["hall", "game-server", "match", "slots"].flatMap((s) => [
         `${s}/src`,
         `${s}/package.json`,
       ]),
@@ -179,6 +178,7 @@ async function checkProductionBundle(bytecode: boolean) {
     assert.ok(runtimeManifest.modules.includes(`game-server/src/create-handler.${suffix}`));
     const gameFiles = runtimeManifest.gameRelease.hotModules!;
     const hallFiles = runtimeManifest.serviceReleases![`hall/src/http-handlers.${suffix}`].modules;
+    assert.ok(hallFiles.includes(`hall/src/client/http-handlers.${suffix}`), "client resources reload with hall");
     for (const name of ["holdem-room", "holdem-replay-format", "holdem-replay-store"]) {
       const file = `shared/${name}.${suffix}`;
       assert.ok(gameFiles.includes(file) && hallFiles.includes(file), file);
@@ -252,7 +252,7 @@ async function checkProductionBundle(bytecode: boolean) {
     );
     assert.deepEqual(
       names.filter((name) => !name.startsWith("gogame-game-server-")),
-      ["gogame-logServer", "gogame-match", "gogame-client-web", "gogame-hall", "gogame-slots"],
+      ["gogame-logServer", "gogame-match", "gogame-hall", "gogame-slots"],
     );
     for (const app of ecosystem.apps) {
       assert.equal(app.cwd, outputDir, "PM2 must run the deployed bundle, not the source checkout");
@@ -273,14 +273,14 @@ async function checkProductionBundle(bytecode: boolean) {
         undefined,
         "production package must not expose a development launch profile",
       );
-      assert.ok(app.kill_timeout >= 12000, "allow client-web cluster to drain before force kill");
+      assert.ok(app.kill_timeout >= 12000, "allow graceful shutdown before force kill");
     }
     assert.equal(
       manifest.files.some((file) => file.endsWith("config.yaml")),
       false,
     );
     assert.equal(manifest.serverFormat, "commonjs-async-factory");
-    for (const service of ["hall", "client-web", "game-server", "match", "slots"]) {
+    for (const service of ["hall", "game-server", "match", "slots"]) {
       const app =
         ecosystem.apps.find((item) => item.name === `gogame-${service}`) ||
         (service === "game-server"
@@ -288,6 +288,10 @@ async function checkProductionBundle(bytecode: boolean) {
           : null);
       const config = JSON.parse(app.env.GOGAME_SERVICE_CONFIG);
       assert.equal(config.env, "prod");
+      if (service === "hall") {
+        assert.ok(config.public.hall_url);
+        assert.equal(config.public.client_url, config.public.hall_url);
+      }
       if (service === "game-server") {
         assert.equal(config.finance.provider, "lottery");
         assert.deepEqual(config.finance.banker_net_room_types, [31, 58, 59]);
@@ -330,7 +334,7 @@ async function checkProductionBundle(bytecode: boolean) {
         (entry) => entry.script === path.join(workspaceDir, "src", `boot.${suffix}`),
       );
       if (service === "logServer") {
-        const child = fork(app.script, {
+        const child = fork(path.join(root, "test/fixtures/cjs-pm2-loader.ts"), [app.script], {
           cwd: app.cwd,
           execArgv: app.node_args ?? [],
           env: { ...process.env, ...app.env, LOG_SERVER_HOST: "127.0.0.1", LOG_SERVER_PORT: "0" },
@@ -388,12 +392,16 @@ async function checkProductionBundle(bytecode: boolean) {
       assert.equal(workspace.devDependencies, undefined, `${service} production devDependencies`);
     }
     assert.equal(lock.packages["node_modules/playwright-core"], undefined);
-    const page = "<!doctype html><head></head><body>production fixture</body>";
     for (const [file, content] of Object.entries({
-      "fixture-static/hall/21/0/index.html": page,
-      "fixture-static/hall/l01/asset.txt": "hall resource from client-web",
+      "fixture-static/hall/21/0/index.html": `<!doctype html><head>
+<script src="/_next/static/chunks/pages/%5BgameType%5D/%5BsubGameType%5D-abcde.js"></script>
+</head><body><div id="__next">hall fixture</div><script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{}},"query":{}}</script></body>`,
+      "fixture-static/hall/_next/static/chunks/pages/fish-abcde.js": "window.fish = true;",
+      "fixture-static/hall/_next/static/css/abcde.css": ".fish_layer__abcde{display:block}",
+      "fixture-static/hall/l01/asset.txt": "hall resource",
       "fixture-static/avator/90024.png": "avatar fixture",
-      "fixture-static/client/2.0.1279/index.html": page,
+      "fixture-static/client/slots/48/asset.txt": "slot resource",
+      "fixture-static/client/2.0.1279/index.html": "<!doctype html><head></head><body>client fixture</body>",
       "fixture-static/client/2.0.1279/assets/main/index.smoke.js": `
 aE['prototype']['onExitRoomClick']=function(){};
 Object['defineProperty'](N,'roomSocket',{'get':function(){},'enumerable':true});
@@ -436,27 +444,6 @@ Y['prototype']['init']=function(Z){};
       },
     );
     assert.equal(result.status, 0, result.stdout + result.stderr);
-    // Simulate Docker's client-web-only mount for the process smoke test.
-    await fs.rename(path.join(outputDir, "fixture-static"), path.join(outputDir, "static"));
-    const cluster = spawnSync(
-      process.execPath,
-      [path.join(root, "test/fixtures/cjs-cluster-smoke.ts"), outputDir],
-      {
-        cwd: outputDir,
-        encoding: "utf8",
-        timeout: 40000,
-        env: {
-          ...process.env,
-          NODE_ENV: "production",
-          GOGAME_ENV: "prod",
-          IS_DEV: "0",
-          GOGAME_DOCKER: "1",
-        },
-        windowsHide: true,
-      },
-    );
-    assert.equal(cluster.status, 0, cluster.stdout + cluster.stderr);
-    assert.match(cluster.stdout, /PASS_CJS_CLUSTER/);
     if (runtimeManifest.bytecodeTarget) {
       runtimeManifest.bytecodeTarget.node = "0.0.0";
       await fs.writeFile(runtimeManifestFile, JSON.stringify(runtimeManifest));

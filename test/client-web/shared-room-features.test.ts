@@ -30,7 +30,7 @@ import { createHandler } from "../../game-server/src/create-handler";
 import { createRegistry } from "../../game-server/src/registry";
 import { createRoomLogic } from "../../hall/src/rooms";
 import * as hallDecode from "../../hall/src/decode";
-import { adaptHundredCleanupResponse } from "../../client-web/src/hundred-cleanup-response";
+import { adaptHundredCleanupResponse } from "../../hall/src/client/hundred-cleanup-response";
 
 const main = fs.readFileSync(
   new URL("../../static/client/2.0.1279/assets/main/index.88f4e.js", import.meta.url),

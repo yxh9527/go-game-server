@@ -5,21 +5,27 @@ import vm from "node:vm";
 import test from "node:test";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { clientVersion, createClientApp } from "../../client-web/src/app";
-import { langModuleFiles } from "../../client-web/src/http-handlers";
+import { clientVersion, createClientApp } from "../../hall/src/client/app";
+import { createApp } from "../../hall/src/create-app";
+import { langModuleFiles } from "../../hall/src/client/http-handlers";
 import { CLIENT_DEV_PATCH } from "../../cache/client-web/dev-patch";
-import { adaptHoldemReplayResponse } from "../../client-web/src/holdem-replay-response";
-import { adaptPlayerPanelResponse } from "../../client-web/src/player-panel-response";
-import { adaptRoomUiResponse } from "../../client-web/src/room-ui-response";
-import { adaptHundredCleanupResponse } from "../../client-web/src/hundred-cleanup-response";
+import { adaptHoldemReplayResponse } from "../../hall/src/client/holdem-replay-response";
+import { adaptPlayerPanelResponse } from "../../hall/src/client/player-panel-response";
+import { adaptRoomUiResponse } from "../../hall/src/client/room-ui-response";
+import { adaptHundredCleanupResponse } from "../../hall/src/client/hundred-cleanup-response";
 
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 
-test("asset errors reach the injected logger without replacing the default HTTP error", async (t) => {
+test("hall logs asset errors once and preserves the range status and headers", async (t) => {
   const errors: { status?: number }[] = [];
-  const app = createClientApp({ error: (err) => errors.push(err as { status?: number }) });
-  app.set("env", "production");
+  const app = await createApp({
+    env: "dev",
+    config: { public: { hall_url: "http://hall.example" } },
+    log: { error: (err) => errors.push(err as { status?: number }) },
+    matchStore: { listMatches: () => [] },
+    roomStore: { list: () => [] },
+  });
   const server = http.createServer(app);
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -34,7 +40,7 @@ test("asset errors reach the injected logger without replacing the default HTTP 
   });
   assert.equal(response.status, 416);
   assert.match(response.headers.get("content-range") ?? "", /^bytes \*\/\d+$/);
-  assert.match(await response.text(), /<pre>Range Not Satisfiable<\/pre>/);
+  assert.equal(await response.text(), "Range Not Satisfiable");
   assert.deepEqual(
     errors.map((error) => error.status),
     [416],
@@ -273,20 +279,34 @@ test("local electronic entry and shared assets serve the captured game shell", a
   await once(server, "listening");
   const { port } = server.address() as AddressInfo;
   const origin = `http://127.0.0.1:${port}`;
-  const shell = await fetch(`${origin}/135/index.html?or=127.0.0.1%3A${port}&gid=135`);
+  const shell = await fetch(`${origin}/135/index.html?gid=135`);
   assert.equal(shell.status, 200);
+  const params = new URL(shell.url).searchParams;
+  assert.equal(params.get("or"), `//127.0.0.1:${port}`);
+  assert.equal(params.get("btt"), "2");
+  assert.equal(params.get("gid"), "135");
   const html = await shell.text();
   assert.match(html, /<title>Wild Bounty Showdown<\/title>/);
   assert.match(html, /id="main-script"/);
   assert.doesNotMatch(html, /staticskg1\.buzhaoji\.top|sk\.buzhaoji\.top/);
-  // The shell derives api.<host> from its own origin, which cannot resolve locally.
-  assert.match(html, /\[GOGAME-DEV\] elec api/);
+  assert.match(html, /\/common\/go_brand_loader\.js/);
+  assert.doesNotMatch(html, /msg-recorder\.js/);
+  assert.equal((await fetch(`${origin}/elec/135/index.html`)).status, 404);
+  const icon = await fetch(`${origin}/favicon/favicon.ico`);
+  assert.equal(icon.status, 200);
+  assert.equal(icon.headers.get("content-type"), "image/png");
+  await icon.body?.cancel();
   const loader = await fetch(`${origin}/common/zsg-load-scripts-740-1.js?v=14`);
   assert.equal(loader.status, 200);
   assert.match(await loader.text(), /HEAD_STYLES/);
-  const shared = await fetch(`${origin}/shared/984721902a/996b5422dd.27a51.js`);
-  assert.equal(shared.status, 200);
-  assert.match(await shared.text(), /^\(function\(\)/);
+  for (const asset of ["shared/go_dipai_logo.png", "loader/04.js", "48/4bb4a4526f.0f160.png"]) {
+    const file = fs.readFileSync(new URL(`../../static/client/slots/${asset}`, import.meta.url));
+    for (const prefix of ["", "/slots"]) {
+      const response = await fetch(`${origin}${prefix}/${asset}`);
+      assert.equal(response.status, 200);
+      assert.deepEqual(Buffer.from(await response.arrayBuffer()), file);
+    }
+  }
 });
 test("client app serves the unmodified Next.js and lobby assets", async (t) => {
   const server = http.createServer(createClientApp());

@@ -3,12 +3,12 @@ import type { IRouter, NextFunction } from "express";
 import type { HallWebRuntime, HallWebHostRequest, HallWebRequest, HallWebResponse } from "./types";
 import fs from "node:fs";
 import path from "node:path";
-import express from "express";
+import { createClientApp } from "./client/app";
 import {
   clientVersion,
+  staticRoot,
   browserEndpoints,
   browserSocketDomain,
-  staticRoot,
 } from "../../shared/client-version";
 import {
   gameServerForRoom,
@@ -17,8 +17,7 @@ import {
   selectGameServer,
 } from "../../shared/game-server-routing";
 import { env } from "../../shared/rpc/env";
-import { adaptClientOrigin, hallTemplatePath, mountHallAssets } from "../../shared/hall-assets";
-import { proxyToClientWeb } from "./static-proxy";
+import { adaptClientOrigin } from "../../shared/hall-assets";
 
 export { adaptClientOrigin, clientVersion };
 export function publicGameServerDomain(
@@ -97,10 +96,6 @@ export function gameServerNodeForMatch(
   if (!owner)
     throw Object.assign(new Error("Tournament owner instance is not configured"), { status: 503 });
   return owner;
-}
-
-function hallTemplate(): string {
-  return fs.readFileSync(path.join(staticRoot, "hall/21/0/index.html"), "utf8");
 }
 
 function directHallTemplate(template: string, gameType: string, subGameType: string): string {
@@ -206,23 +201,9 @@ export function withLoginQuery(url: string, version: string): string {
   return `${u.pathname}${u.search}`;
 }
 
-export function mountWeb(app: IRouter, runtime: HallWebRuntime): void | Promise<void> {
-  const upstream = runtime.config.client_web;
-  if (!upstream) return mountHall(app, runtime, hallTemplate(), clientVersion());
-  return fetch(new URL(hallTemplatePath, "http://" + upstream), {
-    redirect: "error",
-    signal: AbortSignal.timeout(5000),
-  }).then(async (response) => {
-    const version = response.headers.get("X-Gogame-Client-Version");
-    if (!response.ok || !version || !/^\d+\.\d[\d.]*$/.test(version)) {
-      await response.body?.cancel();
-      throw new Error("client-web failed to serve the hall template: HTTP " + response.status);
-    }
-    mountHall(app, runtime, await response.text(), version);
-  });
-}
-
-function mountHall(app: IRouter, runtime: HallWebRuntime, template: string, version: string) {
+export function mountWeb(app: IRouter, runtime: HallWebRuntime): void {
+  const template = fs.readFileSync(path.join(staticRoot, "hall/21/0/index.html"), "utf8");
+  const version = clientVersion();
   const endpoints = browserEndpoints(runtime.config);
   const port = runtime.config.server_port || 11042;
   const hallEntry = `/21/0`;
@@ -332,16 +313,6 @@ function mountHall(app: IRouter, runtime: HallWebRuntime, template: string, vers
     },
   );
 
-  const upstream = runtime.config.client_web;
-  if (upstream) {
-    const localGameAssets = env.isDev
-      ? /^\/(?:_next|l01|avator|elec|common|shared|\d+)(?:\/|$)/
-      : /^\/(?:_next|l01|avator|elec)(?:\/|$)/;
-    app.get(localGameAssets, (req, res) => {
-      proxyToClientWeb(req, res, upstream, undefined, { assetOnly: true });
-    });
-  } else {
-    mountHallAssets(app, staticRoot, endpoints.client_url, env.isDev);
-    app.use("/avator", express.static(path.join(staticRoot, "avator")));
-  }
+  // 大厅页面与接口优先；客户端只处理剩余的静态资源请求，共用 hall 的 HTTP 发布版本。
+  app.use(createClientApp(runtime.config, version));
 }
