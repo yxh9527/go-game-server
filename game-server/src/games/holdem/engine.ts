@@ -788,7 +788,6 @@ export function onTexasInsurance(
   const insurance = hand?.insurance;
   const offer = insurance?.offers.get(uid);
   const player = table.members.find((item) => item.uid === uid);
-  const poolAmountValid = mainPool === amount || mainPool === offer.fullPool;
   if (
     !hand ||
     !insurance ||
@@ -813,6 +812,7 @@ export function onTexasInsurance(
   const mainIndex = Number(body.mainIndex);
   const sidePool = Number(body.sidePool || 0);
   const sideIndex = Number(body.sideIndex || 0);
+  const poolAmountValid = mainPool === amount || mainPool === offer.fullPool;
   if (
     !Number.isSafeInteger(amount) ||
     amount <= 0 ||
