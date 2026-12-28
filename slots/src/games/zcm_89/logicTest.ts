@@ -211,7 +211,8 @@ for (const name of files) {
     const { bd, bt, ...summary } = group;
     assert.deepStrictEqual({
       tid: states[0].psid, gid: config.id, cc: "PGC", gtba: debit / 100, gtwa: credited / 100,
-      gtwla: (credited - debit) / 100, ge: game.events(states[0], states.length, states), mgcc: 0, fscc: 0,
+      gtwla: (credited - debit) / 100,
+      ge: game.events(states[0], states.length, states.at(-1)!, states.map(state => ({ state }))), mgcc: 0, fscc: 0,
     }, summary, label);
   }
   assert.deepStrictEqual({ groups: capture.groups.length, bets: count }, capture.counts, name);

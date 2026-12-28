@@ -1,5 +1,5 @@
 import { BaseLogic, SpinError, type RandomInt } from "../../core/baseLogic";
-import type { Plan, Turn } from "../../core/round";
+import { paidPlan, type Plan, type Turn } from "../../core/round";
 import { SlotGameInfoResponse as State, type DragonHatchBetRequest as Request } from "../../proto/84";
 import { config } from "./config";
 import { drop, evaluate, hashResult, lists, removalMask, roll } from "./utils";
@@ -13,15 +13,12 @@ interface Outcome {
   used: number;
 }
 
-interface Candidate extends Plan<State> {
-  choice?: {
-    deadline: number;
-    automatic: number;
-    branches: Turn<State>[][];
-  };
-}
-
 export class Logic extends BaseLogic<Request, State> {
+  /** 奖励选项参与选择请求的幂等校验，包括合法的零号选项。 */
+  choiceValue(request: Request) {
+    return request.pft;
+  }
+
   /** 入场展示初盘，重连仅更新钱包与配置，不消耗尚未展示的候选盘面。 */
   gameInfo(cents: number, previous?: State, currency = "PGC"): State {
     const bl = cents / 100;
@@ -148,12 +145,9 @@ export class Logic extends BaseLogic<Request, State> {
   }
 
   /** 预生成公共消除链及三条互斥分支。只预占公共续转加最高分支派彩，单位为分。 */
-  planRound(request: Request, previous: State, cents: number, now: number, sid: () => string, random: RandomInt): Candidate {
-    const paid = this.accept(request, previous);
-    if (!paid.debit) throw new SpinError("INVALID_PAID_SPIN");
-    if (cents < paid.debit) throw new SpinError("INSUFFICIENT_BALANCE");
-    const first = paid.draw(sid(), cents - paid.debit, random);
-    const plan: Candidate = { spins: [{ ...first, bt: now }], debit: paid.debit, reserve: 0 };
+  planRound(request: Request, previous: State, cents: number, now: number, sid: () => string, random: RandomInt): Plan<State> {
+    const plan = paidPlan(this, request, previous, cents, now, sid, random);
+    const first = plan.spins[0];
     const advance = (prior: State, pft: number, turns: Turn<State>[]) => {
       if (plan.spins.length + (turns === plan.spins ? 0 : turns.length) >= 2048) {
         throw new SpinError("ROUND_TOO_LONG");
@@ -181,7 +175,7 @@ export class Logic extends BaseLogic<Request, State> {
         state = next.state;
       }
       highest = Math.max(highest, amount);
-      return turns;
+      return { spins: turns, payout: amount };
     });
     plan.reserve += highest;
     plan.choice = { branches, deadline: now + config.choiceMs, automatic: random(branches.length) };
@@ -189,7 +183,7 @@ export class Logic extends BaseLogic<Request, State> {
   }
 
   /** 手动或到期选定已生成的路径，保留原预占以便结清时退差，不再抽奖。 */
-  choose(plan: Candidate, now: number, request?: Request): Plan<State> {
+  choose(plan: Plan<State>, now: number, request?: Request): Plan<State> {
     const { choice, spins, debit, reserve } = plan;
     if (!choice) throw new SpinError("INVALID_SPIN_STATE");
     if (request) this.accept(request, spins[spins.length - 1].state);
@@ -197,7 +191,7 @@ export class Logic extends BaseLogic<Request, State> {
     const index = request && now < choice.deadline ? request.pft : choice.automatic;
     const bt = Math.min(now, choice.deadline);
     const selected = spins.slice();
-    for (const turn of choice.branches[index]) selected.push({ ...turn, bt });
+    for (const turn of choice.branches[index].spins) selected.push({ ...turn, bt });
     return { debit, reserve, spins: selected };
   }
 

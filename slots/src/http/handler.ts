@@ -5,7 +5,7 @@ import { decodeSlotWire, encodeSlotWire, wirePosRaw } from "../core/pgEncryption
 import { SpinError } from "../core/baseLogic";
 import { SlotRpcError, type SlotQuery } from "../rpc/types";
 import type { RoundRuntime } from "../session/rounds";
-import { createGameEntries, SHELL_GAMES, type InfoEnvelope, type SpinEnvelope } from "./games";
+import { createGameEntries, SHELL_GAMES, type GameEntry, type InfoEnvelope, type SpinEnvelope } from "./games";
 
 export interface SlotsRuntime {
   log: ServiceLogger;
@@ -64,13 +64,12 @@ export async function createHttpHandlers({ log, dev, services }: SlotsRuntime) {
   const byId = new Map(games.map((game) => [game.id, game]));
   const raw = express.raw({ type: "application/octet-stream", limit: 512, inflate: false });
 
-  /** 统一解析任意游戏的 Spin/GameInfo 请求并按 gameId 路由到对应逻辑。 */
-  const transaction: RequestHandler = async (req, res, next) => {
+  /** 专用选择端点只注册到所属游戏；与普通 Spin 共用协议、鉴权和响应编码。 */
+  const transaction = (spin: boolean, choiceGame?: GameEntry): RequestHandler => async (req, res, next) => {
     try {
-      const game = bySlug.get(String(req.params.slug));
-      if (!game) throw new SpinError("UNKNOWN_GAME");
+      const game = choiceGame ?? bySlug.get(String(req.params.slug));
+      if (!game || game.legacy) throw new SpinError("UNKNOWN_GAME");
       res.locals.gameId = game.id;
-      const spin = req.path.toLowerCase().endsWith("/spin");
       if (!Buffer.isBuffer(req.body) || req.body.length < 2) throw new SpinError("INVALID_BODY");
       const pos = wirePosRaw(game.id);
       let request: SpinEnvelope | InfoEnvelope;
@@ -96,7 +95,9 @@ export async function createHttpHandlers({ log, dev, services }: SlotsRuntime) {
           throw new SpinError("INVALID_REQUEST");
       }
       const user = await rpc.getUser(request.atk, game.id);
-      const result = spin ? await game.spin(user, request as SpinEnvelope) : await game.info(user);
+      const result = choiceGame
+        ? await choiceGame.choose!(user, request as SpinEnvelope)
+        : spin ? await game.spin(user, request as SpinEnvelope) : await game.info(user);
       if (spin) {
         log.info("slots spin", {
           requestId: res.locals.requestId,
@@ -117,8 +118,11 @@ export async function createHttpHandlers({ log, dev, services }: SlotsRuntime) {
       next(error);
     }
   };
-  app.post("/game-api/:slug/v4/GameInfo/Get", raw, transaction);
-  app.post("/game-api/:slug/v4/Spin", raw, transaction);
+  app.post("/game-api/:slug/v4/GameInfo/Get", raw, transaction(false));
+  app.post("/game-api/:slug/v4/Spin", raw, transaction(true));
+  for (const game of games) {
+    if (game.choicePath) app.post(`/game-api/${game.slug}/${game.choicePath}`, raw, transaction(true, game));
+  }
 
   // 24、60 走 v2 表单和 JSON 响应。
   const legacyForm = express.urlencoded({ extended: false, limit: "8kb" });
@@ -263,7 +267,7 @@ export async function createHttpHandlers({ log, dev, services }: SlotsRuntime) {
             : code === "BODY_TOO_LARGE"
               ? 413
               : 400;
-    if (status >= 500) log.error("slots failure", res.locals.requestId, new Error(error.message));
+    if (status >= 500) log.error("slots failure", res.locals.requestId, error);
     else log.warn("slots rejected", res.locals.requestId, code);
     res.status(status).json({ dt: null, err: { cd: code } });
   };

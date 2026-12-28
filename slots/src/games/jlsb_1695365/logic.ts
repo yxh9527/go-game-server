@@ -9,7 +9,7 @@ interface Roll {
 }
 
 export class Logic extends BaseLogic<FortuneDragonBetRequest, SlotCommonResponse> {
-  /** 返回初始配置或上次已下发的状态，余额始终取服务层当前余额。 */
+  /** 返回初盘或上次状态的展示副本；不改已结算结果，余额取服务层当前余额。 */
   gameInfo(balance: number, previous?: SlotCommonResponse, currency = "PGC"): SlotCommonResponse {
     const bl = balance / 100;
     const current = previous ?? SlotCommonResponse.create({
@@ -30,8 +30,12 @@ export class Logic extends BaseLogic<FortuneDragonBetRequest, SlotCommonResponse
         mi: [...config.initial.mf.mi],
       },
     });
+    // 旧版首格抽到重复时，连续空格在判线时与百搭 0 等效，存储后变成 null。
+    // 只在重连展示中按原判线语义编码，不改原盘、校验串、倍率或中奖明细。
+    const rl = current.rl[0] == null ? current.rl.map((symbol) => symbol ?? 0) : current.rl;
     return {
       ...current,
+      rl,
       bl,
       ci: {
         bl,

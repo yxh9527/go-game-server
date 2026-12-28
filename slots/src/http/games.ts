@@ -216,6 +216,8 @@ export interface GameEntry {
   decodeSpin(plain: Uint8Array): SpinEnvelope;
   decodeInfo(plain: Uint8Array): InfoEnvelope;
   spin(user: SlotUser, request: SpinEnvelope): Promise<GameResult>;
+  choicePath?: string;
+  choose?(user: SlotUser, request: SpinEnvelope): Promise<GameResult>;
   info(user: SlotUser): Promise<GameResult>;
   encode(result: GameResult): Uint8Array;
   balance(atk: string): Promise<number>;
@@ -241,15 +243,18 @@ function defineGame<R extends SpinEnvelope, I extends InfoEnvelope, S extends Ga
     Spin: Codec<R>;
     Info: Codec<I>;
     Response: Codec<S>;
+    choicePath?: string;
   },
 ): GameEntry {
-  const rounds = new Rounds<R, S>(services, def.logic, def.id);
+  const rounds = new Rounds<R, S>(services, def.logic, def.id, def.Response);
   return {
     id: def.id,
     slug: def.slug,
     decodeSpin: (plain) => def.Spin.fromBinary(plain),
     decodeInfo: (plain) => def.Info.fromBinary(plain),
-    spin: (user, request) => rounds.play(user, request as R),
+    spin: (user, request) => rounds.play(user, request as R, def.choicePath ? { choice: false } : undefined),
+    choicePath: def.choicePath,
+    choose: def.choicePath ? (user, request) => rounds.play(user, request as R, { choice: true }) : undefined,
     info: (user) => rounds.play(user, undefined, { settleActive: true }),
     encode: (result) => def.Response.toBinary(result as S),
     balance: async (atk) => {
@@ -375,6 +380,7 @@ export function createGameEntries(services: RoundRuntime): GameEntry[] {
       id: config67.id,
       slug: config67.slug,
       logic: new Logic67(),
+      choicePath: config67.endpoints.choice,
       Spin: Spin67,
       Info: Info67,
       Response: Response67,
@@ -407,6 +413,7 @@ export function createGameEntries(services: RoundRuntime): GameEntry[] {
       id: config84.id,
       slug: config84.slug,
       logic: new Logic84(),
+      choicePath: config84.endpoints.choice,
       Spin: Spin84,
       Info: Info84,
       Response: Response84,

@@ -1,18 +1,15 @@
 import { BaseLogic, SpinError, type RandomInt } from "../../core/baseLogic";
-import type { Plan, Turn } from "../../core/round";
+import { paidPlan, type Choice, type Plan, type Turn } from "../../core/round";
 import { SlotCommonResponse, type ShaolinSoccerBetRequest } from "../../proto/67";
 import { config } from "./config";
 import { evaluate, hashResult, isPlayer, rollBoard } from "./utils";
 
-interface Candidate extends Plan<SlotCommonResponse> {
-  choice?: {
-    deadline: number;
-    automatic: number;
-    branches: Record<number, Turn<SlotCommonResponse>[]>;
-  };
-}
-
 export class Logic extends BaseLogic<ShaolinSoccerBetRequest, SlotCommonResponse> {
+  /** 球员号参与选择请求的幂等校验。 */
+  choiceValue(request: ShaolinSoccerBetRequest) {
+    return request.ps;
+  }
+
   /** 入场给出初始盘面；重连保留最后已展示的状态，只更新配置中的钱包余额（入参为分）。 */
   gameInfo(balance: number, previous?: SlotCommonResponse, currency = "PGC") {
     const bl = balance / 100;
@@ -132,14 +129,11 @@ export class Logic extends BaseLogic<ShaolinSoccerBetRequest, SlotCommonResponse
   planRound(
     request: ShaolinSoccerBetRequest, previous: SlotCommonResponse, cents: number,
     now: number, sid: () => string, random: RandomInt,
-  ): Candidate {
-    const paid = this.accept(request, previous);
-    if (!paid.debit) throw new SpinError("INVALID_PAID_SPIN");
-    if (cents < paid.debit) throw new SpinError("INSUFFICIENT_BALANCE");
-    const first = paid.draw(sid(), cents - paid.debit, random);
-    const plan: Candidate = { debit: paid.debit, reserve: 0, spins: [{ ...first, bt: now }] };
+  ): Plan<SlotCommonResponse> {
+    const plan = paidPlan<ShaolinSoccerBetRequest, SlotCommonResponse>(this, request, previous, cents, now, sid, random);
+    const first = plan.spins[0];
     if (this.complete(first.state)) return plan;
-    const branches: Record<number, Turn<SlotCommonResponse>[]> = {};
+    const branches: Choice<SlotCommonResponse>["branches"] = {};
     for (const player of config.players) {
       const branch: Turn<SlotCommonResponse>[] = [];
       let prior = first.state;
@@ -152,7 +146,7 @@ export class Logic extends BaseLogic<ShaolinSoccerBetRequest, SlotCommonResponse
         amount += next.payout;
         prior = next.state;
       }
-      branches[player] = branch;
+      branches[player] = { spins: branch, payout: amount };
       plan.reserve = Math.max(plan.reserve, amount);
     }
     plan.choice = {
@@ -163,14 +157,14 @@ export class Logic extends BaseLogic<ShaolinSoccerBetRequest, SlotCommonResponse
   }
 
   /** 选取已预生成的路径；无选择到期才使用预抽球员。保留原预占供末把退差。 */
-  choose(plan: Candidate, now: number, request?: ShaolinSoccerBetRequest): Plan<SlotCommonResponse> {
+  choose(plan: Plan<SlotCommonResponse>, now: number, request?: ShaolinSoccerBetRequest): Plan<SlotCommonResponse> {
     const { choice, spins: [first], debit, reserve } = plan;
     if (!choice) throw new SpinError("INVALID_SPIN_STATE");
     if (request) this.accept(request, first.state);
     else if (now < choice.deadline) throw new SpinError("SELECTION_PENDING");
     // 客户端在倒计时结束时会提交已选项；超过截止时间才到达的请求不得改写自动选择。
     const manual = request && now <= choice.deadline;
-    const [selection, ...free] = choice.branches[manual ? request.ps : choice.automatic];
+    const [selection, ...free] = choice.branches[manual ? request.ps : choice.automatic].spins;
     const state = manual ? selection.state : { ...selection.state, ias: true };
     const bt = manual ? now : choice.deadline;
     return { debit, reserve, spins: [first, { ...selection, state, bt }, ...free] };

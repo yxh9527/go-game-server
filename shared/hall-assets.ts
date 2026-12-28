@@ -140,6 +140,20 @@ export function adaptLocalElectronicGameUrl(source: string): string {
   );
 }
 
+// 本地电子在开始阶段失败时由 React 卸载并重建 iframe，避免 reload 被 beforeunload 阻塞。
+function adaptSlotStartup(source: string): string {
+  const error = "Hall electronic frame lifecycle changed";
+  source = replaceAnchor(source, "[_,x]=(0,a.useState)(!0);",
+    "[_,x]=(0,a.useState)(!0),[attempt,restart]=(0,a.useState)(0),failures=(0,a.useRef)(0);", error);
+  source = replaceAnchor(source, 'let l=(0,u.Gz)();n.current=l;',
+    'let l=n.current||(0,u.Gz)();n.current=l;', error);
+  source = replaceAnchor(source, 'g=e=>{let t=e.data;t&&"fish-back"===t.type&&_()}',
+    'g=e=>{let t=e.data;if(e.origin===location.origin&&e.source===a.contentWindow&&!r.current){if(t?.type==="slot-reopen"){failures.current=0;return restart(attempt+1)}if(t?.type==="slot-startup-failed"&&failures.current<2){failures.current++;return restart(attempt+1)}}t&&"fish-back"===t.type&&_()}', error);
+  source = replaceAnchor(source, "clearTimeout(j)}},[])", "clearTimeout(j)}},[attempt])", error);
+  return replaceAnchor(source, 'allowFullScreen:!0,title:"捕鱼"})',
+    'allowFullScreen:!0,title:"捕鱼","data-slot-attempt":failures.current},attempt)', error);
+}
+
 export function adaptHallReplayRoundId(source: string): string {
   // The selected review row already carries its inning, including casino 21.
   // Reports and verification still receive the original room and inning.
@@ -231,6 +245,10 @@ export function mountHallAssets(
   mountScripts(chunks, /^main-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptHallBootstrap);
   mountScripts(chunks, /^6912-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptHallGameSelection);
   mountScripts(chunks, /^3599-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptRoomListRefresh);
+  if (localElectronicGames) {
+    for (const prefix of ["", "t1/"])
+      mountScripts(path.join(pages, prefix), /^fish-[a-f0-9]+\.js$/, `/_next/static/chunks/pages/${prefix}`, adaptSlotStartup);
+  }
   app.use("/_next", express.static(path.join(staticRoot, "hall/_next")));
   app.use("/l01", express.static(path.join(staticRoot, "hall/l01")));
   // 原版入口、公共脚本和游戏内资源使用站点根路径。

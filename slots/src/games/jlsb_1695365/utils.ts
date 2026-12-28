@@ -50,24 +50,24 @@ export interface HistoryDetail {
   ge: number[];
 }
 
-/** 按累计频数取出一个停轴符号。 */
-function pickSymbol(draw: number, stops: readonly number[]) {
-  const symbols = config.symbols;
+/** 按当前轴的累计频数和对应符号表取出停轴值。 */
+function pickSymbol(draw: number, stops: readonly number[], symbols: readonly number[]) {
   let index = 0;
   while (draw >= stops[index]) index++;
   return symbols[index];
 }
 
-/** 生成三列三行盘面；dragon 只表示是否进入金龙模式，不参与判奖。 */
+/** 各列首格独立抽取，只有列内后两格可以重复上一格。 */
 export function rollBoard(free: boolean, random: RandomInt) {
   const dragon = free || random(config.paidStops) < config.dragonStops;
   const reels = dragon ? config.reels.dragon : config.reels.base;
   const rl: number[] = [];
   for (const reel of reels) {
     const total = reel.stops[reel.stops.length - 1];
-    for (let row = 0; row < 3; row++) {
+    rl.push(pickSymbol(random(total), reel.stops, config.symbols));
+    for (let row = 1; row < 3; row++) {
       const draw = random(total + reel.repeat);
-      rl.push(draw >= total ? rl[rl.length - 1] : pickSymbol(draw, reel.stops));
+      rl.push(draw >= total ? rl[rl.length - 1] : pickSymbol(draw, reel.stops, config.symbols));
     }
   }
   return { rl, dragon };
@@ -78,15 +78,30 @@ export function rollMultiplier(dragon: boolean, random: RandomInt) {
   const size = dragon
     ? random(1000) < 226 ? 3 : 4
     : random(1000) < 130 ? 1 : 2;
-  const maximum = config.multiplierStops[size][2];
+  const stops = config.multiplierStops[size];
+  const maximum = stops[stops.length - 1];
   const mt: number[] = [];
   for (let index = 0; index < size; index++) {
-    mt.push(pickSymbol(random(maximum), config.multiplierStops[size]));
+    mt.push(pickSymbol(random(maximum), stops, config.multiplierSymbols));
   }
-  const edge = size % 2 === 0 ? 1 : 0;
-  const ms = mt.map((_, index) => index >= edge && index < size - edge);
-  const mi = ms.flatMap((active, index) => active ? [index] : []);
-  return { mf: { mt, ms, mi } satisfies FortuneDragonMultiplierFeature, gm: mi.reduce((sum, index) => sum + mt[index], 0) || 1 };
+  return multiplierResult(mt);
+}
+
+/** 偶数窗口两端的半格不生效；完整格的倍数相加，无完整格时按一倍派彩。 */
+export function multiplierResult(mt: number[]) {
+  const edge = mt.length % 2 === 0 ? 1 : 0;
+  const ms: boolean[] = [];
+  const mi: number[] = [];
+  let gm = 0;
+  for (let index = 0; index < mt.length; index++) {
+    const active = index >= edge && index < mt.length - edge;
+    ms.push(active);
+    if (active) {
+      mi.push(index);
+      gm += mt[index];
+    }
+  }
+  return { mf: { mt, ms, mi } satisfies FortuneDragonMultiplierFeature, gm: gm || 1 };
 }
 
 /** 将分转换成客户端校验串使用的展示金额。 */

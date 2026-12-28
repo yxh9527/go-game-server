@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { MemoryStore } from "../../../../cache/slots/memoryStore";
-import { SlotCommonResponse, FortuneDragonBetRequest, type FortuneDragonMultiplierFeature } from "../../proto/1695365";
+import { SlotCommonResponse, FortuneDragonBetRequest } from "../../proto/1695365";
 import type { SlotRecord } from "../../rpc/types";
 import { config } from "./config";
-import { evaluate, historyDetail, type HistoryDetail } from "./utils";
+import { evaluate, historyDetail, multiplierResult, type HistoryDetail } from "./utils";
 import { Logic } from "./logic";
 
 type SampleDetail = HistoryDetail;
@@ -32,11 +32,11 @@ class LogicTest extends Logic {
     return { rl: [...row.rl], dragon: row.mf.mt.length >= 3 };
   }
 
-  /** 提供历史记录中的倍数轴原值，active 标记仍由正式逻辑消费。 */
+  /** 只注入倍数轴原值，生效格和总倍数由正式逻辑重算。 */
   protected override genMultiplier() {
     const row = this.rows[this.index++];
     assert.ok(row, "缺少下一把倍数轴");
-    return { mf: row.mf as FortuneDragonMultiplierFeature, gm: row.gm };
+    return multiplierResult(row.mf.mt);
   }
 
   /** 预告只来自样本的展示字段，不参与输赢和状态计算。 */
@@ -51,7 +51,9 @@ class LogicTest extends Logic {
 function compareFragment(row: SampleDetail, label: string) {
   const turn = Number(row.hashr.slice(0, row.hashr.indexOf(":")));
   const unit = Math.round(row.cs * 100) * row.ml;
-  const gm = row.gm;
+  const { mf, gm } = multiplierResult(row.mf.mt);
+  assert.deepStrictEqual(mf, row.mf, label);
+  assert.equal(gm, row.gm, label);
   const result = evaluate(row.rl, unit, gm, turn, 0);
   const expectedWp = row.wp;
   const expectedLw = row.lw;

@@ -1,5 +1,5 @@
 import { BaseLogic, SpinError, type RandomInt } from "../../core/baseLogic";
-import type { Turn } from "../../core/round";
+import { paidPlan, type Choice, type Plan, type Turn } from "../../core/round";
 import {
   GeniesWishesBetRequest,
   SlotCommonResponse,
@@ -8,14 +8,35 @@ import {
 import { config } from "./config";
 import { evaluate, historyDetail, rollBoard } from "./utils";
 
-interface Choices {
-  branches: { spins: Turn<SlotCommonResponse>[]; payout: number }[];
-  reserve: number;
-  deadline: number;
-  automatic: number;
-}
-
 export class Logic extends BaseLogic<GeniesWishesBetRequest, SlotCommonResponse> {
+  /** 模式号参与同一路径下普通旋转和选择的幂等校验。 */
+  choiceValue(request: GeniesWishesBetRequest) {
+    return request.uft;
+  }
+
+  /** 付费前锁定主转以及可能触发的三条完整候选路径。 */
+  planRound(
+    request: GeniesWishesBetRequest, previous: SlotCommonResponse, cents: number,
+    now: number, sid: () => string, random: RandomInt,
+  ): Plan<SlotCommonResponse> {
+    const plan = paidPlan(this, request, previous, cents, now, sid, random);
+    const first = plan.spins[0].state;
+    if (!this.complete(first)) {
+      const { reserve, ...choice } = this.prepareChoices(first, now, sid, random);
+      plan.reserve = reserve;
+      plan.choice = choice;
+    }
+    return plan;
+  }
+
+  /** 将唯一选中的分支接到主旋转后，保留最高预占供结清时退差。 */
+  choose(plan: Plan<SlotCommonResponse>, now: number, request?: GeniesWishesBetRequest): Plan<SlotCommonResponse> {
+    const { choice, spins: [first], debit, reserve } = plan;
+    if (!choice) throw new SpinError("INVALID_SPIN_STATE");
+    const branch = this.selectChoice(first.state, { ...choice, reserve }, now, request);
+    return { debit, reserve, spins: [first, ...branch.spins] };
+  }
+
   /** 入场下发档位，重连保留已展示的交易和选择阶段，余额以服务层的分为准。 */
   gameInfo(balance: number, previous?: SlotCommonResponse, currency = "PGC"): SlotCommonResponse {
     const bl = balance / 100;
@@ -221,7 +242,7 @@ export class Logic extends BaseLogic<GeniesWishesBetRequest, SlotCommonResponse>
     now: number,
     sid: () => string,
     random: RandomInt,
-  ): Choices {
+  ) {
     if (first.nst !== config.selection) throw new SpinError("INVALID_CHOICE");
     const branches = config.freeSpins.map((_, uft) => {
       const spins: Turn<SlotCommonResponse>[] = [];
@@ -255,7 +276,7 @@ export class Logic extends BaseLogic<GeniesWishesBetRequest, SlotCommonResponse>
   /** 服务层持锁调用。超时采用预抽的选项，返回选中分支及应释放的预占差额（分）。 */
   selectChoice(
     first: SlotCommonResponse,
-    choices: Choices,
+    choices: Choice<SlotCommonResponse> & { reserve: number },
     now: number,
     request?: GeniesWishesBetRequest,
   ) {

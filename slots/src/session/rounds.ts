@@ -29,6 +29,7 @@ interface Active<S> extends Plan<S> {
   expires: number;
   pending?: SlotBet;
   rollback?: Closed<S>;
+  selected?: { cursor: number; value?: number };
 }
 type Snapshot<S> = Active<S> | Closed<S>;
 
@@ -69,12 +70,14 @@ export class Rounds<R extends SpinInput, S extends SpinState> {
   private readonly game: SessionGame<R, S>;
   private readonly gameId?: number;
   private readonly now: () => number;
+  private readonly codec?: { toBinary(state: S): Uint8Array };
 
   /** 依赖由常驻进程传入，玩法由本次受理的发布版本提供。 */
-  constructor(runtime: RoundRuntime, game: SessionGame<R, S>, gameId?: number) {
+  constructor(runtime: RoundRuntime, game: SessionGame<R, S>, gameId?: number, codec?: { toBinary(state: S): Uint8Array }) {
     this.runtime = runtime;
     this.game = game;
     this.gameId = gameId;
+    this.codec = codec;
     this.now = runtime.now ?? Date.now;
   }
 
@@ -82,13 +85,13 @@ export class Rounds<R extends SpinInput, S extends SpinState> {
   async play(
     user: SlotUser,
     request?: R,
-    options?: { settleActive?: boolean },
+    options?: { settleActive?: boolean; choice?: boolean },
   ): Promise<S> {
     return this.runtime.store.locked(playerKey(user), async (raw, save) => {
       const before = decode<S>(raw);
-      let snapshot = await this.recover(before, save);
-      // GameInfo 重连不能把连消/免费局中间态当初始盘面下发；先结清整局再返回终态。
-      if (!request && options?.settleActive && snapshot && "spins" in snapshot) {
+      let snapshot = await this.recover(before, save, request);
+      // 选择局重连要保留触发盘和已选路径；其他玩法沿用 GameInfo 先结清再展示的规则。
+      if (!request && options?.settleActive && snapshot && "spins" in snapshot && !snapshot.choice && !snapshot.selected) {
         snapshot = await this.settleActive(snapshot, save);
       }
       const active = snapshot && "spins" in snapshot ? snapshot : undefined;
@@ -98,9 +101,21 @@ export class Rounds<R extends SpinInput, S extends SpinState> {
         const cents = before && "spins" in before && last ? Math.round(last.bl * 100) : user.cents;
         return this.game.gameInfo(cents, last, user.currencyType);
       }
-      if (last && request.id === snapshot?.previousId) {
+      const replay = last && request.id === snapshot?.previousId;
+      const selection = active && (replay
+        ? active.selected?.cursor === active.cursor
+        : active.choice && active.cursor === active.spins.length - 1);
+      // 专用端点不得开新局、跨过公共消除或被普通 Spin 的零值误选。共用端点按游标判定。
+      if (options?.choice !== undefined && options.choice !== Boolean(selection))
+        throw new SpinError("INVALID_SPIN_STATE");
+      if (last && replay) {
         if (last.cs !== request.cs || last.ml !== request.ml || this.game.matchesOptions?.(request, last) === false)
           throw new SpinError("STALE_SPIN");
+        if (this.game.choiceValue) {
+          if (selection && active) this.game.accept(request, active.spins[active.cursor - 1].state);
+          const expected = selection ? active?.selected?.value : 0;
+          if (expected !== undefined && this.game.choiceValue(request) !== expected) throw new SpinError("STALE_SPIN");
+        }
         return last;
       }
       if (active) return this.doSpinFree(active, request, save);
@@ -135,6 +150,11 @@ export class Rounds<R extends SpinInput, S extends SpinState> {
         expires: now + 300_000,
         rollback: previous,
       };
+      // 每个可下发状态都必须能被当前版本的生成 codec 编码，失败时还没有落资金意图。
+      if (this.codec) {
+        const codec = this.codec;
+        this.visitRemaining(round, (state) => codec.toBinary(state));
+      }
       round.pending = this.bet(round, "paid");
       return round;
     };
@@ -151,18 +171,56 @@ export class Rounds<R extends SpinInput, S extends SpinState> {
     throw new SlotRpcError("POOL_INSUFFICIENT");
   }
 
+  /** 遍历公共链和全部尚未选定的分支，供预编码与钱包回执余额校正共用。 */
+  private visitRemaining(round: Active<S>, visit: (state: S) => void) {
+    for (let i = round.cursor; i < round.spins.length; i++) visit(round.spins[i].state);
+    if (round.choice) {
+      for (const key in round.choice.branches) {
+        for (const turn of round.choice.branches[key].spins) visit(turn.state);
+      }
+    }
+  }
+
+  /** 持锁选定唯一分支，选项当把计入历史，未选分支不再写回快照。 */
+  private select(round: Active<S>, now: number, request?: R) {
+    const choice = round.choice!;
+    const selected = this.game.choose!(round, now, request);
+    round.previousId = round.spins[round.cursor].state.sid;
+    round.spins = selected.spins;
+    const turn = round.spins[++round.cursor];
+    turn.bt = Math.min(now, choice.deadline);
+    const value = request && this.game.choiceValue!(request);
+    // 截止瞬间各玩法可用预抽结果取代请求，不能把被忽略的选项误记为玩家选择。
+    const manual = value !== undefined && choice.branches[value].spins[0].state.sid === turn.state.sid;
+    round.selected = { cursor: round.cursor, value: manual ? value : undefined };
+    delete round.choice;
+    return turn.state;
+  }
+
   /** 后续请求只消费已存盘面，不再开奖、扣款或重新检查奖池。 */
   private async doSpinFree(round: Active<S>, request: R, save: Save) {
     const last = round.spins[round.cursor].state;
     if (request.id !== last.sid) throw new SpinError("STALE_SPIN");
     if (request.cs !== last.cs || request.ml !== last.ml) throw new SpinError("FREE_STAKE_LOCKED");
+    const now = this.now();
+    if (round.choice && round.cursor === round.spins.length - 1) {
+      const state = this.select(round, now, request);
+      await this.persist(round, save);
+      return state;
+    }
+    if (this.game.choiceValue) this.game.accept(request, last);
     round.previousId = last.sid;
     const next = round.spins[++round.cursor];
-    next.bt = this.now();
-    if (round.cursor === round.spins.length - 1) {
+    next.bt = now;
+    if (round.cursor === round.spins.length - 1 && !round.choice) {
       round.pending = this.bet(round, "settle");
       await this.commit(round, save, false);
-    } else await this.persist(round, save);
+    } else {
+      // 公共消除结束、真正展示触发盘时才启动选择倒计时，不延长整局期限。
+      if (round.choice && round.cursor === round.spins.length - 1)
+        round.choice.deadline += now - round.spins[0].bt;
+      await this.persist(round, save);
+    }
     return next.state;
   }
 
@@ -172,7 +230,7 @@ export class Rounds<R extends SpinInput, S extends SpinState> {
     const { spins, debit, reserve } = round;
     const first = spins[0];
     const paid = phase === "paid";
-    const complete = !paid || spins.length === 1;
+    const complete = !paid || (spins.length === 1 && !round.choice);
     const visible = complete ? spins : [first];
     const total = visible.reduce((sum, turn) => sum + turn.payout, 0);
     const payout = paid ? first.payout : total - first.payout;
@@ -199,7 +257,7 @@ export class Rounds<R extends SpinInput, S extends SpinState> {
         gtwa: total / 100,
         gtwla: (total - debit) / 100,
         bt: first.bt,
-        ge: this.game.events(first.state, visible.length),
+        ge: this.game.events(first.state, visible.length, visible[visible.length - 1].state, visible),
         mgcc: 0,
         fscc: 0,
         bd: visible.map(({ state, bt }) => this.game.genRecord(state, bt)),
@@ -209,7 +267,9 @@ export class Rounds<R extends SpinInput, S extends SpinState> {
 
   /** 资金意图优先调度确认；正常局使用固定超时时间，绝不靠键过期清除责任。 */
   private persist(round: Active<S>, save: Save) {
-    return save(encode(round), round.pending ? this.now() + 5_000 : round.expires);
+    const due = round.choice && round.cursor === round.spins.length - 1
+      ? Math.min(round.choice.deadline, round.expires) : round.expires;
+    return save(encode(round), round.pending ? this.now() + 5_000 : due);
   }
 
   /** 未决交易先查凭证。仅权威端明确查无原交易才重送同一幂等键、同一原文。 */
@@ -251,14 +311,16 @@ export class Rounds<R extends SpinInput, S extends SpinState> {
     const last = round.spins[round.cursor].state;
     const delta = result.cents - Math.round(last.bl * 100);
     if (delta) {
-      const adjust = ({ state }: { state: S }) => {
+      this.visitRemaining(round, (state) => {
         state.blb = (Math.round(state.blb * 100) + delta) / 100;
         state.blab = (Math.round(state.blab * 100) + delta) / 100;
         state.bl = (Math.round(state.bl * 100) + delta) / 100;
-      };
-      for (let i = round.cursor; i < round.spins.length; i++) adjust(round.spins[i]);
+      });
     }
     if (!bet.complete) {
+      // 钱包尚未确认时触发盘不可能已下发，首把直接触发的倒计时从确认开始。
+      if (round.choice && round.spins.length === 1)
+        round.choice.deadline += this.now() - round.spins[0].bt;
       await this.persist(round, save);
       return round;
     }
@@ -271,6 +333,7 @@ export class Rounds<R extends SpinInput, S extends SpinState> {
   private async recover(
     snapshot: Snapshot<S> | undefined,
     save: Save,
+    request?: R,
   ): Promise<Snapshot<S> | undefined> {
     if (!snapshot || !("spins" in snapshot)) return snapshot;
     if (snapshot.pending) {
@@ -280,12 +343,26 @@ export class Rounds<R extends SpinInput, S extends SpinState> {
     }
     const now = this.now();
     if (now >= snapshot.expires) return this.settleActive(snapshot, save);
+    const choice = snapshot.choice;
+    if (choice && snapshot.cursor === snapshot.spins.length - 1 && now >= choice.deadline) {
+      // 恰好在边界收到选择时由玩法判定；迟到请求只能读取自动选择，不能换支。
+      if (now === choice.deadline && request?.id === snapshot.spins[snapshot.cursor].state.sid) return snapshot;
+      this.select(snapshot, now);
+      await this.persist(snapshot, save);
+    }
     return snapshot;
   }
 
   /** 把已预生成的剩余把一次性走完并按 settle 阶段结清，供到期与 GameInfo 重连共用。 */
   private async settleActive(round: Active<S>, save: Save): Promise<Closed<S>> {
     const now = this.now();
+    if (round.choice) {
+      // 离线时可能连公共链都未播放完，整局截止优先于选择截止。
+      const unseen = round.cursor < round.spins.length - 1;
+      while (round.cursor < round.spins.length - 1) round.spins[++round.cursor].bt = now;
+      if (unseen || round.choice.deadline > now) round.choice.deadline = now;
+      this.select(round, now);
+    }
     round.previousId = round.spins[round.cursor].state.sid;
     while (round.cursor < round.spins.length - 1) round.spins[++round.cursor].bt = now;
     round.pending = this.bet(round, "settle");

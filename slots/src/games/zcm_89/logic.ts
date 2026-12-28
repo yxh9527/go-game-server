@@ -45,10 +45,10 @@ export class Logic extends BaseLogic<Request, Spin> {
   }
 
   /** 整局事件为已展示各把事件的有序并集。仅凭首把无法推断后续才出现的猫或免费事件。 */
-  events(first: Spin, count: number, spins?: readonly Pick<Spin, "ge">[]) {
+  events(first: Spin, count: number, _last: Spin, turns: readonly { state: Spin }[]) {
     const events = new Set(first.ge);
     if (count > 1 && first.nst === config.free) events.add(2);
-    if (spins) for (const spin of spins) for (const event of spin.ge) events.add(event);
+    for (const { state } of turns) for (const event of state.ge) events.add(event);
     return [...events].sort((a, b) => a - b);
   }
 
