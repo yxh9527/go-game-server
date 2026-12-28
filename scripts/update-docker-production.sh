@@ -79,7 +79,7 @@ docker run --rm --user 0 \
   --mount "type=bind,source=$stage,target=/export" \
   "$image" export-production
 
-command cp -fp -- "$production/ecosystem.config.cjs" "$stage/ecosystem.config.cjs"
+command cp -Lfp -- "$production/ecosystem.config.cjs" "$stage/ecosystem.config.cjs"
 for file in \
   ecosystem.config.cjs \
   shared/cjs-manifest.json \

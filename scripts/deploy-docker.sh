@@ -161,7 +161,7 @@ docker run --rm --user 0 --entrypoint /usr/local/bin/gogame-tool \
   "$image" export-production
 
 # The export already contains a generated CJS config; force-copy avoids cp -i aliases.
-cp -fp "$production_dir/ecosystem.config.cjs" "$stage_dir/ecosystem.config.cjs"
+cp -Lfp "$production_dir/ecosystem.config.cjs" "$stage_dir/ecosystem.config.cjs"
 
 # Match listens on 11040 in the container; Compose publishes it on host port 10040.
 old_match_port=$(grep -Ec 'server_port:[[:space:]]*10040([,}]|$)' "$stage_dir/ecosystem.config.cjs" || true)
@@ -201,6 +201,11 @@ if [[ ! -s $stage_dir/ecosystem.config.cjs ]]; then
   exit 1
 fi
 
+# mktemp creates the staging directory as 0700 and the export helper runs as
+# root.  The second validation container runs as the image's gogame user, so
+# make the complete candidate readable before validating it there.
+chown -R 10001:10001 "$stage_dir"
+
 docker run --rm --user 0 --entrypoint node \
   --mount "type=bind,source=$stage_dir,target=/candidate,readonly" \
   "$image" --check /candidate/ecosystem.config.cjs
@@ -218,8 +223,6 @@ docker run --rm --env GOGAME_DOCKER=1 --env NODE_PATH=/Server/node_modules --ent
     if (slots.server_ip !== "0.0.0.0" || slots.server_port !== 9748)
       console.warn("WARNING: check the separately managed slots endpoint and PM2 configuration");
   '
-chown -R 10001:10001 "$stage_dir"
-
 services_stopped=1
 echo "Removing this Compose project's containers, not its volumes."
 docker compose -f "$compose_file" down --remove-orphans
