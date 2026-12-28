@@ -20,6 +20,8 @@ test("partial disclosure preserves only shown holes in list output and never cha
             uid: 43,
             pos: 1,
             score: -20,
+            insuranceBet: 25,
+            insuranceProfit: -25,
             folded: true,
             openingPoint: 1000,
             showCards: [-1, 4],
@@ -46,11 +48,23 @@ test("partial disclosure preserves only shown holes in list output and never cha
   assert.equal(player.cardTypeId, -1);
   assert.deepEqual(player.operateList.find((action) => action.gameState === 3)!.cards, [-1, 4]);
   const detail = formatHoldemReplayDetail(table, 1)!.exploitsInfoMsgs[0];
-  const rows: { uid: number; handPais: number[]; cardTypeInfo?: unknown }[] = JSON.parse(
-    detail.inningResults,
-  );
+  const rows: {
+    uid: number;
+    handPais: number[];
+    cardTypeInfo?: unknown;
+    insuranceBet: number;
+    insuranceProfit: number;
+    winInsurance: number;
+    totalInsuranceAmount: number;
+    winInsuranceScore: number;
+  }[] = JSON.parse(detail.inningResults);
   assert.deepEqual(rows[0].handPais, []);
   assert.equal(rows[0].cardTypeInfo, undefined);
+  assert.equal(rows[0].insuranceBet, 25);
+  assert.equal(rows[0].insuranceProfit, -25);
+  assert.equal(rows[0].winInsurance, -25);
+  assert.equal(rows[0].totalInsuranceAmount, 25);
+  assert.equal(rows[0].winInsuranceScore, -25);
   assert.deepEqual(detail.memberResults[0].pais, []);
   assert.deepEqual(table, original);
 });

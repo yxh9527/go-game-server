@@ -374,8 +374,12 @@ export function formatHoldemReplayDetail(
           cardTypePokers: clientPlayer.cardTypePokers,
           commonPokerList: clientPlayer.commonPoker,
           operateList: clientPlayer.operateList,
-          winInsurance: Number(player.winInsurance) || 0,
+          winInsurance: Number(player.winInsurance ?? player.insuranceProfit) || 0,
           insuranceBet: Number(player.insuranceBet) || 0,
+          insuranceProfit: Number(player.insuranceProfit ?? player.winInsurance) || 0,
+          totalInsuranceAmount: Number(player.totalInsuranceAmount ?? player.insuranceBet) || 0,
+          winInsuranceScore:
+            Number(player.winInsuranceScore ?? player.insuranceProfit ?? player.winInsurance) || 0,
         };
         if (canShowCards) {
           result.cardTypeInfo = {

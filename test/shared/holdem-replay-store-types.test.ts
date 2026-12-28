@@ -33,7 +33,7 @@ function fixture() {
     ],
   };
   const results: ReplayCaptureResult[] = [
-    { uid: 42, score: 20, showCards: [1, 2] },
+    { uid: 42, score: 20, insuranceBet: 25, insuranceProfit: 50, showCards: [1, 2] },
     { uid: 43, score: -20, showCards: [] },
   ];
   return { table, hand, results };
@@ -47,6 +47,11 @@ test("production capture keeps the owner view while development preserves its ro
   assert.equal(captured.forceShowCard, false);
   assert.equal(table.history![0].forceShowCard, true);
   assert.deepEqual(captured.firstGameList[0].showCards, [1, 2]);
+  assert.equal(captured.firstGameList[0].insuranceBet, 25);
+  assert.equal(captured.firstGameList[0].insuranceProfit, 50);
+  assert.equal(captured.firstGameList[0].winInsurance, 50);
+  assert.equal(captured.firstGameList[0].totalInsuranceAmount, 25);
+  assert.equal(captured.firstGameList[0].winInsuranceScore, 50);
   assert.deepEqual(captured.firstGameList[1].cards, [-1, -1, 10, 11, 12]);
   assert.equal(captured.firstGameList[1].operateList![0].cards, undefined);
   assert.equal(captured.roundEvents![0].cards, undefined);

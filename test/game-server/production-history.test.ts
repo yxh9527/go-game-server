@@ -368,6 +368,8 @@ test("production holdem replay preserves own holes and masks folded opponent car
 
 test("holdem room review stores all players' hands with hidden cards masked and an eight-hour bound", () => {
   const f = fixture(games.byRoomType.get(19), 19);
+  f.results[0].insuranceBet = 25;
+  f.results[0].insuranceProfit = -25;
   recordRoomHistory(f.table, f.table.hand, f.results, 10 * 60 * 60 * 1000);
   assert.equal(f.table.history.length, 1);
   const [hand] = f.table.history;
@@ -377,6 +379,11 @@ test("holdem room review stores all players' hands with hidden cards masked and 
   );
   assert.deepEqual(hand.firstGameList[0].showCards, [0, 1]);
   assert.deepEqual(hand.firstGameList[1].showCards, [-1, -1]);
+  assert.equal(hand.firstGameList[0].insuranceBet, 25);
+  assert.equal(hand.firstGameList[0].insuranceProfit, -25);
+  assert.equal(hand.firstGameList[0].winInsurance, -25);
+  assert.equal(hand.firstGameList[0].totalInsuranceAmount, 25);
+  assert.equal(hand.firstGameList[0].winInsuranceScore, -25);
   assert.equal(hand.gameRoomId, f.table.roomId);
 
   recordRoomHistory(f.table, f.table.hand, f.results, 20 * 60 * 60 * 1000);

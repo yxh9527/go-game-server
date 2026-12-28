@@ -1132,6 +1132,9 @@ export interface StoredReplayPlayer {
   operateList?: StoredReplayAction[];
   winInsurance?: unknown;
   insuranceBet?: unknown;
+  insuranceProfit?: unknown;
+  totalInsuranceAmount?: unknown;
+  winInsuranceScore?: unknown;
   [field: string]: unknown;
 }
 export interface StoredReplayHand {
@@ -1230,6 +1233,9 @@ export interface ReplayInningPlayer {
   operateList: ClientReplayAction[];
   winInsurance: number;
   insuranceBet: number;
+  insuranceProfit: number;
+  totalInsuranceAmount: number;
+  winInsuranceScore: number;
   cardTypeInfo?: { cardTypeId: number; handCardList: number[]; pokerEnumList: string[] };
 }
 export interface ReplayDetail {
@@ -1285,6 +1291,8 @@ export interface ReplayCaptureResult {
   uid?: number;
   score?: number;
   isWin?: boolean;
+  insuranceBet?: number;
+  insuranceProfit?: number;
   showCards?: number[];
   cardTypeId?: number;
   cardTypeInfo?: StoredReplayPlayer["cardTypeInfo"];
