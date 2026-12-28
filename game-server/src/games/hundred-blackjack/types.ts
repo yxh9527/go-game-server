@@ -41,6 +41,7 @@ export interface HundredBlackjackRules extends BairenRules {
 }
 export interface HundredBlackjackShoe {
   cards: number[];
+  cutCardIndex?: number;
   cursor: number;
   cutIndex: number;
 }

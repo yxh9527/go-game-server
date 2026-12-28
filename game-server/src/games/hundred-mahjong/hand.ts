@@ -7,7 +7,7 @@ import type {
   HundredMahjongVisible,
   HundredMahjongTable,
 } from "./types";
-import { shuffle } from "../../core/cards/deck";
+import { shuffle, shuffleAndCut } from "../../core/cards/deck";
 export const areaIds = Object.freeze(Array.from({ length: 11 }, (_, i) => i + 1));
 export const tileIds = Object.freeze([...tileRange(FIRST_DOT, LAST_DOT), WHITE]);
 export const makeDeck = () => Array.from({ length: 40 }, (_, i) => tileIds[i % 10]);
@@ -59,10 +59,11 @@ export function outcomes(player: readonly number[], banker: readonly number[]) {
   };
 }
 export function createHand(_table: RoomState, rng = Math.random): HundredMahjongHand {
-  const deck = shuffle(makeDeck(), rng);
+  const { deck, cutCardIndex } = shuffleAndCut(makeDeck(), rng);
   const player = [deck[0], deck[2]],
     banker = [deck[1], deck[3]];
   return {
+    cutCardIndex,
     player,
     banker,
     fairDeal: {
@@ -155,6 +156,7 @@ export function resampleHand(
     },
     ...outcomes(player, banker),
     createdAt: natural.createdAt,
+    cutCardIndex: natural.cutCardIndex,
     betReserveFactor: natural.betReserveFactor,
     areaOdds: natural.areaOdds,
   };

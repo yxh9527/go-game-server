@@ -721,7 +721,8 @@ export function ensureNiuniuDealControllable(
   if (!players(table).some(isBot)) return;
   if (isNiuniuDealControllable(table)) return;
   for (let n = 0; n < attempts; n += 1) {
-    dealNiuniuInitialHoles(table, shuffle(fullDeck(table.playMode), rng));
+    const deck = shuffle(fullDeck(table.playMode), rng, table.hand.cutCardIndex);
+    dealNiuniuInitialHoles(table, deck);
     if (isNiuniuDealControllable(table)) return;
   }
   io.log?.warn?.(

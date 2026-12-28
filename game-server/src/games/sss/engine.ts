@@ -13,7 +13,8 @@ import type {
 } from "./types";
 import type { GameSend } from "../../core/game-types";
 import type { HandResult } from "./hand";
-import { shuffle } from "../../core/cards/deck";
+import { shuffleAndCut } from "../../core/cards/deck";
+import { PUSH as COMMON_PUSH } from "../../messages";
 import * as history from "./room-history";
 import { PUSH } from "./messages";
 import * as handLogic from "./hand";
@@ -131,13 +132,16 @@ export function begin(io: SssIO, table: SssTable, now = Date.now(), deckOverride
     table.phase = "idle";
     return;
   }
-  const deck = deckOverride || shuffle(handLogic.deckFor(table.playMode));
+  const { deck, cutCardIndex } = deckOverride
+    ? { deck: deckOverride, cutCardIndex: 0 }
+    : shuffleAndCut(handLogic.deckFor(table.playMode));
   table.currentInning++;
   table.phase = "playing";
   table.hand = {
     rules: structuredClone(table.roomRules),
     behaviorVersion: 1,
     deck,
+    cutCardIndex,
     players: [],
     settled: false,
     deadline: now + rules(table).arrangeTime * 1000 + 4500,
@@ -174,6 +178,7 @@ export function begin(io: SssIO, table: SssTable, now = Date.now(), deckOverride
     roomStart: true,
     uidList: members.map((p) => p.uid),
   });
+  if (cutCardIndex) io.broadcast(COMMON_PUSH.QIPAI_RESULT, cutCardIndex);
   io.broadcast(PUSH.STATE, "DEAL_PERFLOP");
   io.forEachPlayer?.((s) =>
     io.send!(

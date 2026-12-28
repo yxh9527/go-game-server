@@ -87,6 +87,7 @@ export interface BlackjackPlayerRow {
   hands: BlackjackHandRow[];
 }
 export interface BlackjackActionRow {
+  cutCardIndex?: number;
   round: number;
   gameState: BlackjackState;
   uid: number;
@@ -129,6 +130,7 @@ export interface BlackjackRound {
   stateStart: number;
   newShoe: boolean;
   deck: number[];
+  cutCardIndex?: number;
   cursor: number;
   dealtIndices: number[];
   /** Casino fair ownership cached before deferred beginFairHand commit. */
@@ -175,7 +177,7 @@ export interface BlackjackTable {
   closing?: boolean;
   startAt?: number;
   houseNetScore?: number;
-  shoe?: { cards: number[]; cursor: number; cutIndex: number; color: number };
+  shoe?: { cards: number[]; cursor: number; cutIndex: number; cutCardIndex?: number; color: number };
   history?: BlackjackHistoryRow[];
   casinoWalletDirty?: Map<number, { session: BlackjackSession; revision: number }>;
   casinoWalletTask?: Promise<void>;
@@ -265,6 +267,7 @@ export interface BlackjackSnapshot {
   dealerPointValues: number[];
   insuranceCollect: boolean;
   cutDeck: boolean;
+  cutCardIndex?: number;
   cutCardReached: boolean;
   shoeDeckColor: number;
   shoeDealCount: number;

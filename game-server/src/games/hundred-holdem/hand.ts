@@ -6,7 +6,7 @@ import type {
   HundredHoldemRules,
   HundredHoldemVisible,
 } from "./types";
-import { makeDeck, shuffle } from "../../core/cards/deck";
+import { makeDeck, shuffle, shuffleAndCut } from "../../core/cards/deck";
 import { fixedOddsNet } from "../../core/wager";
 import { evaluate7, compareRank } from "../holdem/cards";
 import { commitShoeHand, finishShoeHand } from "../../core/hundred/card-shoe/fair-proof";
@@ -32,7 +32,7 @@ function rankCode(rank: PokerRank) {
 }
 
 export function createHand(table: RoomState, rng = Math.random): HundredHoldemHand {
-  const deck = shuffle(makeDeck(), rng);
+  const { deck, cutCardIndex } = shuffleAndCut(makeDeck(), rng);
   const banker = deck.slice(0, 2),
     player = deck.slice(2, 4),
     board = deck.slice(4, 9);
@@ -51,6 +51,7 @@ export function createHand(table: RoomState, rng = Math.random): HundredHoldemHa
   else if (type === 3) winningAreas.push(6);
   else winningAreas.push(7);
   return {
+    cutCardIndex,
     deck,
     banker,
     player,
@@ -129,6 +130,7 @@ export function resampleHand(
   const pool = shuffle(
     makeDeck().filter((card) => !known.includes(card)),
     rng,
+    known.length === 0 ? natural.cutCardIndex : 0,
   );
   let cursor = 0;
   const banker = keepBanker || [pool[cursor++], pool[cursor++]];
@@ -163,6 +165,7 @@ export function resampleHand(
     dealt,
     publicIndices: new Set<number>(),
     createdAt: natural.createdAt,
+    cutCardIndex: natural.cutCardIndex,
     betReserveFactor: natural.betReserveFactor,
     areaOdds: natural.areaOdds,
   };

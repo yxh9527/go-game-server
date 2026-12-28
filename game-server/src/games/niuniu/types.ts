@@ -55,6 +55,7 @@ export interface NiuniuHand {
   behaviorVersion: number;
   stage: NiuniuStage;
   deck: number[];
+  cutCardIndex?: number;
   laiZi: number;
   players: NiuniuPlayer[];
   bankerUid: number;

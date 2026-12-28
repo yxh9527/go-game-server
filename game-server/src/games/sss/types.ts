@@ -46,6 +46,7 @@ export interface SssHand {
   rules: SssRules;
   behaviorVersion: number;
   deck: number[];
+  cutCardIndex?: number;
   players: SssPlayer[];
   settled: boolean;
   deadline: number;

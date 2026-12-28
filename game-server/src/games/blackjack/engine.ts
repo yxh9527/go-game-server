@@ -20,7 +20,7 @@ import type {
   BlackjackHistoryPayload,
 } from "./types";
 import type { GameSend } from "../../core/game-types";
-import { shuffle } from "../../core/cards/deck";
+import { shuffle, shuffleAndCut } from "../../core/cards/deck";
 import * as history from "./room-history";
 import { beforeWagerDeadline } from "../../core/wager";
 import { SEND, PUSH, STATE, ACTION } from "./messages";
@@ -180,6 +180,7 @@ function actionRow(
 ): BlackjackActionRow {
   const h = table.hand!;
   const result: BlackjackActionRow = {
+    ...(h.newShoe && actionType === ACTION.DEAL ? { cutCardIndex: h.cutCardIndex } : {}),
     round: h.actionList.length + 1,
     gameState: h.state,
     uid: p?.uid || 0,
@@ -242,6 +243,7 @@ export function snapshot(table: BlackjackTable, uid = 0, now = Date.now()): Blac
       dealerPointValues: e.pointValues,
       insuranceCollect: h !== null && h !== undefined && h.state >= STATE.CHECK,
       cutDeck: Boolean(h?.newShoe),
+      cutCardIndex: h?.cutCardIndex,
       cutCardReached: (table.shoe?.cursor || 0) >= (table.shoe?.cutIndex || 262),
       shoeDeckColor: table.shoe?.color || 0,
       shoeDealCount: table.shoe?.cursor || 0,
@@ -308,13 +310,18 @@ export function begin(
     !table.shoe ||
     table.shoe.cursor >= table.shoe.cutIndex ||
     table.shoe.cards.length - table.shoe.cursor < 40;
-  if (deckOverride || newShoe)
+  if (deckOverride || newShoe) {
+    const { deck, cutCardIndex } = deckOverride
+      ? { deck: deckOverride.slice(), cutCardIndex: 0 }
+      : shuffleAndCut(cards.makeShoe());
     table.shoe = {
-      cards: deckOverride?.slice() || shuffle(cards.makeShoe()),
+      cards: deck,
+      cutCardIndex,
       cursor: 0,
       cutIndex: 262,
       color: table.shoe ? 1 - table.shoe.color : 0,
     };
+  }
   table.currentInning++;
   table.phase = "playing";
   table.hand = {
@@ -323,6 +330,7 @@ export function begin(
     deadline: now + table.roomRules.betTime * 1000,
     stateStart: now,
     newShoe,
+    cutCardIndex: table.shoe!.cutCardIndex,
     deck: table.shoe!.cards.slice(table.shoe!.cursor),
     cursor: 0,
     dealtIndices: [],
@@ -505,8 +513,8 @@ function redealOpeningCards(table: BlackjackTable, now: number, rng: () => numbe
   h.pendingDealtCards = undefined;
   h.actionList = h.actionList.filter((a) => a.actionType !== ACTION.DEAL);
   const shoe = table.shoe!;
-  const remaining = shoe.cards.slice(shoe.cursor);
-  shoe.cards = shoe.cards.slice(0, shoe.cursor).concat(shuffle(remaining, rng));
+  const tail = shuffle(shoe.cards.slice(shoe.cursor), rng, shoe.cursor === 0 ? shoe.cutCardIndex : 0);
+  shoe.cards = shoe.cards.slice(0, shoe.cursor).concat(tail);
   h.deck = shoe.cards.slice(shoe.cursor);
   for (const p of h.players) {
     p.hands = [newHand([], p.mainBet)];

@@ -12,6 +12,7 @@ export interface FairPokerInfo {
   flop: boolean;
   turn: boolean;
   river: boolean;
+  cutCardIndex?: number;
   cutPos?: number;
   playerId?: number;
   seatPos?: number;
@@ -41,6 +42,7 @@ export interface FairProof {
   boardCount: number;
   pokerList: FairPokerCard[];
   notarizationCode: string;
+  cutCardIndex?: number;
   cutPos?: number;
   dealtCards?: Record<number, FairDealtCard>;
   proofId?: string;
@@ -76,7 +78,8 @@ export interface FairTable {
   createdAt?: number;
   userCenterCreatedAt?: number;
   observers?: FairPlayer[];
-  hand?: { deck?: number[]; board?: number[]; deadline?: number; aofNextAt?: number } | null;
+  cutCardIndex?: number;
+  hand?: { deck?: number[]; cutCardIndex?: number; board?: number[]; deadline?: number; aofNextAt?: number } | null;
   fairCodes?: Map<number, FairProof>;
   fairPersistence?: FairPersistence;
 }

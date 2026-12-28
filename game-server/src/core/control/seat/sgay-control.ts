@@ -382,7 +382,8 @@ export function ensureSgayDealControllable(
   if (!players(table).some(isBot)) return;
   if (isSgayDealControllable(table)) return;
   for (let n = 0; n < attempts; n += 1) {
-    dealSgayInitialHoles(table, shuffle(makeDeck(), rng));
+    const deck = shuffle(makeDeck(), rng, table.hand.cutCardIndex);
+    dealSgayInitialHoles(table, deck);
     if (isSgayDealControllable(table)) return;
   }
   io.log?.warn?.(

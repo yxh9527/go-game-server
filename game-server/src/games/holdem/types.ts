@@ -65,6 +65,7 @@ export type HoldemReplayAction = {
 export interface HoldemHand {
   startTime: number;
   deck: number[];
+  cutCardIndex?: number;
   deckPos: number;
   board: number[];
   street: HoldemStreet;

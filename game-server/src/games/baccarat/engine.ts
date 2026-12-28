@@ -12,7 +12,7 @@ import { PUSH } from "../../messages";
 import { settleCardBets, reserveCardBets, reserveCardBetsAsync } from "../../core/hundred/card-shoe/payout";
 import { commitShoeHand, finishShoeHand } from "../../core/hundred/card-shoe/fair-proof";
 import { openWagerWindow } from "../../core/hundred/wager-window";
-import { makeDeck, shuffle } from "../../core/cards/deck";
+import { cutDeck, makeDeck, shuffle } from "../../core/cards/deck";
 import { baccaratValue, drawBaccarat, winningAreas, winningOdds, pointStages, supplyState } from "./rules";
 import config from "./config";
 import * as pricing from "./odds";
@@ -151,7 +151,7 @@ function needsShuffle(table: BaccaratTable) {
 }
 
 function shuffleShoe(io: TableIO, table: BaccaratTable) {
-  table.deck = makeShoe(table.config.decks);
+  Object.assign(table, cutDeck(makeShoe(table.config.decks)));
   table.deckPos = 0;
   const card = table.deck[0],
     point = baccaratValue(card) || 10;
@@ -171,6 +171,7 @@ function shuffleShoe(io: TableIO, table: BaccaratTable) {
     roomId: table.roomId,
     cardColor: table.cardColor,
     cutIndex: table.cutIndex,
+    cutCardIndex: table.cutCardIndex,
     card,
     point,
   });
@@ -224,6 +225,7 @@ export function publicState(rawTable: BaccaratTable) {
   return {
     supplyState: table.supplyState,
     remainCardsNum: table.remainCardsNum,
+    cutCardIndex: table.cutCardIndex,
     cutIndex: table.cutIndex,
     collectCardCount: table.collectCardCount,
     dealCardCount: table.dealCardCount,
@@ -279,6 +281,7 @@ export function enterSnapshot(rawTable: BaccaratTable, session: PlayerSession) {
       : {}),
     totalCardsNum: table.totalCardsNum,
     remainCardsNum: table.remainCardsNum,
+    cutCardIndex: table.cutCardIndex,
     cutIndex: table.cutIndex,
     collectCardCount: table.collectCardCount,
     dealCardCount: table.dealCardCount,
@@ -341,7 +344,7 @@ export function applyCycle(io: TableIO, rawTable: BaccaratTable, cycle: number) 
     if (table.lastResult) return;
     table.state = 4;
     if (!table.preparedHand && table.remainCardsNum < table.config.reshuffleAt) {
-      table.deck = makeShoe(table.config.decks);
+      Object.assign(table, cutDeck(makeShoe(table.config.decks)));
       table.deckPos = 0;
       table.remainCardsNum = table.deck.length;
     }

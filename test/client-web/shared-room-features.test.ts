@@ -31,6 +31,7 @@ import { createRegistry } from "../../game-server/src/registry";
 import { createRoomLogic } from "../../hall/src/rooms";
 import * as hallDecode from "../../hall/src/decode";
 import { adaptHundredCleanupResponse } from "../../hall/src/client/hundred-cleanup-response";
+import { adaptRoomUiResponse } from "../../hall/src/client/room-ui-response";
 
 const main = fs.readFileSync(
   new URL("../../static/client/2.0.1279/assets/main/index.88f4e.js", import.meta.url),
@@ -54,6 +55,35 @@ function method(bundle, anchor, next, globals: Record<string, any> = {}) {
 }
 
 const convertSecondsToDHMS = method(main, "U['convertSecondsToDHMS']=", ",U['keepDecimal']=");
+
+test("native dealer keeps the 3459 count when cards arrive before the scheduled animation", () => {
+  const adapted = adaptRoomUiResponse(main);
+  assert.equal(adaptRoomUiResponse(adapted), adapted);
+  const onCut = method(
+    adapted,
+    "a2['prototype']['onQipaiResult']=",
+    ",a2['prototype']['isGreenPoint']=",
+    { G: { GameID: { QZNN: 24 } }, B: { Wait: 1 } },
+  );
+  for (const type of [19, 24, 25, 27, 32]) {
+    const pending: (() => void)[] = [];
+    const dealer = {
+      qiepaiCount: 0,
+      isQiepaiFinish: false,
+      isBlackjackRoom: () => false,
+      getRoomType: () => type,
+      scheduleOnce(fn: () => void, delay?: number) {
+        if (!delay) pending.push(fn);
+      },
+      unschedule() {},
+    };
+    const payload = type === 24 ? { pos: -1, cutCardIndex: 17 } : 17;
+    onCut.call(dealer, decodeFrame(encodeFrame(PUSH.QIPAI_RESULT, payload))!.payload);
+    if (!dealer.isQiepaiFinish) onCut.call(dealer, 0);
+    for (const run of pending) run();
+    assert.equal(dealer.qiepaiCount, 17);
+  }
+});
 
 test(
   "original Bairen socket selector and unsubscribe complete for ordinary room entry data",

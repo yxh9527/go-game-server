@@ -9,7 +9,7 @@ import type {
   HundredBlackjackStep,
   HundredBlackjackVisible,
 } from "./types";
-import { shuffle } from "../../core/cards/deck";
+import { shuffle, shuffleAndCut } from "../../core/cards/deck";
 import { PUSH } from "../../messages";
 export const areaIds = Object.freeze([1, 2, 3, 4, 5, 6]);
 export const positions = Object.freeze(["a", "b", "c", "banker"] as const);
@@ -58,8 +58,10 @@ export function compare(player: readonly number[], banker: readonly number[]) {
 export const makeShoe = () => Array.from({ length: 312 }, (_, i) => i % 52);
 export function newShoe(rawTable: RoomState, rng = Math.random) {
   const table = rawTable as unknown as HundredBlackjackTable;
+  const { deck, cutCardIndex } = shuffleAndCut(makeShoe(), rng);
   table.blackjackShoe = {
-    cards: shuffle(makeShoe(), rng),
+    cards: deck,
+    cutCardIndex,
     cursor: 0,
     cutIndex: table.rules.cutIndex,
   };
@@ -116,6 +118,7 @@ export function createHand(rawTable: RoomState, rng = Math.random): HundredBlack
   });
   return {
     cards,
+    cutCardIndex: shoe.cutCardIndex,
     fairDeal: { cards: shoe.cards, start, actions, cutPos: shoe.cutIndex },
     blackJackAreaInfos: infos,
     winningAreas,
@@ -291,6 +294,7 @@ export function resampleHand(
   });
   return {
     cards,
+    cutCardIndex: natural.cutCardIndex,
     fairDeal: { cards: work, start, actions, cutPos: shoe.cutIndex },
     blackJackAreaInfos: infos,
     winningAreas,
@@ -320,6 +324,7 @@ export function beforeRound(
     roomType: table.roomType,
     roomId: table.roomId,
     ...statistics(table),
+    cutCardIndex: table.blackjackShoe?.cutCardIndex,
     cardColor: table.inning % 2,
   });
   return true;

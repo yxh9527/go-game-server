@@ -20,6 +20,8 @@ import type { HuContext, HuResult } from "./hand";
 import type { MahjongClaim } from "./scoring";
 import type { GameSend } from "../../core/game-types";
 import { randomInt } from "node:crypto";
+import { cutDeck } from "../../core/cards/deck";
+import { PUSH } from "../../messages";
 import * as history from "./room-history";
 import * as tiles from "./tiles";
 import { evaluate, smallHu } from "./hand";
@@ -470,7 +472,9 @@ export function begin(
     table.phase = "idle";
     return false;
   }
-  const deck = deckOverride || tiles.shuffled(tiles.deckFor(r));
+  const { deck, cutCardIndex } = deckOverride
+    ? { deck: deckOverride, cutCardIndex: 0 }
+    : cutDeck(tiles.shuffled(tiles.deckFor(r)));
   if (!tiles.validDeck(deck, r)) throw new Error("Invalid Mahjong wall");
   table.currentInning++;
   table.phase = "playing";
@@ -483,6 +487,7 @@ export function begin(
     rules: structuredClone(r),
     behaviorVersion: 1,
     deck,
+    cutCardIndex,
     index: 0,
     tailIndex: deck.length,
     bankerPos,
@@ -558,6 +563,7 @@ export function begin(
     playMode: r.playMode,
     roomStart: true,
   });
+  if (cutCardIndex) io.broadcast(PUSH.QIPAI_RESULT, cutCardIndex);
   if (r.family === "csmj") io.broadcast(4209, { bankerPos, uid: banker.uid });
   each(io, (uid: number | string | undefined, send: GameSend) =>
     send(proto(table).deal, {

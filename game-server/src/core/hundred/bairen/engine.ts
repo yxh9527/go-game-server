@@ -116,6 +116,7 @@ export function createBairenEngine(adapter: BairenAdapter) {
       maintenance: false,
       forcedWin: false,
       cardColor: table.cardColor,
+      cutCardIndex: hand?.cutCardIndex,
       dealPokers: hand ? visibleCards(hand, table.rules) : adapter.emptyCards(),
       ...(adapter.snapshotCards?.(hand ? visible : adapter.emptyCards()) || {}),
       ...(hand && table.state >= PHASE.DEALING && table.state < PHASE.SHOWDOWN
@@ -205,6 +206,7 @@ export function createBairenEngine(adapter: BairenAdapter) {
       const cards = visibleCards(hand, table.rules);
       io.broadcast(PUSH.DEAL_CARDS_AND_ODDS, {
         ...cards,
+        cutCardIndex: hand.cutCardIndex,
         areaOdds: numericOdds(table),
         roomType: table.roomType,
         playMode: table.rules.playMode,

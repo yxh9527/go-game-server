@@ -64,6 +64,7 @@ export interface SgayHand {
   stage: SgayStage;
   stageStartedAt: number;
   deck: number[];
+  cutCardIndex?: number;
   pot: number;
   deadline: number;
   players: SgayPlayer[];

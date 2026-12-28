@@ -660,7 +660,8 @@ export function ensureHoldemDealControllable(
         );
         return;
       }
-      dealHoldemInitialHoles(table, shuffle(makeDeck(), rng));
+      const deck = shuffle(makeDeck(), rng, table.hand.cutCardIndex);
+      dealHoldemInitialHoles(table, deck);
       if (canForceHoldemHumanLose(table)) return;
     }
     io.log?.warn?.(

@@ -71,6 +71,7 @@ export interface ZjhHand {
   participants?: ZjhPlayer[];
   statsPlayers?: ZjhPlayer[];
   deck: number[];
+  cutCardIndex?: number;
   deckPos: number;
   pot: number;
   currentBet: number;

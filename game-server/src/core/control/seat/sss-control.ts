@@ -542,7 +542,8 @@ export function ensureSssDealControllable(
   if (!controllableRobots(table).length) return;
   if (isSssDealControllable(table, random)) return;
   for (let n = 0; n < attempts; n += 1) {
-    dealSssInitialHoles(table, shuffle(handLogic.deckFor(table.playMode), random));
+    const deck = shuffle(handLogic.deckFor(table.playMode), random, table.hand.cutCardIndex);
+    dealSssInitialHoles(table, deck);
     if (isSssDealControllable(table, random)) return;
   }
   io.log?.warn?.(

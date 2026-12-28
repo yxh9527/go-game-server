@@ -238,12 +238,16 @@ test("cut card shuffles only between hands and suspends new betting until shuffl
   assert.equal(f.table.hand, null);
   assert.notEqual(f.table.blackjackShoe, old);
   assert.equal(f.table.blackjackShoe.cursor, 0);
+  const cut = f.table.blackjackShoe.cutCardIndex;
+  assert.ok(cut > 0 && cut < 312);
+  assert.equal(f.messages.find((m) => m.id === 6223).data.cutCardIndex, cut);
   assert.equal(f.messages.find((m) => m.id === 6223).data.remainCardsNum, 312);
   engine.tick(f.io, f.table, 2000, f.ctx);
   assert.equal(f.table.hand, null);
   engine.tick(f.io, f.table, 4001, f.ctx);
   assert.equal(f.table.state, 1);
   assert.equal(f.table.hand.shoeStart, 0);
+  assert.equal(f.table.hand.cutCardIndex, cut);
 });
 test("failed payout retries only unpaid players and preserves one road entry", async () => {
   const f = fixture();

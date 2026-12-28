@@ -21,6 +21,7 @@ import * as owner from "./table-owner";
 import * as bankers from "../banker";
 import { boundRoomGame } from "../../../game-release";
 import { currentFairCode } from "../../fair/fair-code";
+import { cutDeck } from "../../cards/deck";
 
 export class CardShoeGame<
   TTable extends HundredCreatedTable & CardShoeTable = CardShoeCreatedTable,
@@ -45,8 +46,9 @@ export class CardShoeGame<
     const playMode = Number(roomRow?.play_mode ?? this.config.defaultPlayMode);
     if (!Number.isInteger(playMode) || !Object.hasOwn(this.config.modes, playMode))
       throw new Error("Unsupported card-shoe playMode");
-    const deck = this.engine.makeShoe(this.config.decks);
+    const { deck, cutCardIndex } = cutDeck(this.engine.makeShoe(this.config.decks));
     return {
+      cutCardIndex,
       totalCardsNum: deck.length,
       remainCardsNum: deck.length,
       cutIndex: this.config.cutIndex,

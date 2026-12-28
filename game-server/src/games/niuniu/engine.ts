@@ -9,7 +9,7 @@ import type {
   NiuniuHistoryPayload,
 } from "./types";
 import type { GameSend } from "../../core/game-types";
-import { shuffle } from "../../core/cards/deck";
+import { shuffleAndCut } from "../../core/cards/deck";
 import * as history from "./room-history";
 import { beforeWagerDeadline } from "../../core/wager";
 import { PUSH as MSG } from "./messages";
@@ -171,8 +171,9 @@ export function begin(
     table.phase = "idle";
     return;
   }
-  const deck =
-    deckOverride || shuffle(Array.from({ length: table.playMode === 7 ? 55 : 52 }, (_, i) => i));
+  const { deck, cutCardIndex } = deckOverride
+    ? { deck: deckOverride, cutCardIndex: 0 }
+    : shuffleAndCut(Array.from({ length: table.playMode === 7 ? 55 : 52 }, (_, i) => i));
   const laiZi = table.playMode === 7 ? Math.floor(Math.random() * 13) : -1;
   table.currentInning++;
   table.phase = "playing";
@@ -182,6 +183,7 @@ export function begin(
     behaviorVersion: 1,
     stage: "grab",
     deck,
+    cutCardIndex,
     laiZi,
     players: [],
     bankerUid: 0,
@@ -228,6 +230,7 @@ export function begin(
     }
   });
   io.broadcast(MSG.CONFIG, timeConfig(table));
+  if (cutCardIndex) io.broadcast(PUSH.QIPAI_RESULT, { pos: -1, cutCardIndex });
   if (table.playMode === 7) io.broadcast(MSG.LAIZI, laiZiValue(table));
   io.forEachPlayer?.((session: NiuniuSession) =>
     io.send!(

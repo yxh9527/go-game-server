@@ -51,6 +51,9 @@ test("hundred Holdem commits the finalized nine-card hand after SHOWDOWN", async
   assert.equal(dealt.length, 9);
   assert.deepEqual(dealt.map((card) => JSON.parse(card.pokerInfo).index), table.hand?.dealt);
   assert.equal(proof.pokerList.length, 52);
+  const cut = JSON.parse(proof.roomConfig).cutCardIndex;
+  assert.ok(cut > 0 && cut < 52);
+  assert.equal(cut, writes[0].cutCardIndex);
 });
 
 for (const game of [new BaccaratGame(), new DragonTigerGame()]) {
@@ -111,6 +114,9 @@ for (const game of [new BaccaratGame(), new DragonTigerGame()]) {
     assert.equal(fairCodeDetail(table, 42, table.inning), null);
     const restored = { roomType: table.roomType, fairCodes: new Map([[table.inning, restoreFairProof(completed)]]) };
     const proof = fairCodeDetail(restored, 42, table.inning, true)!;
+    assert.ok(table.cutCardIndex! > 0 && table.cutCardIndex! < shoe.length);
+    assert.equal(JSON.parse(proof.roomConfig).cutCardIndex, table.cutCardIndex);
+    assert.equal(JSON.parse(proof.pokerList[0].pokerInfo).cutPos, table.cutIndex);
     const revealed = proof.pokerList.flatMap(({ secretKey, encryptedStr, pokerInfo, position }) => {
       if (!secretKey) {
         assert.equal(JSON.parse(pokerInfo).index, -1);

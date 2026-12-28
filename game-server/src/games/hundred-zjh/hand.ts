@@ -8,7 +8,7 @@ import type {
   RankedHundredZjhHand,
   AvailableHundredZjhHand,
 } from "./types";
-import { makeDeck, shuffle } from "../../core/cards/deck";
+import { makeDeck, shuffle, shuffleAndCut } from "../../core/cards/deck";
 import { fixedOddsNet } from "../../core/wager";
 import { evaluate3, compareWithSuit } from "../zjh/hand";
 export const areaIds = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8]);
@@ -24,7 +24,7 @@ export function compareHands(red: ZjhRank, black: ZjhRank) {
 }
 
 export function createHand(_table: RoomState, rng = Math.random): HundredZjhHand {
-  const deck = shuffle(makeDeck(), rng);
+  const { deck, cutCardIndex } = shuffleAndCut(makeDeck(), rng);
   const red = deck.slice(0, 3),
     black = deck.slice(3, 6);
   const redRank = evaluate3(red),
@@ -32,6 +32,7 @@ export function createHand(_table: RoomState, rng = Math.random): HundredZjhHand
   const winner = compareHands(redRank, blackRank) > 0 ? "hong" : "hei";
   const winningType = (winner === "hong" ? redRank : blackRank).cardTypeId;
   return {
+    cutCardIndex,
     red,
     black,
     fairDeal: { cards: deck, start: 0, actions: ["hong_1", "hong_2", "hong_3", "hei_1", "hei_2", "hei_3"] },
@@ -225,6 +226,7 @@ export function resampleHand(
   const pool = shuffle(
     makeDeck().filter((card) => !known.includes(card)),
     rng,
+    known.length === 0 ? natural.cutCardIndex : 0,
   );
   let cursor = 0;
   const red = redKeep.slice();
@@ -252,6 +254,7 @@ export function resampleHand(
     dealt,
     publicIndices: new Set<number>(),
     createdAt: natural.createdAt,
+    cutCardIndex: natural.cutCardIndex,
     betReserveFactor: natural.betReserveFactor,
     areaOdds: natural.areaOdds,
   };

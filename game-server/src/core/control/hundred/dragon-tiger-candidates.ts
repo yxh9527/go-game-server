@@ -214,8 +214,9 @@ function sampleDragonTigerWork(
   fixDragon: boolean,
   naturalDragon: number,
   rng: () => number,
+  cutCardIndex?: number,
 ): number[] {
-  if (!fixDragon) return shuffle(remaining, rng);
+  if (!fixDragon) return shuffle(remaining, rng, cutCardIndex);
   const pool = remaining.slice();
   const index = pool.indexOf(naturalDragon);
   if (index >= 0) pool.splice(index, 1);
@@ -260,7 +261,9 @@ export function buildDragonTigerCandidates(
   const naturalDragon = natural.dragon;
 
   for (let i = 0; i < sampleCount; i += 1) {
-    const work = sampleDragonTigerWork(remaining, fixDragon, naturalDragon, rng);
+    const work = sampleDragonTigerWork(
+      remaining, fixDragon, naturalDragon, rng, start === 0 ? table.cutCardIndex : 0,
+    );
     if (work.length < 2) continue;
     const dragon = work[0],
       tiger = work[1];
@@ -326,7 +329,9 @@ export function buildDragonTigerBankerCandidates(
   const stakeHint = tableStakeHint(table);
 
   for (let i = 0; i < sampleCount; i += 1) {
-    const work = sampleDragonTigerWork(remaining, fixDragon, naturalDragon, rng);
+    const work = sampleDragonTigerWork(
+      remaining, fixDragon, naturalDragon, rng, start === 0 ? table.cutCardIndex : 0,
+    );
     if (work.length < 2) continue;
     const dragon = work[0],
       tiger = work[1];

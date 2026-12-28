@@ -8,7 +8,7 @@ import type {
   HundredNiuTable,
   HundredNiuVisible,
 } from "./types";
-import { makeDeck, shuffle } from "../../core/cards/deck";
+import { makeDeck, shuffle, shuffleAndCut } from "../../core/cards/deck";
 import { evaluate, compareHands } from "../niuniu/hand";
 export const areaIds = Object.freeze([1, 2, 3, 4, 5, 6]);
 export const positions = Object.freeze(["a", "b", "c", "banker"] as const);
@@ -48,7 +48,7 @@ export function betNet(
   return Number((BigInt(total) * BigInt(Math.round(odds[bet.areaId] * 1000))) / 1000n);
 }
 export function createHand(_table: RoomState, rng = Math.random): HundredNiuHand {
-  const deck = shuffle(makeDeck(), rng);
+  const { deck, cutCardIndex } = shuffleAndCut(makeDeck(), rng);
   const cards = Object.fromEntries(
     positions.map((key, i) => [key, deck.slice(i * 5, i * 5 + 5)]),
   ) as Record<HundredNiuPosition, number[]>;
@@ -60,6 +60,7 @@ export function createHand(_table: RoomState, rng = Math.random): HundredNiuHand
     .slice(0, 3)
     .map((key, i) => (compareHands(ranks[key], ranks.banker) > 0 ? i + 1 : i + 4));
   return {
+    cutCardIndex,
     cards,
     ranks,
     fairDeal: {
@@ -196,6 +197,7 @@ export function resampleHand(
   const pool = shuffle(
     makeDeck().filter((card) => !known.includes(card)),
     rng,
+    known.length === 0 ? natural.cutCardIndex : 0,
   );
   let cursor = 0;
   const cards = Object.fromEntries(
@@ -225,6 +227,7 @@ export function resampleHand(
     dealt,
     publicIndices: new Set<number>(),
     createdAt: natural.createdAt,
+    cutCardIndex: natural.cutCardIndex,
     betReserveFactor: natural.betReserveFactor,
     specialPayoutMultiple: natural.specialPayoutMultiple,
     areaOdds: natural.areaOdds,

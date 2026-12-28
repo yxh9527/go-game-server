@@ -13,7 +13,7 @@ import type {
   ZjhHistoryDetail,
 } from "./types";
 import type { GameSend } from "../../core/game-types";
-import { makeDeck, shuffle } from "../../core/cards/deck";
+import { makeDeck, shuffleAndCut } from "../../core/cards/deck";
 import * as history from "./room-history";
 
 import { scoreAmount, validWager, beforeWagerDeadline } from "../../core/wager";
@@ -178,7 +178,7 @@ export function beginHand(io: ZjhIO, table: ZjhTable): void {
   );
   table.hand = {
     participants: players,
-    deck: shuffle(makeDeck()),
+    ...shuffleAndCut(makeDeck()),
     deckPos: 0,
     pot: 0,
     currentBet: table.ante,
@@ -210,6 +210,7 @@ export function beginHand(io: ZjhIO, table: ZjhTable): void {
     straddleUid: 0,
     underTheGunUid: first.uid,
   });
+  io.broadcast(PUSH.QIPAI_RESULT, table.hand.cutCardIndex);
   io.broadcast(PUSH.BRNN_GAME_STATE_PUSH, "DEAL_PERFLOP");
   dealZjhInitialHoles(table, table.hand.deck);
   ensureZjhDealControllable(io, table);

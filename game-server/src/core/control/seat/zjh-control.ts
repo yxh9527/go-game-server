@@ -393,7 +393,8 @@ export function ensureZjhDealControllable(
   if (!controllableRobots(table).length) return;
   if (isZjhDealControllable(table)) return;
   for (let n = 0; n < attempts; n += 1) {
-    dealZjhInitialHoles(table, shuffle(makeDeck(), rng));
+    const deck = shuffle(makeDeck(), rng, table.hand.cutCardIndex);
+    dealZjhInitialHoles(table, deck);
     if (isZjhDealControllable(table)) return;
   }
   io.log?.warn?.(

@@ -92,6 +92,7 @@ for (const { game, modes, deckSize } of cases)
           cards: [...opening, ...remaining],
           cursor: start,
           cutIndex: 260,
+          cutCardIndex: 23,
         };
       }
 
@@ -103,6 +104,7 @@ for (const { game, modes, deckSize } of cases)
       const opened = game.enterSnapshot(table, { userId: 42, wallet: 10000 });
       assert.notEqual(opened.state, game.engine.PHASE.IDLE);
       assert.ok(table.hand);
+      assert.equal(opened.cutCardIndex, table.hand.cutCardIndex);
 
       for (let i = 0; i < 8 && writes.length === 0; i++) {
         await game.engine.tick(io, table, table.phaseEndsAt + 1);
@@ -164,6 +166,10 @@ for (const { game, modes, deckSize } of cases)
       assert.equal(fairCodeDetail(restored, 99, inning), null);
       const detail = fairCodeDetail(restored, 42, inning, !privateReplay);
       assert.ok(detail);
+      const cut = JSON.parse(detail.roomConfig).cutCardIndex;
+      assert.ok(cut > 0 && cut < deckSize);
+      assert.equal(cut, writes[0].cutCardIndex);
+      if (type === 60) assert.equal(cut, 23);
       assert.equal(
         detail.pokerList.map((card) => card.encryptedStr).join(""),
         writes[0].notarizationCode,

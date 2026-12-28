@@ -222,8 +222,9 @@ function sampleBaccaratWork(
   player0: number,
   banker0: number,
   rng: () => number,
+  cutCardIndex?: number,
 ): number[] {
-  if (!fixFirst) return shuffle(remaining, rng);
+  if (!fixFirst) return shuffle(remaining, rng, cutCardIndex);
   const pool = remaining.slice();
   const removeOne = (card: number) => {
     const index = pool.indexOf(card);
@@ -278,7 +279,9 @@ export function buildBaccaratCandidates(
   const fixFirst = table.playMode === 3;
 
   for (let i = 0; i < sampleCount; i += 1) {
-    const work = sampleBaccaratWork(remaining, fixFirst, player0, banker0, rng);
+    const work = sampleBaccaratWork(
+      remaining, fixFirst, player0, banker0, rng, start === 0 ? table.cutCardIndex : 0,
+    );
     if (work.length < 6) continue;
     const dealt = drawBaccarat(work, 0);
     const liability = systemLiability(table, dealt.player, dealt.banker, natural.areaOdds, io);
@@ -345,7 +348,9 @@ export function buildBaccaratBankerCandidates(
   const stakeHint = tableStakeHint(table);
 
   for (let i = 0; i < sampleCount; i += 1) {
-    const work = sampleBaccaratWork(remaining, fixFirst, player0, banker0, rng);
+    const work = sampleBaccaratWork(
+      remaining, fixFirst, player0, banker0, rng, start === 0 ? table.cutCardIndex : 0,
+    );
     if (work.length < 6) continue;
     const dealt = drawBaccarat(work, 0);
     const settlements = settlementsFor(table, dealt.player, dealt.banker, natural.areaOdds);

@@ -125,6 +125,7 @@ export interface BairenCancelOperation {
 }
 export interface BairenEngineHand {
   deck?: number[];
+  cutCardIndex?: number;
   fairDeal?: {
     cards: readonly number[];
     start: number;

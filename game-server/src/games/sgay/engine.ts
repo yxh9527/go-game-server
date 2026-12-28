@@ -9,7 +9,8 @@ import type {
   SgayHistoryDetail,
 } from "./types";
 import type { GameSend } from "../../core/game-types";
-import { shuffle } from "../../core/cards/deck";
+import { makeDeck, shuffleAndCut } from "../../core/cards/deck";
+import { PUSH } from "../../messages";
 import * as history from "./room-history";
 import { validWager, beforeWagerDeadline } from "../../core/wager";
 import { PUSH as MSG } from "./messages";
@@ -133,7 +134,9 @@ export function begin(
     table.phase = "idle";
     return false;
   }
-  const deck = deckOverride || shuffle(Array.from({ length: 52 }, (_, i) => i));
+  const { deck, cutCardIndex } = deckOverride
+    ? { deck: deckOverride, cutCardIndex: 0 }
+    : shuffleAndCut(makeDeck());
   if (
     deck.length < members.length * 3 ||
     new Set(deck).size !== deck.length ||
@@ -148,6 +151,7 @@ export function begin(
     stage: "deal",
     stageStartedAt: now,
     deck,
+    cutCardIndex,
     pot: 0,
     deadline: now + table.roomRules.dealTimeMs,
     players: [],
@@ -192,6 +196,7 @@ export function begin(
         startTime: now,
       });
   });
+  if (cutCardIndex) io.broadcast(PUSH.QIPAI_RESULT, cutCardIndex);
   io.broadcast(3263, "DEAL_PERFLOP");
   io.forEachPlayer?.((session: SgaySession) =>
     io.send!(session.ws, MSG.DEAL, dealPayload(table, session.userId)),

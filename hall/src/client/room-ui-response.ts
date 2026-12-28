@@ -96,6 +96,12 @@ export function adaptRoomUiResponse<T>(source: T): T extends string ? string : T
 export function adaptRoomUiResponse(source: unknown): unknown {
   if (typeof source !== "string") return source;
   let result = source;
+  // 3459 and the first deal can arrive in one frame. Mark the cut before the
+  // deferred animation so onFapai/onFapaiNew cannot schedule a second zero cut.
+  result = result.replace(
+    "a2['prototype']['onQipaiResult']=function(a3){var a4=this;if(this['isBlackjackRoom']())",
+    "a2['prototype']['onQipaiResult']=function(a3){var a4=this;this['isQiepaiFinish']=!0x0;if(this['isBlackjackRoom']())",
+  );
   const transfer = "I['mttRoomChangeRoom']=function(J,K,L){";
   if (result.includes(transfer) && !result.includes("GOGAME_MTT_TRANSFER_V2")) {
     result = result.replace(

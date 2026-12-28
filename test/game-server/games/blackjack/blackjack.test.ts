@@ -410,6 +410,7 @@ test("sustained bot hands consume one real shoe, cut between hands and balance a
       engine.begin(f.io, f.table, next);
       if (f.table.shoe !== previousShoe) {
         assert.ok(lastCursor >= 262);
+        assert.ok(f.table.shoe.cutCardIndex > 0 && f.table.shoe.cutCardIndex < 312);
         previousShoe = f.table.shoe;
         shoes++;
         lastCursor = 0;
@@ -428,6 +429,8 @@ test("sustained bot hands consume one real shoe, cut between hands and balance a
       engine.tick(f.io, f.table, at);
     }
     assert.ok(f.table.hand.settled);
+    assert.equal(f.table.hand.cutCardIndex, previousShoe.cutCardIndex);
+    assert.equal(engine.snapshot(f.table, 1).cutCardIndex, previousShoe.cutCardIndex);
     assert.equal(f.table.members.reduce((n, m) => n + m.point, 0) + f.table.houseNetScore, opening);
     assert.ok(f.table.members.every((m) => Number.isSafeInteger(m.point) && m.point >= 0));
     for (const a of f.table.hand.actionList) used.add(a.actionType);

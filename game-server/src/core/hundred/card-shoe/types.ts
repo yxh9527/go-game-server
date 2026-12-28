@@ -51,6 +51,7 @@ export interface CardShoeTable extends HundredTable, TableOwnerState {
   totalBetsByArea: CardShoeArea[];
 }
 export interface CardShoeFields {
+  cutCardIndex?: number;
   totalCardsNum: number;
   remainCardsNum: number;
   cutIndex: number;

@@ -11,7 +11,7 @@ import type {
 } from "./types";
 import { PUSH } from "../../messages";
 import { openWagerWindow } from "../../core/hundred/wager-window";
-import { makeDeck, shuffle } from "../../core/cards/deck";
+import { cutDeck, makeDeck, shuffle } from "../../core/cards/deck";
 import config from "./config";
 import { areaIds, point, winningAreas, netScore } from "./rules";
 import * as pricing from "./odds";
@@ -96,6 +96,7 @@ export function publicState(rawTable: DragonTigerTable) {
   const table = rawTable;
   return {
     remainCardsNum: table.remainCardsNum,
+    cutCardIndex: table.cutCardIndex,
     cutIndex: table.cutIndex,
     collectCardCount: table.collectCardCount,
     dealCardCount: table.dealCardCount,
@@ -239,7 +240,7 @@ export function applyCycle(io: TableIO, rawTable: DragonTigerTable, cycle: numbe
     const natural = table.preparedHand || prepareHand(io, table);
     let hand = natural;
     const commitFinalHand = (finalHand: typeof hand) => {
-      commitShoeHand(io, table, table.deck, finalHand.next - 2, ["dragon", "tiger"]);
+      commitShoeHand(io, table, table.deck, finalHand.next - 2, ["dragon", "tiger"], table.cutIndex);
     };
     const setLastResult = (finalHand: typeof hand) => {
       const result = winningAreas(finalHand.dragon, finalHand.tiger, table.playMode);
@@ -340,7 +341,7 @@ export function applyCycle(io: TableIO, rawTable: DragonTigerTable, cycle: numbe
     table.collectCardCount = table.dealCardCount;
   } else if (cycle === 80) {
     table.state = 8;
-    table.deck = makeShoe(table.config.decks);
+    Object.assign(table, cutDeck(makeShoe(table.config.decks)));
     table.deckPos = 0;
     table.remainCardsNum = table.deck.length;
     table.collectCardCount = table.dealCardCount = table.dealRealCount = 0;
@@ -353,6 +354,7 @@ export function applyCycle(io: TableIO, rawTable: DragonTigerTable, cycle: numbe
       roomType: table.roomType,
       cardColor: table.cardColor,
       cutIndex: table.cutIndex,
+      cutCardIndex: table.cutCardIndex,
       card: -1,
       point: 0,
     });

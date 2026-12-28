@@ -21,7 +21,7 @@ import type {
 } from "./types";
 import { debit, walletOf, walletSucceeded } from "../../wallet/index";
 import { OP } from "./op";
-import { cardName, makeDeck, shuffle } from "../../core/cards/deck";
+import { cardName, makeDeck, shuffleAndCut } from "../../core/cards/deck";
 import { compareRank, evaluate7 } from "./cards";
 import gameConfig from "./config";
 import { REPLAY_GAME_STATE } from "./replay-state";
@@ -457,11 +457,12 @@ export function beginHand(io: HoldemIO, table: HoldemTable) {
     m.openingPoint = m.point;
     m.selectedShowCards = [];
   }
-  const deck = shuffle(makeDeck());
+  const { deck, cutCardIndex } = shuffleAndCut(makeDeck());
   table.hand = {
     ...handRules,
     startTime,
     deck,
+    cutCardIndex,
     deckPos: 0,
     board: [],
     street: "BET_PERFLOP",
@@ -498,7 +499,7 @@ export function beginHand(io: HoldemIO, table: HoldemTable) {
     straddleUid: 0,
     underTheGunUid: utg.uid,
   });
-  io.broadcast(PUSH.QIPAI_RESULT, { result: true, currentInning: table.currentInning });
+  io.broadcast(PUSH.QIPAI_RESULT, cutCardIndex);
   io.broadcast(PUSH.BRNN_GAME_STATE_PUSH, aof ? "BET_PERFLOP" : "BET_FRONT");
   if (aof) {
     table.hand.actorUid = 0;

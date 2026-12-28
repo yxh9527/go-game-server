@@ -76,6 +76,7 @@ export interface MahjongHand {
   rules: MahjongRules;
   behaviorVersion: number;
   deck: number[];
+  cutCardIndex?: number;
   index: number;
   tailIndex?: number;
   bankerPos: number;

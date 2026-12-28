@@ -72,6 +72,8 @@ export function beginFairHand(
     records(table).delete(currentInning);
   }
   const holeEnd = players.length * holeCount;
+  // The cut belongs to this deal or shoe. cutPos is the separate shoe stop marker.
+  const cutCardIndex = table.hand?.cutCardIndex ?? table.cutCardIndex;
   const pokerList = deck.map((card, index) => {
     const owner = index < holeEnd ? players[Math.floor(index / holeCount)] : null;
     const street = boardDeal?.[index - holeEnd];
@@ -81,6 +83,7 @@ export function beginFairHand(
       action: options.shoe ? options.shoe.actions[index] ?? "" : owner ? String(owner.pos! + 1) : "",
       currentInning,
       gameRoomId: table.roomId,
+      ...(cutCardIndex !== undefined ? { cutCardIndex } : {}),
       ...(options.cutPos !== undefined ? { cutPos: options.cutPos } : {}),
       flop: street === "flop",
       turn: street === "turn",
@@ -114,6 +117,7 @@ export function beginFairHand(
     boardCount: 0,
     pokerList,
     notarizationCode: pokerList.map((card) => card.encryptedStr).join(""),
+    cutCardIndex,
     ...(options.cutPos !== undefined ? { cutPos: options.cutPos } : {}),
     ...(table.roomType === 31 ? { dealtCards: {} } : {}),
   };
@@ -397,7 +401,7 @@ export function fairCodeDetail(table: FairTable, uid: unknown, inning: unknown, 
     pokerList,
     roomConfig: JSON.stringify({
       playerIds: record.playerIds,
-      cutCardIndex: 0,
+      cutCardIndex: record.cutCardIndex ?? 0,
       playerShowStatus: Object.fromEntries([...record.revealed].map((id) => [id, true])),
       roomConfig: { forceShowCard: false },
     }),
