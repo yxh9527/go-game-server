@@ -1,4 +1,5 @@
 import { browserFunctionSource } from "../../../shared/browser-function-source";
+import { verificationLayoutSource } from "../../../shared/verification-layout";
 const menuMethod = "aE['prototype']['onShowBtnsClick']=function(aF,aG){";
 const menuGuard =
   "/* GOGAME_ROOM_UI_V1 */aE['prototype']['onShowBtnsClick']=function(aF,aG){if(!cc['app']||!cc['app']['gameRoom']||typeof cc['app']['gameRoom']['getRoomInfo']!=='function'||!cc['app']['gameRoom']['getRoomInfo']()){if(this['btnLayer'])this['btnLayer']['active']=!1;return;}";
@@ -92,10 +93,64 @@ export async function transferTournamentRoom(
   }
 }
 
+function adaptVerificationGrid(source: string): string {
+  const start = source.indexOf("'blockchain_verify_center':[");
+  if (start < 0 || source.includes("/* GOGAME_CUT_GRID */")) return source;
+  const end = source.indexOf("cc['_RF']['pop']()", start);
+  if (end < 0) return source;
+  const module = source.slice(start, end);
+  const begin = "case 0x1:if(aS['sent'](),this['switchVerifyBtnState']";
+  const place = "this['_cards'][aO]['set'](as,ar,aO)";
+  const marker = "at&&this['setCutCardTip'](at['cutCardIndex'])";
+  if (![begin, place, marker].every((part) => module.includes(part))) return source;
+  const clickStart = module.indexOf("['onClickVerify']=function()");
+  const clickEnd = module.indexOf("['scrollToCurrentInning']=function()", clickStart);
+  if (clickStart < 0 || clickEnd < 0) return source;
+  // The original shoe view inserts backs and the stop card in place. Use a
+  // private list so opening a proof twice cannot change its length or indices.
+  const click = module
+    .slice(clickStart, clickEnd)
+    .replace(
+      begin,
+      "case 0x1:/* GOGAME_CUT_GRID */var grid=(" +
+        verificationLayoutSource +
+        ")(this._info,this.roomType),gridRows=this._info.pokerList.slice();if(aS['sent'](),this['switchVerifyBtnState']",
+    )
+    .replace(
+      "0x1a0-this['_info']['pokerList']",
+      "(this.roomType===31?312:416)-this['_info']['pokerList']",
+    )
+    .replaceAll(
+      "this['_info']['pokerList']['splice'](ac,0x0,aj)",
+      "ac>=0&&this['_info']['pokerList']['splice'](ac,0x0,aj)",
+    )
+    // The node index addresses a displayed cell. The 'set' argument stays
+    // the original proof index for the per-card verification dialog.
+    .replace(place, "this._cards[(aO+grid.offset)%gridRows.length].set(as,ar,aO)")
+    .replace(marker, "grid.boundary&&this.setCutCardTip(grid.boundary)")
+    .replaceAll("this['_info']['pokerList']", "gridRows")
+    .replaceAll("aE['_info']['pokerList']", "gridRows");
+  const adapted = (module.slice(0, clickStart) + click + module.slice(clickEnd))
+    .replace("aa=this['_cards'][a7+a8]", "aa=this._cards[(a7+a8)%this._info.pokerList.length]")
+    .replaceAll("a8=this['_cards'][a7]", "a8=this._cards[a7%this._info.pokerList.length]")
+    .replace(
+      "var af=ae>=0x0?this['_cards'][ae]:null",
+      "var af=ae>=0x0?this._cards.find(c=>c.data===ad[ae]):null",
+    )
+    .replace(
+      "['setDoubleCardTip']=function(a5,a6,a7,a8){",
+      "['setDoubleCardTip']=function(a5,a6,a7,a8){" +
+        "var wrap=a5.findIndex((c,i)=>i>0&&c.index<a5[i-1].index);" +
+        "if(wrap>0){this.setDoubleCardTip(a5.slice(0,wrap),a6,a7,a8);" +
+        "return this.setDoubleCardTip(a5.slice(wrap),a6,a7,a8)}",
+    );
+  return source.slice(0, start) + adapted + source.slice(end);
+}
+
 export function adaptRoomUiResponse<T>(source: T): T extends string ? string : T;
 export function adaptRoomUiResponse(source: unknown): unknown {
   if (typeof source !== "string") return source;
-  let result = source;
+  let result = adaptVerificationGrid(source);
   // 3459 and the first deal can arrive in one frame. Mark the cut before the
   // deferred animation so onFapai/onFapaiNew cannot schedule a second zero cut.
   result = result.replace(

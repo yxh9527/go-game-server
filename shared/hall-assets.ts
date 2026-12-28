@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import express from "express";
 import type { IRouter } from "express";
+import { verificationLayoutSource } from "./verification-layout";
 
 function replaceAnchor(source: string, anchor: string, replacement: string, error: string): string {
   const at = source.indexOf(anchor);
@@ -230,6 +231,33 @@ export function adaptHallUserCenterRoomInstance(source: string): string {
   return source;
 }
 
+export function adaptHallVerification(source: string): string {
+  if (source.includes("/* GOGAME_CUT_GRID */")) return source;
+  const error = "Hall verification grid layout changed";
+  const groups = "if(y.has(n)){let e=new Map;K.forEach";
+  const marker = "let ee=Number(f.cutCardIndex)-1;ee>=0&&ee<U.length&&(U[ee].cut=!0);";
+  const start = source.indexOf(groups);
+  const end = source.indexOf(marker, start);
+  if (start < 0 || end < 0) throw new Error(error);
+  // Keep the seat and board models in deal order. Remap their grid brackets
+  // before the original renderer splits groups crossing the end of the deck.
+  const draw = source.slice(start, end).replaceAll("D(U,", "markGroup(");
+  const layout =
+    "/* GOGAME_CUT_GRID */const grid=(" +
+    verificationLayoutSource +
+    ")(e,n);" +
+    "if(grid.offset)U.unshift(...U.splice(-grid.offset));" +
+    "const markGroup=(indices,label,plain)=>D(U,indices.map(i=>(i+grid.offset)%U.length),label,plain);";
+  source = replaceAnchor(
+    source,
+    source.slice(start, end + marker.length),
+    layout + draw + "if(grid.boundary)U[grid.boundary-1].cut=true;",
+    error,
+  );
+  source = replaceAnchor(source, "let i=n===_.BJK?312:416", "let i=n===_.BJL?416:312", error);
+  return source.replace('children:["第",n.cardNo,"张"]', 'children:["密文第",n.cardNo,"张"]');
+}
+
 export function mountHallAssets(
   app: IRouter,
   staticRoot: string,
@@ -276,6 +304,7 @@ export function mountHallAssets(
     adaptHallUserCenterRoomInstance,
   );
   mountScripts(chunks, /^main-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptHallBootstrap);
+  mountScripts(chunks, /^8832-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptHallVerification);
   mountScripts(chunks, /^6912-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptHallGameSelection);
   mountScripts(chunks, /^3599-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptRoomListRefresh);
   if (localElectronicGames) {

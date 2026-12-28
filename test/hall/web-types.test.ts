@@ -19,10 +19,13 @@ import {
 import { adaptRoomListRefresh } from "../../hall/src/room-list-refresh";
 import {
   adaptHallIframeStartup,
+  adaptHallVerification,
   adaptHallReplayRoundId,
   adaptHallUserCenterRoomInstance,
   mountHallAssets,
 } from "../../shared/hall-assets";
+import { cutDeck, makeDeck } from "../../game-server/src/core/cards/deck";
+import { beginFairHand, fairCodeDetail, finishFairHand } from "../../game-server/src/core/fair/fair-code";
 import { runInNewContext } from "node:vm";
 import type { HallWebRequest, HallWebRuntime, HallWebDevelopmentPatch } from "../../hall/src/types";
 import * as developmentPatch from "../../cache/hall/dev-patch";
@@ -312,6 +315,91 @@ test("the served hall review uses the selected casino blackjack hand for display
   assert.equal(render({ ...room, currInning: 12, playMode: 1 }, room), "70486412");
   assert.match(body, /\(0,eB\.lW\)\(String\(ew\)\)/);
   assert.equal(adaptHallReplayRoundId(body), body);
+});
+
+test("served verification grid starts after the cut and wraps without reordering proof or seats", async (t) => {
+  const app = express();
+  mountHallAssets(app, fileURLToPath(new URL("../../static/", import.meta.url)));
+  const get = await listen(t, () => app);
+  const { body, status } = await get("/_next/static/chunks/8832-15905db1bdca99fd.js");
+  assert.equal(status, 200);
+  assert.equal(adaptHallVerification(body), body);
+  const helpers = body.slice(
+    body.indexOf('let g="/l01/img/majiang/hold_v_1.png"'),
+    body.indexOf("var R=t(4103)"),
+  );
+  const view = body.slice(
+    body.indexOf("o=function(e,n){var t,i,s,l,a,o,d,p;") + 2,
+    body.indexOf('(t,s,a),d="brmj"'),
+  );
+  const render = runInNewContext("(()=>{" + helpers + ";return " + view + "})()", {
+    c: { CL: () => "back", rV: () => "stop" },
+    r: { N3: () => ({ userId: 1 }) },
+  });
+  const players = Array.from({ length: 5 }, (_, pos) => ({ pos, uid: pos + 1 }));
+  const street = [null, "flop", "flop", "flop", null, "turn", null, "river"] as const;
+  for (let cut = 0; cut < 52; cut++) {
+    const hand = { ...cutDeck(makeDeck(), cut), board: [11, 12, 13, 15, 17] };
+    hand.board = hand.board.map((index) => hand.deck[index]);
+    const table = { roomType: 19, roomId: 700000, currentInning: 2, hand };
+    beginFairHand({ broadcast() {} }, table, players, 2, street);
+    finishFairHand(
+      table,
+      players.slice(0, 4).map(({ uid, pos }) => ({
+        uid,
+        showCards: hand.deck.slice(pos * 2, pos * 2 + 2),
+      })),
+    );
+    const proof = fairCodeDetail(table, 1, 2)!;
+    const original = structuredClone(proof);
+    const grid = render(proof, 19);
+    assert.equal(grid.cards.length, 52);
+    assert.equal(
+      grid.cards.findIndex((card: { cut?: boolean }) => card.cut),
+      cut - 1,
+    );
+    for (const [i, entry] of proof.pokerList.entries()) {
+      const card = grid.cards[(cut + i) % 52];
+      assert.equal(card.encryptedStr, entry.encryptedStr);
+      assert.equal(card.secretKey, entry.secretKey);
+      assert.equal(card.cardNo, i + 1);
+      assert.equal(card.back, !entry.secretKey);
+    }
+    assert.equal(grid.cards[cut].num, "1");
+    assert.equal(grid.cards[(cut + 10) % 52].back, true);
+    assert.equal(grid.cards[(cut + 15) % 52].title, "turn");
+    assert.equal(grid.cards[(cut + 17) % 52].title, "river");
+    const icon = (id: number) => "/l01/img/cards/small/" + id + ".webp";
+    assert.deepEqual(Array.from(grid.seats[0].cards), hand.deck.slice(0, 2).map(icon));
+    assert.deepEqual(Array.from(grid.board), hand.board.map(icon));
+    assert.deepEqual(proof, original);
+  }
+
+  // The shoe stop is a display-only separator. Blackjack stores only the
+  // remaining cards, so the first card of a later hand follows consumed backs.
+  for (const [type, size, consumed, stop, cut] of [
+    [58, 416, 0, 326, 7],
+    [60, 312, 0, 262, 90],
+    [31, 312, 40, 262, 290],
+    [31, 312, 240, 262, 57],
+  ]) {
+    const remaining = size - consumed;
+    const data = {
+      currentInning: 2,
+      roomConfig: JSON.stringify({ cutCardIndex: cut }),
+      pokerList: Array.from({ length: remaining }, (_, i) => ({
+        pokerInfo: JSON.stringify({ position: i + 1, index: -1, cutPos: stop - consumed }),
+        encryptedStr: String(i),
+      })),
+    };
+    const grid = render(data, type);
+    const physical = grid.cards.filter((card: { src: string }) => card.src !== "stop");
+    assert.equal(physical.length, size);
+    assert.equal(physical[cut - 1].cut, true);
+    for (let i = 0; i < remaining; i++) {
+      assert.equal(physical[(cut + consumed + i) % size].encryptedStr, String(i));
+    }
+  }
 });
 
 test("served user-center requests preserve the room instance through hands and round detail", async (t) => {

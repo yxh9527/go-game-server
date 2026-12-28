@@ -944,7 +944,8 @@ test("original verification view reads proof code and maps burned slots to actua
   );
 });
 
-test("original verify button groups real hand and board cards and masks folded opponents", async () => {
+test("adapted verify button groups real hand and board cards and masks folded opponents", async () => {
+  const adapted = adaptRoomUiResponse(main);
   const moduleStart = main.indexOf("'blockchain_verify_center':[");
   const helpersStart = main.indexOf("var x,z,A", moduleStart);
   const helpersEnd = main.indexOf(";Object['defineProperty']", helpersStart);
@@ -996,10 +997,11 @@ test("original verify button groups real hand and board cards and masks folded o
         cc: {},
         console,
       };
-      const cards = Array.from({ length: 52 }, () => ({
+      const cards = Array.from({ length: 52 }, (_, index) => ({
+        index,
         node: {},
-        set(info, data, index) {
-          Object.assign(this, { info, data, index });
+        set(info, data, pokerIndex) {
+          Object.assign(this, { info, data, pokerIndex });
         },
         show(visible) {
           this.visible = visible;
@@ -1042,7 +1044,9 @@ test("original verify button groups real hand and board cards and masks folded o
         subtract_view_card_group: { children: [], getComponent() {} },
         async resetTable() {},
         switchVerifyBtnState() {},
-        setCutCardTip() {},
+        setCutCardTip(index: number) {
+          this.cut = index;
+        },
         setDoubleCardTip() {},
         setSingleCardTip() {},
         scheduleOnce() {},
@@ -1060,9 +1064,21 @@ test("original verify button groups real hand and board cards and masks folded o
         "setRiveCards",
         "setTableHandCards",
       ]) {
-        panel[name] = method(main, "a4['prototype']['" + name + "']=", ",a4['prototype']", context);
+        panel[name] = method(
+          adapted,
+          "a4['prototype']['" + name + "']=",
+          ",a4['prototype']",
+          context,
+        );
       }
       await panel.onClickVerify();
+      const cut = JSON.parse(detail.roomConfig).cutCardIndex;
+      assert.equal(panel.cut, cut);
+      for (const [index, entry] of detail.pokerList.entries()) {
+        const cell = panel._cards[(index + cut) % 52];
+        assert.equal(cell.data, entry);
+        assert.equal(cell.pokerIndex, index);
+      }
       for (const player of table.members) {
         const rows = seats.get(player.pos).rows;
         assert.equal(rows.length, 2);
