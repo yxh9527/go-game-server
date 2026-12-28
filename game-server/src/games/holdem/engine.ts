@@ -765,6 +765,18 @@ function announceInsurance(io: HoldemIO, table: PlayingHoldemTable): void {
           handCard: players.map((item) => ({
             uid: item.uid,
             nickName: String(item.name || item.uid),
+            outsLen: remaining.filter((card) => {
+              const own = evaluate7([...item.hole, ...hand.board, card]);
+              return Boolean(
+                own &&
+                players
+                  .filter((other) => other.uid !== item.uid)
+                  .every((other) => {
+                    const rank = evaluate7([...other.hole, ...hand.board, card]);
+                    return rank && compareRank(own, rank) > 0;
+                  }),
+              );
+            }).length,
             handCard: item.uid === player.uid ? item.hole : [-1, -1],
           })),
         },

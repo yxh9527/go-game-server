@@ -267,7 +267,9 @@ test("hall serves the early iframe handshake and separates bootstrap from game r
     let timerStarts = 0;
     const receive = runInNewContext(
       "(function(source){let y,x,_={roomId:42},n={current:{src:'https://client.example/game'}};" +
-      "return function(t,l){" + response.body.slice(start, end) + "}})",
+      "return function(t,l){" +
+      response.body.slice(start, end) +
+      "}})",
       {
         URL,
         window: { location: { origin: "https://hall.example" } },
@@ -323,6 +325,9 @@ test("served user-center requests preserve the room instance through hands and r
     adaptedRoom = adaptHallUserCenterRoomInstance(roomSource);
   assert.match(adaptedApp, /\.\.\.r\?\{roomInstanceId:r\}:\{\}/);
   assert.match(adaptedApp, /op:28,gameRoomId:e\.gameRoomId,roomInstanceId:e\.roomInstanceId/);
+  assert.match(adaptedApp, /op:46,gameRoomId:e,inningNum:n,\.\.\.r\?\{roomInstanceId:r\}:\{\}/);
+  assert.match(adaptedApp, /function h\(e,n,r\).*concat\(e,"_",r\|\|"","_",n\)/);
+  assert.match(adaptedApp, /\(0,m\.B3\)\(n,r,t\.roomInstanceId\)/);
   assert.match(adaptedRoom, /c=Number\(n\.gameRoomId\),roomInstanceId=n\.roomInstanceId/);
   assert.match(adaptedRoom, /gameRoomId:c,roomInstanceId:roomInstanceId,pageNum:e/);
   assert.doesNotMatch(adaptedRoom, /gameRoomId:c,roomInstanceId:n\.roomInstanceId,pageNum:e/);

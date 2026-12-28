@@ -65,6 +65,7 @@ test("partial disclosure preserves only shown holes in list output and never cha
   assert.equal(rows[0].winInsurance, -25);
   assert.equal(rows[0].totalInsuranceAmount, 25);
   assert.equal(rows[0].winInsuranceScore, -25);
+  assert.equal(detail.totalInsurance, 25);
   assert.deepEqual(detail.memberResults[0].pais, []);
   assert.deepEqual(table, original);
 });

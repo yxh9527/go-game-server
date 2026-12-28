@@ -1255,6 +1255,7 @@ export interface ReplayDetail {
       openingPoint: number;
       userInfo: UserInfo & { userName: string; userIcon: string };
     }[];
+    totalInsurance?: number;
   }[];
 }
 

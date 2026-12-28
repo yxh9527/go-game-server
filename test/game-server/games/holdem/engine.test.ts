@@ -1222,6 +1222,67 @@ test("operation choices are dropped when IO cannot target a player", () => {
   );
 });
 
+test("insurance tips include numeric outsLen for every hand-card row", () => {
+  const table = createTexasTable(700009, 19, { small_blind: 10, big_blind: 20, carry_min: 500 });
+  table.members.push(
+    {
+      uid: 1,
+      name: "buyer",
+      point: 1000,
+      pos: 0,
+      state: 1,
+      lastOperation: 0,
+      totalBet: 100,
+      streetBet: 0,
+      dealer: false,
+      hole: [4, 8],
+    },
+    {
+      uid: 2,
+      name: "opponent",
+      point: 1000,
+      pos: 1,
+      state: 1,
+      lastOperation: 0,
+      totalBet: 100,
+      streetBet: 0,
+      dealer: true,
+      hole: [24, 37],
+    },
+  );
+  table.phase = "playing";
+  table.hand = fixtureHoldemHand({
+    currentBet: 0,
+    minRaise: 20,
+    pot: 200,
+    actorUid: 1,
+    street: "BET_TURN",
+    board: [1, 16, 31, 46],
+    acted: new Set([2]),
+    smallBlindId: 1,
+    deadline: Date.now() + 25000,
+  });
+  const messages = [];
+  const io = {
+    sendUser(uid, msgid, payload) {
+      messages.push({ uid, msgid, payload });
+    },
+    broadcast() {},
+    forEachPlayer() {},
+  };
+
+  onTexasAction(io, table, { userId: 1 }, { uid: 1, operation: OP.PASS, operationData: 0 });
+
+  const tips = messages.find((message) => message.msgid === PUSH.DZPK_PUSH_INSURANCE_TIPS_MSG);
+  assert.ok(tips);
+  assert.equal(tips.uid, 1);
+  const rows = tips.payload.poolTipsList[0].handCard;
+  assert.equal(rows.length, 2);
+  assert.ok(rows.every((row) => Number.isSafeInteger(row.outsLen) && row.outsLen >= 0));
+  assert.equal(rows[0].outsLen, tips.payload.outs);
+  assert.deepEqual(rows[1].handCard, [-1, -1]);
+});
+
 test("check options expose protocol-sized BET data and a call pays only the amount owed", () => {
   const table = createTexasTable(700006, 19, { small_blind: 10, big_blind: 20, carry_min: 500 });
   const actor = {

@@ -393,6 +393,10 @@ export function formatHoldemReplayDetail(
         return result;
       }),
     ),
+    totalInsurance: players.reduce(
+      (total, player) => total + (Number(player.insuranceBet ?? player.totalInsuranceAmount) || 0),
+      0,
+    ),
     // HoldemHistoryModel.onPushRecordDetail parses this field unconditionally.
     inningInfo: JSON.stringify({
       forceShowCard,

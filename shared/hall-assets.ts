@@ -166,6 +166,13 @@ export function adaptHallReplayRoundId(source: string): string {
 }
 
 export function adaptHallUserCenterRoomInstance(source: string): string {
+  const gameReplayAnchor =
+    "async function p(e,n){let t=await (0,l.j6)({op:46,gameRoomId:e,inningNum:n})";
+  const gameReplayReplacement =
+    "async function p(e,n,r){let t=await (0,l.j6)({op:46,gameRoomId:e,inningNum:n,...r?{roomInstanceId:r}:{}})";
+  if (source.includes(gameReplayAnchor))
+    source = source.replace(gameReplayAnchor, gameReplayReplacement);
+
   const detailAnchor =
     "async function d(e,n){let t=await (0,l.j6)({op:52,gameRoomId:e,currInning:n,inningNum:n})";
   const detailReplacement =
@@ -194,6 +201,32 @@ export function adaptHallUserCenterRoomInstance(source: string): string {
   const detailCall = "(0,d.en)(r,s)";
   if (source.includes(detailCall))
     source = source.split(detailCall).join("(0,d.en)(r,s,n.roomInstanceId)");
+
+  const gameReplayCacheKeyAnchor = 'function h(e,n){return"".concat(e,"_").concat(n)}';
+  const gameReplayCacheKeyReplacement = 'function h(e,n,r){return"".concat(e,"_",r||"","_",n)}';
+  if (source.includes(gameReplayCacheKeyAnchor))
+    source = source.replace(gameReplayCacheKeyAnchor, gameReplayCacheKeyReplacement);
+  const gameReplayCacheReadAnchor =
+    "function f(e,n){let t=Number(e),r=Number(n);return t&&r&&p.get(h(t,r))||null}";
+  const gameReplayCacheReadReplacement =
+    "function f(e,n,r){let t=Number(e),a=Number(n);return t&&a&&p.get(h(t,a,r))||null}";
+  if (source.includes(gameReplayCacheReadAnchor))
+    source = source.replace(gameReplayCacheReadAnchor, gameReplayCacheReadReplacement);
+  const gameReplayCacheLoadAnchor =
+    "function b(e,n){let t=Number(e),r=Number(n);if(!t||!r)return Promise.resolve(null);let l=h(t,r),a=p.get(l);if(a)return Promise.resolve(a);let o=g.get(l);if(o)return o;let i=(0,m.B3)(t,r).then(e=>";
+  const gameReplayCacheLoadReplacement =
+    "function b(e,n,s){let t=Number(e),r=Number(n);if(!t||!r)return Promise.resolve(null);let l=h(t,r,s),a=p.get(l);if(a)return Promise.resolve(a);let o=g.get(l);if(o)return o;let i=(0,m.B3)(t,r,s).then(e=>";
+  if (source.includes(gameReplayCacheLoadAnchor))
+    source = source.replace(gameReplayCacheLoadAnchor, gameReplayCacheLoadReplacement);
+  source = source.replaceAll(
+    "f(o.gameRoomId,o.currInning)",
+    "f(o.gameRoomId,o.currInning,o.roomInstanceId)",
+  );
+  source = source.replaceAll(
+    "b(o.gameRoomId,o.currInning)",
+    "b(o.gameRoomId,o.currInning,o.roomInstanceId)",
+  );
+  source = source.replaceAll("(0,m.B3)(n,r).then", "(0,m.B3)(n,r,t.roomInstanceId).then");
   return source;
 }
 
