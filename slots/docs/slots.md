@@ -299,6 +299,19 @@ npm run typecheck
 
 正式联调应使用隔离测试账户和奖池，逐项对照钱包流水、预占、资金凭证和历史，而不是只看 HTTP 200。
 
+### 8.1 公共入口注入、防毒与试玩弹窗
+
+大厅渲染 `/<id>/index.html` 和 `/slots/<id>/index.html` 时统一注入两段脚本，开发和生产一致：
+
+- **`slots-api-origin`**：把 `/web-api/`、`/game-api/` 请求改写到 `public.slots_api_url` 配置的 origin；未配置时使用页面同源，不再根据当前 host 推导或生成 `api.` 子域名。只改请求 URL，不改请求体、会话、签名或其他路径。
+- **`slots-poison-guard`**：内联去掉注释后的 [`static/client/slots/common/slots-poison-guard.js`](../../static/client/slots/common/slots-poison-guard.js)。初始化期间丢弃导出客户端内嵌 `opus` 反调试逻辑的延迟事件监听与 `opusAudio` 监听，用 accessor 锁定 `dispatchEvent`、`setScale`、`renderer.render`、`Scheduler.update`、动画/动作等目标；全部目标就绪后定时器停止，仅 `Object.defineProperty` 失败时保留低频恢复兜底。不改 `static/client/slots` 下的混淆 bundle，也不改协议、钱包或交易状态机。
+
+试玩模式提示（`General.DemoMessage`）来自公共页面框架 `static/client/slots/shared/e02b9bf0d2/51353bae0e.bac06.js`：`m9O()` 设置随机 20~40 次 Spin 计数，每次 Spin 递减，归零时 `m0a()` 组装继续/退出按钮，通过 `shell.getGameContext().emit("Alert.Show", payload, done)` 交给 UI 层渲染 DOM（`.alert_holder`），不是 Cocos 弹窗。`slots-poison-guard` 在 `guardGameContext()` 中包装 `getGameContext().emit`：当 `type === "Alert.Show"` 且 `payload.content` 匹配当前语言 `General.DemoMessage`（另保留中文/英文文案回退匹配）时，不转发事件，UI 不创建任何 DOM，异步调用 `done({ response: 0 })` 执行第一按钮（继续/Continue）的原始回调；其他事件和普通 `Alert.Show` 弹窗原样转发。
+
+不要直接修改该 bundle 内部：在外层 IIFE 内修改 `m0a`（改弹窗调用、直接删除弹窗或仅插入分号）都会触发完整性校验，客户端停在 `加载资源失败，系统正在重试... [0%]`；仅在文件末尾（IIFE 外）追加空白、分号或注释仍可加载。`webcrack` 去混淆后回编会改写大量函数文本，同样无法通过校验。除非另行绕过完整性校验，应保持 `51353bae0e.bac06.js` 原字节（MD5 `57f58016196a7c9c11cba562708a07c9`），由公共入口脚本在运行时处理。详细排查与验证证据见 [slots 卡死问题](../../doc/slots卡死问题.md)。
+
+验证记录（2026-12-29）：中英文真实浏览器强制触发试玩弹窗各 1 次 Spin，均 `dismissed=1`、`alert=0`、`phase=idle`、`demoDom=[]`；普通 `Alert.Show` 不受影响。相关单测 `test/slots/slot-poison-guard.test.ts` 等 72 项通过，`npm run typecheck`、`npm run build:prodJs` 与 `npm run build:prod` 通过；生产入口 HTML 含 `slots-poison-guard`、`slots-api-origin`，不含开发壳脚本。
+
 按[部署文档第 10 节](../../doc/部署文档.md#兼容玩法按局发布)批量覆盖兼容业务产物。配置或工具变化影响引用它的玩法，公共基类变化影响所有玩法。文件事件防抖后切换，新请求和下一批回收使用新处理器，已受理请求不换版，免费续转仍读取原局预生成结果。入口、依赖关系、协议和常驻模块变化或不能兼容旧局时，先排空在途责任再维护发布。
 
 | 验收场景 | 通过条件 |
