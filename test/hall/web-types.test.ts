@@ -521,6 +521,51 @@ test("served hand list displays and copies the stored public ID while keeping th
   }
 });
 
+test("all three served op=52 callers forward the selected room instance to the request helper", async (t) => {
+  const app = express();
+  mountHallAssets(app, fileURLToPath(new URL("../../static/", import.meta.url)));
+  const get = await listen(t, () => app);
+  const chunks = new URL("../../static/hall/_next/static/chunks/", import.meta.url);
+  async function script(prefix: string) {
+    const directory = prefix === "_app" ? "pages/" : "";
+    const name = fs.readdirSync(new URL(directory || ".", chunks)).find(file => file.startsWith(prefix + "-") && file.endsWith(".js"))!;
+    const response = await get("/_next/static/chunks/" + directory + name);
+    assert.equal(response.status, 200);
+    assert.equal(adaptHallUserCenterRoomInstance(response.body), response.body);
+    return response.body;
+  }
+  const [main, room, hundred] = await Promise.all([script("_app"), script("2795"), script("3835")]);
+  // Execute the shipped helper exports, stubbing only the network transport.
+  const start = main.indexOf("1474:(e,n,t)=>") + "1474:".length;
+  const end = main.indexOf(",1523:(e,n,t)=>", start);
+  assert.ok(start > 5 && end > start);
+  const api = {};
+  const transport = Object.assign(
+    () => ({ j6: async (data: unknown, options: unknown) => ({ msgCode: 200, data: { data, options } }) }),
+    { d: (target: object, exports: Record<string, () => unknown>) => {
+      for (const [name, getter] of Object.entries(exports)) Object.defineProperty(target, name, { get: getter });
+    } },
+  );
+  runInNewContext("(" + main.slice(start, end) + ")")({}, api, transport);
+  const instances = ["42e215ef-0b78-4a36-9cdf-0f23b1427c86", "e16ea9b5-d56e-454d-9049-6553d341b443"];
+  for (const [source, call, item] of [
+    [hundred, "(0,t.rV)", "r"], [room, "(0,d.uT)", "n"], [room, "(0,d.en)", "n"],
+  ]) {
+    const at = source.indexOf("return" + call);
+    const stop = source.indexOf(".then(", at);
+    assert.ok(at >= 0 && stop > at);
+    assert.ok(source.includes(`[${item}.gameRoomId,${item}.currInning,${item}.roomInstanceId]`));
+    for (const roomInstanceId of instances) {
+      const row = { gameRoomId: 1000001, currInning: 2, roomInstanceId };
+      const context = item === "r" ? { t: api, r: row, a: row.gameRoomId, n: row.currInning }
+        : { d: api, n: row, r: row.gameRoomId, s: row.currInning };
+      const { data, options } = await runInNewContext(source.slice(at + 6, stop), context);
+      assert.deepEqual({ ...data }, { op: 52, gameRoomId: 1000001, currInning: 2, inningNum: 2, roomInstanceId });
+      assert.equal(options, undefined);
+    }
+  }
+});
+
 test("served user-center requests preserve the room instance through hands and round detail", async (t) => {
   const pages = new URL("../../static/hall/_next/static/chunks/pages/", import.meta.url),
     appName = fs.readdirSync(pages).find((name) => /^_app[-.].*\.js$/.test(name))!,

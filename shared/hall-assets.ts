@@ -210,11 +210,20 @@ export function adaptHallUserCenterRoomInstance(source: string): string {
   if (source.includes(gameReplayAnchor))
     source = source.replace(gameReplayAnchor, gameReplayReplacement);
 
-  const detailAnchor =
-    "async function d(e,n){let t=await (0,l.j6)({op:52,gameRoomId:e,currInning:n,inningNum:n})";
-  const detailReplacement =
-    "async function d(e,n,r){let t=await (0,l.j6)({op:52,gameRoomId:e,currInning:n,inningNum:n,...r?{roomInstanceId:r}:{}})";
-  if (source.includes(detailAnchor)) source = source.replace(detailAnchor, detailReplacement);
+  // Module 1474 exports three op=52 helpers. The hundred-game helper
+  // already uses argument three for request options, so append the ID.
+  const detailParams = "{op:52,gameRoomId:e,currInning:n,inningNum:n}";
+  const scopedParams = "{op:52,gameRoomId:e,currInning:n,inningNum:n,...instance?{roomInstanceId:instance}:{}}";
+  for (const helper of ["d", "c"]) {
+    source = source.replace(
+      `async function ${helper}(e,n){let t=await (0,l.j6)(${detailParams})`,
+      `async function ${helper}(e,n,instance){let t=await (0,l.j6)(${scopedParams})`,
+    );
+  }
+  source = source.replace(
+    `async function s(e,n,t){let r=await (0,l.j6)(${detailParams},t)`,
+    `async function s(e,n,t,instance){let r=await (0,l.j6)(${scopedParams},t)`,
+  );
 
   const handsAnchor =
     "{op:28,gameRoomId:e.gameRoomId,pageNum:e.pageNum,pageSize:a,showMe:e.showMe,sortRule:e.sortRule}";
@@ -226,7 +235,7 @@ export function adaptHallUserCenterRoomInstance(source: string): string {
     "let{item:n,gameType:r,onClose:l,onOpenReportHistory:a}=e,i=n.roomType||r,c=Number(n.gameRoomId),";
   const selectedRoomContextReplacement =
     "let{item:n,gameType:r,onClose:l,onOpenReportHistory:a}=e,i=n.roomType||r,c=Number(n.gameRoomId),roomInstanceId=n.roomInstanceId,";
-  if (source.includes(selectedRoomContextAnchor))
+  if (source.includes(selectedRoomContextAnchor) && !source.includes(selectedRoomContextReplacement))
     source = source.replace(selectedRoomContextAnchor, selectedRoomContextReplacement);
 
   const selectedRoomAnchor = "{gameRoomId:c,pageNum:e,showMe:o,sortRule:e6[m]}";
@@ -235,9 +244,12 @@ export function adaptHallUserCenterRoomInstance(source: string): string {
   if (source.includes(selectedRoomAnchor))
     source = source.replaceAll(selectedRoomAnchor, selectedRoomReplacement);
 
-  const detailCall = "(0,d.en)(r,s)";
-  if (source.includes(detailCall))
-    source = source.split(detailCall).join("(0,d.en)(r,s,n.roomInstanceId)");
+  source = source
+    .replaceAll("(0,d.en)(r,s)", "(0,d.en)(r,s,n.roomInstanceId)")
+    .replaceAll("(0,d.uT)(r,s)", "(0,d.uT)(r,s,n.roomInstanceId)")
+    .replaceAll("(0,t.rV)(a,n)", "(0,t.rV)(a,n,void 0,r.roomInstanceId)")
+    .replaceAll("[n.gameRoomId,n.currInning]", "[n.gameRoomId,n.currInning,n.roomInstanceId]")
+    .replaceAll("[r.gameRoomId,r.currInning]", "[r.gameRoomId,r.currInning,r.roomInstanceId]");
 
   const gameReplayCacheKeyAnchor = 'function h(e,n){return"".concat(e,"_").concat(n)}';
   const gameReplayCacheKeyReplacement = 'function h(e,n,r){return"".concat(e,"_",r||"","_",n)}';
@@ -344,6 +356,7 @@ export function mountHallAssets(
     "/_next/static/chunks/",
     (source) => adaptHallUserCenterRoomInstance(adaptHallReplayRoundId(adaptHallHoldemInsurance(source))),
   );
+  mountScripts(chunks, /^3835-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptHallUserCenterRoomInstance);
   mountScripts(chunks, /^main-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptHallBootstrap);
   mountScripts(chunks, /^8832-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptHallVerification);
   mountScripts(chunks, /^6912-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptHallGameSelection);

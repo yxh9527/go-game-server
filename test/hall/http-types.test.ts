@@ -101,6 +101,44 @@ test("funds and tickets accept the hall's midnight-based 30-day preset through t
   }
 });
 
+test("op=52 resolves reused room and inning pairs only within the selected instance", async (t) => {
+  const { runtime } = fixture();
+  const instances = ["42e215ef-0b78-4a36-9cdf-0f23b1427c86", "e16ea9b5-d56e-454d-9049-6553d341b443"];
+  const records = instances.map((roomInstanceId, i) => ({
+    roomInstanceId, agentId: 7, userId: 10, currency: "CNY", roomType: 50, roomId: 1000001,
+    inning: 2, endedAt: Date.now() - 1000, net: i === 0 ? 50 : -100,
+  }));
+  const cache = new Map<string, string>();
+  const bus = {
+    getCache: async (key: string) => cache.get(key),
+    setCache: async (key: string, value: string) => cache.set(key, value),
+  };
+  Object.assign(runtime, { bus });
+  Object.assign(runtime.gateway!, {
+    async getUserCenter(query: NormalizedHistoryQuery) {
+      if (!query.roomInstanceId)
+        throw Object.assign(new Error("room instance is ambiguous"), { status: 409 });
+      return { records: records.filter(row => row.roomInstanceId === query.roomInstanceId) };
+    },
+  });
+  const app = await createApp(runtime as GameRuntime);
+  const server = await listen(t, () => app);
+  const request = async (roomInstanceId = "") => {
+    const raw = "gameRoomId=1000001&currInning=2&inningNum=2&op=52" +
+      (roomInstanceId ? "&roomInstanceId=" + roomInstanceId : "");
+    const param = Buffer.from(raw).toString("base64");
+    return (await server.query({ op: "52", userId: "10", token: "issued", param })).body;
+  };
+  assert.equal((await request()).msgCode, 409);
+  for (const row of records) {
+    const result = await request(row.roomInstanceId);
+    assert.equal(result.msgCode, 200);
+    assert.deepEqual((result.data as { ownScore: number }).ownScore, row.net);
+  }
+  assert.equal(cache.size, 2);
+  assert.equal((await request("invalid")).msgCode, 400);
+});
+
 test("hall HTTP contracts retain unknown caller fields and match actual development module exports", () => {
   const records: HallDevelopmentRecords = devRecords;
   assert.equal(typeof records.getDevHoldemRecordDetail, "function");
