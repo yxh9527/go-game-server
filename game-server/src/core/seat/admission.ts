@@ -48,7 +48,6 @@ import * as lifecycle from "../room/lifecycle";
 import * as robot from "../robot/robot";
 import {
   allowsHumanSeat,
-  maxHumansPerTable,
   seatRobotsEnabled,
   shouldSeatBotsVacate,
 } from "../robot/policy";
@@ -91,14 +90,15 @@ function clearBotsWhenDisabled(game: SeatTickGame, ctx: SeatTickContext): void {
 }
 
 /**
- * Humans ≥ 3: bots leave only between hands. Never disturb a live hand
- * (mid-hand fold/stand was freezing tables when a 3rd player entered).
+ * Humans ≥ 3: after the hand is fully over, mark bots to leave via afterRound.
+ * Never fold/stand mid-hand — current hand keeps normal control + settlement.
  */
-function clearBotsWhenHumansCrowded(game: SeatTickGame, ctx: SeatTickContext): void {
-  const table = ctx.table;
+function markBotsVacateAfterHand(table: SeatTickTable): void {
   if (!shouldSeatBotsVacate(table)) return;
   if (table.phase === "playing" || table.hand) return;
-  standSeatedBots(game, ctx);
+  for (const member of table.members) {
+    if (member.bot) member.standAfterRound = true;
+  }
 }
 
 const INITIAL_CARRY_TIMEOUT_MS = 12_000;
@@ -165,6 +165,12 @@ export function afterRound(
   if (!table.roundAdmission) {
     if (!inning || inning <= (table.admissionCheckedInning || 0) || lifecycle.isExpired(table))
       return;
+    // Settlement finished: if humans ≥ 3, bots leave through this same cash-out path.
+    if (shouldSeatBotsVacate(table)) {
+      for (const member of table.members) {
+        if (member.bot) member.standAfterRound = true;
+      }
+    }
     const now = Date.now();
     const players = table.members.filter(
       (member) =>
@@ -248,6 +254,7 @@ export function afterRound(
     table.admissionCheckedInning = check.inning;
     delete table.roundAdmission;
     if (game.seated(table).length < game.minPeople(table)) table.phase = "idle";
+    else queueStart(game as unknown as SeatTickGame, table as unknown as SeatTickTable);
     // ROOM_INFO resets original-client settlement animations. The existing
     // stand-up message is queued by the client until its settlement ends.
     features.pushObservers(ctx);
@@ -760,13 +767,9 @@ export function queueStart(game: SeatTickGame, table: SeatTickTable): void {
   const botsOn = seatRobotsEnabled(table);
   const ready = game.seated(table).filter((item) => botsOn || !item.bot);
   const hasHuman = ready.some((item) => !item.bot);
-  const humanCount = ready.filter((item) => !item.bot).length;
-  const maxHumans = maxHumansPerTable(table);
-  // Robots on: 0 humans (all-bot table keeps playing) or up to maxHumans.
-  // All-bot hands skip pool control / memory pre-deal and just deal naturally.
-  const humanOk = botsOn && Number.isFinite(maxHumans)
-    ? humanCount <= maxHumans
-    : Number(table.roomType) !== 101 || hasHuman;
+  // Humans unlimited: do not gate on humanCount. All-bot OK when bots on;
+  // when bots off require a human (except MTT 101).
+  const humanOk = botsOn || Number(table.roomType) === 101 || hasHuman;
   if (table.phase === "idle" && humanOk && ready.length >= game.minPeople(table)) {
     table.phase = "starting";
     table.startAt = Math.max(table.startAt, Date.now() + (game.config.startDelayMs || 3000));
@@ -799,7 +802,7 @@ export function tick(game: SeatTickGame, ctx: SeatTickContext): GameTask {
   if (table.standby) return;
   if (!lifecycle.syncActivity(table, now)) return;
   clearBotsWhenDisabled(game, ctx);
-  clearBotsWhenHumansCrowded(game, ctx);
+  markBotsVacateAfterHand(table);
   robot.tickRoom(game, ctx, now);
   if (game.seated(table).length < game.minPeople(table) && table.phase === "starting")
     table.phase = "idle";
@@ -807,14 +810,10 @@ export function tick(game: SeatTickGame, ctx: SeatTickContext): GameTask {
   if (table.phase === "starting" && now >= table.startAt) {
     if (ctx.deferReleaseStart) return;
     clearBotsWhenDisabled(game, ctx);
-    clearBotsWhenHumansCrowded(game, ctx);
     // mode=off: wait until bots have stood; do not start a bot-mixed hand.
     if (!seatRobotsEnabled(table) && table.members.some((member) => member.bot)) return;
-    // Humans ≥ 3: bots should already be cleared above. Never hard-block start
-    // if a bot is still leaving — that froze the table after a 3rd player joined.
-    if (shouldSeatBotsVacate(table) && table.members.some((member) => member.bot)) {
-      standSeatedBots(game, ctx);
-    }
+    // Humans ≥ 3: bots leave via afterRound(standAfterRound). Do not block start
+    // here — 3+ humans are enough to begin the next hand.
     if (game.seated(table).length < game.minPeople(table)) {
       table.phase = "idle";
       return;

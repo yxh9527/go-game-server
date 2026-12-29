@@ -472,11 +472,9 @@ export function tickRoom(
     for (const [uid, profile] of state.profiles) {
       const member = seated(uid);
       if (!member || member.carryDeadline! > 0) continue;
-      // Humans ≥ 3: force every bot off between hands (no minStay / probability).
-      // Do not stand bots mid-hand — that raced with playTick and froze tables.
+      // Humans ≥ 3: leave via afterRound(standAfterRound), not immediate onStandUp.
       if (vacate) {
-        game.onStandUp(roomContext(profile));
-        waitToRejoin(profile);
+        member.standAfterRound = true;
         continue;
       }
       // mode=off: stand after the current hand; do not wait out minStay.

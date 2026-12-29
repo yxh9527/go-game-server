@@ -34,7 +34,7 @@ import { scoreAmount, validWager, beforeWagerDeadline } from "../../core/wager";
 import { memberListSeats, publicObserver, publicSeat } from "../../core/room/member";
 import { PUSH } from "../../messages";
 import * as robot from "./robot";
-import { maxHumansPerTable, seatRobotsEnabled } from "../../core/robot/policy";
+import { seatRobotsEnabled } from "../../core/robot/policy";
 import * as features from "../../core/room/features";
 import * as fair from "../../core/fair/fair-code";
 import * as lifecycle from "../../core/room/lifecycle";
@@ -269,17 +269,14 @@ export function onGtoReq(send: HoldemSend, payload: { tipsListStr?: unknown }) {
 }
 
 /**
- * Same gate as admission.queueStart: robots on → 0..maxHumans funded humans.
- * All-bot tables keep dealing/playing with no memory pre-deal control.
+ * Same gate as admission.queueStart: humans unlimited; all-bot OK when robots on.
  */
 function holdemStartReady(table: HoldemTable): boolean {
   const botsOn = seatRobotsEnabled(table);
   const ready = seated(table).filter((m) => botsOn || !m.bot);
   if (ready.length < gameConfig.minPeople) return false;
-  const humanCount = ready.filter((m) => !m.bot).length;
-  const maxHumans = maxHumansPerTable(table);
-  if (botsOn && Number.isFinite(maxHumans)) return humanCount <= maxHumans;
-  return Number(table.roomType) !== 101 || humanCount > 0;
+  if (botsOn) return true;
+  return ready.some((m) => !m.bot) || Number(table.roomType) === 101;
 }
 
 function maybeQueueStart(table: HoldemTable) {
