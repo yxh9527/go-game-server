@@ -121,15 +121,13 @@ export function policyHundredBotsEnabled(policy: RobotPolicy, agentId?: number):
 }
 
 export function policyMaxHumansPerTable(
-  policy: RobotPolicy,
-  table: RobotPolicyTableView,
+  _policy: RobotPolicy,
+  _table: RobotPolicyTableView,
 ): number {
-  if (!policyRobotsEnabled(policy, table.agentId)) return Number.POSITIVE_INFINITY;
-  if (table.mtt && policy.exemptions.mtt) return Number.POSITIVE_INFINITY;
-  const max = policy.nonHundred.maxHumansPerTable;
-  // 0 = product "真人不做限制"
-  if (!Number.isFinite(max) || max <= 0) return Number.POSITIVE_INFINITY;
-  return max;
+  // Product lock: humans are never capped by robot policy. Pack by seat
+  // capacity only. Bot fill/vacate uses seatedHumanCount separately.
+  // (Redis maxHumansPerTable is ignored so stale 1/2 configs cannot block join.)
+  return Number.POSITIVE_INFINITY;
 }
 
 export function policyAllowsHumanSeat(
@@ -168,14 +166,11 @@ export function robotsEnabled(agentId?: number): boolean {
 }
 
 /**
- * Only when robots are on AND a finite human cap is configured.
- * Default (unlimited humans) uses normal occupancy packing.
- * Hundred games never use the seat room pool.
+ * Human-cap packing is retired (真人不限). Always pack by seat occupancy.
+ * Kept as API for callers; always false.
  */
-export function independentHumanRooms(agentId?: number): boolean {
-  const policy = getRobotPolicy();
-  if (!policy || !policyRobotsEnabled(policy, agentId)) return false;
-  return Number.isFinite(policyMaxHumansPerTable(policy, { agentId }));
+export function independentHumanRooms(_agentId?: number): boolean {
+  return false;
 }
 
 // A table packed while robots were off can finish playing with its existing humans.

@@ -83,7 +83,7 @@ test("agent overrides take priority over either default and invalid entries inhe
   assert.equal(policyMaxHumansPerTable(offByDefault, { ...table, mtt: true }), Infinity);
 });
 
-test("allowsHumanSeat rejects a second human, allows bots, and exempts mtt", () => {
+test("allowsHumanSeat allows humans without cap; bots and mtt still ok", () => {
   const policy = parseRobotPolicy({
     mode: "on",
     nonHundred: { maxHumansPerTable: 1 },
@@ -92,14 +92,15 @@ test("allowsHumanSeat rejects a second human, allows bots, and exempts mtt", () 
   const table = {
     members: [{ uid: 1, bot: false }],
   };
-  assert.equal(policyAllowsHumanSeat(policy, table, { userId: 2, bot: false }), false);
+  // Humans unlimited: second human is always allowed even if config says max=1.
+  assert.equal(policyAllowsHumanSeat(policy, table, { userId: 2, bot: false }), true);
   assert.equal(policyAllowsHumanSeat(policy, table, { userId: 90001, bot: true }), true);
   assert.equal(policyAllowsHumanSeat(policy, table, { userId: 1, bot: false }), true);
   assert.equal(
     policyAllowsHumanSeat(policy, { ...table, mtt: { id: 9 } }, { userId: 2, bot: false }),
     true,
   );
-  assert.equal(policyMaxHumansPerTable(policy, table), 1);
+  assert.equal(policyMaxHumansPerTable(policy, table), Number.POSITIVE_INFINITY);
   assert.equal(policyMaxHumansPerTable(policy, { mtt: { id: 9 } }), Number.POSITIVE_INFINITY);
   assert.equal(
     policyMaxHumansPerTable(parseRobotPolicy({ mode: "off" }), table),
@@ -179,17 +180,17 @@ test("createRobotPolicyStore reconciles Redis version without notify", async (t)
   assert.equal(store.robotsEnabled(), false);
 });
 
-test("independentHumanRooms only when robots on with a finite human cap", (t) => {
+test("independentHumanRooms is always false (humans unlimited for packing)", (t) => {
   t.after(() => setRobotPolicyProvider(null));
   setRobotPolicyProvider(null);
   assert.equal(independentHumanRooms(), false);
-  // Default maxHumans=0 → unlimited → no independent packing
   setRobotPolicyProvider(() => parseRobotPolicy({ mode: "on" }));
   assert.equal(independentHumanRooms(), false);
   setRobotPolicyProvider(() =>
     parseRobotPolicy({ mode: "on", nonHundred: { maxHumansPerTable: 2 } }),
   );
-  assert.equal(independentHumanRooms(), true);
+  assert.equal(independentHumanRooms(), false);
+  assert.equal(maxHumansPerTable({}), Number.POSITIVE_INFINITY);
   setRobotPolicyProvider(() => parseRobotPolicy({ mode: "off" }));
   assert.equal(independentHumanRooms(), false);
   setRobotPolicyProvider(null);

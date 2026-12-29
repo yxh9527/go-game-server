@@ -26,7 +26,7 @@ import * as lifecycle from "./lifecycle";
 import { publicHundredProof } from "../fair/fair-code";
 import { listHundredLobbyRooms } from "../hundred/lobby";
 import { bindRoomGame, boundRoomGame } from "../../game-release";
-import { independentHumanRooms, maxHumansPerTable } from "../robot/policy";
+
 
 export function createRoomPool(rawRuntime: GameRuntime, gameOf: PoolGameLookup) {
   const runtime = rawRuntime as unknown as PoolRuntime;
@@ -264,22 +264,9 @@ return redis.call('INCRBY',KEYS[1],ARGV[1])`;
     return (table.members || []).filter((member) => !member.bot);
   }
 
-  function openToHuman(table: PoolTable, userId?: unknown) {
-    if (lifecycle.capacitySnapshot([table], capacityOf).occupied >= capacityOf(table)) return false;
-    // Finite human cap only when independentHumanRooms (robots on + maxHumans > 0).
-    // Default: unlimited humans — pack by seat capacity.
-    if (!independentHumanRooms(table.agentId)) return true;
-    const humans = humanMembers(table);
-    const uid = Number(userId);
-    if (
-      Number.isFinite(uid) &&
-      uid > 0 &&
-      humans.some((member) => Number(member.uid) === uid)
-    ) {
-      return true;
-    }
-    const max = maxHumansPerTable(table);
-    return humans.length < max;
+  function openToHuman(table: PoolTable, _userId?: unknown) {
+    // Humans unlimited: any table with a free seat is open.
+    return lifecycle.capacitySnapshot([table], capacityOf).occupied < capacityOf(table);
   }
 
   function allocate(
