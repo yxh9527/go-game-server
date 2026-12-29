@@ -459,8 +459,9 @@ test("player center room summary separates my insurance net from the cumulative 
   const coins = (amount: number) => Number(amount || 0) / 100;
   const render = runInNewContext("(" + body.slice(start + 6, end + 1) + ")", {
     s: { jsx, jsxs: jsx }, p: {}, N: () => ({}), t: { useMemo: (fn: () => unknown) => fn() },
-    v: { gI: () => true, ZV() {}, N2: coins, qO: coins, Td() {}, ms() {}, Kx() {}, Pc() {},
-      rM() {}, H7() {}, YP() {}, N_() {}, MU() {}, Wx() {} },
+    v: { gI: () => true, ZV() {}, N2: coins, qO: coins, Td() {}, ms() {}, Kx() {}, Pc: () => true,
+      rM() {}, H7() {}, YP() {}, N_:(item) => coins(item.bigBlind), MU() {}, Wx() {},
+      fO() {}, De() {}, OU: coins },
   });
   const account = { userId: 10, agentId: 7, currency: "CNY" };
   const records = Array.from({ length: 6 }, (_, index) => ({
@@ -483,6 +484,31 @@ test("player center room summary separates my insurance net from the cumulative 
   const groupedText = render({ item: grouped }).flat(Infinity).join("");
   assert.match(groupedText, /保险盈利:-0\.27/);
   assert.match(groupedText, /保险池:\+0\.57/);
+  const missing = {
+    ...account, roomType: 19, roomId: 700000, inning: 1, endedAt: 5, net: -901, takeIn: 2500,
+    roomInstanceId: "fc7f8875-cc24-46c9-b4ba-e1f55bd3eb3a",
+    aggregate: { totalHands: 1, totalInsurance: 111, ownInsuranceProfit: -111, roomSummaryPending: true },
+  };
+  const [pending] = projectUserCenter({ records: [missing] }, query).infoList;
+  const pendingText = render({ item: pending }).flat(Infinity).join("");
+  assert.match(pendingText, /暂未获取本桌排名/);
+  assert.match(pendingText, /最大底池:—/);
+  assert.match(pendingText, /保险盈利:-1\.11/);
+  assert.match(pendingText, /保险池:\+1\.11/);
+  const roomSummary = {
+    smallBlind: 10, bigBlind: 20, maxBottomPool: 2032, totalTakeIn: 14500,
+    roomResults: [
+      { uid: 10, userInfo: { name: "cc7746" }, score: -901, takeIn: 2500 },
+      { uid: 90000001, userInfo: { name: "Bot1" }, score: 790, takeIn: 12000 },
+    ],
+  };
+  const [recovered] = projectUserCenter({ records: [{ ...missing, detail: { roomSummary } }] }, query).infoList;
+  const recoveredText = render({ item: recovered }).flat(Infinity).join("");
+  assert.match(recoveredText, /最大底池:20\.32/);
+  assert.match(recoveredText, /总带入:145/);
+  assert.match(recoveredText, /Bot1/);
+  assert.match(recoveredText, /cc7746/);
+  assert.doesNotMatch(recoveredText, /暂未获取本桌排名/);
 });
 
 test("served hand list displays and copies the stored public ID while keeping the desk ordinal", async (t) => {

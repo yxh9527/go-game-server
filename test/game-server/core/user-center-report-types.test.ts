@@ -3,6 +3,7 @@ import test from "node:test";
 import { createRegistry } from "../../../game-server/src/registry";
 import { userInfoOf } from "../../../game-server/src/core/room/member";
 import { installUserCenter } from "../../../game-server/src/core/history/user-center";
+import { projectUserCenter } from "../../../shared/user-center";
 import type { GameRuntime } from "../../../shared/types";
 import type {
   ReportRuntime,
@@ -203,6 +204,9 @@ test("Holdem personal reports retain only the MVP, richest and biggest-loser sum
         settledInning: 0,
       },
     };
+  table.smallBlind = 10;
+  table.bigBlind = 20;
+  table.roomFeatures!.maxPot = 2032;
   runtime.registry.setTable(table.roomId, table, 7, "holdem");
   table.recordUserCenter!(
     [
@@ -219,6 +223,21 @@ test("Holdem personal reports retain only the MVP, richest and biggest-loser sum
     room = [...runtime.userCenterState!.roomOutgoing.values()][0];
   assert.equal(saved.room?.roomResults, undefined, "personal financial report omits room history");
   assert.equal(room.room.totalInsurance, 45);
+  const personal = finalReports[0][0];
+  assert.ok(personal);
+  assert.equal(personal.players, undefined);
+  assert.equal(personal.detail?.firstGameList, undefined);
+  const summary = projectUserCenter({ records: [personal] }, {
+    kind: "battles", userId: 1, agentId: 7, roomType: 19, currency: "CNY",
+    startTime: 0, endTime: personal.endedAt, page: 1, size: 10,
+  }).infoList[0] as Record<string, unknown>;
+  assert.equal(summary.smallBlind, 10);
+  assert.equal(summary.bigBlind, 20);
+  assert.equal(summary.maxBottomPool, 2032);
+  assert.equal(summary.totalTakeIn, 1850);
+  assert.equal(summary.totalInsurance, 45);
+  assert.deepEqual(summary.roomResults, room.room.roomResults);
+  assert.doesNotMatch(JSON.stringify(personal.detail?.roomSummary), /handPais|showCards|wallet|balance|firstGameList/);
   assert.equal(table.roomFeatures.players.size, 5, "complete room aggregates remain in memory");
   const storedHighlights = room.room.roomResults as {
     uid: number;

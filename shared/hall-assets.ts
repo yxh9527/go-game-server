@@ -164,6 +164,15 @@ export function adaptHallHoldemInsurance(source: string): string {
     'label:"保险盈利:",value:(0,v.qO)(h.totalInsurance)',
     'label:"保险盈利:",value:(0,v.qO)(h.ownInsuranceProfit)',
   );
+  // A settlement can be available before its room document. Do not turn
+  // missing room values into zeroes or show an unexplained empty ranking.
+  source = source
+    .replace('value:(0,v.qO)(h.totalTakeIn)', 'value:h.roomSummaryPending&&h.totalTakeIn==null?"—":(0,v.qO)(h.totalTakeIn)')
+    .replace('value:(0,v.qO)(h.maxBottomPool)', 'value:h.roomSummaryPending&&h.maxBottomPool==null?"—":(0,v.qO)(h.maxBottomPool)')
+    .replace('}),(0,v.N_)(h,j)]}', '}),h.roomSummaryPending&&h.bigBlind==null?"—":(0,v.N_)(h,j)]}')
+    .replace('}),(0,v.Wx)(h.gameTime)]}', '}),h.roomSummaryPending&&h.gameTime===0?"—":(0,v.Wx)(h.gameTime)]}')
+    .replace('children:C.map((e,n)=>{var r,l,a,t;let i=(0,v.N2)(e.score)',
+      'children:h.roomSummaryPending&&!C.length?(0,s.jsx)("p",{style:{padding:"0.3rem",textAlign:"center"},children:"暂未获取本桌排名，请稍后刷新"}):C.map((e,n)=>{var r,l,a,t;let i=(0,v.N2)(e.score)');
   // The Texas history row has the viewer's original insurance quote only
   // when it was actually offered. Keep it separate from the table premium.
   const row = "let{row:o,roomType:i}=e,m=(0,s.Nq)(i||19),";

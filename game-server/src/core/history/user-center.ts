@@ -492,6 +492,22 @@ export function installUserCenter(host: GameRuntime) {
         detailsByUser,
       };
     }
+    // The settlement can become visible before the shared hand. Retain the
+    // public scoreboard only (at most three highlights), never table hands.
+    const summary = roomHistory?.room;
+    const holdemSummary = table.roomType === 19 && summary && Array.isArray(summary.roomResults)
+      ? {
+          createdAt: summary.createdAt,
+          smallBlind: summary.smallBlind,
+          bigBlind: summary.bigBlind,
+          initialBet: summary.initialBet,
+          ante: summary.ante,
+          maxBottomPool: summary.maxBottomPool,
+          totalTakeIn: summary.totalTakeIn,
+          totalInsurance: summary.totalInsurance,
+          roomResults: summary.roomResults,
+        }
+      : undefined;
     const personalReports = records.map((report) => {
       const { players, room, detail: fullDetail, ...personal } = report;
       const full = structuredClone(fullDetail || {});
@@ -508,6 +524,7 @@ export function installUserCenter(host: GameRuntime) {
         ...personal,
         detail: {
           ...full,
+          ...(holdemSummary ? { roomSummary: holdemSummary } : {}),
           ...(table.kind === "normal" && ownPlayer ? { personalPlayer: ownPlayer } : {}),
           gameRoomId: report.roomId,
           currInning: report.inning,

@@ -64,6 +64,28 @@ test("canonical account history cache lives three minutes without hit renewal an
   assert.equal(cache.size, 7);
 });
 
+test("a personal-only holdem battle is neither served from cache nor cached before the room arrives", async () => {
+  const roomInstanceId = "fc7f8875-cc24-46c9-b4ba-e1f55bd3eb3a";
+  const request = { ...query, roomId: 0, kind: "battles", roomType: 19 };
+  const incomplete = { roomInstanceId, room: null, aggregate: { ownInsuranceProfit: -111, totalInsurance: 111 } };
+  const ready = { ...incomplete, room: { smallBlind: 10, roomResults: [{ uid: 42 }] } };
+  let raw = JSON.stringify({ records: [incomplete] }), reads = 0, writes = 0;
+  const runtime: GameRuntime = {
+    gateway: { getUserCenter: async () => ({ records: [++reads === 1 ? incomplete : ready] }) },
+    bus: {
+      getCache: async () => raw,
+      setCache: async (_key, value, ttl) => { writes++; raw = value; assert.equal(ttl, 180); },
+    },
+  };
+  await queryHistory(runtime, request);
+  assert.equal(reads, 1);
+  assert.equal(writes, 0);
+  await queryHistory(runtime, request);
+  assert.deepEqual(await queryHistory(runtime, request), { records: [ready] });
+  assert.equal(reads, 2);
+  assert.equal(writes, 1);
+});
+
 test("relative history windows do not produce a new key every millisecond; query-only fields cannot fragment keys", async () => {
   let reads = 0;
   const cache = new Map();

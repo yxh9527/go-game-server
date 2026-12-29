@@ -1388,6 +1388,7 @@ export interface UserCenterRecord {
     net?: number;
     ownInsuranceProfit?: number;
     totalInsurance?: number;
+    roomSummaryPending?: boolean;
     totalHands?: number;
     startedAt?: number;
     manualBetNum?: number;

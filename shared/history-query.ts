@@ -122,6 +122,15 @@ function validResult(input: unknown, kind: HistoryKind): input is HistoryResult 
     );
   return Array.isArray(value.records);
 }
+function pendingHoldemSummary(query: NormalizedHistoryQuery, result: HistoryResult) {
+  if (query.kind !== "battles" || query.roomType !== 19 || !Array.isArray(result.records))
+    return false;
+  return result.records.some((row) => {
+    if (!row?.roomInstanceId) return false;
+    const highlights = row.room?.roomResults;
+    return row.aggregate?.roomSummaryPending || !Array.isArray(highlights) || !highlights.length;
+  });
+}
 function emptyResult(kind: HistoryKind): HistoryResult {
   if (kind === "funds" || kind === "tickets") return { logs: [], total: 0, paged: true };
   if (kind === "matches") return { matches: [], totalScore: 0 };
@@ -182,13 +191,14 @@ export async function queryHistory(
       const raw = await bus?.getCache?.(key);
       if (raw) {
         const value: unknown = JSON.parse(raw);
-        if (validResult(value, query.kind)) return value;
+        if (validResult(value, query.kind) && !pendingHoldemSummary(query, value)) return value;
       }
     } catch {}
     if (!gateway?.getUserCenter)
       throw Object.assign(new Error("正式历史查询未配置"), { status: 503 });
     const value = await gateway.getUserCenter(query);
     if (!validResult(value, query.kind)) return emptyResult(query.kind);
+    if (pendingHoldemSummary(query, value)) return value;
     try {
       await bus?.setCache?.(key, JSON.stringify(value), 180);
     } catch {}

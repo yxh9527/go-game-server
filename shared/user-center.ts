@@ -170,7 +170,7 @@ export function holdemUserCenterDetail(
     winScore: winner?.score ?? 0,
   };
 }
-function holdemRoomInsurance(records: readonly UserCenterRecord[]) {
+function holdemRoomInsurance(records: readonly UserCenterRecord[], room: UserCenterRecord["room"]) {
   const latest = records.at(-1)!;
   const aggregate = latest.aggregate;
   let premiums = 0, own = 0;
@@ -191,7 +191,7 @@ function holdemRoomInsurance(records: readonly UserCenterRecord[]) {
   // It is already cumulative and must never be added to the per-hand sum.
   return {
     ownInsuranceProfit: aggregate?.ownInsuranceProfit ?? own,
-    totalInsurance: Math.max(score(latest.room?.totalInsurance ?? 0), aggregate?.totalInsurance ?? premiums),
+    totalInsurance: Math.max(score(room?.totalInsurance ?? 0), aggregate?.totalInsurance ?? premiums),
   };
 }
 
@@ -200,6 +200,10 @@ function roomSummary(records: readonly UserCenterRecord[]): UserCenterRoomSummar
     first = records[0],
     aggregate = latest.aggregate || {},
     players = new Map<number, { uid: number; score: number; takeIn: unknown; userInfo: unknown }>();
+  const saved = latest.roomType === 19
+    ? latest.detail?.roomSummary as UserCenterRecord["room"] : undefined;
+  const room = aggregate.roomSummaryPending && saved
+    ? saved : latest.room ?? saved;
   for (const record of records)
     for (const p of record.players || []) {
       const old = players.get(Number(p.uid)) || {
@@ -213,10 +217,14 @@ function roomSummary(records: readonly UserCenterRecord[]): UserCenterRoomSummar
     }
   const total = aggregate.net ?? sum(records, "net"),
     hands = aggregate.totalHands ?? records.length,
-    started = latest.room?.createdAt ?? aggregate.startedAt ?? first.endedAt;
+    started = room?.createdAt ?? aggregate.startedAt ?? first.endedAt;
+  const highlights = Array.isArray(room?.roomResults) && room.roomResults.length
+    ? room.roomResults : [...players.values()];
+  const incomplete = latest.roomType === 19 && !!latest.roomInstanceId && !highlights.length;
   return {
-    ...latest.room,
-    ...(Number(latest.roomType) === 19 ? holdemRoomInsurance(records) : {}),
+    ...room,
+    ...(Number(latest.roomType) === 19 ? holdemRoomInsurance(records, room) : {}),
+    ...(incomplete ? { roomSummaryPending: true } : {}),
     id: latest.roomId,
     gameRoomId: latest.roomId,
     roomInstanceId: latest.roomInstanceId,
@@ -231,9 +239,9 @@ function roomSummary(records: readonly UserCenterRecord[]): UserCenterRoomSummar
     manualBetNum: aggregate.manualBetNum ?? records.filter((r) => r.effectiveBet! > 0).length,
     walksNum: 0,
     totalStream: aggregate.effectiveBet ?? sum(records, "effectiveBet"),
-    totalTakeIn: latest.room?.totalTakeIn ?? latest.takeIn,
+    totalTakeIn: room?.totalTakeIn ?? (incomplete ? undefined : latest.takeIn),
     gameTime: Math.floor(Math.max(0, latest.endedAt - started) / 1000),
-    roomResults: latest.room?.roomResults || [...players.values()],
+    roomResults: highlights,
     roomTypeName: names[latest.roomType] || String(latest.roomType),
     privateRoom: Boolean(latest.privateRoom),
     currentActivePoint: 0,
