@@ -56,6 +56,10 @@ flowchart TD
 
 入场 `GameInfo/Get` 在未玩过或没有历史数据时返回游戏 `config.initial` 固化的 `testData/init_<gameId>.json` 初盘面（如 74 保留 `rl`、`orl`、`ssb`、`ss`）；已有局状态时返回实际盘面。初盘面只用于展示，不参与扣款、开奖、派彩或历史结算，运行时不读取 `testData`。
 
+旺旺旺（24）和爱尔兰精灵（60）的 v2 `GameInfo` 只在 `dt.ls.si` 返回盘面，`dt.bl`、`dt.cc` 为当前可展示的钱包余额和币种。`dt.si` 是 `Spin` 的结果位置，不用于入场。爱尔兰精灵已结局后若钱包另有收支，当前余额可与上次交易的 `dt.ls.si.bl` 不同。
+
+爱尔兰精灵（60）重进时，`dt.ls.si` 保留最后已展示的 `sid`、盘面、余额和 `nst`。未到期的普通连消（4）、免费旋转（21）及免费连消（22）由原客户端用该 `sid` 续转，不提前结清或重新扣款。五分钟从原始付费请求计，重进不延长。
+
 ## 3. 身份和资金 RPC
 
 [开发与生产](../src/rpc/types.ts) 共用同一组接口。HTTP 不直接访问钱包、Redis 账本或 ES，不能使用客户端提交的用户、代理、币种或开奖结果作为结算依据。
@@ -69,6 +73,10 @@ flowchart TD
 | `summary(query)` | `slotHistory`，`summary: true` | 同时间窗的 `SlotSummary`，不按列表分页 |
 
 正式 `atk` 由上游签发。鉴权时同时验证游戏权限，并核对登录资料中的用户、代理和币种。令牌、Cookie 和凭证不得写入局快照、注单或日志。PG 资金写入不调用旧 `SlotsDoBet` 或 `SlotsDoBetFree`。
+
+开发和正式环境默认记录 GameInfo、Spin、玩家选择、历史和汇总协议明细。用浏览器响应头 `X-Slots-Request-Id` 在 `logs/main.log` 查同一 `requestId` 的 `slots protocol request` 与 `slots json`（v2）、`slots proto`（v4）或 `slots web`（历史、汇总及开发壳元数据）。登录只记录业务参数和公开配置，不记录凭证。按 `psid` 查看同局的所有 `sid`。`slots response interrupted` 表示服务端未写完响应连接就关闭；服务端已写完也不代表客户端已处理。日志包含游戏与余额数据，应限制读取权限，按容量规划留存；不能用日志替代账本。
+
+客户端只可见已经展示的结果。GameInfo、Spin、选择回包和所有游戏的新局 BetHistory 均不下发 `history.freeAt`、`round.freeAt`、`cascadeEvents` 等预生成标记、未选分支或内部卷轴组。历史事件 `ge`、免费进度 `fs`、扩展块与派奖明细仍按各游戏协议返回。
 
 以下是有免费旋转的成功路径。资金端在 `paid` 时就必须覆盖整局，不能等玩家走到末把才尝试从奖池取钱。
 
@@ -279,13 +287,13 @@ npm test --workspace=slots
 npm run typecheck
 ```
 
-`npm run dev` 等日志服务就绪后同时启动大厅和 slots 等业务进程。从大厅进入电子游戏，或打开 [48 本地试玩](http://127.0.0.1:11042/48)。hall 从 `static/client/slots` 提供页面、`common`、`shared` 和 `loader`，并把同源 `/web-api/`、`/game-api/` 请求转给 slots。默认 `127.0.0.1:9748` 只提供业务接口，不再提供页面。
+`npm run dev` 等日志服务就绪后同时启动大厅和 slots 等业务进程。从大厅进入电子游戏，或打开 [48 本地试玩](http://127.0.0.1:11042/48)。hall 从 `static/client/slots` 提供页面、`common`、`shared` 和 `loader`，并把同源 `/web-api/`、`/game-api/` 请求转给 slots。渲染电子入口 HTML 时，hall 在开发和生产环境都注入 API 入口改写与防毒脚本。API 入口由 `public.slots_api_url` 配置（任意 http(s) origin）；不填时使用页面同源。入口脚本把所有 `/web-api/`、`/game-api/` 请求统一改到该入口，不再推导或生成 `api.` 子域名。本地参数规范化、GO loader/品牌补丁和启动诊断由 `cache/client-web/slots.ts` 只在开发环境注入，不进入生产包。默认 `127.0.0.1:9748` 只提供业务接口，不再提供页面。
 
 `logicTest` 只接入内存检查点，用历史盘面逐把重算，不连 Redis、不调用钱包、不因奖池重抽。跨实例集成测试使用临时 Redis，可用 `GOGAME_TEST_REDIS_SERVER` 指定本机 `redis-server` 可执行文件；无可执行文件时这部分测试跳过。
 
 电子服务可以独立启动：开发用 `node --import tsx slots/src/boot.ts`，Docker 用 `docker compose up -d slots`。不要和已启动的同端口进程重复运行。只有 hall 对浏览器提供页面，单独启动 slots 不会提供试玩页。
 
-同源转发只在开发环境由 hall 提供。生产环境将 `/web-api/` 和 `/game-api/` 直接从 nginx 转给 slots，保留路径、Host 和 Cookie，关闭自动重试。静态页面和 `op=45` 仍由 hall 提供。Docker 跨机网关设置见 [网络与端口](../../doc/Docker部署.md#1-网络与端口)。
+同源转发只在开发环境由 hall 提供。生产环境将 `/web-api/` 和 `/game-api/` 直接从 nginx 转给 slots，保留路径、Host 和 Cookie，关闭自动重试。静态页面和 `op=45` 仍由 hall 提供，入口 HTML 由 hall 渲染并注入 API 入口改写（`public.slots_api_url`，缺省同源）和防毒脚本；生产环境不重写签发 URL 参数，也不注入开发壳脚本。Docker 跨机网关设置见 [网络与端口](../../doc/Docker部署.md#1-网络与端口)。
 
 正式 `op=45` 的签发接口为 `gateway.getSlotsGameUrl(userId, gameId)`。大厅先验证目录和登录身份，再返回签发方提供的完整 HTTP(S) URL，不重写签名参数。签发服务尚未接入时返回 `msgCode: 503`，不能用开发 `ot=local` 替代。接入时核验正式会话、网关 Host 和数字游戏入口，不再使用旧资源端口或 `/elec/` 路径。`slots_paid_enabled` 只控制新付费局，不控制进程启动或已有交易的回收。
 

@@ -58,6 +58,8 @@ export interface PublicEndpoints {
   client_url?: string;
   game_ws_url?: string;
   hundred_ws_url?: string;
+  /** 电子游戏 API 公开入口；不填时使用页面同源。 */
+  slots_api_url?: string;
 }
 export interface RedisSettings {
   host: string[];

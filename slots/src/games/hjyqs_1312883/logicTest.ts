@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { MemoryStore } from "../../../../cache/slots/memoryStore";
+import { assertExact, assertSameFields } from "../../../tests/assertExact";
 import { generateRound } from "../../core/round";
 import { ProsperityFortuneTreeBetRequest as Request, SlotCommonResponse as Spin, type ProsperFtreeFreeSpin as Bonus } from "../../proto/1312883";
 import type { SlotRecord } from "../../rpc/types";
@@ -11,7 +12,8 @@ import { advanceBonus, bonusLayout, drop, evaluate, hashResult, remaining, rollB
 type Faces = Record<number, number[]>;
 type Layout = Pick<Bonus, "ntsp" | "gtsp"> & { left?: number };
 type Row = Omit<SlotRecord["bd"][number], "gd"> & {
-  gd: Pick<Spin, "sid" | "psid" | "st" | "nst" | "rl" | "aw" | "gm" | "cwc" | "ssaw" | "blb" | "bl"> & {
+  gd: Pick<Spin, "sid" | "psid" | "st" | "nst" | "rl" | "aw" | "gm" | "cwc" | "ssaw" | "blb" | "bl" |
+    "blab" | "np" | "tw" | "ctw" | "hashr" | "gwt"> & {
     orl: number[] | null;
     rns: number[][] | null;
     sps: Faces | null;
@@ -50,14 +52,23 @@ class LogicTest extends Logic {
   }
 
   /** 缺首时不构造前驱，独立调用正式判盘、落盘与奖金变换。无法恢复的前缀只核对相邻差额。 */
-  fragment(row: Row, before: Row | undefined, previous: Spin | undefined, priorLayout?: Layout) {
+  fragment(row: Row, psid: string, before: Row | undefined, previous: Spin | undefined, priorLayout?: Layout) {
     const { gd, tid, bt, bl } = row;
     const { label } = this;
     const unit = Math.round(request.cs * 100) * request.ml;
     const bet = unit * config.baseBet;
     const delta = Math.round(bl * 100) - Math.round(gd.blb * 100);
-    const state = Spin.create({ sid: tid, st: gd.st, cs: request.cs, ml: request.ml, ge: [gd.st === config.free ? 2 : 1, 11] });
-    const fstc = gd.fstc!;
+    const state = Spin.create({
+      sid: tid, psid, st: previous?.nst ?? gd.st, cs: request.cs, ml: request.ml, pf: request.pf, wk: request.wk,
+      wt: "C", tbb: bet / 100, ge: [gd.st === config.free ? 2 : 1, 11],
+    });
+    const fstc = gd.fstc;
+    assert.ok(fstc, label);
+    assert.ok(Number.isFinite(gd.aw) && Number.isSafeInteger(gd.cwc), label);
+    if (!before) for (const [stage, count] of Object.entries(fstc)) {
+      assert.ok(stage === String(config.cascade) || stage === String(config.free), label);
+      assert.ok(Number.isSafeInteger(count) && count > 0, label);
+    }
     const depth = fstc[config.cascade] ?? 0;
     const turn = depth + (fstc[config.free] ?? 0);
     assert.equal(gd.gm, this.multiplier(depth), label);
@@ -86,10 +97,6 @@ class LogicTest extends Logic {
       const raw = evaluate(state, unit, (pos) => this.genSymbol("scatter", pos));
       assert.equal(delta, raw * this.multiplier(depth), label);
       assert.equal(gd.ssaw, gd.aw, label);
-      const detail = this.genRecord(state, bt).gd;
-      assert.deepStrictEqual(gd.fs, detail.fs, label);
-      if (previous) assert.deepStrictEqual(gd.rns, detail.rns, label);
-      assert.equal(gd.nst, state.nst, label);
       assert.ok(gd.cwc === 0 ? !raw : gd.cwc >= depth + 1, label);
     } else {
       assert.equal(gd.st, config.free, label);
@@ -100,8 +107,6 @@ class LogicTest extends Logic {
       state.orl = orl;
       if (previous?.fs) {
         assert.equal(advanceBonus(state, previous.fs, bts, bet), delta, label);
-        assert.deepStrictEqual(fs, this.genRecord(state, bt).gd.fs, label);
-        assert.equal(state.nst, gd.nst, label);
       } else {
         // 缺触发盘时旧金币的原始面值不可知。仅用盘面复原锁格、红包次序和合并目标。
         const prefix: Layout = priorLayout ?? { ntsp: [], gtsp: [] };
@@ -115,14 +120,17 @@ class LogicTest extends Logic {
         const left = landed || priorLayout?.left !== undefined ? remaining(landed, priorLayout?.left ?? 0) : undefined;
         layout = { ntsp, gtsp, left };
         state.rl = rl;
+        assertExact(Object.keys(fs).sort(), ["abts", "aw", "bts", "ctw", "gtsp", "lntsp", "ntsp", "s", "ts"], `${label}.gd.fs`);
         assert.deepStrictEqual(fs.ntsp, ntsp, label);
         assert.deepStrictEqual(fs.gtsp, gtsp, label);
         assert.deepStrictEqual(fs.bts, Object.fromEntries(Object.entries(bts).map(([k, v]) => [k, v.Value])), label);
-        assert.deepStrictEqual(Object.keys(fs.lntsp ?? {}), Object.keys(merges), label);
+        if (Object.keys(merges).length) assertSameFields(merges, fs.lntsp, `${label}.gd.fs.lntsp`);
+        else assert.equal(fs.lntsp, null, label);
         assert.deepStrictEqual(Object.keys(fs.abts).map(Number), state.rl.flatMap((id, i) => id === -1 ? [] : [i]), label);
         let points = 0;
         for (const [key, [type, value]] of Object.entries(fs.abts)) {
           const pos = +key;
+          assert.equal(fs.abts[pos].length, 2, label);
           assert.equal(type, state.rl[pos], label);
           const merged = merges[pos];
           if (merged) {
@@ -136,6 +144,7 @@ class LogicTest extends Logic {
         }
         assert.equal(fs.ctw, points, label);
         assert.equal(fs.ts, config.freeSpins, label);
+        assert.ok(Number.isSafeInteger(fs.s), label);
         if (left !== undefined) assert.equal(fs.s, left, label);
         else if (before) assert.equal(fs.s, before.gd.fs!.s - 1, label);
         else assert.ok(fs.s > 0 && fs.s < fs.ts, label);
@@ -149,19 +158,22 @@ class LogicTest extends Logic {
       state.cwc = Number(state.nst === config.base);
       assert.equal(gd.cwc, state.cwc, label);
     }
-    const { wp, lw, snww, sc, sps, orl, rl, rwsp } = this.genRecord(state, bt).gd;
-    const { fs: _fs, rns: _rns, fstc: _fstc, gm: _gm, ssaw: _ssaw, cwc: _cwc,
-      aw: _aw, nst: _nst, psid: _psid, st: _st, blb, ...rest } = gd;
-    assert.deepStrictEqual({ ...row, gd: rest }, {
-      tid, bt, bl, tba: 0, twla: delta / 100,
-      gd: {
-        wp, lw, snww, sc, sps, orl, rl, rwsp, sid: tid, pf: request.pf, cs: request.cs, ml: request.ml,
-        wt: "C", wk: request.wk, wid: 0, pcwc: 0, ge: state.ge,
-        bl, blab: blb, tb: 0, tbb: bet / 100, np: delta / 100, tw: delta / 100, ctw: delta / 100,
-        hashr: hashResult(state, turn, bet, delta), gwt: this.grade(delta, bet),
-        pmt: null, ab: null, fb: null, wbn: null, wfg: null, ocr: null, mr: null,
-      },
-    }, label);
+    const actual = this.genRecord(state, bt);
+    assertSameFields(actual, row, label);
+    assertSameFields(actual.gd, gd, `${label}.gd`);
+    // 前缀决定累计奖、倍率、连赢和奖金盘旧面值；首个连消的补位也只能按列核对。
+    const { bl: _balance, twla: _net, gd: detail, ...header } = actual;
+    const { bl: _bl, twla: _twla, gd: _gd, ...expectedHeader } = row;
+    assertExact(header, expectedHeader, label);
+    const { fs, rns, gm, ssaw, cwc, aw, fstc: _counts, blb, blab, bl: after, np, tw, ctw, hashr, gwt, ...rest } = gd;
+    const { fs: bonus, rns: refill, gm: _gm, ssaw: _ssaw, cwc: _cwc, aw: _aw, fstc: _fstc, blb: _blb, blab: _blab,
+      bl: _after, np: _np, tw: _tw, ctw: _ctw, hashr: _hashr, gwt: _gwt, ...computed } = detail;
+    assertExact(computed, rest, `${label}.gd`);
+    if (!layout) assertExact(bonus, fs, `${label}.gd.fs`);
+    if (previous || gd.st !== config.cascade) assertExact(refill, rns, `${label}.gd.rns`);
+    assert.equal(row.twla, delta / 100, label);
+    assert.deepStrictEqual([after, blab, np, tw, ctw, hashr, gwt],
+      [bl, blb, delta / 100, delta / 100, delta / 100, hashResult(state, turn, bet, delta), this.grade(delta, bet)], label);
     return { state, layout, delta };
   }
 }
@@ -190,7 +202,7 @@ for (const name of files) {
     const startBalance = balance;
     if (missing) {
       missingHeads++;
-      assert.ok(group.bt < first.bt, label);
+      assert.ok(Number.isSafeInteger(group.bt) && group.bt < first.bt, label);
       assert.notEqual(first.gd.st, config.base, label);
       balance = Math.round(first.gd.blb * 100);
     } else {
@@ -209,7 +221,7 @@ for (const name of files) {
       if (i) assert.ok(bt >= group.bd[i - 1].bt, context);
       const logic = new LogicTest({ rl: gd.rl, orl: gd.orl, sps: gd.sps, bts: gd.fs?.bts }, context);
       if (missing) {
-        const part = logic.fragment(row, group.bd[i - 1], fragment, layout);
+        const part = logic.fragment(row, group.tid, group.bd[i - 1], fragment, layout);
         layout = part.layout;
         fragment = part.state;
         start ??= fragment;
@@ -220,7 +232,7 @@ for (const name of files) {
       } else {
         const accepted = logic.accept({ ...request, id: prior!.sid }, prior!);
         const { state, payout } = accepted.draw(tid, balance - accepted.debit, noRandom);
-        assert.deepStrictEqual(logic.genRecord(state, bt), row, context);
+        assertExact(logic.genRecord(state, bt), row, context);
         assert.equal(accepted.debit / 100, row.tba, context);
         assert.equal((payout - accepted.debit) / 100, row.twla, context);
         balance += payout - accepted.debit;
@@ -236,11 +248,11 @@ for (const name of files) {
     }
     const last = missing ? fragment! : prior!;
     const ge = game.events(start!, group.bd.length, last);
-    const { bd, ...summary } = group;
-    assert.deepStrictEqual(summary, {
-      tid: first.gd.psid, gid: config.id, cc: "PGC", ge, bt: group.bt, mgcc: 0, fscc: 0,
+    const { bd, bt: _time, ...summary } = group;
+    assertExact({
+      tid: start!.psid, gid: config.id, cc: "PGC", ge, mgcc: 0, fscc: 0,
       gtba: debit / 100, gtwa: credited / 100, gtwla: (credited - debit) / 100,
-    }, label);
+    }, summary, label);
     if (bd.at(-1)!.gd.nst !== config.base) missingTails++;
     // 主转跨局只继承前驱编号和连赢。缺首组结束时，这两项均可在片段内独立确定。
     const checkpoint = game.complete(last) ? Buffer.from(Spin.toBinary(last)).toString("base64") : null;

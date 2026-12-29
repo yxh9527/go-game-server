@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
+import { assertExact, assertSameFields } from "../../../tests/assertExact";
 import { generateRound } from "../../core/round";
 import { CocktailNiteBetRequest, SlotCommonResponse } from "../../proto/117";
 import type { SlotRecord } from "../../rpc/types";
@@ -114,13 +115,12 @@ class LogicTest extends Logic {
 
 /** 分离缺首时依赖未知倍数轴、累计值或轮次的字段，其余逐项严格比较。 */
 function independent(value: unknown) {
-  // 正式 genRecord 返回的 protobuf 历史对象与 JSON 样本的 null 字段不同，比较前只读取已定义字段。
   const gd = value as CapturedData;
   const {
     morl, mrl, gm, ft, fs, nst, ge, fstc, hashr, gwt, tw, ctw, np, bl, blb, blab, aw, ssaw,
-    sid, psid, rs, ...board
+    rs, ...board
   } = gd;
-  if (!rs) return { ...board, rs: null };
+  if (!rs) return { ...board, rs };
   const { rnm, ...changes } = rs;
   return { ...board, rs: changes };
 }
@@ -130,14 +130,32 @@ function replayTail(group: Group, name: string) {
   let previous: SlotCommonResponse | undefined;
   let last: Detail["gd"] | undefined;
   let paid = 0, subtotal = 0;
-  for (const { gd, tid, bt, bl, tba, twla } of group.bd) {
+  for (const row of group.bd) {
+    const { gd, tid, bt, bl, tba, twla } = row;
     const label = `${name} sid=${tid}`;
     const logic = new LogicTest(gd);
     const { state, total, award, bet } = logic.fragment(previous);
-    assert.deepStrictEqual(independent(logic.genRecord(state, bt).gd), independent(gd), label);
-    assert.ok(gd.fs && gd.fstc, label);
+    state.sid = tid;
+    state.psid = group.tid;
+    const record = logic.genRecord(state, bt);
+    assertSameFields(record, row, label);
+    assertSameFields(record.gd, gd, `${label}.gd`);
+    const { gd: actual, bl: _balance, twla: _net, ...header } = record;
+    const { gd: _gd, bl: _bl, twla: _twla, ...expectedHeader } = row;
+    assertExact(header, expectedHeader, label);
+    if (actual.rs) assertSameFields(actual.rs, gd.rs, `${label}.gd.rs`);
+    assertExact(independent(actual), independent(gd), `${label}.gd`);
+    assert.ok(gd.fs && gd.fstc && gd.fstc[gd.st] > 0, label);
+    assertExact(Object.keys(gd.fs).sort(), ["as", "aw", "s", "ts"], `${label}.gd.fs`);
+    if (!last) for (const [stage, count] of Object.entries(gd.fstc)) {
+      assert.ok([config.cascade, config.free, config.freeCascade].some(s => String(s) === stage), label);
+      assert.ok(Number.isSafeInteger(count) && count > 0, label);
+    }
+    assert.ok(Number.isFinite(gd.aw) && Number.isFinite(gd.blb) && Number.isFinite(gd.fs.aw), label);
+    assert.ok(Number.isSafeInteger(gd.fs.s) && Number.isSafeInteger(gd.fs.ts), label);
     assert.equal(gd.fs.as, award, label);
     const win = Math.round(bl * 100) - Math.round(gd.blb * 100);
+    assert.equal(bl, (Math.round(gd.blb * 100) + win) / 100, label);
     assert.equal(win, total * gd.gm, label);
     assert.equal(gd.gm, state.mwp.length ? state.mwp.reduce((n, i) => n + gd.mrl[i], 0) : Number(total > 0), label);
     assert.deepStrictEqual([tba, gd.blab, gd.bl, twla, gd.tw, gd.ctw, gd.np],
@@ -162,6 +180,9 @@ function replayTail(group: Group, name: string) {
       assert.equal(gd.fs.ts, last.fs!.ts + award, label);
       assert.deepStrictEqual(gd.fstc, { ...last.fstc, [gd.st]: (last.fstc![gd.st] ?? 0) + 1 }, label);
     }
+    if (gd.rs && !previous?.mwp.length) assert.equal(gd.rs.rnm, null, label);
+    assert.equal(gd.morl.length, config.initialMultipliers.length, label);
+    assert.ok(gd.morl.every(m => Number.isSafeInteger(m) && m > 0), label);
     const incoming = gd.rs?.rnm ?? [];
     assert.equal(incoming.length, previous?.mwp.length ?? 0, label);
     assert.deepStrictEqual(gd.mrl, [...gd.morl.filter((_, i) => !previous?.mwp.includes(i)), ...incoming], label);
@@ -188,7 +209,8 @@ for (const name of files) {
   let previous: SlotCommonResponse | undefined = logic.gameInfo(10_000_000);
   const start = ids.size;
   for (const group of capture.groups.reverse()) {
-    const { bd, tid, ...summary } = group;
+    const { bd, bt, ...summary } = group;
+    const tid = group.tid;
     const label = `${name} sid=${bd[0].tid}`;
     const tail = bd[0].tid !== tid;
     let debit = 0, payout = 0;
@@ -206,7 +228,7 @@ for (const name of files) {
       const draw = accepted.draw(record.tid, Math.round(previous.bl * 100) - accepted.debit, noRandom);
       const state = draw.state;
       first ??= state;
-      assert.deepStrictEqual(game.genRecord(state, record.bt), record, at);
+      assertExact(game.genRecord(state, record.bt), record, at);
       if (state.rs) cascades++;
       if (state.st === config.free) free++;
       full++;
@@ -215,7 +237,7 @@ for (const name of files) {
       previous = state;
     }
     if (tail) {
-      assert.ok(group.bt < bd[0].bt, label);
+      assert.ok(Number.isSafeInteger(bt) && bt < bd[0].bt, label);
       payout = replayTail(group, name);
       missingHead++;
       fragments += bd.length;
@@ -224,10 +246,12 @@ for (const name of files) {
       missingEnd++;
       previous = undefined;
     }
-    assert.deepStrictEqual(summary, {
-      gid: config.id, cc: "PGC", gtba: debit / 100, gtwa: payout / 100, gtwla: (payout - debit) / 100,
-      bt: tail ? group.bt : bd[0].bt, ge: tail ? [1, 2, 11] : logic.events(first!, bd.length), mgcc: 0, fscc: 0,
-    }, label);
+    if (!tail) assert.equal(bt, bd[0].bt, label);
+    assertExact({
+      tid: first?.psid ?? bd[0].gd.psid, gid: config.id, cc: "PGC",
+      gtba: debit / 100, gtwa: payout / 100, gtwla: (payout - debit) / 100,
+      ge: tail ? [1, 2, 11] : logic.events(first!, bd.length), mgcc: 0, fscc: 0,
+    }, summary, label);
     groups++;
   }
   assert.equal(ids.size - start, capture.counts.bets, name);

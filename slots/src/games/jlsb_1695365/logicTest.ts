@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { assertExact, assertSameFields } from "../../../tests/assertExact";
 import { readdirSync, readFileSync } from "node:fs";
 import { MemoryStore } from "../../../../cache/slots/memoryStore";
 import { SlotCommonResponse, FortuneDragonBetRequest } from "../../proto/1695365";
@@ -52,13 +53,13 @@ function compareFragment(row: SampleDetail, label: string) {
   const turn = Number(row.hashr.slice(0, row.hashr.indexOf(":")));
   const unit = Math.round(row.cs * 100) * row.ml;
   const { mf, gm } = multiplierResult(row.mf.mt);
-  assert.deepStrictEqual(mf, row.mf, label);
+  assertExact(mf, row.mf, label);
   assert.equal(gm, row.gm, label);
   const result = evaluate(row.rl, unit, gm, turn, 0);
   const expectedWp = row.wp;
   const expectedLw = row.lw;
-  assert.deepStrictEqual(result.wp, expectedWp ? Object.fromEntries(Object.entries(expectedWp).map(([key, value]) => [key, { Value: value }])) : {}, label);
-  assert.deepStrictEqual(result.lw, expectedLw ?? {}, label);
+  assertExact(result.wp, expectedWp ? Object.fromEntries(Object.entries(expectedWp).map(([key, value]) => [key, { Value: value }])) : {}, label);
+  assertExact(result.lw, expectedLw ?? {}, label);
   assert.equal(result.rwsp || null, row.rwsp ? JSON.stringify(row.rwsp).replace(/:(\d+)(?=[,}])/g, ":$1.0") : null, label);
   assert.equal(result.hashr, row.hashr, label);
   assert.equal(result.gwt, row.gwt, label);
@@ -86,10 +87,45 @@ async function replay() {
         const first = group.bd[0];
         const incompleteHead = first.tid !== group.tid;
         const incompleteTail = first.gd.st === config.free || group.bd.at(-1)!.gd.nst === config.free;
-        const label = `${name} tid=${group.tid}`;
+        const label = `${name} sid=${first.tid}`;
+        const { bd, bt, ...summary } = group;
+        const before = ids.size;
+        assert.ok(incompleteHead ? bt < first.bt : bt === first.bt, label);
         if (incompleteHead) {
           fragments++;
-          for (const row of group.bd) compareFragment(row.gd, `${label} sid=${row.tid}`);
+          let payout = 0;
+          const fields = historyDetail(SlotCommonResponse.create());
+          for (const [index, row] of bd.entries()) {
+            const where = `${name} sid=${row.tid}`;
+            const { gd } = row;
+            assertSameFields(gd, fields, `${where}.gd`);
+            compareFragment(gd, where);
+            assert.equal(gd.sid, row.tid, where);
+            assert.equal(gd.psid, group.tid, where);
+            assert.equal(gd.st, config.free, where);
+            const remaining = bd.length - index - 1;
+            assert.equal(gd.nst, remaining ? config.free : config.base, where);
+            assertExact(gd.fstc, { [config.free]: config.fortuneSpins - remaining - 1 }, where);
+            assertExact(gd.fs, { s: remaining, ts: config.fortuneSpins, aw: gd.aw }, where);
+            assertExact(gd.orl, gd.rl, where);
+            assertExact(gd.ge, [config.free, 11], where);
+            assert.equal(gd.tb, 0, where);
+            assert.equal(gd.blab, gd.blb, where);
+            assert.equal(gd.bl, Math.round((gd.blb + gd.tw) * 100) / 100, where);
+            if (index) {
+              const prior = bd[index - 1].gd;
+              assert.equal(gd.blb, prior.bl, where);
+              assert.equal(gd.aw, Math.round((prior.aw + gd.tw) * 100) / 100, where);
+            }
+            const { gd: _gd, ...outer } = row;
+            assertExact(outer, { tid: gd.sid, tba: 0, twla: gd.tw, bl: gd.bl, bt: row.bt }, where);
+            assert.ok(!ids.has(row.tid), where);
+            ids.add(row.tid);
+            payout += Math.round(gd.tw * 100);
+            spins++;
+          }
+          assertExact(summary, { tid: first.gd.psid, gid: config.id, cc: "PGC", ge: [config.free, 11],
+            gtba: 0, gtwa: payout / 100, gtwla: payout / 100, mgcc: 0, fscc: 0 }, label);
           previous = undefined;
           countersKnown = false;
           continue;
@@ -100,6 +136,7 @@ async function replay() {
         if (!previous || base !== previous) countersKnown = false;
         const logic = new LogicTest(group.bd.map(({ gd }) => gd));
         let state = base;
+        let opening: SlotCommonResponse | undefined;
         let debitTotal = 0;
         let payoutTotal = 0;
         for (const row of group.bd) {
@@ -110,16 +147,18 @@ async function replay() {
           const debit = accepted.debit;
           const result = accepted.draw(row.tid, Math.round(state.bl * 100) - debit, lastRandom);
           const actual = logic.genRecord(result.state, row.bt);
-          if (countersKnown) {
-            assert.deepStrictEqual(actual, row, spinLabel);
+          opening ??= result.state;
+          if (countersKnown || !row.gd.tw) {
+            assertExact(actual, row, spinLabel);
           } else {
-            const actualGd: Record<string, unknown> = { ...actual.gd };
-            const expectedGd: Record<string, unknown> = { ...row.gd };
-            delete actualGd.cwc;
-            delete actualGd.pcwc;
-            delete expectedGd.cwc;
-            delete expectedGd.pcwc;
-            assert.deepStrictEqual({ ...actual, gd: actualGd }, { ...row, gd: expectedGd }, spinLabel);
+            // 缺失前一局时只有首次未中奖之前的连赢基数不可知。
+            assertSameFields(actual.gd, row.gd, `${spinLabel}.gd`);
+            const { cwc, pcwc, ...actualGd } = actual.gd;
+            const { cwc: wins, pcwc: paidWins, ...expectedGd } = row.gd;
+            assert.ok(Number.isSafeInteger(wins) && wins >= cwc, spinLabel);
+            assert.ok(Number.isSafeInteger(paidWins) && paidWins >= pcwc && paidWins <= wins, spinLabel);
+            if (!debit) assert.equal(paidWins, 0, spinLabel);
+            assertExact({ ...actual, gd: actualGd }, { ...row, gd: expectedGd }, spinLabel);
           }
           assert.equal(result.state.psid, group.tid, spinLabel);
           debitTotal += debit;
@@ -129,10 +168,11 @@ async function replay() {
           if (state.st === config.base) paid++;
           if (!row.gd.tw) countersKnown = true;
         }
+        assert.equal(ids.size - before, bd.length, label);
+        assertExact({ tid: first.tid, gid: config.id, cc: "PGC", ge: logic.events(opening!),
+          gtba: debitTotal / 100, gtwa: payoutTotal / 100, gtwla: (payoutTotal - debitTotal) / 100,
+          mgcc: 0, fscc: 0 }, summary, label);
         if (!incompleteTail) {
-          assert.equal(debitTotal / 100, group.gtba, label);
-          assert.equal(payoutTotal / 100, group.gtwa, label);
-          assert.equal((payoutTotal - debitTotal) / 100, group.gtwla, label);
           previous = state;
         } else {
           previous = undefined;

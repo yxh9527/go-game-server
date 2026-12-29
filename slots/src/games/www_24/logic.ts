@@ -101,7 +101,7 @@ export class Logic extends BaseLogic<Request, State> implements RoundGame<Reques
   }
 
   /** 中行判奖。rwsp 已含押宝档，翻倍只乘一次，扑停前的空格仅供动画使用。 */
-  protected resolve({ cs, ml, bn }: Request, previous: State, sid: string, after: number, random: RandomInt) {
+  protected resolve({ cs, ml, bn }: Request, _previous: State, sid: string, after: number, random: RandomInt) {
     const { frl, mp, pp: direction } = this.genSymbol(bn, random);
     const rl = [frl[1], frl[4], frl[7]];
     const mv = mp === null ? null : config.multipliers[bn - 1][mp];
@@ -116,7 +116,8 @@ export class Logic extends BaseLogic<Request, State> implements RoundGame<Reques
       pprl[7 - pp] = frl[7];
       pprl[7] = 7;
     }
-    const cwc = prize ? previous.cwc + 1 : 0;
+    // 每次付费都是独立的 psid；连续命中的新局不继承上一笔已结清的计数。
+    const cwc = prize ? 1 : 0;
     const match = prize ? `R#${rl[0]}#001020#` : "";
     const amount = (debit / 100).toFixed(debit % 10 ? 2 : 1);
     const state: State = {

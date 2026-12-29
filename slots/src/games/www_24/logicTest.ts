@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { assertExact, assertSameFields } from "../../../tests/assertExact";
 import { readdirSync, readFileSync } from "node:fs";
 import { generateRound } from "../../core/round";
 import type { SlotRecord } from "../../rpc/types";
@@ -18,7 +19,7 @@ const dir = new URL("../../../testData/", import.meta.url);
 const game = new LogicTest();
 const noRandom = () => assert.fail("回放不应重新抽取盘面");
 const { ci, ...initial } = game.gameInfo(10_000_000);
-assert.deepStrictEqual(initial, JSON.parse(readFileSync(new URL("init_24.json", dir), "utf8")));
+assertExact(initial, JSON.parse(readFileSync(new URL("init_24.json", dir), "utf8")), "init_24.json sid=0 GameInfo");
 assert.equal(ci?.bl, 100000);
 
 type History = Omit<SlotRecord, "bd"> & {
@@ -30,7 +31,7 @@ const seen = new Set<string>();
 for (const name of readdirSync(dir).filter(name => /^24-\d+\.json$/.test(name))) {
   const { counts, groups }: { counts: { groups: number; bets: number }; groups: History[] } =
     JSON.parse(readFileSync(new URL(name, dir), "utf8"));
-  assert.deepStrictEqual(counts, { groups: groups.length, bets: groups.length }, name);
+  assertExact(counts, { groups: groups.length, bets: groups.length }, name);
   for (const group of groups) {
     assert.ok(!seen.has(group.tid), `${name} 重复 sid=${group.tid}`);
     seen.add(group.tid);
@@ -41,8 +42,8 @@ assert.ok(samples.length);
 // 跨文件按投注时间衔接钱包，交易号并不单调。
 samples.sort((a, b) => a.group.bt - b.group.bt);
 let previous = game.gameInfo(Math.round(samples[0].group.bd[0].gd.blb * 100));
-let debit = 0, credit = 0, wins = 0, pushes = 0, streakConflicts = 0;
-let capturedStreak = 0;
+let debit = 0, credit = 0, wins = 0, pushes = 0;
+const differences: string[] = [];
 const versions = new Map<number, number>();
 for (const { name, group } of samples) {
   const label = `${name} sid=${group.tid}`;
@@ -57,25 +58,22 @@ for (const { name, group } of samples) {
   // 原站的历史版本可随同一档位、同一盘面变化，独立核对，不作为本服的开奖输入。
   const { _VERS_: source, ...expected } = gd;
   const { _VERS_: local, ...actual } = record.gd;
+  assertSameFields(record.gd, gd, `${label}.gd`);
+  assertExact(state, actual, `${label} Spin`);
   assert.ok(Number.isSafeInteger(source) && source > 0, label);
   versions.set(source, (versions.get(source) ?? 0) + 1);
   assert.equal(local, 1, label);
-  assert.equal(expected.pcwc, expected.cwc, label);
-  assert.equal(actual.cwc, payout ? previous.cwc + 1 : 0, label);
-  assert.equal(actual.pcwc, actual.cwc, label);
-  // 原历史有前把未中却标为连赢、连续命中却标为首赢的记录，单独计数，不能覆盖本服状态。
-  if (expected.cwc !== (expected.tw ? capturedStreak + 1 : 0)) {
-    assert.ok(expected.tw > 0 && Number.isSafeInteger(expected.cwc) && expected.cwc > 0, label);
-    const { cwc: _c, pcwc: _p, ...computed } = actual;
-    const { cwc: _ec, pcwc: _ep, ...captured } = expected;
-    assert.deepStrictEqual({ ...record, gd: computed }, { ...row, gd: captured }, label);
-    streakConflicts++;
-  } else {
-    assert.deepStrictEqual({ ...record, gd: actual }, { ...row, gd: expected }, label);
+  // BetHistory 不带下注请求的 id。按时间构造前驱时同时检查钱包衔接，不能拿期望计数修正下一把。
+  assert.equal(previous.bl, gd.blb, `${label} 前驱余额`);
+  try {
+    assertExact({ ...record, gd: actual }, { ...row, gd: expected }, label);
+  } catch (error) {
+    if (!(error instanceof assert.AssertionError)) throw error;
+    differences.push(`${error.message.split("\n")[0]} 前驱=${previous.sid} 前奖=${previous.tw} ` +
+      `本奖=${state.tw} cwc/pcwc 本地=${state.cwc}/${state.pcwc} 样本=${gd.cwc}/${gd.pcwc} 版本=${source}`);
   }
-  capturedStreak = expected.cwc;
   const { bd: _, cc, pid, ...summary } = group;
-  assert.deepStrictEqual(summary, {
+  assertExact(summary, {
     gid: 24, tid, bt, ge: game.events(state), mgcc: 0, fscc: 0,
     gtba: accepted.debit / 100, gtwa: payout / 100, gtwla: (payout - accepted.debit) / 100,
   }, label);
@@ -89,7 +87,7 @@ for (const { name, group } of samples) {
   if (state.pp) pushes++;
 }
 console.log({ samples: seen.size, wins, pushes, debit: debit / 100, credit: credit / 100,
-  versions: Object.fromEntries(versions), streakConflicts });
+  versions: Object.fromEntries(versions), mismatches: differences.length });
 
 /** 用指定中行和翻倍轴停位验证未被抓包覆盖的奖项。 */
 function spin(rl: number[], bn: number, mp: number | null, prior: State = initial) {
@@ -117,9 +115,11 @@ for (const [mp, mv] of [1, 1, 2, 1, 3, 1, 2, 1, 2].entries()) {
   assert.equal(state.mv, mv);
   assert.equal(state.tw, 0);
 }
-const first = spin([0, 0, 0], 3, 4).state;
-const second = spin([4, 6, 5], 1, null, first).state;
-assert.equal(second.cwc, 2);
+// 同档连续命中也分别开局，不能把上一个 psid 的计数累加到下一局。
+const first = spin([6, 5, 5], 1, null).state;
+const second = spin([6, 6, 6], 1, null, first).state;
+assert.notEqual(second.psid, first.psid);
+assert.deepStrictEqual([first.cwc, first.pcwc, second.cwc, second.pcwc], [1, 1, 1, 1]);
 assert.equal(spin([0, 1, 2], 1, null, second).state.pcwc, 0);
 assert.equal(game.gameInfo(123, second).bl, 1.23);
 assert.equal(game.gameInfo(123, second).sid, second.sid);
@@ -144,3 +144,5 @@ for (const cents of config.coinCents) for (const ml of config.levels) for (const
   assert.equal(state.mp, bn === 1 ? null : 8);
   assert.equal(state.mv, [null, 1, 2][bn - 1]);
 }
+
+if (differences.length) assert.fail(`旺旺旺 ${differences.length} 条回放与样本不符：\n${differences.join("\n")}`);

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { assertExact, assertSameFields } from "../../../tests/assertExact";
 import { readdirSync, readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { MemoryStore } from "../../../../cache/slots/memoryStore";
@@ -69,18 +70,18 @@ class LogicTest extends Logic {
 /** 缺失旧盘时，仍能检查顶部补牌、补入金牌的行号和原有金牌的移动方向及终点。 */
 function checkFirstDrop({ orl, ssb, rs }: Row["gd"], label: string) {
   assert.ok(rs, label);
-  assert.deepStrictEqual(rs.bsb, [], label);
+  assertExact(rs.bsb, [], label);
   assert.equal(rs.rns.length, config.heights.length, label);
   assert.equal(rs.rnss.length, config.heights.length, label);
   for (const [col, symbols] of rs.rns.entries()) {
     const start = col * config.rows;
     assert.ok(symbols.length <= config.heights[col], label);
-    assert.deepStrictEqual(symbols, orl.slice(start, start + symbols.length), label);
+    assertExact(symbols, orl.slice(start, start + symbols.length), label);
     const gold = Object.values(ssb ?? {})
       .map((p) => p - start)
       .filter((row) => row >= 0 && row < symbols.length)
       .sort((a, b) => b - a);
-    assert.deepStrictEqual(rs.rnss[col], gold, label);
+    assertExact(rs.rnss[col], gold, label);
   }
   for (const [id, { op, np }] of Object.entries(rs.sspt)) {
     const col = Math.floor(np / config.rows);
@@ -108,6 +109,7 @@ function fragmentExpected(row: Row, before: Row["gd"] | undefined, label: string
   const turn = Object.values(fstc).reduce((a, b) => a + b, 0);
   assert.equal(hashr.split(":")[0], String(turn), label);
   if (fs) {
+    assertSameFields(fs, { aw: 0, s: 0, ts: 0, nosa: 0 }, `${label}.gd.fs`);
     assert.equal(fs.ts - fs.s, fstc[config.free] ?? 0, label);
     assert.ok(fs.s >= 0 && fs.ts >= config.freeSpins && fs.aw <= gd.aw, label);
     if (gd.nst === config.free) assert.ok(fs.s > 0, label);
@@ -184,7 +186,7 @@ function replayFragment({ bd, tid }: Group, name: string) {
         }
       }
     }
-    assert.deepStrictEqual(result.actual, expected[i], label);
+    assertExact(result.actual, expected[i], label);
     prior = result.state;
     st = result.nst;
     credited += result.payout;
@@ -241,7 +243,7 @@ for (const name of files) {
         );
         first ??= state;
         previous = state;
-        assert.deepStrictEqual(
+        assertExact(
           game.genRecord(state, expected.bt),
           expected,
           `${name} sid=${expected.tid}`,
@@ -266,7 +268,7 @@ for (const name of files) {
       if (row.gd.st === config.free) free++;
       if (row.gd.rs) cascades++;
     }
-    assert.deepStrictEqual(
+    assertExact(
       {
         gid: config.id,
         cc: "PGC",
@@ -281,7 +283,7 @@ for (const name of files) {
       label,
     );
   }
-  assert.deepStrictEqual({ groups: groups.length, bets: ids.size - start }, counts, name);
+  assertExact({ groups: groups.length, bets: ids.size - start }, counts, name);
 }
 
 // 最大 2,000 路覆盖右轴第 32 格，验证全档位的整数派彩、固定随机源和协议往返。

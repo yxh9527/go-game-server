@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { MemoryStore } from "../../../../cache/slots/memoryStore";
+import { assertExact, assertSameFields } from "../../../tests/assertExact";
 import { generateRound } from "../../core/round";
 import { SlotCommonResponse as Spin, WildApe3258BetRequest } from "../../proto/1508783";
 import type { SlotRecord } from "../../rpc/types";
@@ -70,18 +71,28 @@ class LogicTest extends Logic {
     const st = (previous?.nst ?? (gd.rs ? config.cascade : config.free)) as Stage;
     const { state, raw, bet, added, free } = this.fragment(st, previous, row.tid, group.tid, index === group.bd.length - 1);
     const before = group.bd[index - 1]?.gd;
-    const observed = Math.round(row.twla * 100);
+    const record = this.genRecord(state, row.bt);
+    assertSameFields(record, row, label);
+    assertSameFields(record.gd, gd, `${label}.gd`);
+    const { gd: actual, bl: _balance, twla: _net, ...header } = record;
+    const { gd: _gd, bl: _bl, twla: _twla, ...expectedHeader } = row;
+    assertExact(header, expectedHeader, label);
+    assert.ok(gd.fstc && gd.fstc[st] > 0, label);
+    if (!before) for (const [stage, count] of Object.entries(gd.fstc)) {
+      assert.ok([config.cascade, config.free, config.freeCascade].some(s => String(s) === stage), label);
+      assert.ok(Number.isSafeInteger(count) && count > 0, label);
+    }
+    assert.ok(Number.isFinite(gd.blb) && Number.isFinite(gd.aw) && Number.isFinite(gd.ssaw), label);
+    const observed = Math.round(row.bl * 100) - Math.round(gd.blb * 100);
+    assert.equal(row.twla, observed / 100, label);
     assert.equal(observed, raw * gd.gm, label);
     assert.equal(gd.gwt, this.winTier(observed, bet), label);
     if (before) assert.equal(gd.blb, before.bl, label);
-    assert.equal(Math.round(gd.blb * 100) + observed, Math.round(row.bl * 100), label);
+    assert.equal(row.bl, (Math.round(gd.blb * 100) + observed) / 100, label);
     assert.deepStrictEqual([row.tba, gd.blab, gd.bl, gd.np, gd.tw, gd.ctw],
       [0, gd.blb, row.bl, row.twla, row.twla, row.twla], label);
-    const turns = Object.values(gd.fstc!).reduce((sum, n) => sum + n, 0);
-    const [prefix, body] = gd.hashr.split(":");
-    assert.equal(prefix, String(turns), label);
-    assert.equal(body.split("MG#")[0], hashResult(state, 0, bet, 0).split(":")[1].split("MG#")[0], label);
-    assert.equal(body.split("MG#")[1], `${observed ? row.twla.toFixed(1) : "0"}#`, label);
+    const turns = Object.values(gd.fstc).reduce((sum, n) => sum + n, 0);
+    assert.equal(gd.hashr, hashResult(state, turns, bet, observed), label);
     assert.equal(gd.rsc, free ? 0 : gd.fstc![config.cascade], label);
     if (before) {
       assert.deepStrictEqual(gd.fstc, { ...before.fstc, [st]: (before.fstc![st] ?? 0) + 1 }, label);
@@ -92,6 +103,8 @@ class LogicTest extends Logic {
     }
     if (free) {
       assert.ok(gd.fs, label);
+      assertExact(Object.keys(gd.fs).sort(), ["as", "aw", "s", "ts"], `${label}.gd.fs`);
+      assert.ok(Number.isFinite(gd.fs.aw) && Number.isSafeInteger(gd.fs.ts) && Number.isSafeInteger(gd.fs.s), label);
       assert.equal(gd.fs.as, added, label);
       assert.equal(gd.fs.ts - gd.fs.s, gd.fstc![config.free], label);
       assert.equal(gd.gm, this.multiplier(true, gd.fstc![config.freeCascade] ?? 0), label);
@@ -110,24 +123,32 @@ class LogicTest extends Logic {
       const { aw, ssaw, gm, gwt, tw, ctw, np, blb, blab, bl, fs, fstc, cwc, rsc, hashr, rs, ...fields } = detail;
       return previous ? { ...fields, rs } : fields;
     };
-    assert.deepStrictEqual(independent(this.genRecord(state, row.bt).gd), independent(gd), label);
+    assertExact(independent(actual), independent(gd), `${label}.gd`);
     if (!previous && free) assert.equal(gd.rs, null, label);
     if (!previous && gd.rs) {
       const rs = gd.rs;
+      assertExact(Object.keys(rs).sort(), ["bweb", "eb", "es", "espt", "esst", "rns"], `${label}.gd.rs`);
+      assert.equal(rs.rns.length, config.columns.length, label);
+      assert.equal(rs.es === null, rs.eb === null, label);
+      if (rs.eb) assertSameFields(rs.es, rs.eb, `${label}.gd.rs.es`);
       assert.deepStrictEqual(rs.esst, {}, label);
       assert.deepStrictEqual(rs.rns, config.columns.map((col, c) => col.slice(0, rs.rns[c].length).map((p) => state.orl[p])), label);
-      for (const [key, move] of Object.entries(rs.espt)) assert.deepStrictEqual(move.np, state.esb[+key].Value, label);
+      for (const [key, move] of Object.entries(rs.espt)) {
+        assertExact(Object.keys(move).sort(), ["np", "op"], `${label}.gd.rs.espt.${key}`);
+        assertExact(state.esb[+key].Value, move.np, `${label}.gd.rs.espt.${key}.np`);
+        assert.equal(move.op.length, move.np.length, label);
+      }
       for (const key in rs.eb) {
         assert.deepStrictEqual(rs.eb[+key], state.ebb[+key], label);
         assert.deepStrictEqual(rs.es![+key], state.esb[+key].Value, label);
       }
       for (const [key, block] of Object.entries(rs.bweb)) {
-        assert.equal(block.ls, 0, label);
-        assert.equal(block.bt, config.gold, label);
+        const old = rs.espt[+key]?.op ?? state.esb[+key].Value;
+        assertExact({ fp: old[0], lp: old.at(-1), bt: config.gold, ls: 0 }, block, `${label}.gd.rs.bweb.${key}`);
         assert.equal(state.orl[state.ebb[+key].fp], config.wild, label);
       }
     }
-    return state;
+    return { state, observed };
   }
 }
 
@@ -156,7 +177,7 @@ for (const file of files) {
       assert.equal(Math.round((firstRow.bl - previous.bl) * 100) + debit, Math.round(firstRow.gd.aw * 100), label);
       previous = undefined;
       fragments++;
-      assert.ok(group.bt < firstRow.bt, label);
+      assert.ok(Number.isSafeInteger(group.bt) && group.bt < firstRow.bt, label);
     } else previous ??= logic.gameInfo(gap ? Math.round(firstRow.gd.blb * 100) : 10_000_000);
     let cost = 0, credit = 0;
     let head: State | undefined;
@@ -170,13 +191,14 @@ for (const file of files) {
       assert.equal(gd.psid, group.tid, label);
       const game = new LogicTest({ orl: gd.orl, ebb: gd.ebb });
       if (fragment) {
-        previous = game.checkFragment(group, index, previous, label);
-        credit += Math.round(row.twla * 100);
+        const { state, observed } = game.checkFragment(group, index, previous, label);
+        previous = state;
+        credit += observed;
       } else {
         assert.equal(logic.complete(previous!), index === 0, label);
         const accepted = game.accept({ ...request, id: previous!.sid }, previous!);
         const { state, payout } = accepted.draw(tid, Math.round(previous!.bl * 100) - accepted.debit, noRandom);
-        assert.deepStrictEqual(game.genRecord(state, bt), row, label);
+        assertExact(game.genRecord(state, bt), row, label);
         head ??= state;
         previous = state;
         cost += accepted.debit;
@@ -188,9 +210,10 @@ for (const file of files) {
       else drops++;
       if (previous.st === config.free || previous.nst === config.free) feature = true;
     }
-    const { bd, ...summary } = group;
-    assert.deepStrictEqual({
-      tid: head?.psid ?? firstRow.gd.psid, gid: config.id, cc: "PGC", bt: fragment ? group.bt : firstRow.bt,
+    const { bd, bt, ...summary } = group;
+    if (!fragment) assert.equal(bt, firstRow.bt, `${file} sid=${firstRow.tid}`);
+    assertExact({
+      tid: head?.psid ?? firstRow.gd.psid, gid: config.id, cc: "PGC",
       gtba: cost / 100, gtwa: credit / 100, gtwla: (credit - cost) / 100,
       ge: head ? logic.events(head, bd.length) : feature ? [1, 2, 11] : [1, 11], mgcc: 0, fscc: 0,
     }, summary, `${file} sid=${firstRow.tid}`);

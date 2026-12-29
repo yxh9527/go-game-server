@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { assertExact, assertSameFields } from "../../../tests/assertExact";
 import { readFileSync, readdirSync } from "node:fs";
 import { MemoryStore } from "../../../../cache/slots/memoryStore";
 import { DemoWallet } from "../../../../cache/slots/session";
@@ -204,6 +205,7 @@ for (const name of files) {
       }
       const { state, payout } = result;
       const actual = logic.genRecord(state, bt);
+      if (fragment || gap) assertSameFields(actual.gd, gd, `${label}.gd`);
       if (!index) {
         first = state;
         baseline = actual;
@@ -213,9 +215,9 @@ for (const name of files) {
         const b = relative(record, head, label);
         assert.ok(gd.fs && gd.fs.ts >= config.freeSpins, label);
         assert.equal((gd.fs.ts - config.freeSpins) % config.extraSpins, 0, label);
-        if (head.gd.rns) assert.deepStrictEqual(actual.gd.fs, gd.fs, label);
+        if (head.gd.rns) assertExact(actual.gd.fs, gd.fs, label);
         if (partialDrop) {
-          assert.deepStrictEqual(tailPanel(a), tailPanel(b), label);
+          assertExact(tailPanel(a), tailPanel(b), label);
           // 缺失的路奖不能作为开奖输入。用下一把的期初余额独立核对末跌实际派彩和展示等级。
           const credited = Math.round((group.bd[index + 1].gd.blb - gd.blb) * 100);
           assert.equal(gd.gwt, winTier(credited, Math.round(state.tbb * 100)), label);
@@ -227,7 +229,7 @@ for (const name of files) {
           assert.equal(gd.tw, gd.np, label);
           assert.equal(gd.cwc, 1, label);
           assert.equal(gd.hashr.split("MG#")[1], `${gd.tw}#`, label);
-        } else assert.deepStrictEqual(a, b, label);
+        } else assertExact(a, b, label);
         // 整局累计还可用缺页前钱包与当前钱包的净变动独立核对。
         assert.equal(
           Math.round(gd.aw * 100),
@@ -240,9 +242,9 @@ for (const name of files) {
         if (gap.bl === gd.blb) assert.equal(gd.pgm, gap.gm, label);
         const { pgm: _a, ...a } = actual.gd;
         const { pgm: _b, ...b } = gd;
-        assert.deepStrictEqual({ ...actual, gd: a }, { ...record, gd: b }, label);
+        assertExact({ ...actual, gd: a }, { ...record, gd: b }, label);
       } else {
-        assert.deepStrictEqual(actual, record, label);
+        assertExact(actual, record, label);
         full++;
       }
       const win = partialDrop ? Math.round((group.bd[1].gd.blb - gd.blb) * 100) : payout;
@@ -266,7 +268,7 @@ for (const name of files) {
     const { bd: _bd, bt, ...summary } = group;
     if (fragment) assert.ok(bt < head.bt, label);
     else assert.equal(bt, head.bt, label);
-    assert.deepStrictEqual(
+    assertExact(
       {
         tid: first.psid,
         gid: config.id,

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { assertExact, assertSameFields } from "../../../tests/assertExact";
 import { readFileSync, readdirSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { MemoryStore } from "../../../../cache/slots/memoryStore";
@@ -67,17 +68,17 @@ class LogicTest extends Logic {
 /** 缺页首盘无法确定消除了哪些旧牌；仍核对补牌内容、金牌行、每个移动终点及方向。 */
 function checkFirstDrop({ orl, ssb, rs }: Row["gd"], label: string) {
   assert.ok(rs, label);
-  assert.deepStrictEqual(rs.bsb, [], label);
+  assertExact(rs.bsb, [], label);
   assert.equal(rs.rns.length, 5, label);
   assert.equal(rs.rnss.length, 5, label);
   for (const [col, symbols] of rs.rns.entries()) {
     const start = col * 6;
     assert.ok(symbols.length <= 4, label);
-    assert.deepStrictEqual(symbols, orl.slice(start, start + symbols.length), label);
+    assertExact(symbols, orl.slice(start, start + symbols.length), label);
     const rows = Object.values(ssb ?? {})
       .map((p) => p - start)
       .filter((p) => p >= 0 && p < symbols.length);
-    assert.deepStrictEqual(rs.rnss[col], rows, label);
+    assertExact(rs.rnss[col], rows, label);
   }
   for (const [key, { op, np }] of Object.entries(rs.sspt)) {
     assert.equal(ssb?.[+key], np, label);
@@ -106,6 +107,7 @@ function fragmentExpected(row: Row, before: Row["gd"] | undefined, label: string
   );
   assert.ok(fstc[st] > 0, label);
   if (fs) {
+    assertSameFields(fs, { aw: 0, s: 0, ts: 0, nosa: 0 }, `${label}.gd.fs`);
     assert.equal(fs.ts - fs.s, fstc[config.free] ?? 0, label);
     assert.ok(fs.s >= 0 && fs.ts >= config.freeSpins && fs.aw <= gd.aw, label);
     if (gd.nst === config.free) assert.ok(fs.s > 0, label);
@@ -175,7 +177,7 @@ function replayFragment(group: Group, label: string) {
   });
   const actual = paths.find((path) => isDeepStrictEqual(path, expected)) ?? paths[0];
   for (const [i, row] of actual.entries())
-    assert.deepStrictEqual(row, expected[i], `${label} sid=${row.tid}`);
+    assertExact(row, expected[i], `${label} sid=${row.tid}`);
   assert.equal(bd.at(-1)!.gd.fs?.s ?? 0, 0, label);
   return actual;
 }
@@ -227,12 +229,12 @@ for (const name of files) {
         previous = result.state;
         first ??= previous;
         const record = game.genRecord(previous, bt);
-        assert.deepStrictEqual(record, expected, `${name} sid=${sid}`);
+        assertExact(record, expected, `${name} sid=${sid}`);
         for (const event of previous.ge) stages.add(event);
         cost += accepted.debit;
         credited += result.payout;
       }
-      assert.deepStrictEqual(logic.events(first!, bd.length, previous), group.ge, label);
+      assertExact(logic.events(first!, bd.length, previous), group.ge, label);
       if (!logic.complete(previous)) {
         truncated++;
         previous = undefined;
@@ -249,7 +251,7 @@ for (const name of files) {
     }
     lastTime = bd.at(-1)!.bt;
     const { bd: ignored, bt, ...summary } = group;
-    assert.deepStrictEqual(
+    assertExact(
       {
         tid: bd[0].gd.psid,
         gid: config.id,

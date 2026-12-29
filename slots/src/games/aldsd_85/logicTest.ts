@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { assertExact, assertSameFields } from "../../../tests/assertExact";
 import { readdirSync, readFileSync } from "node:fs";
 import { MemoryStore } from "../../../../cache/slots/memoryStore";
 import {
@@ -64,6 +65,8 @@ function checkFragment(actual: Detail[], group: Group, before: number, name: str
     const label = `${name} sid=${expected.tid}`;
     const gd = expected.gd,
       fs = gd.fs!;
+    assertSameFields(row.gd, gd, `${label}.gd`);
+    assertSameFields(row.gd.fs, fs, `${label}.gd.fs`);
     const turn = gd.fstc![config.free];
     assert.equal(turn, fs.ts - fs.s, label);
     assert.equal(turn, first.fstc![config.free] + index, label);
@@ -75,12 +78,12 @@ function checkFragment(actual: Detail[], group: Group, before: number, name: str
       // 第一轴的来源未知，最右轴的百搭则不可能来自右侧移入。
       const wilds = row.gd.fs!.nswp ?? [];
       const fresh = fs.nswp ?? [];
-      assert.deepStrictEqual(
+      assertExact(
         fresh,
         wilds.filter((pos) => fresh.includes(pos)),
         label,
       );
-      assert.deepStrictEqual(
+      assertExact(
         fresh.filter((pos) => pos >= 12),
         wilds.filter((pos) => pos >= 12),
         label,
@@ -115,7 +118,7 @@ function checkFragment(actual: Detail[], group: Group, before: number, name: str
         },
       };
     };
-    assert.deepStrictEqual(relative(row, actual[0]), relative(expected, group.bd[0]), label);
+    assertExact(relative(row, actual[0]), relative(expected, group.bd[0]), label);
   }
 }
 
@@ -204,14 +207,15 @@ for (const name of files) {
         actual.push(row);
       } else if (unknownStreak) {
         // 缺尾后的首个连赢序列无法恢复起点，付费连赢 pcwc 仍从零核对。
+        assertSameFields(row.gd, gd, `${where}.gd`);
         const { cwc: value, ...computed } = row.gd;
         const { cwc: captured, ...expected } = gd;
         streakOffset ??= captured - value;
         assert.ok(streakOffset >= 0, where);
         assert.equal(captured - value, streakOffset, where);
-        assert.deepStrictEqual({ ...row, gd: computed }, { ...record, gd: expected }, where);
+        assertExact({ ...row, gd: computed }, { ...record, gd: expected }, where);
       } else {
-        assert.deepStrictEqual(row, record, where);
+        assertExact(row, record, where);
       }
       debit += cost;
       credited += payout;
@@ -224,7 +228,7 @@ for (const name of files) {
     }
     if (fragment) checkFragment(actual, group, before, name);
     const { bd, bt, tid, ...summary } = group;
-    assert.deepStrictEqual(
+    assertExact(
       {
         gid: config.id,
         cc: "PGC",

@@ -4,6 +4,8 @@ import express from "express";
 import type { IRouter } from "express";
 import { verificationLayoutSource } from "./verification-layout";
 import { roundIdExpression } from "./round-label";
+import { injectSlotEntry } from "./slot-entry";
+import { slotPoisonGuardStamp } from "./slot-poison-guard";
 
 function replaceAnchor(source: string, anchor: string, replacement: string, error: string): string {
   const at = source.indexOf(anchor);
@@ -315,6 +317,7 @@ export function mountHallAssets(
   staticRoot: string,
   clientOrigin?: string,
   dev = false,
+  slotsApiOrigin?: string,
 ): void {
   const chunks = path.join(staticRoot, "hall/_next/static/chunks");
   const pages = path.join(chunks, "pages");
@@ -371,6 +374,31 @@ export function mountHallAssets(
   app.get(["/favicon/favicon.ico", "/favicon/favicon-:size.png"], (_req, res) => {
     res.sendFile(path.join(slotsRoot, "shared/go_dipai_logo.png"));
   });
+  // 游戏入口渲染时注入 API 入口改写（默认同源，可由 public.slots_api_url 配置）与去注释后的
+  // 公共防毒脚本；其余资源仍由 express.static 提供。
+  // 开发壳的 loader、品牌补丁与启动诊断只由 cache/client-web/slots.ts 注入，不进入生产包。
+  if (
+    fs.existsSync(slotsRoot) &&
+    fs.existsSync(path.join(slotsRoot, "common/slots-poison-guard.js"))
+  ) {
+    const pages = new Map<string, { stamp: string; html: string }>();
+    app.get(/^(?:\/slots)?\/\d+\/index\.html$/, (req, res, next) => {
+      const match = /^(?:\/slots)?\/(\d+)\/index\.html$/.exec(req.path);
+      if (!match) return next();
+      const file = path.join(slotsRoot, match[1], "index.html");
+      if (!fs.existsSync(file)) return next();
+      const stamp = `${fs.statSync(file).mtimeMs}:${slotPoisonGuardStamp(slotsRoot)}:${slotsApiOrigin ?? ""}`;
+      let page = pages.get(file);
+      if (!page || page.stamp !== stamp) {
+        page = {
+          stamp,
+          html: injectSlotEntry(fs.readFileSync(file, "utf8"), slotsRoot, { apiOrigin: slotsApiOrigin }),
+        };
+        pages.set(file, page);
+      }
+      res.set("Cache-Control", "no-store").type("html").send(page.html);
+    });
+  }
   app.use("/slots", express.static(slotsRoot));
   app.get(
     /^\/(?:common|shared|loader|\d+)\//,

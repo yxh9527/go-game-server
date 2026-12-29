@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { assertExact, assertSameFields } from "../../../tests/assertExact";
 import { readdirSync, readFileSync } from "node:fs";
 import { MemoryStore } from "../../../../cache/slots/memoryStore";
 import { generateRound } from "../../core/round";
@@ -45,6 +46,7 @@ function compareRecord(
 ) {
   const { gd, ...outer } = expected;
   const observed = { ...gd };
+  assertSameFields(actual.gd, gd, `${label}.gd`);
   for (const [key, offset] of unknown) {
     if (key === "wc" ? !actual.gd.itw : actual.gd.tw === 0) {
       unknown.delete(key);
@@ -62,9 +64,9 @@ function compareRecord(
     const { ist: shown, ...actualSpin } = actual.gd;
     assert.equal(ist, true, label);
     assert.equal(shown, false, label);
-    assert.deepStrictEqual({ ...actual, gd: actualSpin }, { ...outer, gd: expectedSpin }, label);
+    assertExact({ ...actual, gd: actualSpin }, { ...outer, gd: expectedSpin }, label);
   } else {
-    assert.deepStrictEqual(actual, { ...outer, gd: observed }, label);
+    assertExact(actual, { ...outer, gd: observed }, label);
   }
 }
 
@@ -113,7 +115,7 @@ async function replay() {
           assert.equal(spins.length, bd.length, label);
           const first = spins[0];
           const total = first.payout + reserve;
-          assert.deepStrictEqual({
+          assertExact({
             tid: first.state.sid, gid: config.id, cc: "PGC", bt: first.bt,
             gtba: debit / 100, gtwa: total / 100, gtwla: (total - debit) / 100,
             ge: game.events(first.state, spins.length), mgcc: 0, fscc: 0,
@@ -136,7 +138,7 @@ async function replay() {
         });
         lastTime = bd.at(-1)!.bt;
       }
-      assert.deepStrictEqual({ groups: groups.length, bets }, counts, name);
+      assertExact({ groups: groups.length, bets }, counts, name);
     }
   } finally {
     await store.close();

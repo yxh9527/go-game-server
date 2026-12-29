@@ -220,6 +220,7 @@ export interface GameEntry {
   choose?(user: SlotUser, request: SpinEnvelope): Promise<GameResult>;
   info(user: SlotUser): Promise<GameResult>;
   encode(result: GameResult): Uint8Array;
+  decodeResponse?(plain: Uint8Array): GameResult;
   balance(atk: string): Promise<number>;
   sweep(): Promise<void>;
   legacy?: LegacyGame;
@@ -257,6 +258,7 @@ function defineGame<R extends SpinEnvelope, I extends InfoEnvelope, S extends Ga
     choose: def.choicePath ? (user, request) => rounds.play(user, request as R, { choice: true }) : undefined,
     info: (user) => rounds.play(user, undefined, { settleActive: true }),
     encode: (result) => def.Response.toBinary(result as S),
+    decodeResponse: (plain) => def.Response.fromBinary(plain),
     balance: async (atk) => {
       const user = await services.rpc.getUser(atk, def.id);
       const bl = (await rounds.play(user)).ci?.bl;
@@ -288,7 +290,8 @@ function defineLegacyGame<R extends SpinEnvelope, S extends GameResult>(
       throw new Error("LEGACY_GAME_USES_FORM_DECODE");
     },
     spin: (user, request) => rounds.play(user, request as R),
-    info: (user) => rounds.play(user, undefined, { settleActive: true }),
+    // v2 的 24 每把即结；60 由客户端按 nst 接续已展示的消除或免费盘，不在读盘时跨过它。
+    info: (user) => rounds.play(user),
     encode: () => {
       throw new Error("LEGACY_GAME_USES_JSON_ENCODE");
     },
@@ -316,11 +319,12 @@ function legacyInfoForm(form: Record<string, unknown>): InfoEnvelope {
   };
 }
 
-/** 旧版客户端从顶层读取档位和阈值，从 ls.si 恢复上一把。 */
-function legacyInfo(result: GameResult, config: typeof config24 | typeof config60) {
+/** Shell 从顶层读取当前钱包和档位；上一笔交易只放在 ls.si，不能用它覆盖当前余额。 */
+function legacyInfo({ ci, ...si }: GameResult, config: typeof config24 | typeof config60) {
+  if (!ci) throw new Error("SLOT_GAME_INFO_MISSING_BALANCE");
   return {
-    ...result, si: result, cs: config.coinCents.map(c => c / 100), ml: [...config.levels],
-    mxl: config.baseBet, fbbm: 0, wt: config.thresholds, ls: { si: result }, inwe: false,
+    bl: ci.bl, cc: ci.cc, cs: config.coinCents.map(c => c / 100), ml: [...config.levels],
+    mxl: config.baseBet, fbbm: 0, wt: config.thresholds, ls: { si }, inwe: false,
   };
 }
 
@@ -353,7 +357,7 @@ export function createGameEntries(services: RoundRuntime): GameEntry[] {
           cs: Number(form.cs), ml: Number(form.ml), bn: Number(form.bn),
         }),
         decodeInfo: legacyInfoForm,
-        encodeInfo: ({ ci, ...si }) => ({ ...legacyInfo(si, config24), cc: ci?.cc }),
+        encodeInfo: result => legacyInfo(result, config24),
       },
     }),
     defineLegacyGame(services, {
@@ -365,7 +369,7 @@ export function createGameEntries(services: RoundRuntime): GameEntry[] {
           ...legacyInfoForm(form), id: formString(form.id) || "0", cs: Number(form.cs), ml: Number(form.ml),
         }),
         decodeInfo: legacyInfoForm,
-        encodeInfo: (result) => legacyInfo(result, config60),
+        encodeInfo: result => legacyInfo(result, config60),
       },
     }),
     defineGame(services, {

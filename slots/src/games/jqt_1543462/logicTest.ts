@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { assertExact } from "../../../tests/assertExact";
 import { readdirSync, readFileSync } from "node:fs";
 import { MemoryStore } from "../../../../cache/slots/memoryStore";
 import { generateRound } from "../../core/round";
@@ -106,19 +107,19 @@ for (const name of files) {
         const other = accepted.draw(row.tid, cents - accepted.debit, () => config.frequencies.feature);
         assert.equal(other.payout, win, where);
         assert.equal(state.ift, false, where);
-        assert.deepStrictEqual({ ...other.state }, { ...state, ift: true }, where);
+        assertExact({ ...other.state }, { ...state, ift: true }, where);
         if (row.gd.ift) {
           teasers++;
           const teased = preview.genRecord(other.state, row.bt);
-          assert.deepStrictEqual(teased, row, where);
+          assertExact(teased, row, where);
           return teased;
         }
       }
-      assert.deepStrictEqual(record, row, where);
+      assertExact(record, row, where);
       return record;
     });
     const total = first.payout + plan.reserve;
-    assert.deepStrictEqual({
+    assertExact({
       tid: first.state.sid, gid: config.id, cc: "PGC", bt: first.bt,
       gtba: plan.debit / 100, gtwa: total / 100, gtwla: (total - plan.debit) / 100,
       ge: logic.events(first.state, bd.length), mgcc: 0, fscc: 0, bd,
@@ -133,7 +134,7 @@ for (const name of files) {
     debit += plan.debit;
     payout += total;
   }
-  assert.deepStrictEqual({ groups: capture.groups.length, bets: ids.size - start }, capture.counts, name);
+  assertExact({ groups: capture.groups.length, bets: ids.size - start }, capture.counts, name);
 }
 await store.close();
 

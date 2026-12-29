@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { assertExact } from "../../../tests/assertExact";
 import { readdirSync, readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { MemoryStore } from "../../../../cache/slots/memoryStore";
@@ -68,7 +69,7 @@ for (const name of files) {
         }
         paid++;
       } else {
-        assert.deepStrictEqual(gd.rl.slice(0, 3), gd.rl.slice(8, 11), where);
+        assertExact(gd.rl.slice(0, 3), gd.rl.slice(8, 11), where);
         respins++;
       }
       // 只按同一局是否还有后续请求确定可推进的分支，提示不参与下一把的状态选择。
@@ -84,12 +85,12 @@ for (const name of files) {
       // 整条记录必须与一个独立生成的合法结果完全一致。匹配只用于断言，不将选中的记录传回逻辑。
       const records = paths.map(({ state }) => logic.genRecord(state, bt));
       const actual = records.find((candidate) => isDeepStrictEqual(candidate, record)) ?? records[0];
-      assert.deepStrictEqual(actual, record, where);
+      assertExact(actual, record, where);
       if (actual.gd.rtf) teasers++;
       bd.push(actual);
     }
     assert.ok(first, label);
-    assert.deepStrictEqual({
+    assertExact({
       tid: first.sid, gid: config.id, cc: "PGC", bt: bd[0].bt,
       gtba: debit / 100, gtwa: payout / 100, gtwla: (payout - debit) / 100,
       ge: game.events(first, bd.length), mgcc: 0, fscc: 0, bd,
@@ -97,7 +98,7 @@ for (const name of files) {
     const saved = Buffer.from(SlotCommonResponse.toBinary(previous)).toString("base64");
     await store.locked(name, (_, save) => save(saved));
   }
-  assert.deepStrictEqual({ groups: capture.groups.length, bets: ids.size - start }, capture.counts, name);
+  assertExact({ groups: capture.groups.length, bets: ids.size - start }, capture.counts, name);
 }
 await store.close();
 

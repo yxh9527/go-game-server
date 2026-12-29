@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { MemoryStore } from "../../../../cache/slots/memoryStore";
+import { assertExact, assertSameFields } from "../../../tests/assertExact";
 import { generateRound } from "../../core/round";
 import type { SlotRecord } from "../../rpc/types";
 import { GaneshaFortuneBetRequest as Bet, SlotCommonResponse as Spin } from "../../proto/75";
@@ -52,32 +53,51 @@ class LogicTest extends Logic {
 /** 缺页首把没有旧盘，校验能与当前盘面独立对应的补入符号和变换终点。 */
 function checkDrop(gd: Detail["gd"], label: string) {
   const { rs, orl, trl, ebb, esb } = gd;
-  assert.equal(!!rs, isCascade(gd.st), label);
-  if (!rs) return;
+  if (!isCascade(gd.st)) {
+    assert.equal(rs, null, label);
+    return;
+  }
+  assert.ok(rs, label);
+  assertExact(Object.keys(rs).sort(), ["bweb", "espt", "esst", "rns", "trns"], `${label}.gd.rs`);
   assert.equal(rs.rns.length, 6, label);
   for (const [col, symbols] of rs.rns.entries()) {
     assert.deepStrictEqual(symbols, orl.slice(col * 5, col * 5 + symbols.length), label);
   }
   assert.deepStrictEqual(rs.trns, trl.slice(trl.length - rs.trns.length), label);
   for (const [id, change] of Object.entries(rs.espt)) {
+    assertExact(Object.keys(change).sort(), ["np", "op"], `${label}.gd.rs.espt.${id}`);
     assert.deepStrictEqual(change.np, esb![id], label);
     assert.equal(change.np.length, change.op.length, label);
   }
   for (const [id, change] of Object.entries(rs.esst)) {
+    assertExact(Object.keys(change).sort(), ["ns", "os"], `${label}.gd.rs.esst.${id}`);
     assert.equal(change.ns, orl[ebb![+id].fp], label);
-    if (rs.bweb[+id]) assert.equal(change.ns, config.wild, label);
+    assert.equal(!!rs.bweb[+id], change.ns === config.wild, label);
+  }
+  for (const [id, block] of Object.entries(rs.bweb)) {
+    assert.equal(rs.esst[+id]?.ns, config.wild, label);
+    const old = rs.espt[+id]?.op ?? esb![id];
+    assertExact({ fp: old[0], lp: old.at(-1), bt: 1, ls: 0 }, block, `${label}.gd.rs.bweb.${id}`);
   }
 }
 
 /** 无前序时排除绝对累计值和轮次前缀。后续逐把检验增量，不能把历史计数器传给开奖。 */
 function compareFragment(actual: Detail, expected: Detail, prior: Detail | undefined, last: boolean, label: string) {
+  assertSameFields(actual, expected, label);
+  assertSameFields(actual.gd, expected.gd, `${label}.gd`);
   const { gd: a, ...row } = actual;
   const { gd: e, ...record } = expected;
   const { aw, ssaw, cwc, fstc, hashr, fs, rs, nst, ...fields } = e;
   const { aw: win, ssaw: cascadeWin, cwc: streak, fstc: _counts, hashr: hash, fs: free, rs: drop, nst: next, ...computed } = a;
-  assert.deepStrictEqual({ ...row, gd: computed }, { ...record, gd: fields }, label);
-  assert.equal(hash.slice(hash.indexOf(":")), hashr.slice(hashr.indexOf(":")), label);
-  assert.equal(Number(hashr.split(":")[0]), Object.values(fstc!).reduce((n, v) => n + v, 0), label);
+  assertExact({ ...row, gd: computed }, { ...record, gd: fields }, label);
+  assert.ok(Number.isFinite(aw) && Number.isFinite(ssaw) && Number.isSafeInteger(cwc), label);
+  assert.ok(fstc && fstc[a.st] > 0, label);
+  for (const [stage, count] of Object.entries(fstc)) {
+    assert.ok([config.cascade, config.free, config.freeCascade].some(s => String(s) === stage), label);
+    assert.ok(Number.isSafeInteger(count) && count > 0, label);
+  }
+  const turn = Object.values(fstc).reduce((n, v) => n + v, 0);
+  assert.equal(hashr, `${turn}${hash.slice(hash.indexOf(":"))}`, label);
   const before = prior?.gd;
   if (before) {
     assert.deepStrictEqual(drop, rs, label);
@@ -97,8 +117,10 @@ function compareFragment(actual: Detail, expected: Detail, prior: Detail | undef
     assert.equal(next, nst, label);
   } else {
     assert.ok(fs, label);
+    assertSameFields(free, fs, `${label}.gd.fs`);
+    assert.ok(Number.isFinite(fs.aw) && Number.isSafeInteger(fs.s) && Number.isSafeInteger(fs.ts), label);
     assert.deepStrictEqual([free.as, free.lwa], [fs.as, fs.lwa], label);
-    assert.equal(fs.ts - fs.s, fstc![config.free], label);
+    assert.equal(fs.ts - fs.s, fstc[config.free], label);
     if (before?.fs) {
       assert.deepStrictEqual([free.s, free.ts, Math.round(free.aw * 100)],
         [fs.s - before.fs.s, fs.ts - before.fs.ts, Math.round((fs.aw - before.fs.aw) * 100)], label);
@@ -125,7 +147,8 @@ for (const name of files) {
   const start = ids.size;
   let lastTime = 0;
   for (const group of capture.groups.reverse()) {
-    const { bd, tid } = group;
+    const { bd, bt: groupTime, ...summary } = group;
+    const tid = group.tid;
     const fragment = bd[0].tid !== tid;
     if (fragment) noHead++;
     const context = `${name} sid=${bd[0].tid}`;
@@ -160,7 +183,7 @@ for (const name of files) {
         const result = accepted.draw(sid, balance - accepted.debit, noRandom);
         payout += result.payout;
         state = result.state;
-        assert.deepStrictEqual(test.genRecord(state, bt), record, label);
+        assertExact(test.genRecord(state, bt), record, label);
         full++;
       }
       if (state.wml > config.multiplier) multiplied++;
@@ -170,10 +193,12 @@ for (const name of files) {
       lastTime = bt;
     }
     if (!fragment && !logic.complete(previous!)) noTail++;
-    assert.deepStrictEqual([group.gid, group.cc, group.gtba, group.gtwa, group.gtwla, group.ge, group.mgcc, group.fscc],
-      [config.id, "PGC", debit / 100, payout / 100, (payout - debit) / 100, logic.events(first!, bd.length, previous), 0, 0], context);
-    if (fragment) assert.ok(group.bt < bd[0].bt, context);
-    else assert.equal(group.bt, bd[0].bt, context);
+    assertExact({
+      tid: first!.psid, gid: config.id, cc: "PGC", ge: logic.events(first!, bd.length, previous), mgcc: 0, fscc: 0,
+      gtba: debit / 100, gtwa: payout / 100, gtwla: (payout - debit) / 100,
+    }, summary, context);
+    if (fragment) assert.ok(Number.isSafeInteger(groupTime) && groupTime < bd[0].bt, context);
+    else assert.equal(groupTime, bd[0].bt, context);
     const checkpoint = fragment ? null : Buffer.from(Spin.toBinary(previous!)).toString("base64");
     await store.locked(name, (_, save) => save(checkpoint));
     rounds++;

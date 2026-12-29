@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { assertExact, assertSameFields } from "../../../tests/assertExact";
 import { readdirSync, readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { MemoryStore } from "../../../../cache/slots/memoryStore";
@@ -93,9 +94,10 @@ function replayFragment(group: Group, file: string) {
   let matches = paths;
   for (const [i, record] of bd.entries()) {
     const unknownRefill = !i && falling;
+    assertSameFields(matches[0].trace[i].row.gd, record.gd, `${file} sid=${record.tid}.gd`);
     const expected = observable(record, unknownRefill);
     const next = matches.filter(({ trace }) => isDeepStrictEqual(observable(trace[i].row, unknownRefill), expected));
-    assert.deepStrictEqual(observable((next[0] ?? matches[0]).trace[i].row, unknownRefill), expected,
+    assertExact(observable((next[0] ?? matches[0]).trace[i].row, unknownRefill), expected,
       `${file} sid=${record.tid}`);
     matches = next;
   }
@@ -112,7 +114,7 @@ function replayFragment(group: Group, file: string) {
     if (prior) {
       const counters = { ...prior.fstc };
       counters[st] = (counters[st] ?? 0) + 1;
-      assert.deepStrictEqual(fstc, counters, label);
+      assertExact(fstc, counters, label);
       assert.equal(Math.round((aw - prior.aw) * 100), payout, label);
     } else {
       assert.ok(aw >= state.tw && aw >= ssaw, label);
@@ -122,17 +124,17 @@ function replayFragment(group: Group, file: string) {
       if (st === config.freeCascade) assert.ok(fstc[st] >= depth, label);
       if (falling) {
         // 前一盘不可见，首把补位只能核对轴、长度以及顶部符号顺序。
-        assert.deepStrictEqual(Object.keys(rns!), ["0", "1", "2", "3", "4"], label);
+        assertExact(Object.keys(rns!), ["0", "1", "2", "3", "4"], label);
         for (const [key, list] of Object.entries(rns!)) {
           assert.ok(list.length <= 3, label);
-          assert.deepStrictEqual(list, gd.rl.slice(+key * 4, +key * 4 + list.length).reverse(), label);
+          assertExact(list, gd.rl.slice(+key * 4, +key * 4 + list.length).reverse(), label);
         }
       }
     }
     const cascade = st === config.cascade || st === config.freeCascade;
     if (!cascade || prior) assert.equal(Math.round((ssaw - (cascade ? prior!.ssaw : 0)) * 100), payout, label);
     if (state.fs || st === config.cascade) {
-      assert.deepStrictEqual(fs, trace[i].row.gd.fs, label);
+      assertExact(fs, trace[i].row.gd.fs, label);
       assert.equal(nst, state.nst, label);
     } else {
       assert.ok(fs && fs.s >= 0 && fs.s <= fs.ts && fs.aw >= state.tw, label);
@@ -143,7 +145,7 @@ function replayFragment(group: Group, file: string) {
       assert.equal(fs.ts - fs.s, fstc[config.free], label);
       if (!fstc[config.cascade]) assert.equal(aw, fs.aw, label);
       if (prior?.fs) {
-        assert.deepStrictEqual({
+        assertExact({
           remaining: fs.s - prior.fs.s, total: fs.ts - prior.fs.ts,
           cents: Math.round((fs.aw - prior.fs.aw) * 100),
         }, { remaining: award - used, total: award, cents: payout }, label);
@@ -167,7 +169,7 @@ for (const file of files) {
   const { groups, counts, gid }: { groups: Group[]; counts: { groups: number; bets: number }; gid: string } =
     JSON.parse(readFileSync(new URL(file, dir), "utf8"));
   assert.equal(gid, String(config.id), file);
-  assert.deepStrictEqual(counts, { groups: groups.length, bets: groups.reduce((n, g) => n + g.bd.length, 0) }, file);
+  assertExact(counts, { groups: groups.length, bets: groups.reduce((n, g) => n + g.bd.length, 0) }, file);
   let start = true;
   let lastTime = 0;
   let lastBalance: number | undefined;
@@ -186,7 +188,7 @@ for (const file of files) {
       assert.equal(row.gd.psid, group.tid, key);
       assert.equal(row.tid, row.gd.sid, key);
       const duplicate = ids.get(row.tid);
-      if (duplicate) assert.deepStrictEqual(row, duplicate, key);
+      if (duplicate) assertExact(row, duplicate, key);
       ids.set(row.tid, row);
       spins++;
       if (row.gd.st === config.selection) choices++;
@@ -213,7 +215,7 @@ for (const file of files) {
         const accepted = game.accept({ ...request, id: previous.sid, pft }, previous);
         const result = accepted.draw(tid, Math.round(previous.bl * 100) - accepted.debit, noRandom);
         const record = game.genRecord(result.state, bt);
-        assert.deepStrictEqual(record, row, key);
+        assertExact(record, row, key);
         cost += accepted.debit;
         win += result.payout;
         previous = result.state;
@@ -228,7 +230,7 @@ for (const file of files) {
     await store.locked(file, (_, save) => save(checkpoint));
     start = false;
     const { tid: _tid, bd: _bd, bt: _bt, ...summary } = group;
-    assert.deepStrictEqual(summary, {
+    assertExact(summary, {
       gid: config.id, cc: "PGC", ge, mgcc: 0, fscc: 0,
       gtba: cost / 100, gtwa: win / 100, gtwla: (win - cost) / 100,
     }, label);

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { MemoryStore } from "../../../../cache/slots/memoryStore";
+import { assertExact, assertSameFields } from "../../../tests/assertExact";
 import { generateRound } from "../../core/round";
 import { SlotCommonResponse, SpeedWinnerBetRequest } from "../../proto/127";
 import type { SlotRecord } from "../../rpc/types";
@@ -20,7 +21,7 @@ type Detail = Board & Pick<State, "sid" | "psid" | "st" | "nst" | "ge" | "bl" | 
   "aw" | "hashr" | "acw" | "tgm" | "tw" | "np" | "ctw" | "cwc" | "gwt"> & {
   fstc: State["fstc"] | null;
   fs: NonNullable<State["fs"]> | null;
-  rs: { rns: number[][]; trns: number[]; rnebk: null } | null;
+  rs: { espt: NonNullable<State["rs"]>["espt"]; rns: number[][]; trns: number[]; rnebk: null } | null;
 };
 type Row = SlotRecord["bd"][number] & { gd: Detail };
 type Group = Omit<SlotRecord, "bd"> & { bd: Row[] };
@@ -88,12 +89,12 @@ class LogicTest extends Logic {
 
 /** 缺首段时单独核对轮次、倍数和到账值，盘面、中奖坐标与投注文本仍完整对拍。 */
 function checkHash(gd: Row["gd"], state: State, change: number, label: string) {
-  const [turn, body] = gd.hashr.split(":");
-  assert.equal(turn, String(Object.values(gd.fstc!).reduce((a, b) => a + b, 0)), label);
-  const normalize = (text: string) => text.replace(/MT#\d+#/g, "MT#").replace(/MG#[\d.]+#$/, "MG#");
-  assert.equal(normalize(body), normalize(state.hashr.split(":")[1]), label);
-  for (const match of body.matchAll(/MT#(\d+)#/g)) assert.equal(Number(match[1]), gd.tgm || 1, label);
-  assert.ok(body.endsWith(`MG#${change ? (change / 100).toFixed(change % 10 ? 2 : 1) : "0"}#`), label);
+  const turn = Object.values(gd.fstc!).reduce((a, b) => a + b, 0);
+  const amount = change ? (change / 100).toFixed(change % 10 ? 2 : 1) : "0";
+  assert.ok(gd.hashr.startsWith(`${turn}:`) && gd.hashr.endsWith(`MG#${amount}#`), label);
+  for (const match of gd.hashr.matchAll(/#MT#(\d+)#/g)) assert.equal(match[1], String(gd.tgm || 1), label);
+  const body = (hash: string) => hash.slice(hash.indexOf(":")).replace(/MT#\d+#/g, "MT#").replace(/MG#[\d.]+#$/, "MG#");
+  assert.equal(body(gd.hashr), body(state.hashr), label);
 }
 
 /** 截断页不倒推起始状态。分开核对独立盘面、累计字段的可见增量，以及钱包和历史的金额关系。 */
@@ -115,31 +116,54 @@ function replayTail(group: Group, file: string, before: State) {
     const result = logic.fragment(st, prior, i + 1 < bd.length);
     const { state, win, award, used, free } = result;
     const change = cents(row.bl) - cents(gd.blb);
-    const actual = logic.genRecord(state, row.bt).gd;
+    state.sid = row.tid;
+    state.psid = tid;
+    const record = logic.genRecord(state, row.bt);
+    assertSameFields(record, row, label);
+    assertSameFields(record.gd, gd, `${label}.gd`);
+    const { gd: actual, bl: _balance, twla: _net, ...header } = record;
+    const { gd: _gd, bl: _bl, twla: _twla, ...expectedHeader } = row;
+    assertExact(header, expectedHeader, label);
+    assert.ok(gd.fstc && gd.fstc[st] > 0, label);
+    if (!prev) for (const [stage, count] of Object.entries(gd.fstc)) {
+      assert.ok([config.cascade, config.free, config.freeCascade].some(s => String(s) === stage), label);
+      assert.ok(Number.isSafeInteger(count) && count > 0, label);
+    }
     // 首张若是补落盘，缺失前盘，无法确定之前哪些大块移动过；仍核对新增格与盘面一致。
     if (!prior && missingChain) {
       assert.ok(gd.rs, label);
+      assertExact(Object.keys(gd.rs).sort(), ["espt", "rnebk", "rns", "trns"], `${label}.gd.rs`);
+      assert.equal(gd.rs.rns.length, 6, label);
+      for (const [key, move] of Object.entries(gd.rs.espt)) {
+        assertExact(Object.keys(move).sort(), ["np", "op"], `${label}.gd.rs.espt.${key}`);
+        assertExact(state.esb[+key].Value, move.np, `${label}.gd.rs.espt.${key}.np`);
+        assert.equal(move.op.length, move.np.length, label);
+      }
       for (const [col, rns] of gd.rs.rns.entries()) {
         assert.deepStrictEqual(state.rl.slice(col * 5, col * 5 + rns.length), rns, label);
       }
       assert.deepStrictEqual(state.trl.slice(4 - gd.rs.trns.length), gd.rs.trns, label);
       assert.equal(gd.rs.rnebk, null, label);
-    } else assert.deepStrictEqual(actual.rs, gd.rs, label);
-    const independent = ({ sid, psid, bl, blb, blab, aw, fs, fstc, hashr, rs, acw, tgm,
-      tw, np, ctw, cwc, gwt, ...fields }: Row["gd"]) => fields;
-    assert.deepStrictEqual(independent(actual), independent(gd), label);
+    } else assertExact(actual.rs, gd.rs, `${label}.gd.rs`);
+    // 缺首的累计奖和倍率会影响余额及实付；这些字段在下方逐项按钱包和相邻差额核对。
+    const { bl: _after, blb: _blb, blab: _blab, aw: _aw, fs: _fs, fstc: _fstc, hashr: _hash, rs: _rs,
+      acw: _acw, tgm: _tgm, tw: _tw, np: _np, ctw: _ctw, cwc: _cwc, gwt: _gwt, ...computed } = actual;
+    const { bl, blb, blab, aw, fs, fstc, hashr, rs, acw, tgm, tw, np, ctw, cwc, gwt, ...fields } = gd;
+    assertExact(computed, fields, `${label}.gd`);
     events.add(state.ge[0]);
     assert.equal(gd.psid, tid, label);
     assert.equal(gd.sid, row.tid, label);
     assert.equal(row.tba, result.debit / 100, label);
     assert.equal(row.twla, change / 100, label);
-    assert.equal(gd.bl, row.bl, label);
-    assert.equal(gd.blab, gd.blb, label);
-    assert.equal(gd.np, change / 100, label);
-    assert.equal(gd.tw, change / 100, label);
-    assert.equal(cents(gd.aw), cents(row.bl) - opening, label);
+    assert.ok(Number.isFinite(blb) && Number.isFinite(acw) && Number.isFinite(ctw) && Number.isSafeInteger(tgm), label);
+    assert.equal(row.bl, (cents(blb) + change) / 100, label);
+    assert.equal(bl, row.bl, label);
+    assert.equal(blab, blb, label);
+    assert.equal(np, change / 100, label);
+    assert.equal(tw, change / 100, label);
+    assert.equal(aw, (cents(row.bl) - opening) / 100, label);
     logic.checkLevel(change, state, gd, label);
-    assert.equal(gd.cwc, Number(change > 0), label);
+    assert.equal(cwc, Number(change > 0), label);
     if (prev && prior) {
       assert.equal(gd.blb, prev.bl, label);
       assert.deepStrictEqual(gd.fstc, { ...prev.fstc, [st]: (prev.fstc?.[st] ?? 0) + 1 }, label);
@@ -156,6 +180,8 @@ function replayTail(group: Group, file: string, before: State) {
     if (win || (!missingChain && (!missingMultiplier || !state.acw))) assert.equal(change, result.payout, label);
     if (free) {
       assert.ok(gd.fs, label);
+      assertExact(Object.keys(gd.fs).sort(), ["as", "aw", "s", "ts"], `${label}.gd.fs`);
+      assert.ok(Number.isFinite(gd.fs.aw) && Number.isSafeInteger(gd.fs.ts), label);
       assert.equal(gd.fs.as, award, label);
       assert.equal(gd.fs.ts - gd.fs.s, gd.fstc?.[config.free], label);
       if (prev?.fs) {
@@ -211,7 +237,7 @@ for (const file of files) {
     let ge: number[];
     if (bd[0].tid !== group.tid) {
       assert.ok(previous, label);
-      assert.ok(bt < bd[0].bt, label);
+      assert.ok(Number.isSafeInteger(bt) && bt < bd[0].bt, label);
       ({ payout, ge } = replayTail(group, file, previous));
       tailBalance = bd.at(-1)!.bl;
       partial += bd.length;
@@ -226,7 +252,7 @@ for (const file of files) {
         const accepted = logic.accept({ ...request, id: current.sid }, current);
         const result = accepted.draw(row.tid, cents(current.bl) - accepted.debit, noRandom);
         const spinLabel = `${file} sid=${row.tid}`;
-        assert.deepStrictEqual(logic.genRecord(result.state, row.bt), row, spinLabel);
+        assertExact(logic.genRecord(result.state, row.bt), row, spinLabel);
         assert.equal(result.state.psid, group.tid, spinLabel);
         assert.equal(accepted.debit, cents(row.tba), spinLabel);
         assert.equal(result.payout - accepted.debit, cents(row.twla), spinLabel);
@@ -240,7 +266,7 @@ for (const file of files) {
       if (game.complete(current)) last = current;
       else missingEnds++;
     }
-    assert.deepStrictEqual({
+    assertExact({
       tid: head?.sid ?? bd[0].gd.psid, gid: config.id, cc: "PGC",
       gtba: debit / 100, gtwa: payout / 100, gtwla: (payout - debit) / 100, ge, mgcc: 0, fscc: 0,
     }, summary, label);

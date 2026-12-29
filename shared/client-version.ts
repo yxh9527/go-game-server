@@ -23,7 +23,7 @@ export function clientVersion(root = clientRoot): string {
 // Public browser endpoints are separate from Node's internal RPC/WS targets.
 export function browserEndpoints(config: Pick<ServiceConfig, "public"> = {}): BrowserEndpoints {
   const result: BrowserEndpoints = {};
-  for (const key of ["hall_url", "client_url", "game_ws_url", "hundred_ws_url"] as const) {
+  for (const key of ["hall_url", "client_url", "slots_api_url", "game_ws_url", "hundred_ws_url"] as const) {
     if (!config.public?.[key]) continue;
     const url = new URL(config.public[key]);
     const socket = key.includes("_ws_");

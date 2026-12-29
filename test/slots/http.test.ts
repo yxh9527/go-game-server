@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { request } from "node:http";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createApp } from "../../hall/src/create-app";
@@ -227,6 +228,64 @@ test("Web 提供页面并同源转发试玩、续登、旋转和历史，slots �
     (await fetch(api + "/prod" + base + "Spin", { method: "POST", body: Buffer.alloc(1) })).status,
     503,
   );
-  assert.ok(logs.some((line) => line.includes(first.sid)));
-  assert.ok(logs.every((line) => !line.includes(atk)));
+  const rejected = await proxy("v2/BetHistory/Get", { rc: "0" });
+  assert.equal(rejected.status, 400);
+  const rejectedBody = await rejected.json();
+  const messages = logs.map(line => JSON.parse(line));
+  const details = messages.filter(([tag]) => tag === "slots proto").map(([, data]) => JSON.parse(data));
+  const paid = details.find(item => item.response.sid === first.sid);
+  assert.deepEqual(paid.response.rl, first.rl);
+  assert.equal(paid.response.nst, first.nst);
+  assert.equal(paid.request.id, "0");
+  assert.equal(paid.request.cs, 0.3);
+  assert.equal(details[0].response.ci.mxl, start.ci?.mxl);
+  assert.ok(details.some(item => item.response.err?.cd === "INVALID_STAKE" && item.request.cs === -1));
+  const webMessages = messages.filter(([tag]) => tag === "slots web").map(([, line]) => JSON.parse(line));
+  assert.deepEqual(webMessages.find(item => item.requestId === rejected.headers.get("x-slots-request-id")).response, rejectedBody);
+  const loginId = initial.headers.get("x-slots-request-id");
+  assert.ok(loginId);
+  const startup = webMessages.find(item => item.requestId === loginId);
+  assert.deepEqual(startup.request, { gi: "48", btt: "2", pf: "2", l: "zh" });
+  assert.deepEqual(startup.response.dt.uiogc, guest.uiogc);
+  assert.ok(!("tk" in startup.response.dt) && !("ioph" in startup.response.dt));
+  assert.ok(webMessages.some(item => item.response.err?.cd === "1302"));
+  assert.ok(webMessages.some(item => item.response.dt?.cb === last.bl));
+  assert.deepEqual(webMessages.find(item => item.request.rc === "15" && item.request.bn === "1").response.dt, dt);
+  assert.deepEqual(webMessages.find(item => item.path.endsWith("/BetSummary/Get")).response.dt.bs, bs);
+  const requests = new Set(messages.filter(([tag]) => tag === "slots protocol request").map(([, line]) => JSON.parse(line).requestId));
+  for (const item of [...webMessages, ...details]) assert.ok(requests.has(item.requestId));
+  assert.ok(!messages.some(([tag]) => tag === "slots response interrupted"));
+  assert.ok(logs.every(line => !line.includes(atk) && !line.includes(guest.ioph) && !line.includes(cookie)));
+});
+
+// 等待服务端实际接收请求头再中断，避免用固定时间猜测连接状态。
+test("未写完的 Slots 响应能按请求号定位，且不记录查询串", { timeout: 3000 }, async t => {
+  const started = Promise.withResolvers<string>();
+  const closed = Promise.withResolvers<{ requestId: string; path: string }>();
+  const log = { ...console,
+    debug(tag: string, data: { requestId: string }) {
+      if (tag === "slots request") started.resolve(data.requestId);
+    },
+    warn(tag: string, data: { requestId: string; path: string }) {
+      if (tag === "slots response interrupted") closed.resolve(data);
+    },
+  };
+  const services = await openSlots({ env: "dev" }, true, log);
+  const app = await createHttpHandlers({ log, dev: true, services });
+  const server = app.listen(0, "127.0.0.1");
+  t.after(async () => { server.close(); await services.store.close(); });
+  await once(server, "listening");
+  const addr = server.address();
+  assert.ok(addr && typeof addr !== "string");
+  const path = "/game-api/leprechaun-riches/v2/GameInfo/Get";
+  const req = request(`http://127.0.0.1:${addr.port}${path}?test=private`, {
+    method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "content-length": "30" },
+  });
+  req.on("error", (err: NodeJS.ErrnoException) => assert.equal(err.code, "ECONNRESET"));
+  req.write("pf=2");
+  const id = await started.promise;
+  req.destroy();
+  const interrupted = await closed.promise;
+  assert.equal(interrupted.requestId, id);
+  assert.equal(interrupted.path, path);
 });

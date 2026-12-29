@@ -23,6 +23,7 @@ const CLIENT_DEV_PATCH = env.isDev
   ? (await import("../../../cache/client-web/dev-patch")).CLIENT_DEV_PATCH
   : "";
 
+// 开发壳只存在于 cache/，生产构建不包含它。
 const devSlots = env.isDev ? await import("../../../cache/client-web/slots") : null;
 
 const LANG_MODULES = ["common", "login", "server", "web", "payment"];
@@ -63,8 +64,9 @@ export function createHttpHandlers(
   const app = express.Router();
 
   app.use("/avator", express.static(path.join(staticRoot, "avator")));
-  devSlots?.mountDevSlots(app, staticRoot);
-  mountHallAssets(app, staticRoot, browserEndpoints(config).client_url, env.isDev);
+  const endpoints = browserEndpoints(config);
+  devSlots?.mountDevSlots(app, staticRoot, endpoints.slots_api_url);
+  mountHallAssets(app, staticRoot, endpoints.client_url, env.isDev, endpoints.slots_api_url);
   app.get(
     ["/", "/index.html", `/${version}`, `/${version}/`, `/${version}/index.html`],
     (_req, res) => {

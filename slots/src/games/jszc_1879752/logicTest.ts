@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { assertExact } from "../../../tests/assertExact";
 import { readFileSync, readdirSync } from "node:fs";
 import { MemoryStore } from "../../../../cache/slots/memoryStore";
 import { generateRound } from "../../core/round";
@@ -70,7 +71,8 @@ for (const name of files) {
       assert.equal(state.blb, i ? plan.spins[i - 1].state.bl : previous.bl, context);
       assert.equal(state.tw, payout / 100, context);
       // 经过 JSON 检查点再生成历史，确保 itr 和整局事件不依赖内存中的候选盘序列。
-      const record = game.genRecord(JSON.parse(JSON.stringify(state)), expected.bt);
+      const record = game.genRecord(state, expected.bt);
+      assertExact(game.genRecord(JSON.parse(JSON.stringify(state)), expected.bt), record, `${context} 检查点`);
       const variants = [record];
       if (bd.length === 1 && !state.irfs) {
         // isTeaser 是独立随机位：相同 rl 的 2133749386822286848 与 2133753614957542912 取值相反。
@@ -78,12 +80,12 @@ for (const name of files) {
         const other = game.accept(input, previous).draw(state.sid, cents - plan.debit, low);
         const teaser = game.genRecord(other.state, expected.bt);
         assert.equal(record.gd.it, false, context);
-        assert.deepStrictEqual(teaser, { ...record, gd: { ...record.gd, it: true } }, context);
+        assertExact(teaser, { ...record, gd: { ...record.gd, it: true } }, context);
         variants.push(teaser);
       }
       const actual = variants.find(({ gd }) => gd.it === expected.gd.it);
       assert.ok(actual, context);
-      assert.deepStrictEqual(actual, expected, context);
+      assertExact(actual, expected, context);
       records.push(actual);
       if (actual.gd.it) teasers++;
       if (state.gm) multiplied++;
@@ -92,7 +94,7 @@ for (const name of files) {
     }
     assert.equal(plan.reserve, total - plan.spins[0].payout, label);
     assert.equal(last.bl, (cents - plan.debit + total) / 100, label);
-    assert.deepStrictEqual({
+    assertExact({
       tid: first.sid, gid: config.id, cc: "PGC", bt: plan.spins[0].bt,
       gtba: plan.debit / 100, gtwa: total / 100, gtwla: (total - plan.debit) / 100,
       ge: game.events(JSON.parse(JSON.stringify(first)), plan.spins.length), mgcc: 0, fscc: 0, bd: records,

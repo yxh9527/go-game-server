@@ -28,8 +28,14 @@ test("one host uses configured public sockets in dev and prod without changing i
     "game.example:8445",
   );
   assert.deepEqual(browserEndpoints({}), {});
+  assert.deepEqual(browserEndpoints({ public: { slots_api_url: "https://api.example.com/" } }), {
+    slots_api_url: "https://api.example.com",
+  });
   for (const url of ["file:///x", "https://u:p@host", "http://host/path"]) {
     assert.throws(() => browserEndpoints({ public: { client_url: url } }));
+  }
+  for (const url of ["file:///x", "https://u:p@host", "http://host/path", "https://api.example.com?x=1"]) {
+    assert.throws(() => browserEndpoints({ public: { slots_api_url: url } }));
   }
 });
 

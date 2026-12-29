@@ -57,9 +57,9 @@ export class Logic extends BaseLogic<FortuneDragonBetRequest, SlotCommonResponse
     return state.nst === config.base;
   }
 
-  /** 含财富旋转的整局历史标记主游戏和免费阶段。 */
-  events(first: SlotCommonResponse, count: number) {
-    return count > 1 ? [config.base, config.free, 11] : first.ge;
+  /** 金龙触发盘本身已经是财富事件，后续各把不再追加普通事件。 */
+  events(first: SlotCommonResponse) {
+    return first.ge;
   }
 
   /** 校验下注档位；财富旋转锁定主旋转档位且不再次扣款。 */

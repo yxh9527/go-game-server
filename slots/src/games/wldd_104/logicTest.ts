@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { MemoryStore } from "../../../../cache/slots/memoryStore";
+import { assertExact, assertSameFields } from "../../../tests/assertExact";
 import { generateRound } from "../../core/round";
 import { SlotCommonResponse as State, WildBanditoBetRequest, type WildBanditoRespin } from "../../proto/104";
 import type { SlotRecord } from "../../rpc/types";
@@ -55,6 +56,9 @@ function checkFragment(group: Group, file: string) {
   const { bd } = group;
   let board: State | undefined;
   const awards: number[] = [];
+  const events = new Set<number>();
+  const unit = Math.round(request.cs * 100) * request.ml;
+  const bet = unit * config.baseBet;
   let balance = Math.round(bd[0].gd.blb * 100);
   let total = 0;
   let previous: Detail["gd"] | undefined;
@@ -66,40 +70,56 @@ function checkFragment(group: Group, file: string) {
     const free = st !== config.cascade;
     const logic = new LogicTest(gd.orl, Object.values(gd.ssb ?? {}));
     const state: State = logic.fragmentBoard(st, board, gd.ssb);
-    const raw = evaluate(state, 60);
+    const raw = evaluate(state, unit);
     const added = freeAward(state);
-    const panel = logic.genRecord(state, bt).gd;
+    Object.assign(state, {
+      sid: tid, psid: group.tid, st, cs: request.cs, ml: request.ml, pf: request.pf, wk: request.wk, wt: "C",
+      tbb: bet / 100, blb: balance / 100, blab: balance / 100, ge: [free || added ? 2 : 1, 11],
+    } satisfies Partial<State>);
+    events.add(state.ge[0]);
+    const actual = logic.genRecord(state, bt);
+    assertSameFields(actual, record, label);
+    assertSameFields(actual.gd, gd, `${label}.gd`);
+    const { gd: panel, bl: _balance, twla: _net, ...header } = actual;
+    const { gd: _gd, bl: _bl, twla: _twla, ...expectedHeader } = record;
+    assertExact(header, expectedHeader, label);
     const amount = Math.round(bl * 100) - balance;
     const multiplier = free ? gd.fs!.gm : gd.gm;
     assert.ok(Number.isSafeInteger(multiplier) && multiplier >= 1, label);
     assert.equal(amount / multiplier, raw, label);
-    const { wp, lw, sc, orl, ssb, ss, ptbr, snww, rl, rwsp } = panel;
-    const { rs, fs, gm, cwc, fstc, aw, ssaw, hashr, nst, ...rest } = gd;
-    assert.deepStrictEqual(rest, {
-      wp, lw, sc, orl, ssb, ss, ptbr, snww, rl, rwsp,
-      sid: tid, psid: group.tid, st, pcwc: 0, cs: request.cs, ml: request.ml,
-      pf: request.pf, wk: request.wk, wid: 0, wt: "C", ge: [free || added ? 2 : 1, 11],
-      blb: balance / 100, blab: balance / 100, bl, tb: 0, tbb: 12,
-      tw: amount / 100, ctw: amount / 100, np: amount / 100, gwt: winTier(amount, 1200),
-      pmt: null, ab: null, wbn: null, wfg: null, fb: null, ocr: null, mr: null,
-    }, label);
+    // 缺失的连消、免费计数影响倍率、派彩和下个阶段；这些字段逐项以钱包、相邻增量及剩余把数验证。
+    const { rs, fs, gm, cwc, fstc, aw, ssaw, hashr, nst, bl: _after, np, tw, ctw, gwt, ...rest } = gd;
+    const { rs: _rs, fs: _fs, gm: _gm, cwc: _cwc, fstc: _fstc, aw: _aw, ssaw: _ssaw, hashr: _hashr, nst: _nst,
+      bl: _result, np: _np, tw: _tw, ctw: _ctw, gwt: _gwt, ...computed } = panel;
+    assertExact(computed, rest, `${label}.gd`);
+    assert.equal(bl, (balance + amount) / 100, label);
+    assert.deepStrictEqual([gd.bl, np, tw, ctw, gwt], [bl, amount / 100, amount / 100, amount / 100, winTier(amount, bet)], label);
     assert.deepStrictEqual([record.tba, record.twla], [0, amount / 100], label);
-    if (previous || st === config.free) assert.deepStrictEqual(panel.rs, rs, label);
+    if (previous || st === config.free) assertExact(panel.rs, rs, `${label}.gd.rs`);
     else {
       // 首次落盘前的消除集合及框号不可见；补入列必须与原盘顶部及金框相符。
       assert.ok(rs, label);
+      assertExact(Object.keys(rs).sort(), ["bsb", "rns", "rnss", "sspt"], `${label}.gd.rs`);
+      assert.equal(rs.rnss.length, 5, label);
+      assert.ok(Array.isArray(rs.bsb) && rs.bsb.every((id, i) => Number.isSafeInteger(id) && id > (rs.bsb[i - 1] ?? 0)), label);
       assert.equal(rs.rns.length, 5, label);
       const gold = new Set(Object.values(state.ssb));
       for (const [col, values] of rs.rns.entries()) {
-        assert.deepStrictEqual(values, orl.slice(col * 5, col * 5 + values.length), label);
+        assert.deepStrictEqual(values, state.orl.slice(col * 5, col * 5 + values.length), label);
         assert.deepStrictEqual(rs.rnss[col], values.flatMap((_, i) => gold.has(col * 5 + i) ? [i] : []), label);
       }
       for (const [key, move] of Object.entries(rs.sspt)) {
+        assertExact(Object.keys(move).sort(), ["np", "op"], `${label}.gd.rs.sspt.${key}`);
         assert.equal(move.np, state.ssb[+key], label);
         assert.ok(move.op < move.np && Math.floor(move.op / 5) === Math.floor(move.np / 5), label);
       }
     }
-    assert.ok(fstc, label);
+    assert.ok(Number.isFinite(aw) && Number.isFinite(ssaw) && Number.isSafeInteger(cwc), label);
+    assert.ok(fstc && fstc[st] > 0, label);
+    if (!previous) for (const [stage, count] of Object.entries(fstc)) {
+      assert.ok([config.cascade, config.free, config.freeCascade].some(s => String(s) === stage), label);
+      assert.ok(Number.isSafeInteger(count) && count > 0, label);
+    }
     assert.equal(gm, free ? 1 : 1 + fstc[config.cascade], label);
     if (previous) {
       assert.deepStrictEqual(fstc, { ...previous.fstc, [st]: (previous.fstc![st] ?? 0) + 1 }, label);
@@ -114,6 +134,8 @@ function checkFragment(group: Group, file: string) {
     if (!free) assert.equal(ssaw, aw, label);
     if (free || added) {
       assert.ok(fs, label);
+      assertExact(Object.keys(fs).sort(), ["aw", "gm", "nosa", "s", "ts"], `${label}.gd.fs`);
+      assert.ok(Number.isFinite(fs.aw) && Number.isSafeInteger(fs.s) && Number.isSafeInteger(fs.ts), label);
       assert.equal(fs.nosa, added, label);
       assert.equal(fs.gm, 1 + (fstc[config.freeCascade] ?? 0), label);
       assert.equal(fs.ts - fs.s, fstc[config.free] ?? 0, label);
@@ -127,8 +149,9 @@ function checkFragment(group: Group, file: string) {
     const turn = Object.values(fstc).reduce((sum, n) => sum + n, 0);
     assert.ok(hashr.startsWith(`${turn}:`), label);
     const mt = fs?.gm ?? gm;
+    for (const match of hashr.matchAll(/#MT#(\d+)#/g)) assert.equal(match[1], String(mt), label);
     const normalized = hashr.replace(/^\d+:/, "0:").replaceAll(`#MT#${mt}#`, "#MT#0#");
-    assert.equal(hashResult(state, 1200, amount), normalized, label);
+    assert.equal(hashResult(state, bet, amount), normalized, label);
     assert.equal(nst, nextStage(free, raw, fs?.s ?? 0), label);
     board = state;
     awards.push(added);
@@ -144,7 +167,7 @@ function checkFragment(group: Group, file: string) {
     remaining += Number(gd.st === config.free) - awards[i];
   }
   assert.equal(bd.at(-1)!.gd.nst, config.base, `${file} sid=${bd.at(-1)!.tid}`);
-  return total;
+  return { payout: total, ge: [...events].sort().concat(11) };
 }
 
 /** 从每份抓包的试玩钱包起点推进；仅在缺页断点重新取得钱包基线，绝不导入样本中奖状态。 */
@@ -162,7 +185,8 @@ async function replay() {
     assert.equal(capture.gid, String(config.id), file);
     const start = ids.size;
     for (const group of capture.groups.reverse()) {
-      const { bd, tid } = group;
+      const { bd, bt, ...summary } = group;
+      const tid = group.tid;
       const label = `${file} sid=${bd[0].tid}`;
       const fragment = bd[0].tid !== tid;
       for (const row of bd) {
@@ -178,21 +202,20 @@ async function replay() {
       if (fragment) {
         missingHead++;
         fragmentRows += bd.length;
-        assert.ok(group.bt < bd[0].bt, label);
-        payout = checkFragment(group, file);
-        ge = [...new Set(bd.flatMap((b) => b.gd.ge))].sort((a, b) => a - b);
+        assert.ok(Number.isSafeInteger(bt) && bt < bd[0].bt, label);
+        ({ payout, ge } = checkFragment(group, file));
       } else {
         const snapshot = await store.locked(file, async (value) => value);
         let previous = snapshot ? State.fromBinary(Buffer.from(snapshot, "base64"))
           : game.gameInfo(ids.size - start === bd.length ? 10_000_000 : Math.round(bd[0].gd.blb * 100));
         let first: State | undefined;
-        assert.equal(group.bt, bd[0].bt, label);
+        assert.equal(bt, bd[0].bt, label);
         for (const row of bd) {
           const where = `${file} sid=${row.tid}`;
           const logic = new LogicTest(row.gd.orl, Object.values(row.gd.ssb ?? {}));
           const accepted = logic.accept({ ...request, id: previous.sid }, previous);
           const turn = accepted.draw(row.tid, Math.round(previous.bl * 100) - accepted.debit, noRandom);
-          assert.deepStrictEqual(logic.genRecord(turn.state, row.bt), row, where);
+          assertExact(logic.genRecord(turn.state, row.bt), row, where);
           debit += accepted.debit;
           payout += turn.payout;
           previous = turn.state;
@@ -204,10 +227,10 @@ async function replay() {
         else missingTail++;
       }
       await store.locked(file, (_, save) => save(checkpoint));
-      assert.deepStrictEqual(
-        [group.gid, group.cc, group.gtba, group.gtwa, group.gtwla, group.ge, group.mgcc, group.fscc],
-        [config.id, "PGC", debit / 100, payout / 100, (payout - debit) / 100, ge, 0, 0], label,
-      );
+      assertExact({
+        tid: fragment ? bd[0].gd.psid : bd[0].tid, gid: config.id, cc: "PGC", ge, mgcc: 0, fscc: 0,
+        gtba: debit / 100, gtwa: payout / 100, gtwla: (payout - debit) / 100,
+      }, summary, label);
       groups++;
     }
     assert.deepStrictEqual(capture.counts, { groups: capture.groups.length, bets: ids.size - start }, file);

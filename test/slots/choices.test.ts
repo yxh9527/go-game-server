@@ -56,7 +56,11 @@ async function setup({ id, seed }: { id: number; seed: number }) {
 for (const game of games) {
   test(`${game.id} 原版 v4 选择端点锁定选项、幂等重发并只结清所选路径`, async (t) => {
     const { runtime, atk, user, store, calls, history, candidate } = await setup(game);
-    const app = await createHttpHandlers({ dev: false, log: runtime.log, services: runtime });
+    const messages: string[] = [];
+    const log = { ...runtime.log, info: (tag: string, line: string) => {
+      if (tag === "slots proto" || tag === "slots protocol request") messages.push(line);
+    } };
+    const app = await createHttpHandlers({ dev: false, log, services: runtime });
     const server = app.listen(0, "127.0.0.1");
     t.after(async () => {
       server.close();
@@ -120,6 +124,16 @@ for (const game of games) {
     assert.equal("ss" in selected ? selected.ss : selected.fs?.ft, game.pick);
     const branch = plan.choice.branches[game.pick];
     assert.equal(selected.sid, branch.spins[0].state.sid);
+    const details = messages.map(line => JSON.parse(line));
+    const selectedLog = details.find(item => item.response?.sid === selected.sid);
+    assert.equal(selectedLog.response.st, game.trigger);
+    assert.equal(selectedLog.response.nst, selected.nst);
+    assert.deepEqual(selectedLog.response.rl, selected.rl);
+    const field = game.id === 67 ? "ps" : game.id === 84 ? "pft" : "uft";
+    assert.equal(selectedLog.request[field], game.pick);
+    assert.ok(details.some(item => item.requestId === selectedLog.requestId && !item.response));
+    assert.ok(details.some(item => item.request[field] === 9 && item.response?.err?.cd.startsWith("INVALID_")));
+    assert.ok(messages.every(line => !line.includes(atk)));
     assert.equal((await info()).sid, selected.sid);
     assert.equal((await candidate()).choice, undefined);
     await assert.rejects(send(game.endpoint, trigger.sid, game.id === 67 ? 2 : 0), /STALE_SPIN/);

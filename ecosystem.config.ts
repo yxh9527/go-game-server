@@ -75,6 +75,7 @@ const common: ServiceConfig = {
 const matchControlSecret = "bf168675df81c7e1d03c3c5257484e545eb9b72d8e8dc47e87cf87d3c2511443";
 
 // 浏览器使用的对外地址：最外层 nginx 的地址，不是 Node 内部监听端口。
+// 电子游戏 API 入口可通过 public.slots_api_url 单独配置；省略时使用页面同源。
 const publicProduction: PublicEndpoints = {
   // 不带 /21/0 和查询参数。
   hall_url: "http://8.217.56.130:10030",

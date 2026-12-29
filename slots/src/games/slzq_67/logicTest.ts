@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { assertExact, assertSameFields } from "../../../tests/assertExact";
 import { readdirSync, readFileSync } from "node:fs";
 import { ShaolinSoccerBetRequest, SlotCommonResponse, type ShaolinSoccerFreeSpin } from "../../proto/67";
 import type { SlotRecord } from "../../rpc/types";
@@ -56,10 +57,11 @@ function compare(
   missingBase: boolean, missingFree: boolean, unknownStreak: boolean, unknownPaidStreak: boolean,
 ) {
   if (!missingBase && !unknownStreak) {
-    assert.deepStrictEqual(actual, expected, label);
+    assertExact(actual, expected, label);
     return;
   }
   const a = actual.gd, b = expected.gd;
+  assertSameFields(a, b, `${label}.gd`);
   const omit = new Set<string>();
   if (missingBase) {
     assert.ok(b.aw >= b.fs!.aw, label);
@@ -69,7 +71,7 @@ function compare(
       else assert.ok(b.fs!.aw >= a.tw, label);
       const { aw: _left, ...actualFs } = a.fs!;
       const { aw: _right, ...expectedFs } = b.fs!;
-      assert.deepStrictEqual(actualFs, expectedFs, label);
+      assertExact(actualFs, expectedFs, label);
       omit.add("fs");
     }
     omit.add("aw");
@@ -88,7 +90,7 @@ function compare(
   const comparable = (row: Row) => ({
     ...row, gd: Object.fromEntries(Object.entries(row.gd).filter(([key]) => !omit.has(key))),
   });
-  assert.deepStrictEqual(comparable(actual), comparable(expected), label);
+  assertExact(comparable(actual), comparable(expected), label);
 }
 
 const dir = new URL("../../../testData/", import.meta.url);
@@ -167,13 +169,13 @@ for (const name of files) {
     const { bd, bt, ...summary } = group;
     if (fragment) assert.ok(bt < head.bt, label);
     else assert.equal(bt, head.bt, label);
-    assert.deepStrictEqual({
+    assertExact({
       tid: first!.psid, gid: config.id, cc: "PGC", gtba: debit / 100, gtwa: payout / 100,
       gtwla: (payout - debit) / 100,
       ge: logic.events(first!, bd.length), mgcc: 0, fscc: 0,
     }, summary, label);
   }
-  assert.deepStrictEqual({ groups: groups.length, bets: ids.size - before }, counts, name);
+  assertExact({ groups: groups.length, bets: ids.size - before }, counts, name);
 }
 
 const initial = logic.gameInfo(10_000_000);

@@ -11,7 +11,7 @@ type FreeProgress = { aw: number; s: number; ts: number; m: number; nm: number; 
 export type State = SpinState & Panel & {
   st: number;
   nst: number;
-  ge: number[];
+  ge: number[] | null;
   fstc: Record<number, number> | null;
   cwc: number;
   aw: number;
@@ -19,10 +19,9 @@ export type State = SpinState & Panel & {
   fs: FreeProgress | null;
   rs: Drop | null;
   tw: number;
-  hashr: string;
+  hashr: string | null;
   tb: number;
   np: number;
-  history: { freeAt?: number };
 };
 
 /** 仅在连消结束时发放免费次数。新免费旋转消耗一次，免费连消不消耗。 */
@@ -63,9 +62,10 @@ export class Logic extends BaseLogic<SpinInput, State> implements RoundGame<Spin
     const initial = previous ?? {
       ...evaluate({ orl: [...config.initial], ebb: config.initialFrames }, 0).panel,
       sid: "0", psid: "0", st: config.base, nst: config.base, cs: 0.3, ml: 2,
-      pf: 2, wk: "0_C", wt: "C", wid: 0, blb: bl, blab: bl, bl,
-      tb: 0, tbb: 0, tw: 0, np: 0, aw: 0, ssaw: 0, ctw: 0, gwt: -1,
-      fs: null, rs: null, fstc: null, cwc: 0, pcwc: 0, ge: [1, 11], hashr: "", history: {},
+      pf: 0, wk: "0_C", wt: "C", wid: 0, blb: 0, blab: 0, bl,
+      tb: 0, tbb: 0, tw: 0, np: 0, aw: 0, ssaw: 0, ctw: 0, gwt: 0,
+      fs: null, rs: null, fstc: null, cwc: 0, pcwc: 0, ge: null, hashr: null,
+      pmt: null, ab: null, fb: null, wbn: null, wfg: null, ocr: null, mr: null,
     };
     return {
       ...initial,
@@ -81,10 +81,9 @@ export class Logic extends BaseLogic<SpinInput, State> implements RoundGame<Spin
     return state.nst === config.base;
   }
 
-  /** 共享整局服务只传首把和可见把数，按首次进入免费模式的位置合并历史事件。 */
-  events(first: State, count: number) {
-    const at = first.history.freeAt;
-    return at !== undefined && at > 0 && at < count ? [1, 2, 11] : first.ge;
+  /** 只有普通连消途中触发免费时才合并两类事件，不能把后续进度写回付费盘。 */
+  events(first: State, count: number, last: State) {
+    return count > 1 && first.ge![0] !== last.ge![0] ? [1, 2, 11] : first.ge!;
   }
 
   /** 校验档位并返回整数分，仅主旋转扣费，后续每次掉落与免费旋转均锁定原注。 */
@@ -125,11 +124,8 @@ export class Logic extends BaseLogic<SpinInput, State> implements RoundGame<Spin
     const payout = raw * m;
     const fstc = paid ? null : { ...previous.fstc, [st]: (previous.fstc?.[st] ?? 0) + 1 };
     const turn = fstc ? Object.values(fstc).reduce((a, b) => a + b, 0) : 0;
-    // 同一候选的历史元数据在预生成时共享，序列化后首把仍可独立生成事件。逐把 gd 不包含它。
-    const history: State["history"] = paid ? {} : previous.history;
-    if (step.added && !prior) history.freeAt = turn;
     const state = {
-      ...panel, rs: board.rs, fs, history,
+      ...panel, rs: board.rs, fs,
       sid, psid: paid ? sid : previous.psid, st, nst, ge: step.ge, fstc,
       cs, ml, pf: 2, wk: "0_C", wt: "C", wid: 0,
       blb: (balanceAfterDebit + debit) / 100, blab: balanceAfterDebit / 100,
@@ -147,7 +143,6 @@ export class Logic extends BaseLogic<SpinInput, State> implements RoundGame<Spin
 
   /** 从已结算的业务结果投影 v2 逐把历史，时间为服务传入的毫秒值。 */
   genRecord(state: State, bt: number) {
-    const { history: _, ...gd } = state;
-    return { tid: state.sid, tba: state.tb, twla: state.np, bl: state.bl, bt, gd };
+    return { tid: state.sid, tba: state.tb, twla: state.np, bl: state.bl, bt, gd: state };
   }
 }

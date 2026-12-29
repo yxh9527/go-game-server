@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { assertExact, assertSameFields } from "../../../tests/assertExact";
 import { readdirSync, readFileSync } from "node:fs";
 import { MemoryStore } from "../../../../cache/slots/memoryStore";
 import { generateRound } from "../../core/round";
@@ -84,9 +85,10 @@ function replayFragment(group: Group, name: string) {
     const label = `${name} sid=${row.tid}`;
     const prior = group.bd[i - 1]?.gd;
     const actual = logic.genRecord(state, row.bt);
+    assertSameFields(actual.gd, row.gd, `${label}.gd`);
     const { aw, fstc, fs, rs, hashr, rns, ...detail } = row.gd;
     const { aw: _aw, fstc: _fstc, fs: _fs, rs: segment, hashr: hash, rns: refill, ...computed } = actual.gd;
-    assert.deepStrictEqual({ ...actual, gd: computed }, { ...row, gd: detail }, label);
+    assertExact({ ...actual, gd: computed }, { ...row, gd: detail }, label);
     assert.ok(fs && fstc, label);
     remaining += spinDelta;
     assert.equal(fs.s, remaining, label);
@@ -94,22 +96,22 @@ function replayFragment(group: Group, name: string) {
     assert.equal(fs.ts, fs.s + fstc[config.free], label);
     assert.equal(hashr, `${Object.values(fstc).reduce((n, v) => n + v, 0)}:${hash.split(":")[1]}`, label);
     assert.equal(rs?.bw, segment?.bw, label);
-    if (state.st === config.free) assert.deepStrictEqual(rs, segment, label);
+    if (state.st === config.free) assertExact(rs, segment, label);
     else if (prior) assert.equal(Math.round((rs!.aw - prior.rs!.aw) * 100), payout, label);
     if (prior) {
       assert.equal(Math.round((aw - prior.aw) * 100), payout, label);
       assert.equal(Math.round((fs.aw - prior.fs!.aw) * 100), payout, label);
       assert.equal(fs.ts - prior.fs!.ts, awarded, label);
-      assert.deepStrictEqual(fstc, {
+      assertExact(fstc, {
         ...prior.fstc, [state.st]: (prior.fstc![state.st] ?? 0) + 1,
       }, label);
     }
-    if (i || state.st === config.free) assert.deepStrictEqual(refill, rns, label);
+    if (i || state.st === config.free) assertExact(refill, rns, label);
     else {
       assert.equal(rns?.length, 5, label);
       for (const [col, symbols] of rns!.entries()) {
         assert.ok(symbols.length <= 3, label);
-        assert.deepStrictEqual(symbols, state.rl.slice(3 * col, 3 * col + symbols.length), label);
+        assertExact(symbols, state.rl.slice(3 * col, 3 * col + symbols.length), label);
       }
     }
     credited += payout;
@@ -157,7 +159,7 @@ for (const name of files) {
         const game = new LogicTest(row.gd.rl);
         const accepted = game.accept({ ...request, id: previous.sid }, previous);
         const { state, payout } = accepted.draw(row.tid, balance - accepted.debit, noRandom);
-        assert.deepStrictEqual(game.genRecord(state, row.bt), row, message);
+        assertExact(game.genRecord(state, row.bt), row, message);
         head ??= state;
         previous = state;
         debit += accepted.debit;
@@ -182,7 +184,7 @@ for (const name of files) {
       spins++;
     }
     const { bd, bt, ...summary } = group;
-    assert.deepStrictEqual({
+    assertExact({
       tid: head?.sid ?? first.gd.psid, gid: config.id, cc: "PGC",
       gtba: debit / 100, gtwa: credited / 100, gtwla: (credited - debit) / 100,
       ge: head ? logic.events(head, bd.length) : [2, 11], mgcc: 0, fscc: 0,

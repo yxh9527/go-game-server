@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { assertExact, assertSameFields } from "../../../tests/assertExact";
 import { readdirSync, readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { MemoryStore } from "../../../../cache/slots/memoryStore";
@@ -70,7 +71,7 @@ function relative(row: Row, previous: Row | undefined, leadingDrop: boolean) {
       if (delta) steps[+key] = delta;
     }
   }
-  const [turn, body] = hashr.split(":");
+  const [, body] = hashr.split(":");
   return {
     ...row,
     gd: {
@@ -91,14 +92,22 @@ function relative(row: Row, previous: Row | undefined, leadingDrop: boolean) {
 /** 从免费阶段中段开始的截页只比较相对累计。若首盘是补位，独立计算每个合法起始倍率的完整路径。 */
 function replayFragment({ tid, bd }: Group, label: string) {
   const lengths = bd[0].gd.rns?.map((r) => r.length);
-  const firstFresh = lengths ? 1 : 0;
+  // 缺头时首个免费旋转可能已经掉落多次；直到下一次整盘才恢复 ssaw 和连赢的绝对基线。
+  const freshIndex = bd.findIndex(row => !row.gd.rns);
+  const firstFresh = freshIndex < 0 ? bd.length : freshIndex;
   const expected = bd.map((row, i) => {
     const { fs, fstc, hashr } = row.gd;
     const id = `${label} sid=${row.tid}`;
     assert.ok(fs && fstc, id);
+    assertSameFields(fs, { s: 0, ts: 0, as: 0, aw: 0 }, `${id}.gd.fs`);
     assert.equal(fs.ts - fs.s, fstc[config.free], id);
     assert.equal(Number(hashr.split(":")[0]), Object.values(fstc).reduce((n, v) => n + v, 0), id);
-    return relative(row, bd[i - 1], !!lengths && i < firstFresh);
+    if (i && i < firstFresh) {
+      const previous = bd[i - 1].gd;
+      assert.equal(Math.round((row.gd.ssaw - previous.ssaw) * 100), Math.round(row.twla * 100), id);
+      assert.equal(row.gd.cwc, row.twla ? previous.cwc + 1 : 0, id);
+    }
+    return relative(row, bd[i - 1], i < firstFresh);
   });
   const candidates = [];
   for (let gm: number = lengths ? config.freeMultiplier * 2 : config.freeMultiplier;
@@ -110,17 +119,9 @@ function replayFragment({ tid, bd }: Group, label: string) {
       const logic = new LogicTest(gd);
       const result = logic.fragment(sid, tid, balance, previous, i ? undefined : lengths, gm);
       const { state, change } = result;
-      if (i === 0) {
-        state.aw = gd.aw;
-        state.ssaw = gd.ssaw;
-        state.cwc = gd.cwc;
-        state.gm = gd.gm;
-        state.ngm = gd.ngm;
-        state.fstc = { ...gd.fstc };
-        if (gd.fs) state.fs = { ...gd.fs };
-      }
       if (!gd.rns) fresh--;
       const row = logic.finishFragment(state, fresh, bt);
+      assertSameFields(row.gd, gd, `${label} sid=${sid}.gd`);
       previous = state;
       payout += result.payout;
       balance += result.payout;
@@ -128,18 +129,20 @@ function replayFragment({ tid, bd }: Group, label: string) {
     });
     // 这些末段均有结尾。由末尾剩余零次逆向累计正式逻辑算出的次数变化。
     let left = 0;
+    let total = rows.reduce((sum, entry) => sum + entry.change.ts, 0);
     for (let i = rows.length - 1; i >= 0; i--) {
       const { row, change } = rows[i];
-      row.gd.fs = { ...change, s: left, aw: row.gd.aw, ts: rows.slice(0, i + 1).reduce((n, r) => n + r.change.ts, 0) };
+      row.gd.fs = { ...change, s: left, aw: row.gd.aw, ts: total };
+      total -= change.ts;
       left -= change.s;
     }
-    const actual = rows.map(({ row }, i) => relative(row, rows[i - 1]?.row, !!lengths && i < firstFresh));
+    const actual = rows.map(({ row }, i) => relative(row, rows[i - 1]?.row, i < firstFresh));
     candidates.push({ actual, payout, previous: previous! });
     if (!lengths) break;
   }
   const matches = candidates.filter(({ actual }) => isDeepStrictEqual(actual, expected));
   const result = matches[0] ?? candidates[0];
-  for (const [i, row] of result.actual.entries()) assert.deepStrictEqual(row, expected[i], `${label} sid=${bd[i].tid}`);
+  for (const [i, row] of result.actual.entries()) assertExact(row, expected[i], `${label} sid=${bd[i].tid}`);
   assert.equal(matches.length, 1, label);
   return result;
 }
@@ -187,7 +190,7 @@ for (const name of files) {
         const accepted = logic.accept({ ...request, id: previous.sid }, previous);
         const result = accepted.draw(tid, Math.round(previous.bl * 100) - accepted.debit, noRandom);
         const { state } = result;
-        assert.deepStrictEqual(logic.genRecord(state, bt), row, id);
+        assertExact(logic.genRecord(state, bt), row, id);
         assert.equal(accepted.debit, Math.round(row.tba * 100), id);
         assert.equal(result.payout - accepted.debit, Math.round(row.twla * 100), id);
         first ??= state;
@@ -200,7 +203,7 @@ for (const name of files) {
       last = previous;
       assert.equal(Math.round(last.aw * 100), payout, label);
     }
-    assert.deepStrictEqual({
+    assertExact({
       tid: last.psid, gid: config.id, cc: "PGC", gtba: debit / 100, gtwa: payout / 100,
       gtwla: (payout - debit) / 100, ge, bt: fragment ? group.bt : bd[0].bt, mgcc: 0, fscc: 0,
     }, group, label);
@@ -209,7 +212,7 @@ for (const name of files) {
     await store.locked(name, (_, save) => save(gap ? null : Buffer.from(Spin.toBinary(last)).toString("base64")));
     spins += bd.length;
   }
-  assert.deepStrictEqual({ groups: groups.length, bets: ids.size }, counts, name);
+  assertExact({ groups: groups.length, bets: ids.size }, counts, name);
 }
 await store.close();
 

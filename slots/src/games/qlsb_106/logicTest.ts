@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { assertExact, assertSameFields } from "../../../tests/assertExact";
 import { readdirSync, readFileSync } from "node:fs";
 import { MemoryStore } from "../../../../cache/slots/memoryStore";
 import { generateRound } from "../../core/round";
@@ -86,11 +87,14 @@ function replayFragment(group: Group, name: string) {
     assert.equal(debit, 0, label);
     const { rs, fs, nst, aw, ssaw, cwc, fstc, hashr, tw, ctw, np, gwt, blb, blab, bl: balance,
       sid, psid, ...expected } = gd;
+    const replay = logic.genRecord(state, bt);
+    assertSameFields(replay, record, label);
+    assertSameFields(replay.gd, gd, `${label}.gd`);
     const { rs: actualRs, fs: actualFs, nst: _next, aw: _aw, ssaw: _sum, cwc: _wins, fstc: _turns,
       hashr: _hash, tw: _tw, ctw: _ctw, np: _np, gwt: _grade, blb: _blb, blab: _blab, bl: _bl,
-      sid: _sid, psid: _psid, ...actual } = logic.genRecord(state, bt).gd;
-    assert.deepStrictEqual(actual, expected, label);
-    assert.deepStrictEqual([sid, psid, tba, blab, balance, twla, np, ctw],
+      sid: _sid, psid: _psid, ...actual } = replay.gd;
+    assertExact(actual, expected, label);
+    assertExact([sid, psid, tba, blab, balance, twla, np, ctw],
       [tid, group.tid, 0, blb, bl, tw, tw, tw], label);
     const delta = Math.round(bl * 100) - Math.round(blb * 100);
     assert.equal(delta / 100, tw, label);
@@ -98,12 +102,12 @@ function replayFragment(group: Group, name: string) {
     if (before) {
       assert.equal(blb, before.bl, label);
       assert.equal(Math.round(aw * 100) - Math.round(before.aw * 100), delta, label);
-      assert.deepStrictEqual(fstc, { ...before.fstc, [st]: (before.fstc?.[st] ?? 0) + 1 }, label);
+      assertExact(fstc, { ...before.fstc, [st]: (before.fstc?.[st] ?? 0) + 1 }, label);
       if (drop) {
         assert.ok(rs && actualRs, label);
         const { rc, ...moves } = rs;
         const { rc: _depth, ...computed } = actualRs;
-        assert.deepStrictEqual(computed, moves, label);
+        assertExact(computed, moves, label);
         assert.equal(rc, (before.rs?.rc ?? 0) + 1, label);
       }
     }
@@ -111,10 +115,10 @@ function replayFragment(group: Group, name: string) {
     if (drop && !before) {
       assert.ok(rs, label);
       for (const [col, fresh] of rs.rns.entries()) {
-        assert.deepStrictEqual(fresh, state.orl.slice(col * 6, col * 6 + fresh.length), label);
+        assertExact(fresh, state.orl.slice(col * 6, col * 6 + fresh.length), label);
       }
       for (const [key, move] of Object.entries(rs.espt)) {
-        assert.deepStrictEqual(move.np, state.esb[+key].Value, label);
+        assertExact(move.np, state.esb[+key].Value, label);
       }
     }
     if (!drop || before) {
@@ -125,7 +129,7 @@ function replayFragment(group: Group, name: string) {
     assert.equal(hashr, hashResult(turn, state, bet, delta), label);
     assert.equal(gwt, grade(delta, bet), label);
     if (actualFs || st < config.free) {
-      assert.deepStrictEqual(actualFs, fs, label);
+      assertExact(actualFs, fs, label);
       assert.equal(state.nst, nst, label);
     } else {
       // 缺少触发盘时未知初始次数和增量。断言面额、钱包与相邻记录守恒，绝不带入下一把。
@@ -135,7 +139,7 @@ function replayFragment(group: Group, name: string) {
       assert.equal(fs.nm - fs.m, raw ? fs.mi : 0, label);
       if (raw) assert.equal(fs.lwa, raw / 100, label);
       if (before?.fs) {
-        assert.deepStrictEqual([fs.m, fs.mi, fs.ts - before.fs.ts, fs.s - before.fs.s,
+        assertExact([fs.m, fs.mi, fs.ts - before.fs.ts, fs.s - before.fs.s,
           Math.round(fs.aw * 100) - Math.round(before.fs.aw * 100)],
           [before.fs.nm, before.fs.mi, added, added - Number(st === config.free), delta], label);
         if (!raw) assert.equal(fs.lwa, before.fs.lwa, label);
@@ -193,7 +197,7 @@ for (const name of files) {
         const logic = fromSymbols(gd, previous.nst === config.cascade || previous.nst === config.freeCascade);
         const accepted = logic.accept({ ...request, id: previous.sid }, previous);
         const result = accepted.draw(tid, Math.round(previous.bl * 100) - accepted.debit, noRandom);
-        assert.deepStrictEqual(logic.genRecord(result.state, bt), record, context);
+        assertExact(logic.genRecord(result.state, bt), record, context);
         debit += accepted.debit;
         payout += result.payout;
         previous = result.state;
@@ -208,7 +212,7 @@ for (const name of files) {
       }
     }
     const { bd, bt, tid, ...totals } = group;
-    assert.deepStrictEqual({ gid: config.id, cc: "PGC", ge: events, mgcc: 0, fscc: 0,
+    assertExact({ gid: config.id, cc: "PGC", ge: events, mgcc: 0, fscc: 0,
       gtba: debit / 100, gtwa: payout / 100, gtwla: (payout - debit) / 100 }, totals, label);
     const checkpoint = previous ? Buffer.from(SlotCommonResponse.toBinary(previous)).toString("base64") : null;
     await store.locked(name, (_, save) => save(checkpoint));

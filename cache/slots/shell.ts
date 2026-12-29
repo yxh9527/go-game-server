@@ -41,25 +41,30 @@ export interface ShellGame {
   icon: string;
 }
 
-function invalidSession(res: Response): void {
-  res.json({
-    dt: null,
-    err: { cd: "1302", msg: "Invalid local session", tid: res.locals.requestId },
-  });
-}
-
 /** 开发进程只处理试玩会话和游戏元数据；页面及静态资源由 Web 提供。 */
 export function mountShell(
   app: Express,
   games: ShellGame[],
   balance: (gameId: number, atk: string) => Promise<number>,
+  { beginProtocol, webResponse }: {
+    beginProtocol(res: Response, path: string, request: object): void;
+    webResponse(res: Response, response: unknown): void;
+  },
 ): void {
   const byId = new Map(games.map((game) => [game.id, game]));
+  /** 保留原版业务错误码和请求号，不记录无效凭据。 */
+  function invalidSession(res: Response): void {
+    const response = { dt: null, err: { cd: "1302", msg: "Invalid local session", tid: res.locals.requestId } };
+    webResponse(res, response);
+    res.json(response);
+  }
   /** 按请求体 gi 找游戏，校验本地会话并返回带签名的登录响应。 */
   function verify(req: Request, res: Response): void {
     res.set("Cache-Control", "no-store");
     const body = req.body;
     const game = byId.get(Number(body.gi));
+    res.locals.gameId = game?.id;
+    beginProtocol(res, req.path, body);
     if (
       !game ||
       String(game.id) !== String(body.gi) ||
@@ -80,7 +85,7 @@ export function mountShell(
       .update(`${req.headers.host}${body.gi}${body.otk}${atk}`)
       .digest("hex")
       .slice(0, 12);
-    res.json({
+    const response = {
       dt: {
         oj: { jid: 1 },
         // 试玩身份为匿名访客；余额和注单由会话隔离，不以 pid 区分。
@@ -128,7 +133,10 @@ export function mountShell(
         ioph,
       },
       err: null,
-    });
+    };
+    const { st, cc, cs, geu, lau, bau, gm, gcv, jc, uiogc, ec } = response.dt;
+    webResponse(res, { dt: { st, cc, cs, geu, lau, bau, gm, gcv, jc, uiogc, ec }, err: null });
+    res.json(response);
   }
 
   app.post([`${auth}/verifySession`, `${auth}/verifyOperatorPlayerSession`], form, verify);
@@ -141,6 +149,8 @@ export function mountShell(
       res.set("Cache-Control", "no-store");
       const gid = req.body.gid ?? req.body.gi;
       const game = byId.get(Number(gid));
+      res.locals.gameId = game?.id;
+      beginProtocol(res, req.path, req.body);
       if (
         !game ||
         String(game.id) !== String(gid) ||
@@ -155,7 +165,9 @@ export function mountShell(
       try {
         const amount =
           path === "v2/GameWallet/Get" ? await balance(game.id, session.atk) : session.balance;
-        res.json({ dt: data(game, req, amount), err: null });
+        const response = { dt: data(game, req, amount), err: null };
+        webResponse(res, response);
+        res.json(response);
       } catch (error) {
         next(error);
       }

@@ -2,17 +2,18 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { MemoryStore } from "../../../../cache/slots/memoryStore";
 import { DemoWallet } from "../../../../cache/slots/session";
+import { assertExact, assertSameFields } from "../../../tests/assertExact";
 import { SlotCommonResponse, TreasuresAztecBetRequest } from "../../proto/87";
 import { SlotsRpcDev } from "../../rpc/dev";
 import type { SlotRecord } from "../../rpc/types";
 import { Rounds } from "../../session/rounds";
 import { config } from "./config";
 import { Logic } from "./logic";
-import { block, fall, freeAward, hashResult, nextStage, panelDetail, winTier, type Board } from "./utils";
+import { block, fall, freeAward, hashResult, nextStage, winTier, type Board } from "./utils";
 
 type Row = SlotRecord["bd"][number] & {
   gd: Symbols & Pick<SlotCommonResponse,
-    "sid" | "psid" | "blb" | "bl" | "st" | "nst" | "ge" | "aw" | "ssaw" | "cwc" | "gml" | "ngml" | "gwt" | "hashr"
+    "sid" | "psid" | "blb" | "bl" | "st" | "nst" | "ge" | "aw" | "ssaw" | "cwc" | "gml" | "ngml" | "gwt" | "hashr" | "np" | "tw" | "ctw"
   > & {
     rs: (Omit<NonNullable<SlotCommonResponse["rs"]>, "rns"> & { rns: number[][] }) | null;
     fs: SlotCommonResponse["fs"] | null;
@@ -62,69 +63,96 @@ function checkTail(group: Group, name: string) {
   let balance = Math.round(group.bd[0].gd.blb * 100);
   let credited = 0;
   let remaining = group.bd.filter(r => r.gd.st === config.free).length;
-  for (const { tid, gd, bl, tba, twla } of group.bd) {
+  for (const row of group.bd) {
+    const { tid, gd, bl, tba, twla } = row;
     const label = `${name} sid=${tid}`;
     const logic = new LogicTest(gd);
     const { state, baseWin } = logic.fragment(previous);
-    const { rs, ...panel } = panelDetail(state);
-    const { rs: expectedRs, ...rest } = gd;
-    const captured = new Map(Object.entries(rest));
-    assert.deepStrictEqual(panel, Object.fromEntries(Object.keys(panel).map(k => [k, captured.get(k)])), label);
-    if (previous || gd.st === config.free) assert.deepStrictEqual(rs, expectedRs, label);
+    const st = previous?.nst ?? gd.st;
+    assert.ok(st === config.free || st === config.drop || st === config.freeDrop, label);
+    const free = st === config.free || st === config.freeDrop;
+    const cascade = st === config.drop || st === config.freeDrop;
+    const award = freeAward(state.sc, baseWin > 0);
+    if (st === config.free) remaining--;
+    const nst = nextStage(free, baseWin > 0, remaining);
+    Object.assign(state, {
+      sid: tid, psid: group.tid, st, nst, ge: [nst === config.free ? 2 : 1, 11],
+      cs: request.cs, ml: request.ml, pf: request.pf, wk: request.wk, wt: "C",
+      blb: balance / 100, blab: balance / 100, tbb: unit * config.lines / 100,
+    } satisfies Partial<SlotCommonResponse>);
+    const record = logic.genRecord(state, row.bt);
+    assertSameFields(record, row, label);
+    assertSameFields(record.gd, gd, `${label}.gd`);
+    const { gd: actual, bl: _balance, twla: _net, ...header } = record;
+    const { gd: _gd, bl: _bl, twla: _twla, ...expectedHeader } = row;
+    assertExact(header, expectedHeader, label);
+    // 缺首时无法计算倍率起点和累计奖金；受影响的金额、校验串和阶段明细单独核对。
+    const { rs, fs: _fs, fstc: _fstc, cwc: _cwc, aw: _aw, ssaw: _ssaw, gml: _gml, ngml: _ngml,
+      gwt: _gwt, bl: _result, np: _np, tw: _tw, ctw: _ctw, hashr: _hashr, ...computed } = actual;
+    const { rs: expectedRs, fs, fstc, cwc, aw, ssaw, gml, ngml, gwt, bl: after, np, tw, ctw, hashr, ...rest } = gd;
+    assertExact(computed, rest, `${label}.gd`);
+    if (previous || st === config.free) assertExact(rs, expectedRs, `${label}.gd.rs`);
     else {
       assert.ok(expectedRs, label);
+      assertExact(Object.keys(expectedRs).sort(), ["bweb", "espt", "esst", "rns", "trns"], `${label}.gd.rs`);
+      assert.equal(expectedRs.rns.length, 6, label);
       expectedRs.rns.forEach((symbols, col) => {
         assert.deepStrictEqual(symbols, state.orl.slice(col * 5, col * 5 + symbols.length), label);
       });
       assert.deepStrictEqual(expectedRs.trns, state.torl.slice(4 - expectedRs.trns.length), label);
       for (const [key, move] of Object.entries(expectedRs.espt)) {
+        assertExact(Object.keys(move).sort(), ["np", "op"], `${label}.gd.rs.espt.${key}`);
+        assert.equal(move.op.length, move.np.length, label);
         assert.deepStrictEqual(move.np, state.esb[+key].Value, label);
       }
+      for (const [key, change] of Object.entries(expectedRs.esst)) {
+        assertExact(Object.keys(change).sort(), ["ns", "os"], `${label}.gd.rs.esst.${key}`);
+        assert.equal(change.ns, state.orl[state.ebb[+key].fp], label);
+        assert.equal(!!expectedRs.bweb[+key], change.ns === config.wild, label);
+      }
+      for (const [key, block] of Object.entries(expectedRs.bweb)) {
+        assert.equal(expectedRs.esst[+key]?.ns, config.wild, label);
+        const old = expectedRs.espt[+key]?.op ?? state.esb[+key].Value;
+        assertExact({ fp: old[0], lp: old.at(-1), bt: 1, ls: 0 }, block, `${label}.gd.rs.bweb.${key}`);
+      }
     }
-    const free = gd.st === config.free || gd.st === config.freeDrop;
-    const cascade = gd.st === config.drop || gd.st === config.freeDrop;
-    const award = freeAward(state.sc, baseWin > 0);
-    if (gd.st === config.free) remaining--;
-    const nst = nextStage(free, baseWin > 0, remaining);
-    state.nst = nst;
-    assert.equal(gd.nst, nst, label);
-    assert.deepStrictEqual(gd.ge, [nst === config.free ? 2 : 1, 11], label);
-    assert.ok(gd.fs && gd.fstc, label);
-    assert.equal(gd.fs.s, remaining, label);
-    assert.equal(gd.fs.as, free ? award : 0, label);
-    assert.equal(gd.fs.lwa, 0, label);
-    assert.equal(gd.fs.ts, gd.fs.s + (gd.fstc[config.free] ?? 0), label);
+    assert.ok(fs && fstc && fstc[st] > 0, label);
+    assert.ok(Number.isFinite(aw) && Number.isFinite(ssaw) && Number.isFinite(fs.aw) && Number.isSafeInteger(cwc), label);
+    if (!prior) for (const [stage, count] of Object.entries(fstc)) {
+      assert.ok([config.drop, config.free, config.freeDrop].some(s => String(s) === stage), label);
+      assert.ok(Number.isSafeInteger(count) && count > 0, label);
+    }
+    assertExact(Object.keys(fs).sort(), ["as", "aw", "lwa", "s", "ts"], `${label}.gd.fs`);
+    assert.equal(fs.s, remaining, label);
+    assert.equal(fs.as, free ? award : 0, label);
+    assert.equal(fs.lwa, 0, label);
+    assert.equal(fs.ts, fs.s + (fstc[config.free] ?? 0), label);
     // 校验历史字段之间的守恒关系，不把倍率、派彩或计数器传给判奖逻辑。
     const cents = Math.round(bl * 100) - balance;
-    assert.equal(cents / gd.gml, baseWin, label);
-    assert.equal(gd.gwt, winTier(cents, unit * config.lines), label);
-    assert.equal(gd.gml, free ? 2 * (1 + (gd.fstc[config.freeDrop] ?? 0)) : 1 + gd.fstc[config.drop], label);
-    if (nst === config.free && free) assert.equal(gd.ngml, gd.gml, label);
-    else assert.equal(gd.ngml, nst === config.base ? 1 : config.freeStep, label);
+    assert.equal(cents / gml, baseWin, label);
+    assert.equal(gwt, winTier(cents, unit * config.lines), label);
+    assert.equal(gml, free ? 2 * (1 + (fstc[config.freeDrop] ?? 0)) : 1 + fstc[config.drop], label);
+    if (nst === config.free && free) assert.equal(ngml, gml, label);
+    else assert.equal(ngml, nst === config.base ? 1 : config.freeStep, label);
     if (prior) {
       assert.equal(gd.st, prior.nst, label);
-      assert.deepStrictEqual(gd.fstc, { ...prior.fstc, [gd.st]: (prior.fstc?.[gd.st] ?? 0) + 1 }, label);
-      assert.equal(Math.round((gd.aw - prior.aw) * 100), cents, label);
-      assert.equal(Math.round((gd.fs.aw - prior.fs!.aw) * 100), cents, label);
-      assert.equal(gd.fs.ts - prior.fs!.ts, award, label);
+      assertExact({ ...prior.fstc, [st]: (prior.fstc?.[st] ?? 0) + 1 }, fstc, `${label}.gd.fstc`);
+      assert.equal(Math.round((aw - prior.aw) * 100), cents, label);
+      assert.equal(Math.round((fs.aw - prior.fs!.aw) * 100), cents, label);
+      assert.equal(fs.ts - prior.fs!.ts, award, label);
     }
     if (!cascade || prior) {
-      assert.equal(Math.round(gd.ssaw * 100), cents + (cascade ? Math.round(prior!.ssaw * 100) : 0), label);
-      assert.equal(gd.cwc, baseWin ? 1 + (cascade ? prior!.cwc : 0) : 0, label);
-    } else if (!baseWin) assert.equal(gd.cwc, 0, label);
-    // 缺失的前缀影响序号、MT 和 MG，盘面与中奖串可完全独立重建。
-    const strip = (s: string) => s.replace(/^\d+:/, "").replace(/MT#\d+#/g, "").split("MG#")[0];
-    assert.equal(strip(gd.hashr), strip(hashResult(state, unit * config.lines, baseWin)), label);
-    assert.equal(Number(gd.hashr.split("MG#")[1].split("#")[0]), cents / 100, label);
-    assert.equal(Number(gd.hashr.split(":")[0]), Object.values(gd.fstc).reduce((sum, n) => sum + n, 0), label);
-    for (const match of gd.hashr.matchAll(/MT#(\d+)#/g)) assert.equal(Number(match[1]), gd.gml, label);
-    assert.deepStrictEqual({ tba, twla, bl }, { tba: 0, twla: cents / 100, bl: gd.bl }, label);
-    assert.partialDeepStrictEqual(gd, {
-      cs: request.cs, ml: request.ml, pf: request.pf, wk: request.wk, wt: "C", wid: 0,
-      blb: balance / 100, blab: balance / 100, tb: 0, tbb: unit * config.lines / 100,
-      np: cents / 100, tw: cents / 100, ctw: cents / 100, pcwc: 0,
-      ab: null, pmt: null, mr: null, ocr: null, fb: null, wbn: null, wfg: null,
-    }, label);
+      assert.equal(Math.round(ssaw * 100), cents + (cascade ? Math.round(prior!.ssaw * 100) : 0), label);
+      assert.equal(cwc, baseWin ? 1 + (cascade ? prior!.cwc : 0) : 0, label);
+    } else if (!baseWin) assert.equal(cwc, 0, label);
+    // 轮次与倍数仅在断言侧按计数核对，保留校验串的完整坐标、金额及格式。
+    const turn = Object.values(fstc).reduce((sum, n) => sum + n, 0);
+    assert.ok(hashr.startsWith(`${turn}:`), label);
+    for (const match of hashr.matchAll(/#MT#(\d+)#/g)) assert.equal(match[1], String(gml), label);
+    const normalized = hashr.replace(/^\d+:/, "0:").replaceAll(`#MT#${gml}#`, "#MT#0#");
+    assert.equal(hashResult(state, unit * config.lines, cents), normalized, label);
+    assert.equal(bl, (balance + cents) / 100, label);
+    assertExact([0, cents / 100, bl, cents / 100, cents / 100, cents / 100], [tba, twla, after, np, tw, ctw], label);
     credited += cents;
     balance += cents;
     previous = state;
@@ -148,8 +176,8 @@ function replay() {
     let balance = 10_000_000;
     let previous: SlotCommonResponse | undefined;
     for (const [index, group] of data.groups.reverse().entries()) {
-      const label = `${name} sid=${group.tid}`;
-      const { bd, ...summary } = group;
+      const { bd, bt: groupTime, ...summary } = group;
+      const label = `${name} sid=${bd[0].tid}`;
       groups++;
       for (const { tid, gd } of bd) {
         const at = `${name} sid=${tid}`;
@@ -167,8 +195,9 @@ function replay() {
         ({ balance, credited } = checkTail(group, name));
         ge = [1, 2, 11];
         previous = undefined;
-        assert.ok(group.bt < bd[0].bt, label);
+        assert.ok(Number.isSafeInteger(groupTime) && groupTime < bd[0].bt, label);
       } else {
+        assert.equal(groupTime, bd[0].bt, label);
         let first: SlotCommonResponse | undefined;
         for (const row of bd) {
           const { tid, gd, bt } = row;
@@ -179,7 +208,7 @@ function replay() {
           assert.equal(accepted.debit, first ? 0 : unit * config.lines, at);
           const { state, payout } = accepted.draw(tid, balance - accepted.debit, noRandom);
           const actual = logic.genRecord(state, bt);
-          assert.deepStrictEqual(actual, row, at);
+          assertExact(actual, row, at);
           first ??= state;
           previous = state;
           debit += accepted.debit;
@@ -194,9 +223,8 @@ function replay() {
           if (next) balance = Math.round(next.bd[0].gd.blb * 100);
         }
       }
-      assert.deepStrictEqual({
-        tid: fragment ? bd[0].gd.psid : bd[0].tid, gid: config.id, cc: "PGC", ge,
-        bt: fragment ? group.bt : bd[0].bt, mgcc: 0, fscc: 0,
+      assertExact({
+        tid: fragment ? bd[0].gd.psid : bd[0].tid, gid: config.id, cc: "PGC", ge, mgcc: 0, fscc: 0,
         gtba: debit / 100, gtwa: credited / 100, gtwla: (credited - debit) / 100,
       }, summary, label);
       paid += debit;

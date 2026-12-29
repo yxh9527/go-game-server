@@ -48,6 +48,8 @@
 
 由 bvframework `TransactionModel` 提供、游戏代码只读取的属性：`stateTransitionFrom` / `stateTransitionTo`、`totalWinAmount`、`accumulatedWinAmount`。它们的 JSON 字段名未在游戏模块中定义。
 
+`cwc`、`pcwc` 是响应字段，不是前端提交的投注参数。BetHistory 中的 `tid` 对应本把 `sid`，不是请求 `id`；旺旺旺一把一局，`psid` 也不能代替前驱。只有历史时按 `bt` 串联并核对每次 `blb` 和前一把 `bl`，计数不一致仍判回放失败。排查时用同一请求的 `Spin.request`、`Spin.link`、`Spin` 对齐 `id → sid`，再按 `sid` 找 `bd[].gd`，分清交易与历史之间的差异。不要用样本计数、交易编号或时间戳反推中奖计数。
+
 ### 2.3 响应 `dt.si` 游戏字段
 
 `WWWSlotTransactionModel.updateSlotGameTransactionInfo` 读取：

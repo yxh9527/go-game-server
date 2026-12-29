@@ -131,6 +131,8 @@ IP 为示例，按真实后端修改。data-center 和 lottery 通过共享 Redi
 ```js
 const publicProduction = {
   hall_url: 'https://平台大厅域名',
+  // 可选：电子游戏 API 的公开入口，必须是 http(s) origin；不填时使用页面同源。
+  slots_api_url: 'https://平台大厅域名',
   game_ws_url: 'wss://平台游戏连接域名:8445',
   hundred_ws_url: 'wss://平台游戏连接域名:8445/hundred',
 };

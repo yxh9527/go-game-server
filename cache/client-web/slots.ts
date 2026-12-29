@@ -2,23 +2,16 @@ import fs from "node:fs";
 import path from "node:path";
 import type { IRouter } from "express";
 import { browserFunctionSource } from "../../shared/browser-function-source";
+import { injectSlotEntry } from "../../shared/slot-entry";
+import { slotPoisonGuardStamp } from "../../shared/slot-poison-guard";
 
-// 壳将主机首段替换成 api。这个地址不是有效 URL，必须在浏览器解析之前改写。
-const localApi = String.raw`<script>
+// 开发壳的旧版 JSON 观察：启动检查靠这些事件区分“已发 Spin”与“无奖终态”。
+const slotSpinObserver = String.raw`<script id="slots-spin-observer">
 (() => {
-  const { hostname, host, origin } = location;
-  if (hostname !== 'localhost' && !hostname.endsWith('.localhost') && !/^\d+(?:\.\d+){3}$/.test(hostname)) return;
-  const apiHosts = new Set(['api.' + host, 'api.' + host.slice(host.indexOf('.') + 1)]);
-  function local(url) {
-    const match = /^(?:https?:)?\/\/([^/]+)(\/(?:web-api|game-api)\/.*)$/.exec(String(url));
-    return match && apiHosts.has(match[1]) ? origin + match[2] : url;
-  }
   const open = XMLHttpRequest.prototype.open;
   XMLHttpRequest.prototype.open = function (method, url, ...args) {
-    const target = local(url);
-    const result = open.call(this, method, target, ...args);
-    // 旧版 JSON 可明确识别无奖终态。只观察已完成的响应，不更改请求或影响原回调。
-    if (/\/game-api\/[^/]+\/v2\/spin(?:\?|$)/i.test(target)) {
+    const result = open.call(this, method, url, ...args);
+    if (/\/game-api\/[^/]+\/v2\/spin(?:\?|$)/i.test(String(url))) {
       window.dispatchEvent(new Event("slots-spin-start"));
       this.addEventListener("loadend", function () {
         if (this.status !== 200) return;
@@ -33,14 +26,6 @@ const localApi = String.raw`<script>
     }
     return result;
   };
-  window.Request = new Proxy(window.Request, {
-    construct(target, args, newTarget) {
-      if (typeof args[0] === 'string') args[0] = local(args[0]);
-      return Reflect.construct(target, args, newTarget);
-    },
-  });
-  const request = window.fetch.bind(window);
-  window.fetch = (input, init) => request(typeof input === 'string' ? local(input) : input, init);
 })();
 </script>`;
 
@@ -155,7 +140,8 @@ function checkSlotStartup() {
 
 const startupCheck = `<script>(${browserFunctionSource(checkSlotStartup)})();</script>`;
 
-export function mountDevSlots(app: IRouter, staticRoot: string) {
+/** 仅开发环境使用的入口页面增强：本地参数规范化、GO loader/品牌补丁与启动诊断。 */
+export function mountDevSlots(app: IRouter, staticRoot: string, slotsApiOrigin?: string) {
   const root = path.join(staticRoot, "client/slots");
   if (!fs.existsSync(root)) return;
   const read = (name: string) => fs.readFileSync(path.join(root, name), "utf8");
@@ -163,7 +149,7 @@ export function mountDevSlots(app: IRouter, staticRoot: string) {
     const entry = `/${id}/index.html`;
     const file = path.join(root, entry);
     if (!fs.existsSync(file)) continue;
-    let modified = -1;
+    let modified = "";
     let html = "";
     app.get(["/" + id, entry, "/slots/" + id, "/slots" + entry], (req, res) => {
       res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
@@ -182,16 +168,19 @@ export function mountDevSlots(app: IRouter, staticRoot: string) {
         params.set("or", origin);
         return res.redirect(entry + "?" + params);
       }
-      const current = fs.statSync(file).mtimeMs;
+      const current = `${fs.statSync(file).mtimeMs}:${slotPoisonGuardStamp(root)}:${slotsApiOrigin ?? ""}`;
       if (modified !== current) {
-        html = read(entry)
-          .replace("<head>", () => "<head>" + localApi)
-          .replace("</head>", () => read("common/go_loader_head.html") + "</head>")
-          .replace('<script id="main-script"', (tag) => read("common/go_loader_body.html") + tag)
-          .replace(
-            "</body>",
-            () => startupCheck + '<script src="/common/go_brand_patch.js"></script></body>',
-          );
+        html = injectSlotEntry(
+          read(entry)
+            .replace("</head>", () => read("common/go_loader_head.html") + "</head>")
+            .replace('<script id="main-script"', (tag) => read("common/go_loader_body.html") + tag)
+            .replace(
+              "</body>",
+              () => startupCheck + '<script src="/common/go_brand_patch.js"></script></body>',
+            ),
+          root,
+          { apiOrigin: slotsApiOrigin, headScript: slotSpinObserver },
+        );
         modified = current;
       }
       res.type("html").send(html);

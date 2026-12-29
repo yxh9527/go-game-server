@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { assertExact, assertSameFields } from "../../../tests/assertExact";
 import { readFileSync, readdirSync } from "node:fs";
 import { DoubleFortuneBetRequest, SlotCommonResponse } from "../../proto/48";
 import { config } from "./config";
@@ -42,6 +43,7 @@ class LogicTest extends Logic {
 interface Capture {
   groups: {
     tid: string;
+    bt: number;
     gtba: number;
     gtwa: number;
     gtwla: number;
@@ -55,7 +57,9 @@ interface Capture {
         SlotCommonResponse,
         "rl" | "sid" | "psid" | "blb" | "blab" | "bl" | "nst" | "cwc" | "pcwc" | "hashr"
       > & {
-        fs: { rl: number[] } | null;
+        fs: { rl: number[]; aw: number; s: number; ts: number } | null;
+        aw: number;
+        fstc: Record<number, number>;
       };
     }[];
   }[];
@@ -82,6 +86,10 @@ for (const name of files) {
     let debit = 0,
       credited = 0;
     const fragment = group.bd[0].tid !== group.tid;
+    const { bd, bt: startTime, ...summary } = group;
+    const groupLabel = `${name} sid=${bd[0].tid}`;
+    assert.ok(fragment ? startTime < bd[0].bt : startTime === bd[0].bt, groupLabel);
+    let priorTail: typeof bd[number]["gd"] | undefined;
     if (fragment || group.bd.at(-1)!.gd.nst !== 1) truncated++;
     for (const record of group.bd) {
       const { tid, tba, twla, bl, bt, gd } = record;
@@ -95,28 +103,35 @@ for (const name of files) {
       if (fragment) {
         const { bottom, top, bet, payout, scatter, factor, gwt, rwsp } = logic.fragment();
         assert.ok(top);
-        assert.partialDeepStrictEqual(
-          gd,
-          {
-            ...historyPanel(bottom),
-            st: 2,
-            tb: 0,
-            tbb: bet / 100,
-            tw: payout / 100,
-            ctw: payout / 100,
-            np: payout / 100,
-            gwt,
-            rwsp: JSON.parse(rwsp),
-            fs: { ...historyPanel(top), as: scatter || null, fsm: factor > 1 ? factor : null },
-          },
-          label,
-        );
-        // 缺开局时未知的是前缀中的轮次，不影响盘面与各条线的校验。
-        assert.equal(
-          hashResult(0, bottom, top, bet, factor, payout).split(":")[1],
-          gd.hashr.split(":")[1],
-          label,
-        );
+        // 残页没有免费局前缀，累计量以连续差值校验；其余字段仍整包对拍。
+        const { fs, fstc, aw, cwc, blb, ...visible } = gd;
+        assert.ok(fs && fstc, label);
+        const { s, ts, aw: freeWin, ...upper } = fs;
+        const turn = ts - s;
+        assert.ok(Number.isSafeInteger(turn) && turn > 0 && s >= 0 && ts >= config.freeSpins, label);
+        assertExact(fstc, { [config.free]: turn }, label);
+        assert.equal(freeWin, aw, label);
+        assert.ok(Number.isSafeInteger(cwc) && (payout ? cwc > 0 : cwc === 0), label);
+        if (priorTail) {
+          assert.equal(blb, priorTail.bl, label);
+          assert.equal(aw, Math.round((priorTail.aw + payout / 100) * 100) / 100, label);
+          assert.equal(turn, priorTail.fstc[config.free] + 1, label);
+          assert.equal(ts, priorTail.fs!.ts + scatter, label);
+          assert.equal(cwc, payout ? priorTail.cwc + 1 : 0, label);
+        }
+        const next = s ? config.free : config.base;
+        assertExact(upper, { ...historyPanel(top), as: scatter || null, fsm: factor > 1 ? factor : null }, `${label}.gd.fs`);
+        assertExact(visible, {
+          ...historyPanel(bottom), st: config.free, nst: next, sid: tid, psid: group.tid, ge: [next, 11],
+          tb: 0, tbb: bet / 100, tw: payout / 100, ctw: payout / 100, np: payout / 100,
+          blab: blb, bl: (Math.round(blb * 100) + payout) / 100, gwt, rwsp: JSON.parse(rwsp),
+          hashr: hashResult(turn, bottom, top, bet, factor, payout), sc: 0, pcwc: 0,
+          cs: request.cs, ml: request.ml, pf: request.pf, wk: request.wk, wt: "C", wid: 0,
+          crtw: 0, imw: false, ab: null, pmt: null, fb: null, wbn: null, wfg: null, ocr: null, mr: null,
+        }, `${label}.gd`);
+        const { gd: _gd, ...outer } = record;
+        assertExact(outer, { tid, bt, bl: gd.bl, tba: 0, twla: payout / 100 }, label);
+        priorTail = gd;
         cost = 0;
         win = payout;
         if (factor > 1) multiplied++;
@@ -134,12 +149,15 @@ for (const name of files) {
         const result = logic.genRecord(state, bt);
         if (!win) streakKnown = true;
         if (streakKnown) {
-          assert.deepStrictEqual(result, record, label);
+          assertExact(result, record, label);
         } else {
           // 缺页前的连赢次数不可恢复；遇到首次未中奖后再对拍全部字段。
+          assertSameFields(result.gd, gd, `${label}.gd`);
+          assert.ok(Number.isSafeInteger(gd.cwc) && gd.cwc >= state.cwc, label);
+          assert.ok(Number.isSafeInteger(gd.pcwc) && gd.pcwc >= state.pcwc && gd.pcwc <= gd.cwc, label);
           const { cwc: _actualCwc, pcwc: _actualPcwc, ...actual } = result.gd;
           const { cwc: _expectedCwc, pcwc: _expectedPcwc, ...expected } = gd;
-          assert.deepStrictEqual({ ...result, gd: actual }, { ...record, gd: expected }, label);
+          assertExact({ ...result, gd: actual }, { ...record, gd: expected }, label);
         }
         previous = state;
         if (state.st === 1) paid++;
@@ -162,9 +180,9 @@ for (const name of files) {
       ? Buffer.from(SlotCommonResponse.toBinary(previous)).toString("base64")
       : null;
     await store.locked(name, (_, save) => save(checkpoint));
-    assert.equal(debit / 100, group.gtba);
-    assert.equal(credited / 100, group.gtwa);
-    assert.equal((credited - debit) / 100, group.gtwla);
+    const ge = bd.at(-1)!.gd.nst === config.free ? [2, 11] : bd.length > 1 ? [1, 2, 11] : [1, 11];
+    assertExact({ tid: bd[0].gd.psid, gid: config.id, cc: "PGC", ge, gtba: debit / 100,
+      gtwa: credited / 100, gtwla: (credited - debit) / 100, mgcc: 0, fscc: 0 }, summary, groupLabel);
   }
 }
 
