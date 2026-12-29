@@ -473,6 +473,7 @@ export function tickRoom(
       const member = seated(uid);
       if (!member || member.carryDeadline! > 0) continue;
       // Humans ≥ 3: force every bot off between hands (no minStay / probability).
+      // Do not stand bots mid-hand — that raced with playTick and froze tables.
       if (vacate) {
         game.onStandUp(roomContext(profile));
         waitToRejoin(profile);
@@ -485,12 +486,6 @@ export function tickRoom(
       }
       game.onStandUp(roomContext(profile));
       waitToRejoin(profile);
-    }
-  }
-  // Mid-hand: crowded table → bots leave after this hand (engines fold via standAfterRound).
-  if (vacate && (table.phase === "playing" || table.hand)) {
-    for (const member of table.members) {
-      if (member.bot) member.standAfterRound = true;
     }
   }
   if (!intervalDue) return;

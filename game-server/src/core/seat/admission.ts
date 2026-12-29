@@ -91,18 +91,13 @@ function clearBotsWhenDisabled(game: SeatTickGame, ctx: SeatTickContext): void {
 }
 
 /**
- * Humans ≥ 3: bots leave between hands. Mid-hand they mark standAfterRound
- * (and game bots should fold when their engine supports it).
+ * Humans ≥ 3: bots leave only between hands. Never disturb a live hand
+ * (mid-hand fold/stand was freezing tables when a 3rd player entered).
  */
 function clearBotsWhenHumansCrowded(game: SeatTickGame, ctx: SeatTickContext): void {
   const table = ctx.table;
   if (!shouldSeatBotsVacate(table)) return;
-  if (table.phase === "playing" || table.hand) {
-    for (const member of table.members) {
-      if (member.bot) member.standAfterRound = true;
-    }
-    return;
-  }
+  if (table.phase === "playing" || table.hand) return;
   standSeatedBots(game, ctx);
 }
 
@@ -813,8 +808,17 @@ export function tick(game: SeatTickGame, ctx: SeatTickContext): GameTask {
     if (ctx.deferReleaseStart) return;
     clearBotsWhenDisabled(game, ctx);
     clearBotsWhenHumansCrowded(game, ctx);
+    // mode=off: wait until bots have stood; do not start a bot-mixed hand.
     if (!seatRobotsEnabled(table) && table.members.some((member) => member.bot)) return;
-    if (shouldSeatBotsVacate(table) && table.members.some((member) => member.bot)) return;
+    // Humans ≥ 3: bots should already be cleared above. Never hard-block start
+    // if a bot is still leaving — that froze the table after a 3rd player joined.
+    if (shouldSeatBotsVacate(table) && table.members.some((member) => member.bot)) {
+      standSeatedBots(game, ctx);
+    }
+    if (game.seated(table).length < game.minPeople(table)) {
+      table.phase = "idle";
+      return;
+    }
     // Rotate spectator wire coordinates only between hands, after the
     // settlement delay. Incremental bot joins must not reset a live scene.
     ctx.io.prepareRoundSeats?.(game.roomInfo(table));
