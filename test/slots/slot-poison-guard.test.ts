@@ -49,7 +49,8 @@ test("公共防毒脚本去掉注释后仍可执行", () => {
   assert.ok(stripped.includes("/blob:/g"));
   assert.ok(stripped.includes("window.__slotsPoisonGuard = true;"));
   assert.ok(stripped.includes("__slotsNoPoison"));
-  assert.ok(stripped.includes("installDemoDialogGuard"));
+  assert.ok(stripped.includes("guardGameContext"));
+  assert.ok(stripped.includes("Alert.Show"));
   assert.ok(stripped.includes('General.DemoMessage'));
   assert.ok(stripped.includes("__slotsDemoGuardDismissed"));
   new Function(stripped);

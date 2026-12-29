@@ -1,6 +1,6 @@
 # Slots 卡死问题交接：爱尔兰精灵（60）与 PG Shell
 
-更新：2026-12-29。A/B/C/D 现场来自本地 `leprechaun-riches`（60）、v2 JSON、当前导出客户端；公共防护脚本已统一注入全部 26 款电子游戏入口（2026-12-29 逐款验证首次进入），并新增试玩模式 DOM 提示自动拦截（中英文验证）。接入和资金规则见 [slots 说明](../slots/docs/slots.md)。
+更新：2026-12-29。A/B/C/D 现场来自本地 `leprechaun-riches`（60）、v2 JSON、当前导出客户端；公共防护脚本已统一注入全部 26 款电子游戏入口（2026-12-29 逐款验证首次进入），并新增试玩模式 `Alert.Show` 事件级拦截（中英文验证）。接入和资金规则见 [slots 说明](../slots/docs/slots.md)。
 
 ## 先看结论
 
@@ -60,7 +60,7 @@ A/B/C/D 的共同直接原因：导出的 PG 客户端在多个 bundle（wallet�
 | 入口注入归属（2026-12-29） | 共享 `shared/slot-entry.ts` 只保留生产需要的 API 入口改写与防毒脚本；`mountHallAssets` 生产 HTML 含 `slots-poison-guard`、`slots-api-origin`，不含 `go_brand_loader`/`go_brand_patch`/`slots-spin-observer`/`slot-reentry`。开发壳 `cache/client-web/slots.ts` 保留本地参数重定向、loader/品牌补丁与启动检查，仅 dev 加载；`build:prod` hall release 含 `shared/slot-entry.jsc` 且生产包无 `cache/`；`check-slots.ts` 60 与 48 均通过 | `test/slots/slot-poison-guard.test.ts`、`dist/production/` |
 | API 入口可配置（2026-12-29） | `public.slots_api_url` 可配置任意 http(s) origin（`browserEndpoints` 校验并规范化），缺省使用页面同源；入口脚本与静态 `multi-dock.js` 都读取 `window.__GOGAME_SLOTS_API_ORIGIN__`，代码和渲染 HTML 不再生成/推导 `api.` 子域名；入口脚本按 `/web-api/`、`/game-api/` 路径字符串改写（不用 `new URL()` 解析，避免 `api.0.0.1` 这类 Chrome 非法主机名回落到原地址）；`/web-api/`、`/game-api/` 以外的路径不被改写。最终代码 `check-slots.ts 48`（2 次进入、6 笔 Spin）与 `60`（6 次进入、39 笔 Spin、历史 39/39）通过 | `test/slots/slot-poison-guard.test.ts`、`test/hall/single-host.test.ts`、`tmpTest` 现场 |
 
-另一次 25 把连续 Spin 在第 24 把弹出客户端“您正处于试玩模式”提示（旧现象，不是卡死，见 `tmpTest/final-1798466138273/`）。该提示已确认为 **DOM 弹窗** 并在 2026-12-29 从公共入口防护中移除，见下一节。以上是本地开发入口与开发钱包，未验证正式接入。
+另一次 25 把连续 Spin 在第 24 把弹出客户端“您正处于试玩模式”提示（旧现象，不是卡死，见 `tmpTest/final-1798466138273/`）。该提示已确认为 **DOM 弹窗**，触发源是 `Alert.Show` 事件；2026-12-29 已改为公共入口的事件级拦截，见下一节。以上是本地开发入口与开发钱包，未验证正式接入。
 
 ## 试玩模式 DOM 弹窗（General.DemoMessage，2026-12-29）
 
@@ -93,23 +93,40 @@ A/B/C/D 的共同直接原因：导出的 PG 客户端在多个 bundle（wallet�
 
 ### 修复
 
-在公共脚本 `static/client/slots/common/slots-poison-guard.js` 增加 `installDemoDialogGuard()`，由现有入口渲染链路同时注入 dev/prod（不需要改 `cache/`、Cocos、协议或服务端）：
+在公共脚本 `static/client/slots/common/slots-poison-guard.js` 的 `guardGameContext()` 中做事件级拦截，由现有入口渲染链路同时注入 dev/prod（不需要改 `cache/`、bundle、Cocos、协议或服务端）：
 
-- 在 `document.documentElement` 上安装 `MutationObserver`（`childList/subtree`），监听 `.alert_holder` 的出现/子节点补齐；
-- 读取 `.alert_holder .message` 文本，规范化空白后与当前语言 `window.shell.I18n.t("General.DemoMessage")`（及 `I18n.phrases["General.DemoMessage"]`）比较；`shell` 尚未就绪时用面向 zh/en 的子串回退（Unicode 转义避免源码嵌中文）；
-- 命中时先把 `.alert_holder` 与相邻 `.ui_block` 设为 `display:none !important`（在下一帧绘制前），再异步触发第一个 `.btn_content .button` 的 `click()`（最多重试 20 次，50ms 间隔）以执行原“继续”回调，避免只删 DOM 导致交易状态仍停在 `setup`；设置 `window.__slotsDemoGuardDismissed` 计数供验证；
-- 只匹配 `General.DemoMessage` 文案，不影响余额不足、错误等普通弹窗。
+- `x2()` 返回 `shell.getGameContext()`；`N6()` 通过该对象的 `emit("Alert.Show", payload, done)` 请求 UI 渲染弹窗（实测 `payload` 为 `{title, content, actions:[{label, handler:0}, ...]}`，`done` 为回调）；定时器中用 `guardGameContext()` 在 `getGameContext().emit` 出现后包装并记住原始 `emit`；
+- 命中条件：`type === "Alert.Show"`、`typeof done === "function"`、`payload.content` 规范化后等于当前语言 `window.shell.I18n.t("General.DemoMessage")` 或 `I18n.phrases["General.DemoMessage"]`，另保留 zh/en 文案子串回退（Unicode 转义避免源码嵌中文）；
+- 命中时不转发事件，UI 不会创建任何 `.alert_holder` DOM；异步调用 `done({ response: 0 })`。`N6` 的回调读取 `arguments[0][0].response` 作为 `actions` 索引并执行对应 handler，索引 0 正是第一按钮（继续/Continue），会执行原 `finalCallback(true) + I0J()`；设置 `window.__slotsDemoGuardDismissed` 计数供验证；
+- 其他事件和普通 `Alert.Show` 弹窗仍原样转发；旧 DOM `MutationObserver` + 模拟点击逻辑已删除；
+- 轮询定时器在事件锁定、`guardGameContext()` 成功且全部 Cocos 目标就绪后 `clearInterval`，不再常驻（`window.__slotsPoisonGuardDone = true`）。
+
+### 为什么不直接修改 bundle / webcrack 回编（2026-12-29 实验）
+
+原文件 MD5：`57f58016196a7c9c11cba562708a07c9`。尝试在 `51353bae0e.bac06.js` 的 `m0a()` 中直接去掉 `N6({...})` 弹窗调用，结果均无法启动：
+
+| 变体 | 60 进入结果 |
+| --- | --- |
+| 原文件 | 正常加载，出现开始按钮 |
+| `m0a()` 末尾 `N6({...})` → `T1g[4][0].handler();`（模拟“继续”回调） | 卡在 `加载资源失败，系统正在重试...（第4次）[0%]`，无开始按钮；恢复原文件后立即正常 |
+| `m0a()` 末尾 `N6({...})` → `0;`（只去掉弹窗，不改其他逻辑） | 同样卡在 `加载资源失败...（第3次）[0%]`，无开始按钮 |
+| `m0a()` 函数体开头插入一个无害分号 `;` | 仍卡在 `加载资源失败...（第3次）[0%]`，无开始按钮 |
+| 外层 IIFE 内（`(function(){` 后）插入一个无害分号 `;` | 仍卡在 `加载资源失败...（第3次）[0%]`，无开始按钮 |
+| 文件末尾（IIFE 外）追加空格、分号或 `/*x*/` 注释 | 均正常加载，出现开始按钮 |
+
+说明拦截不是整文件哈希：如果整文件哈希校验，文件末尾追加空格/分号/注释也会失败；但外层 IIFE 内部任何改动（甚至无害分号）都会触发完整性/反篡改校验，阻止资源加载。`webcrack` 去混淆再回编会重排/重命名/改写大量函数文本，同样过不了该检查（除非继续定位并绕过完整性校验本身）。可行的“文件级”修改只能放在外层 IIFE 之外（例如追加代码挂钩公共边界），但这样仍需依赖运行时 API，且会被重新导出覆盖；入口注入保持 `51353bae0e.bac06.js` 原字节不变，并已通过 `getGameContext().emit` 在事件层解决。现场实验记录：`tmpTest/demo-dialog-patch-experiment-20261229.md`。
 
 验证结果（2026-12-29）：
 
 | 验证 | 结果 |
 | --- | --- |
 | 现场 DOM/Cocos 判定 | `.alert_holder` / `.message > b` 在 DOM 中可见；`DialogController.ue=false`，Cocos Label 无匹配 |
-| 合成 DOM 拦截（zh/en） | 中英文 demo 弹窗都被隐藏且第一按钮被点击（`clicked=true`, `removed=true`, `dismissed=1/2`）；普通 `.alert_holder` 不影响（`clicked=false`, `display:block`） |
-| 真实浏览器英文版（60，`l=en`） | `demoText="You are playing in Demo Mode!"`，26 个 Spin 响应后 `dismissed=1`、`visible=[]`、`dialog=false`、`finalState=idle`、追加 2 个 Spin 成功、`errors=[]` |
-| 真实浏览器中文版（60） | `demoText="您正处于试玩模式"`，高频点击验证共收到 102 个 Spin 响应，`dismissed=1`、`visible=[]`、`errors=[]`；弹窗移除后再次读取 `state=idle`、`dialog=false`、`hasGuard=true` |
-| 源码/脚本回归 | `slots-poison-guard` 去注释后仍可执行并包含 `installDemoDialogGuard`/`General.DemoMessage`；`test/slots/slot-poison-guard.test.ts` 及 70 项相关回归通过 |
-| 生产产物验证 | `npm run build:prodJs` 后 `dist/production/static/client/slots/common/slots-poison-guard.js` 含 `installDemoDialogGuard`/`General.DemoMessage`；渲染 `/60/index.html` 含 `slots-poison-guard`、`installDemoDialogGuard`、`slots-api-origin`，不含开发脚本 |
+| `N6` 事件与回调实测（CDP 断点调用） | `Alert.Show` payload `{title:"试玩提醒", content:"您正处于试玩模式", actions:[{label:"继续",handler:0},{label:"退出",handler:1}]}`，`done` 为函数；调用 `done({response:0})` 后第一 handler 执行、`clicked="continue"`、`dom=0` |
+| 真实浏览器中文版（60，CDP 强制 `U83[776]=1` 后 1 次 Spin） | `dismissed=1`、`alert=0`、`phase=idle`、`guardDone=true`、`demoDom=[]`；未创建试玩 DOM |
+| 真实浏览器英文版（60，`l=en`，同样强制 1 次 Spin） | `dismissed=1`、`alert=0`、`phase=idle`、`guardDone=true`、`demoDom=[]`；未创建试玩 DOM |
+| 源码/脚本回归 | `slots-poison-guard` 去注释后仍可执行并包含 `guardGameContext`/`Alert.Show`/`General.DemoMessage`；`test/slots/slot-poison-guard.test.ts` 等 72 项相关回归通过 |
+| 生产产物验证 | `npm run build:prodJs` 后 `dist/production/static/client/slots/common/slots-poison-guard.js` 含 `guardGameContext`/`Alert.Show`/`General.DemoMessage`；渲染 `/60/index.html` 含 `slots-poison-guard`、`slots-api-origin`，不含开发脚本 |
+| 直接改 bundle 实验（2026-12-29） | 原文件可加载；外层 IIFE 内改 `m0a` 或插入无害分号均报 `加载资源失败... [0%]`；仅文件末尾（IIFE 外）追加空格/分号/注释仍可加载；已恢复原文件 MD5 `57f58016196a7c9c11cba562708a07c9` |
 
 轮询定时器改为初始化后停止的复验（`tmpTest/lockstop-*`，页面均返回 `__slotsPoisonGuardDone=true`）：12 轮全新上下文首次进入 12/12 进入 `idle`；4 轮同上下文刷新 4/4；强制 emit 5 个 `Game.View*` 与 `opusAudio` 四事件 2 轮均无属性变化、无页面异常且保持 `idle`（其中一轮命中 `EnableSleep=false` → `ViewPopulated`）；连续 Spin 2 轮 × 12 把 24/24 成功（多次 `st=4` 连消自动回 `nst=1`）；`TMPDIR=/tmp node --import tsx test/browser/check-slots.ts 60` 随后复跑为 6 次进入、18 次点击、44 笔 Spin（含自动续转）、历史 44/44 一致，无错误。公共脚本抽离与渲染注入后，`TMPDIR=/tmp node --import tsx test/browser/check-slots.ts 60 104` 再次通过：60 六次进入、18 次点击、57 笔 Spin，历史 57/57 一致；104 两次进入、6 次点击、8 笔 Spin；均无错误与恢复提示（`recoveries=[]`、`preserved=false`）。
 
