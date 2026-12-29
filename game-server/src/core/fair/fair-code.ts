@@ -13,6 +13,7 @@ import type {
 import { createCipheriv, randomBytes, createHash } from "node:crypto";
 
 import { PUSH } from "../../messages";
+import { roundEndTime } from "../../../../shared/round-time";
 
 const TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_HANDS = 128;
@@ -41,6 +42,7 @@ function notify(record: FairProof) {
     gameRoomId: record.gameRoomId,
     roomType: record.roomType,
     currentInning: record.currentInning,
+    ...(record.finishedAt ? { endedAt: record.finishedAt } : {}),
     notarizationCode: record.notarizationCode,
   };
 }
@@ -196,7 +198,7 @@ export function currentFairCode(table: FairTable, uid: unknown) {
 export function finishFairHand(table: FairTable, results: readonly FairResult[]): void {
   const record = records(table).get(fairInning(table));
   if (!record || record.finishedAt) return;
-  record.finishedAt = Date.now();
+  record.finishedAt = roundEndTime(table, record.currentInning);
   record.boardCount = table.hand?.board?.length || 0;
   for (const result of results) {
     // Variable-hand games commit a neutral shoe before betting. They may

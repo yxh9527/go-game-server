@@ -1,3 +1,4 @@
+import { roundEndTime } from "../../../../shared/round-time";
 import type {
   MahjongTable,
   MahjongHand,
@@ -12,7 +13,7 @@ export function record(table: MahjongTable, hand: MahjongHand, result: MahjongRe
   if (table.mahjongHistory.some((r) => r.inning === table.currentInning)) return;
   table.mahjongHistory.push({
     inning: table.currentInning,
-    time: Date.now(),
+    time: roundEndTime(table, table.currentInning),
     viewers: [...hand.viewers],
     rules: structuredClone(hand.rules),
     bankerPos: hand.bankerPos,

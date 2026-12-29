@@ -1,3 +1,4 @@
+import { roundEndTime } from "../../../../shared/round-time";
 import type {
   NativeCaptureHand,
   NativeCaptureTable,
@@ -61,7 +62,7 @@ export function defineNativeHistory<R>(adapter: {
   return {
     capture(table, hand, players, uid, publicInput) {
       if (!hand) return null;
-      const time = Date.now();
+      const time = roundEndTime(table, table.currentInning);
       const profiles = new Map(players.map(p => [Number(p.uid), p]));
       const seats = hand.players || hand.participants || [];
       // Do not publish private event cards, including in per-player operation lists.

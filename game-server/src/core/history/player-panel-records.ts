@@ -1,3 +1,4 @@
+import { roundEndTime } from "../../../../shared/round-time";
 import type {
   RoomPanelTable,
   PanelResult,
@@ -106,7 +107,7 @@ function snapshot(
     roomType: Number(table.roomType),
     playMode: Number(table.playMode) || 0,
     inning,
-    endedAt: Date.now(),
+    endedAt: roundEndTime(table, inning),
     players,
     commonCards: projection.boardCardCount ? parseList(table.hand?.board).slice(0, projection.boardCardCount) : [],
     end: projection.captureEnd?.(publicResult) ?? {},

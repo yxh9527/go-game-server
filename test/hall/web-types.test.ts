@@ -306,13 +306,15 @@ test("the served hall review uses the selected casino blackjack hand for display
   const { body, status } = await get("/_next/static/chunks/pages/" + name);
   assert.equal(status, 200);
   assert.equal(body, adaptHallUserCenterRoomInstance(adaptHallReplayRoundId(original)));
-  const start = body.indexOf("ew=(function(room,inning)");
+  const start = body.indexOf("ew=(function roundLabel(");
   const end = body.indexOf(",eT=Number", start);
   assert.ok(start >= 0 && end > start);
   const render = runInNewContext("(function(ep,i){let " + body.slice(start, end) + ";return ew})");
   const room = { gameRoomId: 704864 };
   assert.equal(render({ ...room, currInning: 4, playMode: 1 }, room), "7048644");
   assert.equal(render({ ...room, currInning: 12, playMode: 1 }, room), "70486412");
+  assert.equal(render({ ...room, currInning: 12, innerEndTime: 1798453993987 }, room), "704864179845399312");
+  assert.equal(render({ ...room, currInning: 12, endTime: 1798453994 }, room), "704864179845399412");
   assert.match(body, /\(0,eB\.lW\)\(String\(ew\)\)/);
   assert.equal(adaptHallReplayRoundId(body), body);
 });

@@ -1,3 +1,4 @@
+import { roundEndTime } from "../../../../shared/round-time";
 import type { CardShoeHistoryDetail } from "./card-shoe/types";
 import type {
   HundredHistoryTable,
@@ -50,7 +51,7 @@ export function record(
   }
   history.push({
     inning: table.inning,
-    createdAt: Date.now(),
+    createdAt: roundEndTime(table, table.inning),
     viewers: [...audience],
     result: structuredClone(publicResult),
     personal,
@@ -82,6 +83,7 @@ export function detail(
     ? {
         gameRoomId: table.roomId,
         currInning: row.inning,
+        innerEndTime: row.createdAt,
         ...structuredClone(row.result),
         betDetailTableMap: structuredClone(row.personal[Number(uid)] || {}),
         ...structuredClone(row.extras?.[Number(uid)] || {}),

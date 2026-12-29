@@ -1,3 +1,4 @@
+import { roundEndTime } from "../../../../shared/round-time";
 import { userInfoOf } from "../../core/room/member";
 import type {
   SssTable,
@@ -17,7 +18,7 @@ export function record(table: SssTable, hand: SssHand, results: readonly SssSett
   });
   table.history.push({
     inning: table.currentInning,
-    createdAt: Date.now(),
+    createdAt: roundEndTime(table, table.currentInning),
     viewers: [...hand.viewers],
     players,
     comparison: structuredClone(hand.comparison),

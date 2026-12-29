@@ -1,5 +1,6 @@
 import type { GameRuntime } from "../../../../shared/types";
 import { randomUUID } from "node:crypto";
+import { roundEndTime } from "../../../../shared/round-time";
 import type {
   ReportSession,
   ReportMember,
@@ -223,6 +224,10 @@ export function installUserCenter(host: GameRuntime) {
       return { p, member: p?.member || p || table.members?.find((m) => Number(m.uid) === uid) };
     };
     const records: UserCenterReport[] = [];
+    const inning = Number(extra.inning ?? table.currentInning ?? table.inning) || 1;
+    const endedAt = table.kind === "slots"
+      ? (isScore(extra.endedAt) && extra.endedAt > 0 ? extra.endedAt : Date.now())
+      : roundEndTime(table, inning);
     const game = boundRoomGame(table);
     const seat = game?.kind === "normal" ? game : undefined;
     const memberFor = (id: number) => ownMember(id).member;
@@ -275,11 +280,6 @@ export function installUserCenter(host: GameRuntime) {
             },
           };
         });
-      const endedAt =
-          table.kind === "slots" && isScore(extra.endedAt) && extra.endedAt > 0
-            ? extra.endedAt
-            : Date.now(),
-        inning = Number(extra.inning ?? table.currentInning ?? table.inning) || 1;
       const recordRoomId =
         table.kind === "slots" && isScore(extra.originRoomId) && extra.originRoomId > 0
           ? extra.originRoomId

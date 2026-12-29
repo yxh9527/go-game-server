@@ -1,3 +1,4 @@
+import { roundEndTime } from "../../../../shared/round-time";
 import type { ReportCaptureContext } from "../../core/history/user-center-report-types";
 import { holdemUserCenterDetail } from "../../../../shared/user-center";
 import { captureHoldemReplay } from "../../../../shared/holdem-replay-store";
@@ -19,7 +20,7 @@ export function recordRoomHistory(
   table: HoldemTable,
   hand: HoldemHand,
   results: readonly HoldemResult[],
-  now = Date.now(),
+  now = roundEndTime(table, table.currentInning),
 ): void {
   const participants = hand.participants || hand.statsPlayers || table.members;
   const firstGameList = participants

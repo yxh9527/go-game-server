@@ -3,6 +3,7 @@ import path from "node:path";
 import express from "express";
 import type { IRouter } from "express";
 import { verificationLayoutSource } from "./verification-layout";
+import { roundIdExpression } from "./round-label";
 
 function replaceAnchor(source: string, anchor: string, replacement: string, error: string): string {
   const at = source.indexOf(anchor);
@@ -161,8 +162,11 @@ export function adaptHallReplayRoundId(source: string): string {
   const anchor = 'ew=(null==ep?void 0:ep.gameRoomId)||i.gameRoomId||""';
   return source.replace(
     anchor,
-    "ew=(function(room,inning){let n=Number(inning);return room&&Number.isSafeInteger(n)&&n>0?String(room)+n:room})" +
-      '((null==ep?void 0:ep.gameRoomId)||i.gameRoomId||"",ep&&(ep.currInning||ep.currentInningNum||ep.currentInning))',
+    "ew=" + roundIdExpression(
+      '(null==ep?void 0:ep.gameRoomId)||i.gameRoomId||""',
+      "ep&&(ep.currInning||ep.currentInningNum||ep.currentInning)",
+      "ep",
+    ),
   );
 }
 
@@ -255,6 +259,10 @@ export function adaptHallVerification(source: string): string {
     error,
   );
   source = replaceAnchor(source, "let i=n===_.BJK?312:416", "let i=n===_.BJL?416:312", error);
+  source = source.replace(
+    'let D="".concat(m,"-").concat(null!=(o=null==v?void 0:v.currentInning)?o:g),R=v?',
+    "let D=" + roundIdExpression("m", "v?.currentInning??g", "v") + ",R=v?",
+  );
   return source.replace('children:["第",n.cardNo,"张"]', 'children:["密文第",n.cardNo,"张"]');
 }
 

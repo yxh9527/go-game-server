@@ -1,3 +1,4 @@
+import { roundEndTime } from "../../../../shared/round-time";
 import { userInfoOf } from "../../core/room/member";
 import type {
   ZjhTable,
@@ -27,7 +28,7 @@ export function recordHand(
   history.push({
     currentInningNum: table.currentInning,
     gameRoomId: table.roomId,
-    innerEndTime: Date.now(),
+    innerEndTime: roundEndTime(table, table.currentInning),
     pot: hand.pot,
     conf,
     viewers: [...(hand.viewers || [])],

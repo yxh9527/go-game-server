@@ -134,7 +134,7 @@ function replayTable() {
 
 test("Holdem history displays and copies the selected room and inning as one ID", () => {
   const table = replayTable();
-  table.history.push({ ...table.history[0], currentInningNum: 2 });
+  table.history.push({ ...table.history[0], currentInningNum: 2, innerEndTime: Date.now() });
   const hands = texasHistoryPayload(table).playBackList;
   let selected = hands[0];
   const model = {
@@ -163,7 +163,7 @@ test("Holdem history displays and copies the selected room and inning as one ID"
       selected = hand;
       render.call(context);
       copy.call(context);
-      const expected = `700016${hand.currentInningNum}`;
+      const expected = "700016" + (hand.innerEndTime ? Math.floor(hand.innerEndTime / 1000) : "") + hand.currentInningNum;
       assert.equal(displayed, expected);
       assert.equal(copied, expected);
       assert.equal(model.getGameId(), 700016);
@@ -210,6 +210,8 @@ test("Niuniu uses the inning returned in the replay detail", () => {
   const view = { mGameId: label() };
   run(view, { gameRoomId: 704864, dataInfo: { currentInningNum: 12 } });
   assert.equal(view.mGameId.string, "70486412");
+  run(view, { gameRoomId: 704864, dataInfo: { currentInningNum: 12, endTime: 1798453993987 } });
+  assert.equal(view.mGameId.string, "704864179845399312");
   assert.equal(adaptHoldemReplayResponse(source), source);
 });
 

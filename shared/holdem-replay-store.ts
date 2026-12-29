@@ -18,6 +18,7 @@ import type {
 } from "./types";
 import { formatHoldemReplayList, formatHoldemReplayDetail } from "./holdem-replay-format";
 import { queryHistory } from "./history-query";
+import { roundEndTime } from "./round-time";
 
 const fail = (status: number, message: string) =>
   Object.assign(new Error(message), { status, code: status });
@@ -69,7 +70,7 @@ export function captureHoldemReplay(
       };
     });
   return {
-    innerEndTime: Date.now(),
+    innerEndTime: roundEndTime(table, table.currentInning),
     gameRoomId: table.roomId,
     currentInningNum: table.currentInning,
     smallBlind: table.smallBlind,

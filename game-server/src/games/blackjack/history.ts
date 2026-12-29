@@ -35,6 +35,7 @@ export const nativeHistory = defineNativeHistory({
   response({ base, table, latest, native }) {
     return {
       currentInning: latest?.inning || 0, total: base.totalNum,
+      innerEndTime: latest?.endedAt,
       ...((latest?.playMode ?? table.playMode) === 1 && latest
         ? { sideBetReviews: [structuredClone(native?.row.sideBetReview as SideReview | undefined) ?? null] }
         : {}),

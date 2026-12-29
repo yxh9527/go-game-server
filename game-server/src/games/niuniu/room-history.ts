@@ -1,3 +1,4 @@
+import { roundEndTime } from "../../../../shared/round-time";
 import { userInfoOf } from "../../core/room/member";
 import type {
   NiuniuTable,
@@ -30,7 +31,7 @@ export function record(
   });
   table.history.push({
     inning: table.currentInning,
-    createdAt: Date.now(),
+    createdAt: roundEndTime(table, table.currentInning),
     wildCardSpriteVersion: 1,
     viewers: [...hand.viewers],
     seeCardNo: (hand.rules || table.roomRules).seeCardNo,

@@ -1,3 +1,4 @@
+import { roundEndTime } from "../../../../shared/round-time";
 import { userInfoOf } from "../../core/room/member";
 import type {
   BlackjackTable,
@@ -90,7 +91,7 @@ export function record(
     : undefined;
   table.history.push({
     inning: table.currentInning,
-    createdAt: Date.now(),
+    createdAt: roundEndTime(table, table.currentInning),
     viewers: [...hand.viewers],
     players,
     ...(bankerSettles ? { bankerSettles } : {}),
@@ -134,6 +135,7 @@ export function query(
     }
   return {
     currentInning: row?.inning || 0,
+    innerEndTime: row?.createdAt,
     total: records.at(-1)?.inning || 0,
     ...(isCasino(table) && row
       ? { sideBetReviews: [row.sideBetReviews?.[Number(uid)] ?? null] }

@@ -312,6 +312,7 @@ export interface BlackjackHistoryRequest {
   inningNum?: unknown;
 }
 export interface BlackjackHistoryPayload {
+  innerEndTime?: number;
   currentInning: number;
   total: number;
   sideBetReviews?: (import("./casino").SideReview | null)[];

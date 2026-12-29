@@ -338,6 +338,22 @@ for (const game of games.list.filter((g) => g.kind === "hundred"))
     assert.deepEqual(f.table.hundredHistory, []);
   });
 
+test("all player reports and the replay share the hand timestamp across a second boundary", async (t) => {
+  const f = fixture(games.byRoomType.get(19), 19);
+  let now = 1798453993999;
+  t.mock.method(Date, "now", () => now);
+  recordRoomHistory(f.table, f.table.hand, f.results);
+  now += 50;
+  f.table.recordUserCenter(f.results);
+  await f.runtime.userCenterState.writeTask;
+  assert.equal(f.table.history[0].innerEndTime, 1798453993999);
+  assert.equal(f.persisted.length, 2);
+  for (const row of f.persisted) assert.equal(row.endedAt, f.table.history[0].innerEndTime);
+  f.table.currentInning++;
+  recordRoomHistory(f.table, f.table.hand, f.results);
+  assert.equal(f.table.history[1].innerEndTime, now);
+});
+
 test("production holdem replay preserves own holes and masks folded opponent cards after original report persistence", async () => {
   const f = fixture(games.byRoomType.get(19), 19);
   f.table.members[0].icon = 15;

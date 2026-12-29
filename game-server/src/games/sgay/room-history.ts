@@ -1,3 +1,4 @@
+import { roundEndTime } from "../../../../shared/round-time";
 import { userInfoOf } from "../../core/room/member";
 import type {
   SgayTable,
@@ -14,7 +15,7 @@ export function record(table: SgayTable, hand: SgayHand, results: readonly SgayS
   if (table.history.some((r) => r.inning === table.currentInning)) return;
   table.history.push({
     inning: table.currentInning,
-    createdAt: Date.now(),
+    createdAt: roundEndTime(table, table.currentInning),
     pot: hand.pot,
     viewers: [...hand.viewers],
     rules: structuredClone(hand.rules),
