@@ -1,3 +1,4 @@
+import { publicRoundFields } from "../../../../shared/public-round";
 import { roundEndTime } from "../../../../shared/round-time";
 import { userInfoOf } from "../../core/room/member";
 import type {
@@ -82,6 +83,7 @@ export function query(
       gameRoomId: table.roomId,
       currentInningNum: r.inning,
       innerEndTime: r.createdAt,
+      ...publicRoundFields(r),
       currentInningJoin: r.players.some((p) => p.uid === Number(uid)),
       pot: r.pot,
       insurance: 0,

@@ -4,14 +4,13 @@ import { browserFunctionSource } from "./browser-function-source";
 function roundLabel(
   room: string | number,
   inning: number | string,
-  row?: { innerEndTime?: number; endTime?: number; endedAt?: number; serialFull?: string },
+  row?: { publicRoundId?: string; serialFull?: string },
 ) {
+  if (row?.publicRoundId) return row.publicRoundId;
   const suffix = row?.serialFull || Number(inning);
   if (!room || (!row?.serialFull && (!Number.isSafeInteger(suffix) || Number(suffix) <= 0)))
     return room;
-  const ms = Number(row?.innerEndTime || row?.endTime || row?.endedAt);
-  const seconds = Math.trunc(ms >= 1e12 ? ms / 1000 : ms);
-  return String(room) + (seconds >= 1e9 && seconds < 1e10 ? seconds : "") + suffix;
+  return String(room) + suffix;
 }
 
 const source = browserFunctionSource(roundLabel);

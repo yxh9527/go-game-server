@@ -1,3 +1,4 @@
+import { publicRoundFields } from "../../../../shared/public-round";
 import { roundEndTime } from "../../../../shared/round-time";
 import { userInfoOf } from "../../core/room/member";
 import type {
@@ -136,6 +137,7 @@ export function query(
   return {
     currentInning: row?.inning || 0,
     innerEndTime: row?.createdAt,
+    ...publicRoundFields(row),
     total: records.at(-1)?.inning || 0,
     ...(isCasino(table) && row
       ? { sideBetReviews: [row.sideBetReviews?.[Number(uid)] ?? null] }

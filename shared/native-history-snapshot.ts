@@ -1,3 +1,4 @@
+import { publicRoundFields } from "./public-round";
 import type {
   NativeHistoryAction,
   NativeHistoryPlayer,
@@ -79,7 +80,10 @@ export function nativeHistorySnapshot(value: unknown): NativeHistorySnapshot | n
   const record = value as NativeHistoryRecord | null | undefined;
   const detail = parse(record?.detail) as
     (Record<string, unknown> & { nativeHistory?: NativeHistorySnapshot }) | null | undefined;
-  if (detail?.nativeHistory?.row) return detail.nativeHistory;
+  if (detail?.nativeHistory?.row) return {
+    ...detail.nativeHistory,
+    row: { ...detail.nativeHistory.row, ...publicRoundFields(record) },
+  };
   const type = Number(record?.roomType),
     viewer = Number(record?.userId);
   if (
@@ -105,6 +109,7 @@ export function nativeHistorySnapshot(value: unknown): NativeHistorySnapshot | n
     type === 25 ? visiblePlayer(player, viewer) : structuredClone(player),
   );
   const row: NativeHistoryRow = {
+    ...publicRoundFields(record),
     gameRoomId: Number(record!.roomId),
     currentInningNum: Number(record!.inning),
     innerEndTime: Number(record!.endedAt),

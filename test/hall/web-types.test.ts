@@ -27,6 +27,7 @@ import {
 import { cutDeck, makeDeck } from "../../game-server/src/core/cards/deck";
 import { beginFairHand, fairCodeDetail, finishFairHand } from "../../game-server/src/core/fair/fair-code";
 import { runInNewContext } from "node:vm";
+import { projectUserCenter } from "../../shared/user-center";
 import type { HallWebRequest, HallWebRuntime, HallWebDevelopmentPatch } from "../../hall/src/types";
 import * as developmentPatch from "../../cache/hall/dev-patch";
 import type { ServiceConfig } from "../../shared/types";
@@ -313,8 +314,8 @@ test("the served hall review uses the selected casino blackjack hand for display
   const room = { gameRoomId: 704864 };
   assert.equal(render({ ...room, currInning: 4, playMode: 1 }, room), "7048644");
   assert.equal(render({ ...room, currInning: 12, playMode: 1 }, room), "70486412");
-  assert.equal(render({ ...room, currInning: 12, innerEndTime: 1798453993987 }, room), "704864179845399312");
-  assert.equal(render({ ...room, currInning: 12, endTime: 1798453994 }, room), "704864179845399412");
+  assert.equal(render({ ...room, currInning: 12, innerEndTime: 1798453993987, publicRoundId: "7048640" }, room), "7048640");
+  assert.equal(render({ ...room, currInning: 12, endTime: 1798453994, publicRoundId: "70486499999999" }, room), "70486499999999");
   assert.match(body, /\(0,eB\.lW\)\(String\(ew\)\)/);
   assert.equal(adaptHallReplayRoundId(body), body);
 });
@@ -401,6 +402,42 @@ test("served verification grid starts after the cut and wraps without reordering
     for (let i = 0; i < remaining; i++) {
       assert.equal(physical[(cut + consumed + i) % size].encryptedStr, String(i));
     }
+  }
+});
+
+test("served hand list displays and copies the stored public ID while keeping the desk ordinal", async (t) => {
+  const app = express();
+  mountHallAssets(app, fileURLToPath(new URL("../../static/", import.meta.url)));
+  const chunks = new URL("../../static/hall/_next/static/chunks/", import.meta.url);
+  const name = fs.readdirSync(chunks).find((file) => /^2795-[a-f0-9]+\.js$/.test(file))!;
+  const { status, body } = await listen(t, () => app).then(get => get("/_next/static/chunks/" + name));
+  assert.equal(status, 200);
+  assert.equal(adaptHallReplayRoundId(body), body);
+  assert.doesNotMatch(body, /e\.gameRoomId,"-",e\.currInning/);
+  const start = body.indexOf("x.map((e,r)=>{let l=(function roundLabel(");
+  const end = body.indexOf("})}),B&&x.length?", start);
+  assert.ok(start >= 0 && end > start);
+  const jsx = (_tag: unknown, props: unknown) => props;
+  let copied = "";
+  const render = runInNewContext("(" + body.slice(start + "x.map(".length, end + 1) + ")", {
+    s: { jsx, jsxs: jsx }, p: {}, en: () => ({}), i: 19, e5: new Set([19]), n: {}, eW: {},
+    v: { YP: (ms: number) => new Date(ms), Jc: () => "" },
+    window: { $audio() {} }, h: { lW: (id: string) => { copied = id; } },
+  });
+  const account = { userId: 10, agentId: 7, currency: "CNY" };
+  const hand = { ...account, roomType: 19, roomId: 700000, net: 0 };
+  const { infoList } = projectUserCenter({ records: [
+    { ...hand, inning: 25, endedAt: 25, publicRoundId: "7000008731" },
+    { ...hand, inning: 24, endedAt: 24, publicRoundId: "7000000" },
+    { ...hand, inning: 23, endedAt: 23 },
+  ] }, { ...account, kind: "hands", page: 1, size: 20, startTime: 0, endTime: 30, sortDesc: true });
+  for (const [index, id] of ["7000008731", "7000000", "70000023"].entries()) {
+    const [header, summary] = render(infoList[index], index).children;
+    assert.equal(header.children[1].children.join(""), "第" + (25 - index) + "手");
+    const [label, value, copy] = summary.children[0].children;
+    assert.equal(label + value, "小局ID: " + id);
+    copy.onClick({ stopPropagation() {} });
+    assert.equal(copied, id);
   }
 });
 

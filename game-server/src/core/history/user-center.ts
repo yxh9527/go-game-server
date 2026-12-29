@@ -1,6 +1,7 @@
 import type { GameRuntime } from "../../../../shared/types";
 import { randomUUID } from "node:crypto";
 import { roundEndTime } from "../../../../shared/round-time";
+import { allocatePublicRound } from "../../../../shared/public-round";
 import type {
   ReportSession,
   ReportMember,
@@ -192,6 +193,7 @@ export function installUserCenter(host: GameRuntime) {
     return task;
   }
   function remember(
+    table: ReportTable,
     records: readonly UserCenterReport[],
     roomHistory?: RoomHandHistoryReport,
     personalReports: readonly UserCenterReport[] = records,
@@ -211,8 +213,41 @@ export function installUserCenter(host: GameRuntime) {
         state.roomOutgoing.set(roomHistory.id, roomHistory);
       void flush();
     };
-    if (runtime.wallet?.deliver) runtime.wallet.deliver(save);
-    else save();
+    const publish = () => {
+      const first = records[0],
+        redis = runtime.bus?.redis || runtime.rpc?.bus?.redis;
+      if (!first || !redis?.eval) return save();
+      if (table.kind === "slots" && !first.detail?.serialFull) return save();
+      const identity = table.kind === "slots"
+        ? "ticket:" + first.agentId + ":" + first.detail?.serialFull
+        : "hand:" + first.inningId;
+      // Run only after financial confirmation. Neither a slow Redis request
+      // nor a numbering error may cancel a completed hand or its report.
+      void allocatePublicRound(redis, first.roomId, identity)
+        .then((publicRoundId) => {
+          const stamp = (value: unknown) => {
+            if (value && typeof value === "object") Object.assign(value, { publicRoundId });
+          };
+          const stampDetail = (detail?: Record<string, unknown>) => {
+            stamp(detail);
+            stamp(detail?.replay);
+            stamp((detail?.nativeHistory as { row?: unknown } | undefined)?.row);
+          };
+          for (const record of records) stampDetail(record.detail);
+          for (const record of personalReports) stampDetail(record.detail);
+          for (const detail of Object.values(roomHistory?.detailsByUser || {})) stampDetail(detail);
+          if (table.kind === "slots") return;
+          const inning = first.inning;
+          stamp(table.history?.findLast((r) => (r.inning ?? r.currentInningNum) === inning));
+          stamp(table.hundredHistory?.findLast((r) => r.inning === inning));
+          stamp(table.mahjongHistory?.findLast((r) => r.inning === inning));
+          stamp(table.fairCodes?.get(inning));
+        })
+        .catch((error: unknown) => runtime.log.error("Public round allocation failed", error))
+        .finally(save);
+    };
+    if (runtime.wallet?.deliver) runtime.wallet.deliver(publish);
+    else publish();
   }
   function record(table: ReportTable, results: readonly ReportResult[], extra: ReportExtra = {}) {
     if (table.mtt || Number(table.roomType) === 101) return;
@@ -479,7 +514,7 @@ export function installUserCenter(host: GameRuntime) {
       };
     });
     runtime.wallet?.stageFinalReports?.(table, personalReports);
-    remember(records, roomHistory, personalReports);
+    remember(table, records, roomHistory, personalReports);
   }
   function attach<T extends ReportTable>(table: T): T {
     if (!Number.isFinite(table.userCenterCreatedAt))

@@ -19,6 +19,7 @@ import type {
 import { formatHoldemReplayList, formatHoldemReplayDetail } from "./holdem-replay-format";
 import { queryHistory } from "./history-query";
 import { roundEndTime } from "./round-time";
+import { publicRoundFields } from "./public-round";
 
 const fail = (status: number, message: string) =>
   Object.assign(new Error(message), { status, code: status });
@@ -226,7 +227,7 @@ export async function queryHoldemReplay(
         bigBlind: replay?.bigBlind ?? latest?.room?.bigBlind ?? 0,
         initialBet: replay?.initialBet ?? latest?.room?.initialBet ?? 0,
         playMode: latest?.playMode || 0,
-        history: records.map((r) => r.detail.replay),
+        history: records.map((r) => ({ ...r.detail.replay, ...publicRoundFields(r) })),
         ...(!excellent
           ? { historyTotalInning: Math.max(Number(totalInning), Number(latest?.inning) || 0) }
           : {}),

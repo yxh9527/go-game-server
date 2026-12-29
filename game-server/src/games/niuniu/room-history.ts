@@ -1,3 +1,4 @@
+import { publicRoundFields } from "../../../../shared/public-round";
 import { roundEndTime } from "../../../../shared/round-time";
 import { userInfoOf } from "../../core/room/member";
 import type {
@@ -80,6 +81,7 @@ export function query(
       firstGameList: players,
       playMode: table.playMode,
       endTime: row?.createdAt || 0,
+      ...publicRoundFields(row),
       reportMsg: { reportFree: 0, bigBlind: 0, innerReport: false, playerList: [] },
     },
   };

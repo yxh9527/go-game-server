@@ -1195,6 +1195,8 @@ export interface ClientReplayPlayer {
   operateList: ClientReplayAction[];
 }
 export interface ClientReplayHand {
+  insurance?: number;
+  publicRoundId?: string;
   gameRoomId?: number;
   currentInningNum?: number;
   innerEndTime?: number;
@@ -1353,6 +1355,7 @@ export interface UserCenterDetail {
   [field: string]: unknown;
 }
 export interface UserCenterRecord {
+  publicRoundId?: string;
   id?: unknown;
   userId?: unknown;
   agentId?: unknown;

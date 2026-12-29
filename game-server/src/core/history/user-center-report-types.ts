@@ -1,5 +1,6 @@
 import type {
   UserCenterRecord,
+  RedisCommands,
   UserCenterDetail,
   ReplayCaptureTable,
   ReplayCaptureHand,
@@ -104,6 +105,9 @@ export interface RoomHandHistoryReport {
   detailsByUser: Record<string, Record<string, unknown>>;
 }
 export interface ReportTable extends ReplayCaptureTable {
+  mahjongHistory?: { inning: number }[];
+  hundredHistory?: { inning: number }[];
+  fairCodes?: Map<number, object>;
   agentId?: number;
   gameId?: string;
   kind?: string;
@@ -152,7 +156,8 @@ export interface ReportRuntime {
   registry: ReportRegistry;
   userCenterState?: UserCenterReportState;
   gateway?: unknown;
-  rpc?: { gateway?: unknown };
+  bus?: { redis?: RedisCommands | null };
+  rpc?: { gateway?: unknown; bus?: { redis?: RedisCommands | null } };
   wallet?: {
     deliver?(save: () => void): void;
     stageFinalReports?(table: ReportTable, records: readonly UserCenterReport[]): unknown;

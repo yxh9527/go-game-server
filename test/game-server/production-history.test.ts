@@ -354,6 +354,36 @@ test("all player reports and the replay share the hand timestamp across a second
   assert.equal(f.table.history[1].innerEndTime, now);
 });
 
+test("one Redis allocation supplies the room and both owners, including serial zero", async () => {
+  const f = fixture(games.byRoomType.get(19), 19);
+  const calls: unknown[][] = [];
+  f.runtime.bus = { redis: {
+    async eval(_script: string, ...args: unknown[]) {
+      calls.push(args);
+      return ["0"];
+    },
+  } };
+  f.results[0].insuranceBet = 18;
+  f.results[0].insuranceProfit = 108;
+  recordRoomHistory(f.table, f.table.hand, f.results);
+  f.table.recordUserCenter(f.results);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  await f.runtime.userCenterState.writeTask;
+  assert.deepEqual(calls, [[2, "gogame:{public-round}:counter",
+    "gogame:{public-round}:hand:" + f.table.userCenterRoomInstanceId + ":3"]]);
+  const id = String(f.table.roomId) + "0";
+  assert.equal(f.table.history[0].publicRoundId, id);
+  assert.equal(f.persisted.length, 2);
+  for (const row of f.persisted) {
+    assert.equal(row.detail.replay.publicRoundId, id);
+    assert.equal(row.inning, 3);
+  }
+  const replay = await queryHoldemReplay(f.runtime, f.session, { roomId: f.table.roomId, roomType: 19 });
+  assert.equal(replay.playBackList[0].publicRoundId, id);
+  assert.equal(replay.playBackList[0].insurance, 18);
+  assert.equal(calls.length, 1);
+});
+
 test("production holdem replay preserves own holes and masks folded opponent cards after original report persistence", async () => {
   const f = fixture(games.byRoomType.get(19), 19);
   f.table.members[0].icon = 15;

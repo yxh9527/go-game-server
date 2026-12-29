@@ -1,3 +1,4 @@
+import { publicRoundFields } from "../../../../shared/public-round";
 import { roundEndTime } from "../../../../shared/round-time";
 import { userInfoOf } from "../../core/room/member";
 import type {
@@ -111,6 +112,7 @@ export function historyPayload(
       currentInningNum: r.currentInningNum,
       pot: r.pot,
       innerEndTime: r.innerEndTime,
+      ...publicRoundFields(r),
       insurance: 0,
       collect: false,
       excellentGame: r.events.some((e) => e.operationType === 6),

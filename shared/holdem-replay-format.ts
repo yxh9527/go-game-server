@@ -170,6 +170,13 @@ function historyPlayerForClient(
   };
 }
 
+function totalPremium(players: readonly StoredReplayPlayer[]) {
+  return players.reduce(
+    (total, player) => total + (Number(player.insuranceBet ?? player.totalInsuranceAmount) || 0),
+    0,
+  );
+}
+
 // Format immutable settled hands supplied by the room-local history or replay archive.
 export function formatHoldemReplayList(
   table: ReplayFormatTable,
@@ -235,6 +242,8 @@ export function formatHoldemReplayList(
     gameRoomId: table.roomId,
     playBackList: list.map(({ roundEvents, forceShowCard, ...item }) => ({
       ...item,
+      // HoldemHistoryModel.getIns reads the hand, not the detail's totalInsurance.
+      insurance: totalPremium(item.firstGameList || []),
       firstGameList: (item.firstGameList || []).map((player, index) =>
         historyPlayerForClient(player, index, forceShowCard),
       ),
@@ -393,10 +402,7 @@ export function formatHoldemReplayDetail(
         return result;
       }),
     ),
-    totalInsurance: players.reduce(
-      (total, player) => total + (Number(player.insuranceBet ?? player.totalInsuranceAmount) || 0),
-      0,
-    ),
+    totalInsurance: totalPremium(players),
     // HoldemHistoryModel.onPushRecordDetail parses this field unconditionally.
     inningInfo: JSON.stringify({
       forceShowCard,

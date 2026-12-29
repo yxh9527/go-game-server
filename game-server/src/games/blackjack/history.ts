@@ -1,3 +1,4 @@
+import { publicRoundFields } from "../../../../shared/public-round";
 import { defineNativeHistory } from "../../core/history/native-history";
 import { blackjackPlayerActions } from "../../../../shared/native-player-actions";
 import config from "./config";
@@ -36,6 +37,7 @@ export const nativeHistory = defineNativeHistory({
     return {
       currentInning: latest?.inning || 0, total: base.totalNum,
       innerEndTime: latest?.endedAt,
+      ...publicRoundFields(native?.row),
       ...((latest?.playMode ?? table.playMode) === 1 && latest
         ? { sideBetReviews: [structuredClone(native?.row.sideBetReview as SideReview | undefined) ?? null] }
         : {}),

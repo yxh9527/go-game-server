@@ -1,3 +1,4 @@
+import { publicRoundFields } from "../../../../shared/public-round";
 import { roundEndTime } from "../../../../shared/round-time";
 import type { CardShoeHistoryDetail } from "./card-shoe/types";
 import type {
@@ -84,6 +85,7 @@ export function detail(
         gameRoomId: table.roomId,
         currInning: row.inning,
         innerEndTime: row.createdAt,
+        ...publicRoundFields(row),
         ...structuredClone(row.result),
         betDetailTableMap: structuredClone(row.personal[Number(uid)] || {}),
         ...structuredClone(row.extras?.[Number(uid)] || {}),

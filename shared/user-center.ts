@@ -103,6 +103,7 @@ export function recordHandRow(record: UserCenterRecord): UserCenterHandRow {
   return {
     ...cards,
     ...normalizedDetail,
+    ...(record.publicRoundId ? { publicRoundId: record.publicRoundId } : {}),
     gameRoomId: record.roomId,
     currInning: record.inning,
     currentInningNum: record.inning,

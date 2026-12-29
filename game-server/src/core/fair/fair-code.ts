@@ -1,3 +1,4 @@
+import { publicRoundFields } from "../../../../shared/public-round";
 import type {
   FairTable,
   FairProof,
@@ -43,6 +44,7 @@ function notify(record: FairProof) {
     roomType: record.roomType,
     currentInning: record.currentInning,
     ...(record.finishedAt ? { endedAt: record.finishedAt } : {}),
+    ...publicRoundFields(record),
     notarizationCode: record.notarizationCode,
   };
 }

@@ -1,3 +1,4 @@
+import { publicRoundFields } from "../../../../shared/public-round";
 import { roundEndTime } from "../../../../shared/round-time";
 import type {
   MahjongTable,
@@ -59,6 +60,7 @@ export function query(
       gameRoomId: table.roomId,
       currentInningNum: r.inning,
       innerEndTime: r.time,
+      ...publicRoundFields(r),
       ...r.result,
       bankerPos: r.bankerPos,
       flowerFan: Object.fromEntries(r.result.resultList.map((p) => [p.uid, p.flowerFan])),

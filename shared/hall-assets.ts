@@ -157,6 +157,16 @@ function adaptSlotStartup(source: string): string {
 }
 
 export function adaptHallReplayRoundId(source: string): string {
+  // The hand list uses the same local variable for the label and clipboard.
+  // Keep currInning intact for the hand ordinal, verification and reporting.
+  const handId = roundIdExpression("e.gameRoomId", "e.currInning", "e");
+  source = source.replace(
+    'let l="".concat(e.gameRoomId,"-").concat(e.currInning),a=',
+    "let l=" + handId + ",a=",
+  ).replace(
+    'children:["小局ID：",e.gameRoomId,"-",e.currInning]',
+    'children:["小局ID：",' + handId + ']',
+  );
   // The selected review row already carries its inning, including casino 21.
   // Reports and verification still receive the original room and inning.
   const anchor = 'ew=(null==ep?void 0:ep.gameRoomId)||i.gameRoomId||""';
@@ -201,7 +211,7 @@ export function adaptHallUserCenterRoomInstance(source: string): string {
   const selectedRoomReplacement =
     "{gameRoomId:c,roomInstanceId:roomInstanceId,pageNum:e,showMe:o,sortRule:e6[m]}";
   if (source.includes(selectedRoomAnchor))
-    source = source.replace(selectedRoomAnchor, selectedRoomReplacement);
+    source = source.replaceAll(selectedRoomAnchor, selectedRoomReplacement);
 
   const detailCall = "(0,d.en)(r,s)";
   if (source.includes(detailCall))
@@ -309,7 +319,7 @@ export function mountHallAssets(
     chunks,
     /^2795-[a-f0-9]+\.js$/,
     "/_next/static/chunks/",
-    adaptHallUserCenterRoomInstance,
+    (source) => adaptHallUserCenterRoomInstance(adaptHallReplayRoundId(source)),
   );
   mountScripts(chunks, /^main-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptHallBootstrap);
   mountScripts(chunks, /^8832-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptHallVerification);

@@ -132,9 +132,24 @@ function replayTable() {
   return table;
 }
 
+test("Holdem header sums all premiums once, regardless of insurance payout", () => {
+  const table = replayTable();
+  const players = table.history[0].firstGameList;
+  const getIns = method("HoldemHistoryModel", "z['prototype']['getIns']=",
+    ",z['prototype']['getGameReportData']=", {});
+  const read = () => getIns.call({ _currentPlayBack: texasHistoryPayload(table).playBackList[0] });
+  assert.equal(read(), 0);
+  Object.assign(players[0], { insuranceBet: 18, insuranceProfit: 108, winInsuranceScore: 108 });
+  assert.equal(read(), 18);
+  Object.assign(players[1], { totalInsuranceAmount: 27, winInsuranceScore: -27 });
+  assert.equal(read(), 45);
+  players[0].insuranceProfit = -18;
+  assert.equal(read(), 45);
+});
+
 test("Holdem history displays and copies the selected room and inning as one ID", () => {
   const table = replayTable();
-  table.history.push({ ...table.history[0], currentInningNum: 2, innerEndTime: Date.now() });
+  table.history.push({ ...table.history[0], currentInningNum: 2, innerEndTime: Date.now(), publicRoundId: "7000160" });
   const hands = texasHistoryPayload(table).playBackList;
   let selected = hands[0];
   const model = {
@@ -163,7 +178,7 @@ test("Holdem history displays and copies the selected room and inning as one ID"
       selected = hand;
       render.call(context);
       copy.call(context);
-      const expected = "700016" + (hand.innerEndTime ? Math.floor(hand.innerEndTime / 1000) : "") + hand.currentInningNum;
+      const expected = hand.currentInningNum === 2 ? "7000160" : "7000161";
       assert.equal(displayed, expected);
       assert.equal(copied, expected);
       assert.equal(model.getGameId(), 700016);
@@ -210,8 +225,8 @@ test("Niuniu uses the inning returned in the replay detail", () => {
   const view = { mGameId: label() };
   run(view, { gameRoomId: 704864, dataInfo: { currentInningNum: 12 } });
   assert.equal(view.mGameId.string, "70486412");
-  run(view, { gameRoomId: 704864, dataInfo: { currentInningNum: 12, endTime: 1798453993987 } });
-  assert.equal(view.mGameId.string, "704864179845399312");
+  run(view, { gameRoomId: 704864, dataInfo: { currentInningNum: 12, publicRoundId: "704864789" } });
+  assert.equal(view.mGameId.string, "704864789");
   assert.equal(adaptHoldemReplayResponse(source), source);
 });
 
