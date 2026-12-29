@@ -38,6 +38,18 @@ function ioFor(messages = []) {
   };
 }
 
+test("vacating zjh bot (standAfterRound) folds immediately", () => {
+  const { table, actor } = fixture();
+  (actor as { standAfterRound?: boolean }).standAfterRound = true;
+  assert.equal(botChoose(table, actor as never, () => 0).operation, ZJH_OP.FOLD);
+  const calls: unknown[][] = [];
+  (table.hand as { botActAt?: number; deadline?: number }).botActAt = Date.now() + 60_000;
+  (table.hand as { botActAt?: number; deadline?: number }).deadline = Date.now() + 120_000;
+  tickBot(table as never, actor as never, Date.now(), (...args) => calls.push(args));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]![1], ZJH_OP.FOLD);
+});
+
 test("zjh strong cards survive second round and bets above eight antes", () => {
   const { table, actor } = fixture();
   assert.notEqual(botChoose(table, actor, () => 0.9).operation, ZJH_OP.FOLD);

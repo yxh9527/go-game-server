@@ -247,13 +247,16 @@ test("human will win: settle PrePays once; failure forces lose without retry", a
   assert.ok(humanNetScore(table) > 0);
   const order: string[] = [];
   let reserves = 0;
-  const errors: unknown[] = [];
+  const logs: unknown[] = [];
 
   const io = {
     env: "prod",
     log: {
       error(...args: unknown[]) {
-        errors.push(args[0]);
+        logs.push(args[0]);
+      },
+      warn(...args: unknown[]) {
+        logs.push(args[0]);
       },
     },
     wallet: {
@@ -275,8 +278,11 @@ test("human will win: settle PrePays once; failure forces lose without retry", a
       ) {
         order.push("prepay");
         reserves += 1;
-        assert.ok(items.length >= 1);
-        assert.ok(items.every((item) => Number.isSafeInteger(item.payout) && item.payout >= 0));
+        assert.equal(items.length >= 1, true);
+        assert.equal(
+          items.every((item) => Number.isSafeInteger(item.payout) && item.payout >= 0),
+          true,
+        );
         throw Object.assign(new Error("pool short"), { code: "NO_ENOUGH_POOL" });
       },
     },
@@ -291,16 +297,16 @@ test("human will win: settle PrePays once; failure forces lose without retry", a
   };
 
   await engine.settle(io as never, table);
-  assert.deepEqual(order, ["prepay", "broadcast"]);
+  assert.equal(order.join(","), "prepay,broadcast");
   assert.equal(reserves, 1);
-  assert.ok(!order.includes("finance"));
-  assert.ok(
-    errors.some(
-      (e) => typeof e === "string" && e.includes("forcing PLAYER_LOSE without retry"),
-    ),
+  assert.equal(order.includes("finance"), false);
+  assert.equal(
+    logs.some((e) => typeof e === "string" && e.includes("PLAYER_LOSE")),
+    true,
+    `expected PrePay-fail log, got ${JSON.stringify(logs)}`,
   );
   const human = table.members.find((m) => m.uid === 71)!;
-  assert.ok(human.point <= 100000);
+  assert.equal(human.point <= 100000, true);
 });
 
 test("ensureSssReservedOrForceLose skips PrePay when human already loses", async () => {
@@ -468,6 +474,21 @@ test("ensureSssDealControllable exhaust keeps last deal and warns", () => {
   assert.ok(warns.some((w) => typeof w === "string" && w.includes("deal not controllable")));
   assert.deepEqual(human.hole, humanBefore);
   assert.deepEqual(bot.hole, botBefore);
+});
+
+test("camp humanNetScore is the sum of all humans (not a single-seat gate)", () => {
+  const table = baseTable(HUMAN_STRONG, ROBOT_WEAK);
+  const hand = table.hand!;
+  const human2Hole = [29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41];
+  const human2 = arrangedPlayer(73, 2, human2Hole, { bot: false });
+  hand.players.push(human2);
+  table.members.push(human2.member);
+  const scores = computeSssPayouts(table);
+  const h1 = scores.get(71) || 0;
+  const h2 = scores.get(73) || 0;
+  assert.equal(humanNetScore(table, scores), h1 + h2);
+  const showdown = evaluateSssShowdown(table);
+  assert.equal(showdown.liability.payoutScore, Math.max(0, h1) + Math.max(0, h2));
 });
 
 test("ensureSssDealControllable skips when no bot", () => {

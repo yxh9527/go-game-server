@@ -13,6 +13,7 @@ import {
   ensureSgayDealControllable,
   evaluateSgayShowdown,
   findSgayRobotUpgrade,
+  humanNetScore,
   isSgayDealControllable,
   selectSgayControl,
   type SgayControlPayload,
@@ -269,6 +270,30 @@ test("dealSgayInitialHoles after shuffle redeals every seat including bots", () 
   assert.ok(
     humanBefore.some((c, i) => c !== human.hole[i]) || botBefore.some((c, i) => c !== bot.hole[i]),
   );
+});
+
+test("camp humanNetScore is the sum of all humans (not a single-seat gate)", () => {
+  const table = baseTable(HUMAN_THREE_FACES, ROBOT_WEAK);
+  const hand = table.hand!;
+  const weak2 = [0, 1, 14]; // A♦ 2♦ 2♣
+  const human2 = player(73, 2, weak2, { bot: false, bet: 500 });
+  hand.players.push(human2);
+  table.members.push(human2.member);
+  hand.pot = hand.players.reduce((sum, p) => sum + (p.bet || 0), 0);
+  const scores = computeSgayPayouts(table);
+  const h1 = scores.get(71) || 0;
+  const h2 = scores.get(73) || 0;
+  assert.equal(humanNetScore(table, scores), h1 + h2);
+  const showdown = evaluateSgayShowdown(table);
+  let expectedPayout = 0;
+  let expectedBet = 0;
+  for (const p of hand.players.filter((x) => !x.bot)) {
+    const score = scores.get(p.uid) || 0;
+    expectedBet += p.bet || 0;
+    expectedPayout += (p.bet || 0) + Math.max(0, score);
+  }
+  assert.equal(showdown.liability.betScore, expectedBet);
+  assert.equal(showdown.liability.payoutScore, expectedPayout);
 });
 
 test("ensureSgayDealControllable skips when no bot", () => {

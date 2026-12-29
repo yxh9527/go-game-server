@@ -98,15 +98,36 @@ export function humanLiability(
   };
 }
 
+function campLiability(table: SgayTable, scores?: Map<number, number>): HumanLiability {
+  const resolved = scores || computeSgayPayouts(table);
+  let betScore = 0;
+  let payoutScore = 0;
+  for (const player of players(table)) {
+    if (!isHuman(player)) continue;
+    const row = humanLiability(player, resolved.get(player.uid) || 0);
+    betScore += row.betScore;
+    payoutScore += row.payoutScore;
+  }
+  return { betScore, payoutScore };
+}
+
+function strongestHuman(table: SgayTable): SgayPlayer | undefined {
+  const humans = players(table).filter(
+    (p) => isHuman(p) && Array.isArray(p.hole) && p.hole.length === 3 && p.result,
+  );
+  if (!humans.length) return undefined;
+  let best = humans[0]!;
+  for (const other of humans.slice(1)) {
+    if (compareHands(other.result, best.result) > 0) best = other;
+  }
+  return best;
+}
+
 export function evaluateSgayShowdown(table: SgayTable): SgayShowdownEval {
   const scores = computeSgayPayouts(table);
-  const human = primaryHuman(table);
-  if (!human) {
-    return { scores, liability: { betScore: 0, payoutScore: 0 } };
-  }
   return {
     scores,
-    liability: humanLiability(human, scores.get(human.uid) || 0),
+    liability: campLiability(table, scores),
   };
 }
 
@@ -143,17 +164,14 @@ function withUpgrade(table: SgayTable, upgrade: SgayRobotUpgrade, run: () => voi
 }
 
 /**
- * When the live human would receive a positive net score, upgrade the weakest
- * unshown robot with three remaining cards that beat the human. Never mutates
- * human holes or already-shown robots.
+ * When the human camp net is positive, upgrade the weakest unshown robot with
+ * three remaining cards that beat the strongest human. Never mutates human
+ * holes or already-shown robots.
  */
 export function findSgayRobotUpgrade(table: SgayTable): SgayRobotUpgrade | null {
-  const human = primaryHuman(table);
-  if (!human || human.bet === null || !Array.isArray(human.hole) || human.hole.length !== 3) {
-    return null;
-  }
-  const naturalScore = computeSgayPayouts(table).get(human.uid) || 0;
-  if (naturalScore <= 0) return null;
+  const focus = strongestHuman(table);
+  if (!focus || focus.bet === null) return null;
+  if (humanNetScore(table) <= 0) return null;
 
   const robots = controllableRobots(table);
   if (!robots.length) return null;
@@ -162,7 +180,7 @@ export function findSgayRobotUpgrade(table: SgayTable): SgayRobotUpgrade | null 
     if (compareHands(robot.result, target.result) < 0) target = robot;
   }
 
-  const stronger = findStrongerHole(remainingDeckCards(table), human.result);
+  const stronger = findStrongerHole(remainingDeckCards(table), focus.result);
   if (!stronger) return null;
   return { robotUid: target.uid, hole: stronger };
 }
@@ -183,11 +201,9 @@ function candidateOf(
 }
 
 function liabilityAfterUpgrade(table: SgayTable, upgrade: SgayRobotUpgrade): HumanLiability {
-  const human = primaryHuman(table);
-  if (!human) return evaluateSgayShowdown(table).liability;
   let liability = evaluateSgayShowdown(table).liability;
   withUpgrade(table, upgrade, () => {
-    liability = humanLiability(human, computeSgayPayouts(table).get(human.uid) || 0);
+    liability = campLiability(table);
   });
   return liability;
 }
@@ -195,10 +211,8 @@ function liabilityAfterUpgrade(table: SgayTable, upgrade: SgayRobotUpgrade): Hum
 export function buildSgayCandidates(table: SgayTable): ControlCandidate[] {
   const natural = evaluateSgayShowdown(table);
   const naturalCandidate = candidateOf("natural", "NATURAL", natural.liability, null);
-  const human = primaryHuman(table);
-  if (!human) return [naturalCandidate];
-  const humanScore = natural.scores.get(human.uid) || 0;
-  if (humanScore <= 0) return [naturalCandidate];
+  if (!hasLiveHuman(table)) return [naturalCandidate];
+  if (humanNetScore(table, natural.scores) <= 0) return [naturalCandidate];
   const upgrade = findSgayRobotUpgrade(table);
   if (!upgrade) return [naturalCandidate];
   return [
@@ -356,10 +370,13 @@ export function dealSgayInitialHoles(table: SgayTable, deck: number[]): void {
   }
 }
 
-/** Deal-time (bets may be unset): bot already stronger, or remaining shoe can upgrade one. */
+/**
+ * Deal-time (bets may be unset): some bot already beats the strongest human,
+ * or remaining shoe can upgrade one — camp proxy before bets are set.
+ */
 export function isSgayDealControllable(table: SgayTable): boolean {
-  const human = primaryHuman(table);
-  if (!human || !Array.isArray(human.hole) || human.hole.length !== 3) return true;
+  const human = strongestHuman(table);
+  if (!human) return true;
   const bots = players(table).filter(
     (p) => isBot(p) && Array.isArray(p.hole) && p.hole.length === 3 && p.result,
   );
@@ -397,7 +414,7 @@ function forceSgayHumanLose(io: SgayIO, table: SgayTable): void {
   const lose = buildSgayCandidates(table).find((c) => c.id === "lose");
   if (lose) {
     applySgayDecision(table, decisionFromLoseCandidate(lose));
-    return;
+    if (humanNetScore(table) <= 0) return;
   }
   io.log?.error?.(
     "Sgay PrePay failed; no unshown robot upgrade, keeping natural (no net cap)",

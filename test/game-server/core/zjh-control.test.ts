@@ -10,6 +10,7 @@ import {
   ensureZjhDealControllable,
   evaluateZjhShowdown,
   findStrongerRobotUpgrade,
+  humanNetWin,
   isZjhDealControllable,
   selectZjhControl,
   type ZjhControlPayload,
@@ -298,6 +299,25 @@ test("ensureZjhDealControllable exhaust keeps last deal and warns", () => {
   assert.ok(warns.some((w) => typeof w === "string" && w.includes("deal not controllable")));
   assert.deepEqual(human.hole, humanBefore);
   assert.deepEqual(bot.hole, botBefore);
+});
+
+test("camp humanNetWin sums all humans (not a single-seat gate)", () => {
+  const table = baseTable(HUMAN_BAOZI_ACES, ROBOT_HIGH_SIX);
+  const hand = table.hand!;
+  const human2 = player(73, 2, [1, 14, 27], { bot: false }); // weak 2s
+  hand.participants!.push(human2);
+  table.members.push(human2);
+  hand.pot = hand.participants!.reduce((sum, p) => sum + p.totalBet, 0);
+  const evaled = evaluateZjhShowdown(table);
+  let bet = 0;
+  let payout = 0;
+  for (const p of hand.participants!.filter((x) => !x.bot)) {
+    bet += p.totalBet;
+    payout += evaled.payouts.get(p.uid) || 0;
+  }
+  assert.equal(evaled.liability.betScore, bet);
+  assert.equal(evaled.liability.payoutScore, payout);
+  assert.equal(humanNetWin(table), payout - bet);
 });
 
 test("ensureZjhDealControllable skips when no bot", () => {

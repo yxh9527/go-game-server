@@ -90,8 +90,9 @@ function winCardsFor(
 }
 
 /**
- * Estimate robot→human payout for an imminent hu without mutating table state.
- * Birds (csmj) use already-dealt birdCards; jsmj last5 reveal is ignored for estimate.
+ * Estimate robot→human camp payout for an imminent hu without mutating table.
+ * Sums every human winner's win-from-bots (一炮多响 = camp total). Birds (csmj)
+ * use already-dealt birdCards; jsmj last5 reveal is ignored for estimate.
  */
 export function estimateMahjongWinLiability(
   table: MahjongTable,

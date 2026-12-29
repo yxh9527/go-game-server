@@ -123,15 +123,24 @@ export function computeSssPayouts(table: SssTable): Map<number, number> {
   return scores;
 }
 
-export function evaluateSssShowdown(table: SssTable): SssShowdownEval {
-  const scores = computeSssPayouts(table);
-  const human = primaryHuman(table);
-  if (!human) {
-    return { scores, liability: { betScore: 0, payoutScore: 0 } };
+function campLiability(table: SssTable, scores?: Map<number, number>): HumanLiability {
+  const resolved = scores || computeSssPayouts(table);
+  let payoutScore = 0;
+  for (const player of players(table)) {
+    if (!isHuman(player)) continue;
+    payoutScore += Math.max(0, resolved.get(player.uid) || 0);
   }
   return {
+    betScore: humanStake(table),
+    payoutScore,
+  };
+}
+
+export function evaluateSssShowdown(table: SssTable): SssShowdownEval {
+  const scores = computeSssPayouts(table);
+  return {
     scores,
-    liability: humanLiability(table, scores.get(human.uid) || 0),
+    liability: campLiability(table, scores),
   };
 }
 
@@ -222,16 +231,15 @@ function withUpgrades(table: SssTable, upgrades: readonly SssRobotUpgrade[], run
 }
 
 /**
- * Sample replacement 13-card bot hands from the remaining shoe so the live
- * human's net score is minimized (prefer ≤ 0). Never mutates human holes.
+ * Sample replacement 13-card bot hands from the remaining shoe so the human
+ * camp net is minimized (prefer ≤ 0). Never mutates human holes.
  */
 export function findSssRobotUpgrades(
   table: SssTable,
   random: () => number = Math.random,
 ): SssRobotUpgrade[] {
-  const human = primaryHuman(table);
-  if (!human || !human.result) return [];
-  const naturalScore = computeSssPayouts(table).get(human.uid) || 0;
+  if (!hasLiveHuman(table)) return [];
+  const naturalScore = humanNetScore(table);
   if (naturalScore <= 0) return [];
 
   const robots = controllableRobots(table);
@@ -273,7 +281,7 @@ export function findSssRobotUpgrades(
       if (!upgrade) continue;
       let score = baseline;
       withUpgrades(table, [...applied, upgrade], () => {
-        score = computeSssPayouts(table).get(human.uid) || 0;
+        score = humanNetScore(table);
       });
       if (!localBest || score < localBest.score) localBest = { upgrade, score };
       if (score <= 0) break;
@@ -308,11 +316,9 @@ function liabilityAfterUpgrades(
   table: SssTable,
   upgrades: readonly SssRobotUpgrade[],
 ): HumanLiability {
-  const human = primaryHuman(table);
-  if (!human) return evaluateSssShowdown(table).liability;
   let liability = evaluateSssShowdown(table).liability;
   withUpgrades(table, upgrades, () => {
-    liability = humanLiability(table, computeSssPayouts(table).get(human.uid) || 0);
+    liability = campLiability(table);
   });
   return liability;
 }
@@ -320,10 +326,8 @@ function liabilityAfterUpgrades(
 export function buildSssCandidates(table: SssTable): ControlCandidate[] {
   const natural = evaluateSssShowdown(table);
   const naturalCandidate = candidateOf("natural", "NATURAL", natural.liability, []);
-  const human = primaryHuman(table);
-  if (!human) return [naturalCandidate];
-  const humanScore = natural.scores.get(human.uid) || 0;
-  if (humanScore <= 0) return [naturalCandidate];
+  if (!hasLiveHuman(table)) return [naturalCandidate];
+  if (humanNetScore(table, natural.scores) <= 0) return [naturalCandidate];
   const upgrades = findSssRobotUpgrades(table);
   if (!upgrades.length) return [naturalCandidate];
   return [

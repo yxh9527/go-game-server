@@ -408,7 +408,7 @@ function forceZjhHumanLose(io: ZjhIO, table: ZjhTable): void {
   const lose = buildZjhCandidates(table).find((c) => c.id === "lose");
   if (lose) {
     applyZjhDecision(table, decisionFromLoseCandidate(lose));
-    return;
+    if (humanNetWin(table) <= 0) return;
   }
   io.log?.error?.(
     "ZJH PrePay failed; no unrevealed robot upgrade, keeping natural (no net cap)",

@@ -65,6 +65,22 @@ function ioFor(messages = []) {
   };
 }
 
+test("vacating bot (standAfterRound) folds or checks immediately", () => {
+  const facingBet = fixture({ bet: 40, pot: 80, stack: 2000 });
+  (facingBet.actor as { standAfterRound?: boolean }).standAfterRound = true;
+  assert.equal(botChoose(facingBet.table, facingBet.actor, () => 0).operation, OP.ABANDON);
+  const checked = fixture({ bet: 0, pot: 40, stack: 2000 });
+  checked.actor.streetBet = 0;
+  checked.table.hand!.currentBet = 0;
+  (checked.actor as { standAfterRound?: boolean }).standAfterRound = true;
+  assert.equal(botChoose(checked.table, checked.actor, () => 0).operation, OP.PASS);
+  const calls: unknown[][] = [];
+  checked.table.hand!.botActAt = Date.now() + 60_000;
+  tickBot(checked.table, checked.actor as never, Date.now(), (...args) => calls.push(args));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]![1], OP.PASS);
+});
+
 test("strong holes and made hands do not fold at a fixed eight-blind threshold", () => {
   for (const cards of [
     { hole: [0, 13], board: [] },

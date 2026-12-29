@@ -532,6 +532,32 @@ test("dianpao lose cancels human but keeps bot winners", () => {
   assert.deepEqual(plan, { kind: "cancel_dianpao", humanUids: [71] });
 });
 
+test("camp mahjong estimate sums robot→human payout across human winners", () => {
+  const { table, human, bots } = selfDrawTable();
+  human.handCards = [18, 19, 20, 28];
+  human.indices = [0, 1, 2, 3];
+  human.drawn = null;
+  const human2 = mjPlayer(73, 3, [18, 19, 20, 28], { bot: false });
+  human2.indices = [8, 9, 10, 11];
+  const bot = bots[0]!;
+  const source = mjPlayer(74, 2, [1, 2, 3, 4], { bot: true });
+  table.hand!.players.push(human2, source);
+  table.hand!.lastOut = { uid: source.uid, card: 28 };
+  const one = estimateMahjongWinLiability(table, {
+    winners: [human],
+    source,
+    extra: {},
+  });
+  const camp = estimateMahjongWinLiability(table, {
+    winners: [human, human2],
+    source,
+    extra: {},
+  });
+  assert.ok(one.humanWinFromBots > 0);
+  assert.ok(camp.humanWinFromBots >= one.humanWinFromBots);
+  void bot;
+});
+
 test("enough pool keeps NATURAL and broadcasts HU", async () => {
   const { table, human } = selfDrawTable();
   const events: { id: number; type?: number }[] = [];

@@ -685,6 +685,26 @@ test("casino main lose with winning side pair still PrePays", async () => {
   assert.equal(computeBlackjackHumanScore(table), evaled.humanScore);
 });
 
+test("camp computeBlackjackHumanScore sums all human seats", () => {
+  const table = baseTable();
+  const hand = table.hand!;
+  const first = computeBlackjackHumanScore(table);
+  // Clone a second human with the same standing hand shape.
+  const human2 = {
+    ...hand.players[0]!,
+    uid: 73,
+    pos: 2,
+    bot: false,
+    hands: hand.players[0]!.hands.map((h) => ({
+      ...h,
+      cards: h.cards.slice(),
+    })),
+  };
+  hand.players.push(human2 as never);
+  const camp = computeBlackjackHumanScore(table);
+  assert.equal(camp, first * 2);
+});
+
 test("canForceBlackjackHumanLose is true when a dealer plan can zero human net", () => {
   const table = baseTable();
   assert.ok(computeBlackjackHumanScore(table) > 0);

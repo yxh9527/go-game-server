@@ -15,6 +15,7 @@ import {
   ensureHoldemDealControllable,
   evaluateHoldemShowdown,
   findHoldemLosePlan,
+  holdemHumanNetWin,
   selectHoldemLateWin,
   type HoldemLateWinPayload,
 } from "../../../game-server/src/core/control/seat-late-win";
@@ -333,6 +334,25 @@ test("selectHoldemLateWin returns null without lottery route", async () => {
     table,
   );
   assert.equal(decision, null);
+});
+
+test("camp humanNetWin sums all humans (not a single-seat gate)", () => {
+  const table = baseTable();
+  const hand = table.hand!;
+  // Second human shares the pot race with a weaker holding.
+  const human2 = player(73, 2, [1, 14], { bot: false, totalBet: 100 });
+  hand.participants!.push(human2);
+  table.members.push(human2);
+  const evaled = evaluateHoldemShowdown(table);
+  let bet = 0;
+  let payout = 0;
+  for (const p of hand.participants!.filter((x) => !x.bot)) {
+    bet += p.totalBet;
+    payout += evaled.payouts.get(p.uid) || 0;
+  }
+  assert.equal(evaled.liability.betScore, bet);
+  assert.equal(evaled.liability.payoutScore, payout);
+  assert.equal(holdemHumanNetWin(table), payout - bet);
 });
 
 test("canForceHoldemHumanLose is true when a lose plan zeros human payout", () => {

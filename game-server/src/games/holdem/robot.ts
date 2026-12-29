@@ -301,6 +301,8 @@ export function botChoose(table: HoldemRobotTable, actor: HoldemRobotSeat, rng =
   const currentBet = Math.max(0, finite(hand?.currentBet));
   const toCall = Math.max(0, currentBet - streetBet);
   const safe = () => action(toCall === 0 ? OP.PASS : OP.ABANDON);
+  // Humans ≥ 3 vacate path: fold/check out of the hand as soon as it is this bot's turn.
+  if ((actor as { standAfterRound?: boolean }).standAfterRound) return safe();
   const board = hand?.board || [];
   const hole = actor.hole || [];
   if (
@@ -436,6 +438,8 @@ export function tickBot(
   rng = Math.random,
 ) {
   if (!actor.bot) return false;
+  // Vacating bots act immediately (fold/check) instead of waiting the think delay.
+  if ((actor as { standAfterRound?: boolean }).standAfterRound) table.hand!.botActAt = now;
   if (now >= (table.hand!.botActAt || 0)) {
     const choice = botChoose(table, actor, rng);
     applyAction(actor.uid, choice.operation, choice.operationData);

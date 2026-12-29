@@ -500,7 +500,10 @@ export async function selectHoldemLateWin(
   });
 }
 
-/** Human net = awards − committed bets; system owes when positive. */
+/**
+ * Camp human net = Σ(human awards − human bets). System owes when positive.
+ * Controllability is camp-total, not per-human must-lose.
+ */
 export function humanNetWin(table: PlayingHoldemTable | HoldemTable): number {
   const { liability } = evaluateHoldemShowdown(table);
   return liability.payoutScore - liability.betScore;
@@ -539,7 +542,7 @@ export function forceHoldemHumanLose(
   const lose = buildHoldemLateWinCandidates(table).find((c) => c.id === "lose");
   if (lose) {
     applyHoldemLateWinDecision(table, decisionFromLoseCandidate(lose));
-    return;
+    if (humanNetWin(table) <= 0) return;
   }
   io.log?.error?.(
     "Holdem PrePay failed; no unrevealed hole/board plan, keeping natural (no net cap)",

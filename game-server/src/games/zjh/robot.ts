@@ -12,6 +12,7 @@ export interface ZjhRobotPlayer {
   hole?: number[];
   folded?: boolean;
   lastOperation?: number;
+  standAfterRound?: boolean;
 }
 interface RobotHand {
   currentBet: number;
@@ -193,6 +194,8 @@ export function botChoose(
 ): ZjhBotChoice {
   const hand = table.hand;
   if (!hand) return action(ZJH_OP.FOLD);
+  // Humans ≥ 3 vacate path: fold as soon as it is this bot's turn.
+  if (actor.standAfterRound) return action(ZJH_OP.FOLD);
   const ante = Math.max(1, finite(table.ante, gameConfig.defaultAnte));
   const stack = Math.max(0, finite(actor.point));
   const cost = Math.max(ante, finite(hand.currentBet)) * (actor.looked ? 2 : 1);
@@ -299,6 +302,7 @@ export function tickBot(
   rng = Math.random,
 ): boolean {
   if (!actor.bot) return false;
+  if (actor.standAfterRound) table.hand!.botActAt = now;
   if (now >= (table.hand!.botActAt || 0)) {
     const choice = botChoose(table, actor, rng);
     applyAction(actor.uid, choice.operation, choice.operationData, choice.targetUid);
