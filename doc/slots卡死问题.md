@@ -1,6 +1,6 @@
 # Slots 卡死问题交接：爱尔兰精灵（60）与 PG Shell
 
-更新：2026-12-29。A/B/C/D 现场来自本地 `leprechaun-riches`（60）、v2 JSON、当前导出客户端；公共防护脚本已统一注入全部 26 款电子游戏入口（2026-12-29 逐款验证首次进入），并新增试玩模式 `Alert.Show` 事件级拦截（中英文验证）。接入和资金规则见 [slots 说明](../slots/docs/slots.md)。
+更新：2026-12-29。A/B/C/D 现场来自本地 `leprechaun-riches`（60）、v2 JSON、当前导出客户端；公共防护脚本已统一注入全部 26 款电子游戏入口（2026-12-29 逐款验证首次进入），并新增试玩模式 `Alert.Show` 事件级拦截与 `Game.StopAutoplay` 拦截（中英文及 1000 局挂机验证）。接入和资金规则见 [slots 说明](../slots/docs/slots.md)。
 
 ## 先看结论
 
@@ -60,7 +60,7 @@ A/B/C/D 的共同直接原因：导出的 PG 客户端在多个 bundle（wallet�
 | 入口注入归属（2026-12-29） | 共享 `shared/slot-entry.ts` 只保留生产需要的 API 入口改写与防毒脚本；`mountHallAssets` 生产 HTML 含 `slots-poison-guard`、`slots-api-origin`，不含 `go_brand_loader`/`go_brand_patch`/`slots-spin-observer`/`slot-reentry`。开发壳 `cache/client-web/slots.ts` 保留本地参数重定向、loader/品牌补丁与启动检查，仅 dev 加载；`build:prod` hall release 含 `shared/slot-entry.jsc` 且生产包无 `cache/`；`check-slots.ts` 60 与 48 均通过 | `test/slots/slot-poison-guard.test.ts`、`dist/production/` |
 | API 入口可配置（2026-12-29） | `public.slots_api_url` 可配置任意 http(s) origin（`browserEndpoints` 校验并规范化），缺省使用页面同源；入口脚本与静态 `multi-dock.js` 都读取 `window.__GOGAME_SLOTS_API_ORIGIN__`，代码和渲染 HTML 不再生成/推导 `api.` 子域名；入口脚本按 `/web-api/`、`/game-api/` 路径字符串改写（不用 `new URL()` 解析，避免 `api.0.0.1` 这类 Chrome 非法主机名回落到原地址）；`/web-api/`、`/game-api/` 以外的路径不被改写。最终代码 `check-slots.ts 48`（2 次进入、6 笔 Spin）与 `60`（6 次进入、39 笔 Spin、历史 39/39）通过 | `test/slots/slot-poison-guard.test.ts`、`test/hall/single-host.test.ts`、`tmpTest` 现场 |
 
-另一次 25 把连续 Spin 在第 24 把弹出客户端“您正处于试玩模式”提示（旧现象，不是卡死，见 `tmpTest/final-1798466138273/`）。该提示已确认为 **DOM 弹窗**，触发源是 `Alert.Show` 事件；2026-12-29 已改为公共入口的事件级拦截，见下一节。以上是本地开发入口与开发钱包，未验证正式接入。
+另一次 25 把连续 Spin 在第 24 把弹出客户端“您正处于试玩模式”提示（旧现象，不是卡死，见 `tmpTest/final-1798466138273/`）。该提示已确认为 **DOM 弹窗**，触发源是 `Alert.Show` 事件；2026-12-29 已改为公共入口的事件级拦截，并同步丢弃 demo 回调发出的 `Game.StopAutoplay`，避免 1000 局挂机被中断，见下一节。以上是本地开发入口与开发钱包，未验证正式接入。
 
 ## 试玩模式 DOM 弹窗（General.DemoMessage，2026-12-29）
 
@@ -88,6 +88,7 @@ A/B/C/D 的共同直接原因：导出的 PG 客户端在多个 bundle（wallet�
 - `U83[776]` 是试玩计数；`m9O()` 初始化为 `U83[799] > 0 ? U83[799] : 20 + Math.floor(Math.random() * 21)`，即随机 20~40 次。
 - Spin 流程回调里执行 `U83[776] -= 1`；到 0 时 `m0a()` 组装操作按钮（“继续/Continue”为第一按钮），并调用 `N6({ title_message, content_message: U83[635], actions })`。
 - `U83[635]` 取当前语言 `General.DemoMessage`；按钮文案来自 `General.DemoContinue`（继续/Continue）和退出项。`N6` 通过事件总线 `x2()`（`U83[56]`）通知 UI 层渲染 DOM 对话框，因此它走 DOM/UI 层，不经过 Cocos `DialogController`。
+- 在调用 `N6(...)` 发 `Alert.Show` 之前，`m0a()` 还会先调用传入的 `onDemoCountReachedCallback`（函数 `K3D`），通过 `x2().emit("Game.StopAutoplay")` 发出停止事件；shell 的 `emitAutoplayStartedEvent` 用 `context.once("Game.StopAutoplay", ...)` 把游戏切出 auto spin。因此只拦截 `Alert.Show` 虽然不显示弹窗，1000 局挂机仍会被中断。
 - 本地化值：`static/client/slots/shared/984721902a/c9dcf4293f.86846.json`（zh：`您正处于试玩模式` / `继续` / `退出`）；`7bc6ed27dc.d0275.json`（en：`You are playing in Demo Mode!` / `Continue` / `Quit`）。多语言均由 `shell.I18n` 按 `General.DemoMessage` 生成。
 - 复现：60 连续 Spin 直到随机计数到 0（实测 24、39、26 把等不同次数），弹窗即出现；点击第一按钮后 `setup → idle`。命中后**不要立即关闭页面/context**，否则只剩截图，无法判断 DOM 或 Cocos；应保留页面再读取 `.alert_holder` DOM、`getComputedStyle` 和 `cc.director.getScene()`。现场截图与摘要保存在 `tmpTest/demo-dialog-20261229/`（`popup.png`、`dm2-run.log`、`summary.json`）。
 
@@ -98,6 +99,7 @@ A/B/C/D 的共同直接原因：导出的 PG 客户端在多个 bundle（wallet�
 - `x2()` 返回 `shell.getGameContext()`；`N6()` 通过该对象的 `emit("Alert.Show", payload, done)` 请求 UI 渲染弹窗（实测 `payload` 为 `{title, content, actions:[{label, handler:0}, ...]}`，`done` 为回调）；定时器中用 `guardGameContext()` 在 `getGameContext().emit` 出现后包装并记住原始 `emit`；
 - 命中条件：`type === "Alert.Show"`、`typeof done === "function"`、`payload.content` 规范化后等于当前语言 `window.shell.I18n.t("General.DemoMessage")` 或 `I18n.phrases["General.DemoMessage"]`，另保留 zh/en 文案子串回退（Unicode 转义避免源码嵌中文）；
 - 命中时不转发事件，UI 不会创建任何 `.alert_holder` DOM；异步调用 `done({ response: 0 })`。`N6` 的回调读取 `arguments[0][0].response` 作为 `actions` 索引并执行对应 handler，索引 0 正是第一按钮（继续/Continue），会执行原 `finalCallback(true) + I0J()`；设置 `window.__slotsDemoGuardDismissed` 计数供验证；
+- 同一包装器对 `type === "Game.StopAutoplay"` 检查调用栈：仅当栈中同时包含 demo 回调 `K3D` 与调用它的 `m0a` 时丢弃该事件，并累加 `window.__slotsDemoStopAutoplaySuppressed`；用户手动停止或其他来源的 `Game.StopAutoplay` 原样转发；
 - 其他事件和普通 `Alert.Show` 弹窗仍原样转发；旧 DOM `MutationObserver` + 模拟点击逻辑已删除；
 - 轮询定时器在事件锁定、`guardGameContext()` 成功且全部 Cocos 目标就绪后 `clearInterval`，不再常驻（`window.__slotsPoisonGuardDone = true`）。
 
@@ -124,6 +126,8 @@ A/B/C/D 的共同直接原因：导出的 PG 客户端在多个 bundle（wallet�
 | `N6` 事件与回调实测（CDP 断点调用） | `Alert.Show` payload `{title:"试玩提醒", content:"您正处于试玩模式", actions:[{label:"继续",handler:0},{label:"退出",handler:1}]}`，`done` 为函数；调用 `done({response:0})` 后第一 handler 执行、`clicked="continue"`、`dom=0` |
 | 真实浏览器中文版（60，CDP 强制 `U83[776]=1` 后 1 次 Spin） | `dismissed=1`、`alert=0`、`phase=idle`、`guardDone=true`、`demoDom=[]`；未创建试玩 DOM |
 | 真实浏览器英文版（60，`l=en`，同样强制 1 次 Spin） | `dismissed=1`、`alert=0`、`phase=idle`、`guardDone=true`、`demoDom=[]`；未创建试玩 DOM |
+| 1000 局挂机 + 强制 demo（60，自动旋转面板选 `1000`） | CDP 在 `A1D` 将 `U83[776]=0` 后 1 次 Spin 触发 demo：`dismissed=1`、`suppressed=1`、`alert=0`；自动旋转继续从第 1 把跑到第 3 把；随后手动 `emit("Game.StopAutoplay")` 仍触发 `Game.AutoplayStateChanged Stop` |
+| 1000 局挂机 + 自然 demo（60，不强制计数，直接 URL 刷新后测试） | 第 33 把自然触发：`dismissed=1`、`suppressed=1`、`alert=0`、`demoDom=[]`；自动旋转继续到第 35 把；手动 `Game.StopAutoplay` 仍触发 `Game.AutoplayStateChanged Stop` |
 | 源码/脚本回归 | `slots-poison-guard` 去注释后仍可执行并包含 `guardGameContext`/`Alert.Show`/`General.DemoMessage`；`test/slots/slot-poison-guard.test.ts` 等 72 项相关回归通过 |
 | 生产产物验证 | `npm run build:prodJs` 后 `dist/production/static/client/slots/common/slots-poison-guard.js` 含 `guardGameContext`/`Alert.Show`/`General.DemoMessage`；渲染 `/60/index.html` 含 `slots-poison-guard`、`slots-api-origin`，不含开发脚本 |
 | 直接改 bundle 实验（2026-12-29） | 原文件可加载；外层 IIFE 内改 `m0a` 或插入无害分号均报 `加载资源失败... [0%]`；仅文件末尾（IIFE 外）追加空格/分号/注释仍可加载；已恢复原文件 MD5 `57f58016196a7c9c11cba562708a07c9` |

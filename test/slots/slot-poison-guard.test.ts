@@ -51,8 +51,13 @@ test("公共防毒脚本去掉注释后仍可执行", () => {
   assert.ok(stripped.includes("__slotsNoPoison"));
   assert.ok(stripped.includes("guardGameContext"));
   assert.ok(stripped.includes("Alert.Show"));
+  assert.ok(stripped.includes("Game.StopAutoplay"));
+  assert.ok(stripped.includes("isDemoStopAutoplay"));
+  assert.ok(stripped.includes('stack.indexOf("K3D")'));
+  assert.ok(stripped.includes('stack.indexOf("m0a")'));
   assert.ok(stripped.includes('General.DemoMessage'));
   assert.ok(stripped.includes("__slotsDemoGuardDismissed"));
+  assert.ok(stripped.includes("__slotsDemoStopAutoplaySuppressed"));
   new Function(stripped);
 });
 
