@@ -1384,6 +1384,8 @@ export interface UserCenterRecord {
   };
   aggregate?: {
     net?: number;
+    ownInsuranceProfit?: number;
+    totalInsurance?: number;
     totalHands?: number;
     startedAt?: number;
     manualBetNum?: number;
@@ -1446,6 +1448,8 @@ export interface UserCenterHandRow {
   [field: string]: unknown;
 }
 export interface UserCenterRoomSummary {
+  ownInsuranceProfit?: number;
+  totalInsurance?: number;
   id: number;
   gameRoomId: number;
   roomInstanceId?: string;

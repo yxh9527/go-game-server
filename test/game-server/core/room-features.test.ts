@@ -299,6 +299,27 @@ test("ranking win rate uses only wins and hands recorded in the current room", (
   assert.equal(report.obMemberList.find((row) => row.uid === 1)?.winRate, 50);
 });
 
+test("holdem room premiums count each settled purchase once and survive a hand with no insurance", () => {
+  const { table } = fixture();
+  table.roomType = 19;
+  table.members = [{ uid: 1, name: "a", point: 100 }, { uid: 2, name: "b", point: 100 }];
+  const purchases = [
+    { uid: 1, score: 108, insuranceBet: 18, insuranceProfit: 108 },
+    { uid: 2, score: -27, insuranceBet: 27, insuranceProfit: -27 },
+  ];
+  table.currentInning = 1;
+  table.hand = { pot: 200 };
+  beginHandStats(table, table.members);
+  finishHandStats(table, purchases);
+  finishHandStats(table, purchases);
+  table.currentInning++;
+  table.hand = { pot: 100 };
+  beginHandStats(table, table.members);
+  finishHandStats(table, [{ uid: 1, score: 0 }, { uid: 2, score: 0 }]);
+  assert.equal(table.roomFeatures?.totalInsurance, 45);
+  assert.equal(table.roomFeatures?.insuranceProfit, 81);
+});
+
 test("holdem room statistics count voluntary preflop contributions and exclude forced posts", () => {
   const { table } = fixture();
   table.roomType = 19;

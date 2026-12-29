@@ -370,6 +370,9 @@ export function installUserCenter(host: GameRuntime) {
             ? {
                 maxBottomPool: table.roomFeatures.maxPot,
                 insuranceProfit: table.roomFeatures.insuranceProfit || 0,
+                ...(table.roomFeatures.totalInsurance != null
+                  ? { totalInsurance: table.roomFeatures.totalInsurance }
+                  : {}),
                 totalTakeIn: [...table.roomFeatures.players.values()].reduce(
                   (n, p) => n + p.totalPoint,
                   0,

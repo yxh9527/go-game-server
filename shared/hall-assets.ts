@@ -157,6 +157,11 @@ function adaptSlotStartup(source: string): string {
 }
 
 export function adaptHallHoldemInsurance(source: string): string {
+  // The exported room summary originally read the table total for both labels.
+  source = source.replace(
+    'label:"保险盈利:",value:(0,v.qO)(h.totalInsurance)',
+    'label:"保险盈利:",value:(0,v.qO)(h.ownInsuranceProfit)',
+  );
   // The Texas history row has the viewer's original insurance quote only
   // when it was actually offered. Keep it separate from the table premium.
   const row = "let{row:o,roomType:i}=e,m=(0,s.Nq)(i||19),";
@@ -337,7 +342,7 @@ export function mountHallAssets(
     chunks,
     /^2795-[a-f0-9]+\.js$/,
     "/_next/static/chunks/",
-    (source) => adaptHallUserCenterRoomInstance(adaptHallReplayRoundId(source)),
+    (source) => adaptHallUserCenterRoomInstance(adaptHallReplayRoundId(adaptHallHoldemInsurance(source))),
   );
   mountScripts(chunks, /^main-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptHallBootstrap);
   mountScripts(chunks, /^8832-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptHallVerification);

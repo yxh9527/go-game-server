@@ -447,6 +447,44 @@ test("served verification grid starts after the cut and wraps without reordering
   }
 });
 
+test("player center room summary separates my insurance net from the cumulative table pool", async (t) => {
+  const app = express();
+  mountHallAssets(app, fileURLToPath(new URL("../../static/", import.meta.url)));
+  const get = await listen(t, () => app);
+  const { body } = await get("/_next/static/chunks/2795-4cbfd48a9ac71266.js");
+  const start = body.indexOf("let f=e=>{var n,r,l,a,i,c,d,o,u,m;let{item:h,gameType:j"),
+    end = body.indexOf("};var y=r(8399)", start);
+  assert.ok(start >= 0 && end > start);
+  const jsx = (_tag: unknown, props: { children?: unknown }) => props.children;
+  const coins = (amount: number) => Number(amount || 0) / 100;
+  const render = runInNewContext("(" + body.slice(start + 6, end + 1) + ")", {
+    s: { jsx, jsxs: jsx }, p: {}, N: () => ({}), t: { useMemo: (fn: () => unknown) => fn() },
+    v: { gI: () => true, ZV() {}, N2: coins, qO: coins, Td() {}, ms() {}, Kx() {}, Pc() {},
+      rM() {}, H7() {}, YP() {}, N_() {}, MU() {}, Wx() {} },
+  });
+  const account = { userId: 10, agentId: 7, currency: "CNY" };
+  const records = Array.from({ length: 6 }, (_, index) => ({
+    ...account, roomType: 19, roomId: 700000, inning: index + 1, endedAt: index + 1, net: 0,
+    room: { insuranceProfit: 999, roomResults: [] },
+    detail: { firstGameList: [
+      { uid: 10, insuranceBet: [18, 27][index] || 0, insuranceProfit: [108, -27][index] || 0 },
+      { uid: 11, insuranceBet: index === 1 ? 12 : 0, insuranceProfit: index === 1 ? -12 : 0 },
+    ] },
+  }));
+  const query = { ...account, kind: "battles" as const, roomType: 19, page: 1, size: 20, startTime: 0, endTime: 10 };
+  const [item] = projectUserCenter({ records }, query).infoList;
+  assert.equal(item.totalHands, 6);
+  const text = render({ item }).flat(Infinity).join("");
+  assert.match(text, /保险盈利:0\.81/);
+  assert.match(text, /保险池:\+0\.57/);
+  const aggregate = { totalHands: 6, ownInsuranceProfit: -27, totalInsurance: 57 };
+  const latest = { ...records[5], aggregate, room: { ...records[5].room, totalInsurance: 57 } };
+  const [grouped] = projectUserCenter({ records: [latest], paged: true }, query).infoList;
+  const groupedText = render({ item: grouped }).flat(Infinity).join("");
+  assert.match(groupedText, /保险盈利:-0\.27/);
+  assert.match(groupedText, /保险池:\+0\.57/);
+});
+
 test("served hand list displays and copies the stored public ID while keeping the desk ordinal", async (t) => {
   const app = express();
   mountHallAssets(app, fileURLToPath(new URL("../../static/", import.meta.url)));

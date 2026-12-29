@@ -12,6 +12,7 @@ import { publicObserver, userInfoOf } from "./member";
 import * as lifecycle from "./lifecycle";
 import { recordRoomPlayerHand } from "../history/player-panel-records";
 import { seatFundingOf } from "../seat/funding-policy";
+import { totalPremium } from "../../../../shared/holdem-insurance";
 
 const number = (value: unknown): number => (Number.isFinite(Number(value)) ? Number(value) : 0);
 const holdemPreflopState = 4;
@@ -141,6 +142,8 @@ export function finishHandStats<R extends RoomResult>(
   data.totalStream += stream;
   data.totalPot += number(table.hand?.pot);
   data.maxPot = Math.max(data.maxPot || 0, number(table.hand?.pot));
+  if (Number(table.roomType) === 19)
+    data.totalInsurance = number(data.totalInsurance) + totalPremium(results);
   data.insuranceProfit =
     number(data.insuranceProfit) +
     results.reduce((sum, result) => sum + number(result.insuranceProfit), 0);

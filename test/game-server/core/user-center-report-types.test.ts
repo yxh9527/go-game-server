@@ -199,6 +199,7 @@ test("Holdem personal reports retain only the MVP, richest and biggest-loser sum
         totalHands: 11,
         totalStream: 3000,
         totalPot: 1200,
+        totalInsurance: 45,
         settledInning: 0,
       },
     };
@@ -217,6 +218,7 @@ test("Holdem personal reports retain only the MVP, richest and biggest-loser sum
   const saved = center.query({ userId: 1, agentId: 7 }).records[0],
     room = [...runtime.userCenterState!.roomOutgoing.values()][0];
   assert.equal(saved.room?.roomResults, undefined, "personal financial report omits room history");
+  assert.equal(room.room.totalInsurance, 45);
   assert.equal(table.roomFeatures.players.size, 5, "complete room aggregates remain in memory");
   const storedHighlights = room.room.roomResults as {
     uid: number;

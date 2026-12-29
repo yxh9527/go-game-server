@@ -161,8 +161,11 @@ export async function queryHistory(
     delete canonical.endTime;
     canonical.rollingEnd = true;
   }
-  const key =
-    "history-query:v3:" + createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
+  // Old grouped responses contain only the last hand and cannot reconstruct
+  // the viewer's insurance net. Leave unrelated history caches in place.
+  const prefix = query.kind === "battles" && query.roomType === 19
+    ? "history-query:v4:" : "history-query:v3:";
+  const key = prefix + createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
   const state: HistoryQueryState = (runtime.historyQueries ||= {
     pending: new Map<string, Promise<HistoryResult>>(),
   });

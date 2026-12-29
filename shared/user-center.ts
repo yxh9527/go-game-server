@@ -35,7 +35,7 @@ const sum = (rows: readonly UserCenterRecord[], key: "net" | "effectiveBet"): nu
 function page<T>(rows: T[], query: Pick<UserCenterQuery, "page" | "size">, paged = false): T[] {
   return paged ? rows : rows.slice((query.page - 1) * query.size, query.page * query.size);
 }
-function normalizeReplayPlayers(value: unknown, holdem = false): unknown[] {
+function replayPlayers(value: unknown): unknown[] {
   let list = value;
   if (typeof list === "string") {
     try {
@@ -44,8 +44,10 @@ function normalizeReplayPlayers(value: unknown, holdem = false): unknown[] {
       list = [];
     }
   }
-  if (!Array.isArray(list)) return [];
-  return list.map((raw) => {
+  return Array.isArray(list) ? list : [];
+}
+function normalizeReplayPlayers(value: unknown, holdem = false): unknown[] {
+  return replayPlayers(value).map((raw) => {
     if (!raw || typeof raw !== "object") return raw;
     const player = raw as UserCenterPlayer & Record<string, unknown>;
     const sourceInfo =
@@ -168,6 +170,31 @@ export function holdemUserCenterDetail(
     winScore: winner?.score ?? 0,
   };
 }
+function holdemRoomInsurance(records: readonly UserCenterRecord[]) {
+  const latest = records.at(-1)!;
+  const aggregate = latest.aggregate;
+  let premiums = 0, own = 0;
+  // Production usually returns one aggregate per room. Local history and
+  // ungrouped room queries have one authorized record per hand instead.
+  if (aggregate?.ownInsuranceProfit == null || aggregate.totalInsurance == null) {
+    for (const record of records) {
+      const detail = record.detail;
+      const replay = detail?.replay as { firstGameList?: unknown } | undefined;
+      const seats = replayPlayers(detail?.firstGameList ?? replay?.firstGameList ?? record.players);
+      const viewer = seats.find((p) => Number((p as UserCenterPlayer)?.uid) === Number(record.userId));
+      const personal = holdemInsurance(detail?.personalPlayer ?? viewer ?? detail);
+      own = score(own + score(detail?.insuranceProfit ?? personal.insuranceProfit));
+      premiums = score(premiums + score(detail?.totalInsurance ?? (totalPremium(seats) || personal.insuranceBet)));
+    }
+  }
+  // The room snapshot includes hands played while this viewer sat out.
+  // It is already cumulative and must never be added to the per-hand sum.
+  return {
+    ownInsuranceProfit: aggregate?.ownInsuranceProfit ?? own,
+    totalInsurance: Math.max(score(latest.room?.totalInsurance ?? 0), aggregate?.totalInsurance ?? premiums),
+  };
+}
+
 function roomSummary(records: readonly UserCenterRecord[]): UserCenterRoomSummary {
   const latest = records.at(-1)!,
     first = records[0],
@@ -189,6 +216,7 @@ function roomSummary(records: readonly UserCenterRecord[]): UserCenterRoomSummar
     started = latest.room?.createdAt ?? aggregate.startedAt ?? first.endedAt;
   return {
     ...latest.room,
+    ...(Number(latest.roomType) === 19 ? holdemRoomInsurance(records) : {}),
     id: latest.roomId,
     gameRoomId: latest.roomId,
     roomInstanceId: latest.roomInstanceId,
