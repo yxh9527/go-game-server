@@ -13,21 +13,24 @@ import {
   policyRobotsEnabled,
   robotsEnabled,
   independentHumanRooms,
+  seatedHumanCount,
   setRobotPolicyProvider,
+  shouldSeatBotsFill,
+  shouldSeatBotsVacate,
 } from "../../../game-server/src/core/robot/policy";
 
 test("defaultRobotPolicy is mode=off in prod and mode=on in dev when Redis is empty", () => {
   const defaults = defaultRobotPolicy();
   assert.equal(defaults.mode, "off");
   assert.equal(defaultRobotPolicy({ isDev: true }).mode, "on");
-  assert.equal(defaults.nonHundred.maxHumansPerTable, 1);
+  assert.equal(defaults.nonHundred.maxHumansPerTable, 0);
   assert.equal(defaults.hundred.botsEnabled, true);
   assert.equal(defaults.exemptions.mtt, true);
   assert.equal(parseRobotPolicy(null).mode, "off");
   assert.equal(parseRobotPolicy(null, { isDev: true }).mode, "on");
   assert.equal(parseRobotPolicy("not-json").mode, "off");
   assert.equal(parseRobotPolicy({ mode: "on" }).mode, "on");
-  assert.equal(parseRobotPolicy({ mode: "on" }).nonHundred.maxHumansPerTable, 1);
+  assert.equal(parseRobotPolicy({ mode: "on" }).nonHundred.maxHumansPerTable, 0);
   assert.equal(parseRobotPolicy('{ "mode": "off", "hundred": { "botsEnabled": false } }').mode, "off");
   assert.equal(
     parseRobotPolicy({ mode: "on", hundred: { botsEnabled: false } }).hundred.botsEnabled,
@@ -66,7 +69,16 @@ test("agent overrides take priority over either default and invalid entries inhe
   );
 
   const table = { agentId: 7, members: [{ uid: 1 }] };
-  assert.equal(policyAllowsHumanSeat(offByDefault, table, { userId: 2 }), false);
+  // agent 7 robots on (override) → default unlimited humans
+  assert.equal(policyMaxHumansPerTable(offByDefault, table), Number.POSITIVE_INFINITY);
+  assert.equal(policyAllowsHumanSeat(offByDefault, table, { userId: 2 }), true);
+  assert.equal(
+    policyAllowsHumanSeat(offByDefault, { ...table, members: [{ uid: 1 }, { uid: 3 }] }, {
+      userId: 2,
+    }),
+    true,
+  );
+  // agent 7 robots off (override) → unlimited humans
   assert.equal(policyAllowsHumanSeat(onByDefault, table, { userId: 2 }), true);
   assert.equal(policyMaxHumansPerTable(offByDefault, { ...table, mtt: true }), Infinity);
 });
@@ -112,8 +124,12 @@ test("createRobotPolicyStore loads redis, refreshes on notify, and exposes helpe
   assert.equal(store.snapshot().version, 3);
   assert.equal(store.robotsEnabled(), true);
   assert.equal(store.hundredBotsEnabled(), false);
-  assert.equal(store.maxHumansPerTable({}), 1);
-  assert.equal(store.allowsHumanSeat({ members: [{ uid: 1 }] }, { userId: 2 }), false);
+  assert.equal(store.maxHumansPerTable({}), Number.POSITIVE_INFINITY);
+  assert.equal(store.allowsHumanSeat({ members: [{ uid: 1 }] }, { userId: 2 }), true);
+  assert.equal(
+    store.allowsHumanSeat({ members: [{ uid: 1 }, { uid: 3 }] }, { userId: 2 }),
+    true,
+  );
 
   raw = JSON.stringify({ mode: "off", agents: { 7: "on" }, version: 4 });
   listeners[0]("4");
@@ -163,14 +179,56 @@ test("createRobotPolicyStore reconciles Redis version without notify", async (t)
   assert.equal(store.robotsEnabled(), false);
 });
 
-test("independentHumanRooms is off without provider and follows mode when injected", (t) => {
+test("independentHumanRooms only when robots on with a finite human cap", (t) => {
   t.after(() => setRobotPolicyProvider(null));
   setRobotPolicyProvider(null);
   assert.equal(independentHumanRooms(), false);
+  // Default maxHumans=0 → unlimited → no independent packing
   setRobotPolicyProvider(() => parseRobotPolicy({ mode: "on" }));
+  assert.equal(independentHumanRooms(), false);
+  setRobotPolicyProvider(() =>
+    parseRobotPolicy({ mode: "on", nonHundred: { maxHumansPerTable: 2 } }),
+  );
   assert.equal(independentHumanRooms(), true);
   setRobotPolicyProvider(() => parseRobotPolicy({ mode: "off" }));
   assert.equal(independentHumanRooms(), false);
+  setRobotPolicyProvider(null);
+});
+
+test("seat bots fill only at ≤1 human and vacate at ≥3 humans", (t) => {
+  t.after(() => setRobotPolicyProvider(null));
+  setRobotPolicyProvider(() => parseRobotPolicy({ mode: "on" }));
+  assert.equal(seatedHumanCount({ members: [{ bot: false, point: 100 }] }), 1);
+  assert.equal(shouldSeatBotsFill({ members: [{ bot: false, point: 100 }] }), true);
+  assert.equal(
+    shouldSeatBotsFill({
+      members: [
+        { bot: false, point: 100 },
+        { bot: false, point: 100 },
+      ],
+    }),
+    false,
+  );
+  assert.equal(
+    shouldSeatBotsVacate({
+      members: [
+        { bot: false, point: 100 },
+        { bot: false, point: 100 },
+        { bot: false, point: 100 },
+      ],
+    }),
+    true,
+  );
+  assert.equal(
+    shouldSeatBotsVacate({
+      members: [
+        { bot: false, point: 100 },
+        { bot: false, point: 100 },
+        { bot: true, point: 100 },
+      ],
+    }),
+    false,
+  );
   setRobotPolicyProvider(null);
 });
 
@@ -185,8 +243,13 @@ test("provider helpers stay permissive until boot injects a store snapshot", (t)
     assert.equal(allowsHumanSeat({ members: [{ uid: 1 }] }, { userId: 2 }), true);
     setRobotPolicyProvider(() => parseRobotPolicy({ mode: "on" }));
     assert.equal(robotsEnabled(), true);
-    assert.equal(independentHumanRooms(), true);
-    assert.equal(allowsHumanSeat({ members: [{ uid: 1 }] }, { userId: 2 }), false);
+    assert.equal(independentHumanRooms(), false);
+    assert.equal(maxHumansPerTable({}), Number.POSITIVE_INFINITY);
+    assert.equal(allowsHumanSeat({ members: [{ uid: 1 }] }, { userId: 2 }), true);
+    assert.equal(
+      allowsHumanSeat({ members: [{ uid: 1 }, { uid: 3 }] }, { userId: 2 }),
+      true,
+    );
     setRobotPolicyProvider(() => parseRobotPolicy({ mode: "off" }));
     assert.equal(robotsEnabled(), false);
     assert.equal(allowsHumanSeat({ members: [{ uid: 1 }] }, { userId: 2 }), true);

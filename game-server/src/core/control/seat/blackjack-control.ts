@@ -129,6 +129,7 @@ export function resolvedDealerCards(table: BlackjackTable): number[] {
   return completeDealer(upcard, hole, undealtCards(table)).cards;
 }
 
+/** Camp human net vs dealer (all non-bot seats). Controllability uses this total. */
 export function computeBlackjackHumanScore(
   table: BlackjackTable,
   dealerOverride?: readonly number[],

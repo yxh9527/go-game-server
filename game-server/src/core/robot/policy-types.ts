@@ -30,7 +30,12 @@ export interface RobotPolicy {
 export interface RobotPolicyTableView {
   agentId?: number;
   mtt?: unknown;
-  members?: readonly { uid?: number; bot?: boolean }[];
+  members?: readonly {
+    uid?: number;
+    bot?: boolean;
+    point?: number;
+    pendingDeparture?: boolean;
+  }[];
 }
 
 export interface RobotPolicySessionView {

@@ -121,7 +121,11 @@ export interface HallPoolRuntime {
   roomAllocationCursor?: unknown;
   rpc?: { bus?: { redis?: Partial<RedisCommands> } };
   bus?: { redis?: Partial<RedisCommands> };
-  robotPolicy?: { robotsEnabled?(): boolean; snapshot?(): { mode?: string } };
+  robotPolicy?: {
+    robotsEnabled?(): boolean;
+    maxHumansPerTable?(table?: { agentId?: number }): number;
+    snapshot?(): { mode?: string; nonHundred?: { maxHumansPerTable?: number } };
+  };
 }
 /** Game-server provider projections, not a validator for arbitrary JSON. */
 export interface HallPoolRoom {

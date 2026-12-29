@@ -321,6 +321,7 @@ export async function selectZjhControl(
 }
 
 /** Live-human pot return minus stake: system owes when positive. */
+/** Camp human net (payout − bet across all humans). Controllability uses this total. */
 export function humanNetWin(table: ZjhTable): number {
   const { liability } = evaluateZjhShowdown(table);
   return liability.payoutScore - liability.betScore;

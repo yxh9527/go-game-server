@@ -304,6 +304,7 @@ export async function selectSgayControl(
   );
 }
 
+/** Camp human net (all non-bot seats). Controllability uses this total. */
 export function humanNetScore(table: SgayTable, scores?: Map<number, number>): number {
   const resolved = scores || computeSgayPayouts(table);
   let total = 0;

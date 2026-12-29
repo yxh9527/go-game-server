@@ -46,14 +46,16 @@ import * as features from "../room/features";
 import { carryLeftTime, memberListSeats } from "../room/member";
 import * as lifecycle from "../room/lifecycle";
 import * as robot from "../robot/robot";
-import { allowsHumanSeat, maxHumansPerTable, seatRobotsEnabled } from "../robot/policy";
+import {
+  allowsHumanSeat,
+  maxHumansPerTable,
+  seatRobotsEnabled,
+  shouldSeatBotsVacate,
+} from "../robot/policy";
 import { seatFundingOf } from "./funding-policy";
 
-/** mode=off: stand seated bots before queueStart/startRound (do not wait robot.tick). */
-function clearBotsWhenDisabled(game: SeatTickGame, ctx: SeatTickContext): void {
+function standSeatedBots(game: SeatTickGame, ctx: SeatTickContext): void {
   const table = ctx.table;
-  if (seatRobotsEnabled(table)) return;
-  if (table.phase === "playing" || table.hand) return;
   const bots = table.members.filter((member) => member.bot);
   for (const member of bots) {
     const profile = table.robotTraffic?.profiles.get(member.uid!);
@@ -78,6 +80,30 @@ function clearBotsWhenDisabled(game: SeatTickGame, ctx: SeatTickContext): void {
       profile.carryAt = 0;
     }
   }
+}
+
+/** mode=off: stand seated bots before queueStart/startRound (do not wait robot.tick). */
+function clearBotsWhenDisabled(game: SeatTickGame, ctx: SeatTickContext): void {
+  const table = ctx.table;
+  if (seatRobotsEnabled(table)) return;
+  if (table.phase === "playing" || table.hand) return;
+  standSeatedBots(game, ctx);
+}
+
+/**
+ * Humans ≥ 3: bots leave between hands. Mid-hand they mark standAfterRound
+ * (and game bots should fold when their engine supports it).
+ */
+function clearBotsWhenHumansCrowded(game: SeatTickGame, ctx: SeatTickContext): void {
+  const table = ctx.table;
+  if (!shouldSeatBotsVacate(table)) return;
+  if (table.phase === "playing" || table.hand) {
+    for (const member of table.members) {
+      if (member.bot) member.standAfterRound = true;
+    }
+    return;
+  }
+  standSeatedBots(game, ctx);
 }
 
 const INITIAL_CARRY_TIMEOUT_MS = 12_000;
@@ -778,6 +804,7 @@ export function tick(game: SeatTickGame, ctx: SeatTickContext): GameTask {
   if (table.standby) return;
   if (!lifecycle.syncActivity(table, now)) return;
   clearBotsWhenDisabled(game, ctx);
+  clearBotsWhenHumansCrowded(game, ctx);
   robot.tickRoom(game, ctx, now);
   if (game.seated(table).length < game.minPeople(table) && table.phase === "starting")
     table.phase = "idle";
@@ -785,7 +812,9 @@ export function tick(game: SeatTickGame, ctx: SeatTickContext): GameTask {
   if (table.phase === "starting" && now >= table.startAt) {
     if (ctx.deferReleaseStart) return;
     clearBotsWhenDisabled(game, ctx);
+    clearBotsWhenHumansCrowded(game, ctx);
     if (!seatRobotsEnabled(table) && table.members.some((member) => member.bot)) return;
+    if (shouldSeatBotsVacate(table) && table.members.some((member) => member.bot)) return;
     // Rotate spectator wire coordinates only between hands, after the
     // settlement delay. Incremental bot joins must not reset a live scene.
     ctx.io.prepareRoundSeats?.(game.roomInfo(table));

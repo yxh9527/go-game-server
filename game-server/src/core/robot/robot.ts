@@ -19,7 +19,12 @@ import { applyCredit, applyDebit } from "../../wallet/WalletAdapter";
 
 import { PUSH } from "../../messages";
 import * as lifecycle from "../room/lifecycle";
-import { hundredBotsEnabled, seatRobotsEnabled } from "./policy";
+import {
+  hundredBotsEnabled,
+  seatRobotsEnabled,
+  shouldSeatBotsFill,
+  shouldSeatBotsVacate,
+} from "./policy";
 
 // Simulated bankrolls never use the human RPC wallet. The same SeatGame
 // sit/carry/stand handlers still validate seats, amounts and record statistics.
@@ -363,11 +368,15 @@ export function tickRoom(
   settings.observerLifetimeMs = Math.max(1000, settings.observerLifetimeMs);
   settings.walletBuyIns = Math.max(1, Math.min(10, settings.walletBuyIns));
   const botsOn = seatRobotsEnabled(table);
-  if (!botsOn) settings.joinProbability = 0;
+  const vacate = shouldSeatBotsVacate(table);
+  const mayFill = shouldSeatBotsFill(table);
+  // Humans ≥ 3 → no joins; humans 2 → hold existing bots, no new joins; ≤ 1 → fill.
+  if (!botsOn || vacate || !mayFill) settings.joinProbability = 0;
   const capacity = game.maxPeople(table);
-  const limit = botsOn
-    ? Math.max(0, Math.min(capacity - 1, Math.floor(finite(table.botTarget, capacity - 1))))
-    : 0;
+  const limit =
+    botsOn && mayFill && !vacate
+      ? Math.max(0, Math.min(capacity - 1, Math.floor(finite(table.botTarget, capacity - 1))))
+      : 0;
   const state: NonNullable<SeatTickContext["table"]["robotTraffic"]> = (table.robotTraffic ||= {
     nextCheckAt: now + delay(settings.checkMinMs, settings.checkMaxMs, rng),
     nextUid: FIRST_UID,
@@ -458,11 +467,17 @@ export function tickRoom(
   // Each bot decides independently; never fold a live hand just to rotate the
   // table. A completed hand has its own opportunity, even when the periodic
   // timer falls inside an active hand or its settlement animation.
-  if (betweenHands && animationEnded && (intervalDue || handEnded)) {
+  if (betweenHands && animationEnded && (intervalDue || handEnded || vacate)) {
     state.lastLeaveInning = table.currentInning;
     for (const [uid, profile] of state.profiles) {
       const member = seated(uid);
       if (!member || member.carryDeadline! > 0) continue;
+      // Humans ≥ 3: force every bot off between hands (no minStay / probability).
+      if (vacate) {
+        game.onStandUp(roomContext(profile));
+        waitToRejoin(profile);
+        continue;
+      }
       // mode=off: stand after the current hand; do not wait out minStay.
       if (botsOn) {
         if (now - profile.seatedAt < settings.minStayMs) continue;
@@ -470,6 +485,12 @@ export function tickRoom(
       }
       game.onStandUp(roomContext(profile));
       waitToRejoin(profile);
+    }
+  }
+  // Mid-hand: crowded table → bots leave after this hand (engines fold via standAfterRound).
+  if (vacate && (table.phase === "playing" || table.hand)) {
+    for (const member of table.members) {
+      if (member.bot) member.standAfterRound = true;
     }
   }
   if (!intervalDue) return;

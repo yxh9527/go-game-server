@@ -499,7 +499,10 @@ export async function selectNiuniuControl(
   );
 }
 
-/** Sum of live-human net scores: system owes when this is positive. */
+/**
+ * Camp human net (all non-bot seats). System owes when this is positive.
+ * Controllability is camp-total, not per-human must-lose.
+ */
 export function humanNetScore(table: NiuniuTable, scores?: Map<number, number>): number {
   const resolved = scores || computeNiuniuPayouts(table);
   let total = 0;

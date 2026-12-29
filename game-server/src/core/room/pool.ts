@@ -26,7 +26,7 @@ import * as lifecycle from "./lifecycle";
 import { publicHundredProof } from "../fair/fair-code";
 import { listHundredLobbyRooms } from "../hundred/lobby";
 import { bindRoomGame, boundRoomGame } from "../../game-release";
-import { independentHumanRooms } from "../robot/policy";
+import { independentHumanRooms, maxHumansPerTable } from "../robot/policy";
 
 export function createRoomPool(rawRuntime: GameRuntime, gameOf: PoolGameLookup) {
   const runtime = rawRuntime as unknown as PoolRuntime;
@@ -266,17 +266,20 @@ return redis.call('INCRBY',KEYS[1],ARGV[1])`;
 
   function openToHuman(table: PoolTable, userId?: unknown) {
     if (lifecycle.capacitySnapshot([table], capacityOf).occupied >= capacityOf(table)) return false;
-    // mode=on: non-hundred seat pool keeps independent tables — at most one human.
-    // Hundred games never enter this pool. MTT roomType 101 is also excluded upstream.
+    // Finite human cap only when independentHumanRooms (robots on + maxHumans > 0).
+    // Default: unlimited humans — pack by seat capacity.
     if (!independentHumanRooms(table.agentId)) return true;
     const humans = humanMembers(table);
-    if (humans.length === 0) return true;
     const uid = Number(userId);
-    return (
+    if (
       Number.isFinite(uid) &&
       uid > 0 &&
-      humans.every((member) => Number(member.uid) === uid)
-    );
+      humans.some((member) => Number(member.uid) === uid)
+    ) {
+      return true;
+    }
+    const max = maxHumansPerTable(table);
+    return humans.length < max;
   }
 
   function allocate(

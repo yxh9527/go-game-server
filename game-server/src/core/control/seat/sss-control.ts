@@ -432,6 +432,7 @@ export async function selectSssControl(
   );
 }
 
+/** Camp human net (all non-bot seats). Controllability uses this total. */
 export function humanNetScore(table: SssTable, scores?: Map<number, number>): number {
   const resolved = scores || computeSssPayouts(table);
   let total = 0;

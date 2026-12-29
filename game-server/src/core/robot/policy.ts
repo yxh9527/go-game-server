@@ -26,8 +26,9 @@ export function defaultRobotPolicy(options?: { isDev?: boolean }): RobotPolicy {
     scope: "global",
     agents: {},
     nonHundred: {
-      seating: "one_human_n_bots",
-      maxHumansPerTable: 1,
+      // 0 = no human-count cap (pack by seat capacity only); camp control still applies.
+      seating: "n_human_n_bots",
+      maxHumansPerTable: 0,
       botFill: "to_min_people",
     },
     hundred: { botsEnabled: true },
@@ -84,10 +85,13 @@ export function parseRobotPolicy(raw: unknown, options?: { isDev?: boolean }): R
         typeof nonHundred.seating === "string" && nonHundred.seating
           ? nonHundred.seating
           : base.nonHundred.seating,
-      maxHumansPerTable: Math.max(
-        1,
-        Math.floor(finiteNumber(nonHundred.maxHumansPerTable, base.nonHundred.maxHumansPerTable)),
-      ),
+      // 0 / negative / missing → unlimited humans; positive → hard cap.
+      maxHumansPerTable: (() => {
+        const n = Math.floor(
+          finiteNumber(nonHundred.maxHumansPerTable, base.nonHundred.maxHumansPerTable),
+        );
+        return n <= 0 ? 0 : Math.max(1, n);
+      })(),
       botFill:
         typeof nonHundred.botFill === "string" && nonHundred.botFill
           ? nonHundred.botFill
@@ -122,7 +126,10 @@ export function policyMaxHumansPerTable(
 ): number {
   if (!policyRobotsEnabled(policy, table.agentId)) return Number.POSITIVE_INFINITY;
   if (table.mtt && policy.exemptions.mtt) return Number.POSITIVE_INFINITY;
-  return policy.nonHundred.maxHumansPerTable || 1;
+  const max = policy.nonHundred.maxHumansPerTable;
+  // 0 = product "真人不做限制"
+  if (!Number.isFinite(max) || max <= 0) return Number.POSITIVE_INFINITY;
+  return max;
 }
 
 export function policyAllowsHumanSeat(
@@ -161,13 +168,14 @@ export function robotsEnabled(agentId?: number): boolean {
 }
 
 /**
- * mode=on seat tables stay independent (one human each).
- * Unset provider keeps legacy multi-human packing for unit tests.
+ * Only when robots are on AND a finite human cap is configured.
+ * Default (unlimited humans) uses normal occupancy packing.
  * Hundred games never use the seat room pool.
  */
 export function independentHumanRooms(agentId?: number): boolean {
   const policy = getRobotPolicy();
-  return policy ? policyRobotsEnabled(policy, agentId) : false;
+  if (!policy || !policyRobotsEnabled(policy, agentId)) return false;
+  return Number.isFinite(policyMaxHumansPerTable(policy, { agentId }));
 }
 
 // A table packed while robots were off can finish playing with its existing humans.
@@ -176,6 +184,27 @@ export function seatRobotsEnabled(table: RobotPolicyTableView): boolean {
   const members = table.members || [];
   const max = maxHumansPerTable(table);
   return members.length <= max || members.filter((member) => !member.bot).length <= max;
+}
+
+/** Product: bots vacate when seated humans ≥ this count. */
+export const SEAT_BOT_VACATE_HUMAN_COUNT = 3;
+/** Product: bots may join/fill only when seated humans ≤ this count. */
+export const SEAT_BOT_FILL_HUMAN_COUNT = 1;
+
+export function seatedHumanCount(table: RobotPolicyTableView): number {
+  return (table.members || []).filter(
+    (member) => !member.bot && (member.point == null || member.point > 0) && !member.pendingDeparture,
+  ).length;
+}
+
+/** Humans ≥ 3 → robots should fold/stand and leave. */
+export function shouldSeatBotsVacate(table: RobotPolicyTableView): boolean {
+  return seatRobotsEnabled(table) && seatedHumanCount(table) >= SEAT_BOT_VACATE_HUMAN_COUNT;
+}
+
+/** Humans ≤ 1 → robots may join to fill minPeople/target. */
+export function shouldSeatBotsFill(table: RobotPolicyTableView): boolean {
+  return seatRobotsEnabled(table) && seatedHumanCount(table) <= SEAT_BOT_FILL_HUMAN_COUNT;
 }
 
 export function hundredBotsEnabled(agentId?: number): boolean {

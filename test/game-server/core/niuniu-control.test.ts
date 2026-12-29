@@ -237,13 +237,16 @@ test("human will win: settle PrePays once; failure forces lose without retry", a
   assert.ok(humanNetScore(table) > 0);
   const order: string[] = [];
   let reserves = 0;
-  const errors: unknown[] = [];
+  const logs: unknown[] = [];
 
   const io = {
     env: "prod",
     log: {
       error(...args: unknown[]) {
-        errors.push(args[0]);
+        logs.push(args[0]);
+      },
+      warn(...args: unknown[]) {
+        logs.push(args[0]);
       },
     },
     wallet: {
@@ -265,8 +268,11 @@ test("human will win: settle PrePays once; failure forces lose without retry", a
       ) {
         order.push("prepay");
         reserves += 1;
-        assert.ok(items.length >= 1);
-        assert.ok(items.every((item) => Number.isSafeInteger(item.payout) && item.payout >= 0));
+        assert.equal(items.length >= 1, true);
+        assert.equal(
+          items.every((item) => Number.isSafeInteger(item.payout) && item.payout >= 0),
+          true,
+        );
         throw Object.assign(new Error("pool short"), { code: "NO_ENOUGH_POOL" });
       },
     },
@@ -282,16 +288,17 @@ test("human will win: settle PrePays once; failure forces lose without retry", a
   };
 
   await engine.settle(io as never, table);
-  assert.deepEqual(order, ["prepay", "broadcast"]);
+  assert.equal(order.join(","), "prepay,broadcast");
   assert.equal(reserves, 1);
-  assert.ok(!order.includes("finance"));
-  assert.ok(
-    errors.some(
-      (e) => typeof e === "string" && e.includes("forcing PLAYER_LOSE without retry"),
-    ),
+  assert.equal(order.includes("finance"), false);
+  // Pool refusals log via warn; other PrePay failures via error.
+  assert.equal(
+    logs.some((e) => typeof e === "string" && e.includes("PLAYER_LOSE")),
+    true,
+    `expected PrePay-fail log, got ${JSON.stringify(logs)}`,
   );
   const human = table.members.find((m) => m.uid === 71)!;
-  assert.ok(human.point <= 10000);
+  assert.equal(human.point <= 10000, true);
 });
 
 test("ensureNiuniuReservedOrForceLose skips PrePay when human already loses", async () => {
@@ -430,6 +437,33 @@ test("PrePay fail with shown robot weakens unseen or only logs; no net cap", asy
             e.includes("keeping natural")),
       ),
   );
+});
+
+test("camp humanNetScore is the sum of all humans (not a single-seat gate)", () => {
+  const table = baseTable(HUMAN_FOUR_ACES, ROBOT_WEAK);
+  const hand = table.hand!;
+  hand.bankerUid = 72;
+  hand.bankerMultiple = 1;
+  // Second human: weak unique hole vs robot banker.
+  const weak2 = [4, 17, 5, 18, 6]; // 5♦ 5♣ 6♦ 6♣ 7♦
+  const human2 = player(73, 2, weak2, {
+    bot: false,
+    grab: 0,
+    bet: 5,
+    shown: true,
+  });
+  hand.players.push(human2);
+  table.members.push(human2.member);
+  for (const p of hand.players) {
+    p.shown = true;
+    if (p.uid !== hand.bankerUid && p.bet == null) p.bet = 5;
+  }
+  const scores = computeNiuniuPayouts(table);
+  const h1 = scores.get(71) || 0;
+  const h2 = scores.get(73) || 0;
+  assert.equal(humanNetScore(table, scores), h1 + h2);
+  assert.ok(h1 > 0, "strong human should win vs weak robot banker");
+  assert.ok(h2 < 0, "weak second human should lose vs robot banker");
 });
 
 test("dealNiuniuInitialHoles after shuffle redeals every seat including bots", () => {

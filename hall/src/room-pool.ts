@@ -178,19 +178,31 @@ async function allocate(
   const available = candidates.filter(hasSeat);
   const accepting = nodes.filter((node) => !node.draining);
   if (!accepting.length) throw Object.assign(new Error("当前没有接收新桌的游戏服"), { code: 503 });
-  // mode=on seat tables: only reuse rooms with zero humans; hundred games keep packing.
-  const independent =
-    !isHundredRoomType(selection.roomType ?? selection.request?.roomType) &&
-    Boolean(runtime.robotPolicy?.robotsEnabled?.());
+  // Optional finite human cap (robots on + maxHumans>0). Default: no human limit.
+  const roomType = selection.roomType ?? selection.request?.roomType;
+  const rawMax = Number(
+    runtime.robotPolicy?.maxHumansPerTable?.({}) ??
+      runtime.robotPolicy?.snapshot?.()?.nonHundred?.maxHumansPerTable ??
+      0,
+  );
+  const maxHumans =
+    !isHundredRoomType(roomType) &&
+    Boolean(runtime.robotPolicy?.robotsEnabled?.()) &&
+    Number.isFinite(rawMax) &&
+    rawMax > 0
+      ? Math.max(1, Math.floor(rawMax))
+      : Number.POSITIVE_INFINITY;
+  const capped = Number.isFinite(maxHumans);
   const acceptingRooms = available.filter((room) => {
     if (!accepting.some((node) => node.id === room.gameServerId)) return false;
-    if (!independent) return true;
-    return Number(room.humanPeople || 0) === 0;
+    if (!capped) return true;
+    return Number(room.humanPeople || 0) < maxHumans;
   });
   const preferred = acceptingRooms.sort(
     (a, b) =>
-      (independent
-        ? Number(a.humanPeople || 0) - Number(b.humanPeople || 0)
+      (capped
+        ? Number(b.humanPeople || 0) - Number(a.humanPeople || 0) ||
+          Number(a.totalPeople) - Number(b.totalPeople)
         : occupancy(a) - occupancy(b)) ||
       Number(a.totalPeople) - Number(b.totalPeople) ||
       String(a.gameServerId).localeCompare(String(b.gameServerId)) ||
