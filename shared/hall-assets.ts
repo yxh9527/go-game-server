@@ -156,6 +156,23 @@ function adaptSlotStartup(source: string): string {
     'allowFullScreen:!0,title:"捕鱼","data-slot-attempt":failures.current},attempt)', error);
 }
 
+export function adaptHallHoldemInsurance(source: string): string {
+  // The Texas history row has the viewer's original insurance quote only
+  // when it was actually offered. Keep it separate from the table premium.
+  const row = "let{row:o,roomType:i}=e,m=(0,s.Nq)(i||19),";
+  const premium = '0!==d||0!==c?(0,r.jsxs)("p",{children:[(0,r.jsxs)("span",{className:u().green,children:["投保额:"';
+  if (!source.includes(row) || !source.includes(premium)) return source;
+  return source.replace(
+    row,
+    "let{row:o,roomType:i}=e,ownerInsurePot=Number(o.insurePot)||0,m=(0,s.Nq)(i||19),",
+  ).replace(
+    premium,
+    '0!==d||0!==c||t&&ownerInsurePot>0?(0,r.jsxs)("p",{style:t&&ownerInsurePot>0?{fontSize:".2rem",whiteSpace:"nowrap",right:".1rem",overflowX:"auto"}:void 0,children:[' +
+      't&&ownerInsurePot>0?(0,r.jsxs)("span",{style:{color:"#f8c99d"},children:["保险池:",(0,j.Ov)(ownerInsurePot)]}):null,' +
+      '(0,r.jsxs)("span",{className:u().green,style:{marginRight:".16rem"},children:["投保额:"',
+  );
+}
+
 export function adaptHallReplayRoundId(source: string): string {
   // The hand list uses the same local variable for the label and clipboard.
   // Keep currInning intact for the hand ordinal, verification and reporting.
@@ -308,6 +325,7 @@ export function mountHallAssets(
     }
   }
   mountScripts(pages, /^_app[-.].*\.js$/, "/_next/static/chunks/pages/", (source) => {
+    source = adaptHallHoldemInsurance(source);
     source = adaptHallReplayRoundId(source);
     source = adaptHallUserCenterRoomInstance(source);
     if (!clientOrigin && !localElectronicGames) return source;

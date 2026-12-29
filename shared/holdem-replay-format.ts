@@ -14,6 +14,7 @@ import { OP } from "../game-server/src/games/holdem/op";
 import { evaluate7 } from "../game-server/src/games/holdem/cards";
 import { REPLAY_GAME_STATE } from "../game-server/src/games/holdem/replay-state";
 import { userInfoOf } from "../game-server/src/core/room/member";
+import { holdemInsurance, totalPremium } from "./holdem-insurance";
 
 // Cards already follow the stored replay schema; this checks visibility only.
 function hasVisibleHoleCards(cards: StoredReplayPlayer["showCards"]): cards is number[] {
@@ -150,6 +151,7 @@ function historyPlayerForClient(
   const isWin = score > 0 || (score === 0 && player?.isWin === true);
   return {
     ...summary,
+    ...holdemInsurance(player),
     uid,
     userName: userInfo.name,
     userIcon: userInfo.icon,
@@ -168,13 +170,6 @@ function historyPlayerForClient(
     commonPoker,
     operateList: [...actions, ...cardStages],
   };
-}
-
-function totalPremium(players: readonly StoredReplayPlayer[]) {
-  return players.reduce(
-    (total, player) => total + (Number(player.insuranceBet ?? player.totalInsuranceAmount) || 0),
-    0,
-  );
 }
 
 // Format immutable settled hands supplied by the room-local history or replay archive.
@@ -383,12 +378,7 @@ export function formatHoldemReplayDetail(
           cardTypePokers: clientPlayer.cardTypePokers,
           commonPokerList: clientPlayer.commonPoker,
           operateList: clientPlayer.operateList,
-          winInsurance: Number(player.winInsurance ?? player.insuranceProfit) || 0,
-          insuranceBet: Number(player.insuranceBet) || 0,
-          insuranceProfit: Number(player.insuranceProfit ?? player.winInsurance) || 0,
-          totalInsuranceAmount: Number(player.totalInsuranceAmount ?? player.insuranceBet) || 0,
-          winInsuranceScore:
-            Number(player.winInsuranceScore ?? player.insuranceProfit ?? player.winInsurance) || 0,
+          ...holdemInsurance(player),
         };
         if (canShowCards) {
           result.cardTypeInfo = {
@@ -402,6 +392,7 @@ export function formatHoldemReplayDetail(
         return result;
       }),
     ),
+    pot: Number(replay.pot) || 0,
     totalInsurance: totalPremium(players),
     // HoldemHistoryModel.onPushRecordDetail parses this field unconditionally.
     inningInfo: JSON.stringify({

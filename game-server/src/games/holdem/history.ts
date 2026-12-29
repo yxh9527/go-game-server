@@ -2,6 +2,7 @@ import { roundEndTime } from "../../../../shared/round-time";
 import type { ReportCaptureContext } from "../../core/history/user-center-report-types";
 import { holdemUserCenterDetail } from "../../../../shared/user-center";
 import { captureHoldemReplay } from "../../../../shared/holdem-replay-store";
+import { holdemInsurance, totalPremium } from "../../../../shared/holdem-insurance";
 import type { ReplayFormatTable, StoredReplayHand } from "../../../../shared/types";
 import type { HoldemHand, HoldemResult, HoldemTable } from "./types";
 import { userInfoOf } from "../../core/room/member";
@@ -40,11 +41,7 @@ export function recordRoomHistory(
         openingPoint: member.openingPoint,
         score: result?.score || 0,
         isWin: Boolean(result?.isWin),
-        insuranceBet: Number(result?.insuranceBet) || 0,
-        insuranceProfit: Number(result?.insuranceProfit) || 0,
-        winInsurance: Number(result?.insuranceProfit) || 0,
-        totalInsuranceAmount: Number(result?.insuranceBet) || 0,
-        winInsuranceScore: Number(result?.insuranceProfit) || 0,
+        ...holdemInsurance(result),
         cardTypeId: result?.cardTypeId || 0,
         cardTypeInfo: result?.cardTypeInfo,
         cards: [...visibleHoles, ...hand.board],
@@ -112,8 +109,20 @@ export function captureReport({ table, players, results, uid, memberFor }: Repor
           cards: player.commonPoker.slice(start, end),
         });
   }
+  // Only persist the viewer's quoted limit and purchase. Never serialize
+  // offers for other seats or the hidden card data used to price them.
+  const offer = hand?.insurance?.offers.get(uid);
+  const purchase = hand?.insurance?.purchases.get(uid);
   return {
     replay: captureHoldemReplay(table, hand, results, uid),
+    pot: hand?.pot ?? 0,
+    totalInsurance: totalPremium(results),
+    ...(offer ? { insurePot: offer.fullPool } : {}),
+    ...(purchase ? {
+      insuranceBet: purchase.amount,
+      insuranceProfit: purchase.profit,
+      insuranceHit: purchase.hit,
+    } : {}),
     ...holdemUserCenterDetail(players, uid, hand?.board),
   };
 }

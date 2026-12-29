@@ -21,6 +21,7 @@ import {
   adaptHallIframeStartup,
   adaptHallVerification,
   adaptHallReplayRoundId,
+  adaptHallHoldemInsurance,
   adaptHallUserCenterRoomInstance,
   mountHallAssets,
 } from "../../shared/hall-assets";
@@ -306,7 +307,7 @@ test("the served hall review uses the selected casino blackjack hand for display
   const get = await listen(t, () => app);
   const { body, status } = await get("/_next/static/chunks/pages/" + name);
   assert.equal(status, 200);
-  assert.equal(body, adaptHallUserCenterRoomInstance(adaptHallReplayRoundId(original)));
+  assert.equal(body, adaptHallUserCenterRoomInstance(adaptHallReplayRoundId(adaptHallHoldemInsurance(original))));
   const start = body.indexOf("ew=(function roundLabel(");
   const end = body.indexOf(",eT=Number", start);
   assert.ok(start >= 0 && end > start);
@@ -318,6 +319,47 @@ test("the served hall review uses the selected casino blackjack hand for display
   assert.equal(render({ ...room, currInning: 12, endTime: 1798453994, publicRoundId: "70486499999999" }, room), "70486499999999");
   assert.match(body, /\(0,eB\.lW\)\(String\(ew\)\)/);
   assert.equal(adaptHallReplayRoundId(body), body);
+});
+
+test("player center Texas review renders the pot, premiums, owner quote and signed insurance result", async (t) => {
+  const app = express();
+  mountHallAssets(app, fileURLToPath(new URL("../../static/", import.meta.url)));
+  const get = await listen(t, () => app);
+  const { body } = await get("/_next/static/chunks/pages/_app-9d788248a22e346a.js");
+  assert.equal(adaptHallHoldemInsurance(body), body);
+  const start = body.indexOf("let w=e=>{var n,t,a;let{row:o,roomType:i}"),
+    end = body.indexOf("};var T=t(1797)", start);
+  assert.ok(start >= 0 && end > start);
+  const jsx = (_tag: string, props: { children: unknown }) => props.children;
+  const render = runInNewContext("(" + body.slice(start + 6, end + 1) + ")", {
+    r: { jsx, jsxs: jsx }, c: { N3: () => ({ userId: 10 }) }, f: () => ({}), u: () => ({}),
+    l: { useMemo: (fn: () => unknown) => fn(), useState: () => [], useEffect() {} },
+    s: { Nq() {}, Td() {} },
+    j: { Hz: (list: unknown[]) => list, UY() {}, _e: () => ({}), Lg: () => [], gS: () => [],
+      C5() {}, LX() {}, ci() {}, B5() {}, Dd: [], hB() {}, _Q() {}, Ov: (n: number) => n / 100 },
+  });
+  const header = body.slice(body.indexOf("eT=Number(null==ep?void 0:ep.pot)"), body.indexOf(",eS=(0,s.N2)(eI)"));
+  const totals = runInNewContext("(ep=>{let " + header + ";return [eT,eI]})");
+  const account = { userId: 10, agentId: 7, currency: "CNY" };
+  const record = {
+    ...account, roomType: 19, roomId: 700000, inning: 12, endedAt: 12, net: 140,
+    detail: { replay: { pot: 212 }, insurePot: 53, firstGameList: [
+      { uid: 10, insuranceBet: 18, insuranceProfit: 108 },
+      { uid: 11, insuranceBet: 27, insuranceProfit: -27 },
+      { uid: 12, insuranceBet: 0, insuranceProfit: 0 },
+    ] },
+  };
+  const query = { ...account, page: 1, size: 20, startTime: 0, endTime: 30 };
+  const source = { records: [record] };
+  const row = projectUserCenter(source, { ...query, kind: "hands" }).infoList[0];
+  assert.deepEqual(row, projectUserCenter(source, { ...query, kind: "round" }));
+  assert.deepEqual(Array.from(totals(row)), [212, 45]);
+  const [players] = render({ row, roomType: 19 });
+  assert.equal(players[0].at(-1).flat().join(""), "保险池:0.53投保额:0.18赔付额:1.08");
+  assert.equal(players[1].at(-1).flat().join(""), "投保额:0.27赔付额:-0.27");
+  assert.equal(players[2].at(-1), null);
+  const legacy = { ...row, insurePot: undefined };
+  assert.equal(render({ row: legacy })[0][0].at(-1).flat().join(""), "投保额:0.18赔付额:1.08");
 });
 
 test("served verification grid starts after the cut and wraps without reordering proof or seats", async (t) => {

@@ -26,6 +26,10 @@ export interface ReportMember extends ReplayCaptureSeat {
   [key: symbol]: { session?: ReportSession } | undefined;
 }
 export interface ReportHand extends ReplayCaptureHand {
+  insurance?: {
+    offers: ReadonlyMap<number, { fullPool: number }>;
+    purchases: ReadonlyMap<number, { amount: number; hit: boolean; profit: number }>;
+  };
   players?: ReportMember[];
   statsPlayers?: ReportMember[];
   participants?: ReportMember[];

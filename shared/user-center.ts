@@ -12,6 +12,7 @@ import type {
   UserCenterLog,
 } from "./types";
 import { userInfoOf } from "../game-server/src/core/room/member";
+import { holdemInsurance, totalPremium } from "./holdem-insurance";
 export const TABLE_ROOM_TYPES = new Set([19, 20, 21, 24, 25, 26, 27, 28, 30, 31, 32]);
 const names: Readonly<Partial<Record<number, string>>> = {
   19: "dzpk",
@@ -34,7 +35,7 @@ const sum = (rows: readonly UserCenterRecord[], key: "net" | "effectiveBet"): nu
 function page<T>(rows: T[], query: Pick<UserCenterQuery, "page" | "size">, paged = false): T[] {
   return paged ? rows : rows.slice((query.page - 1) * query.size, query.page * query.size);
 }
-function normalizeReplayPlayers(value: unknown): unknown[] {
+function normalizeReplayPlayers(value: unknown, holdem = false): unknown[] {
   let list = value;
   if (typeof list === "string") {
     try {
@@ -58,6 +59,7 @@ function normalizeReplayPlayers(value: unknown): unknown[] {
     });
     return {
       ...player,
+      ...(holdem ? holdemInsurance(player) : {}),
       userName: info.name,
       userIcon: info.icon,
       userInfo: { ...sourceInfo, uid: Number(player.uid), name: info.name, icon: info.icon },
@@ -66,7 +68,12 @@ function normalizeReplayPlayers(value: unknown): unknown[] {
 }
 export function recordHandRow(record: UserCenterRecord): UserCenterHandRow {
   const detail = record.detail || {};
-  const normalizedFirstGameList = normalizeReplayPlayers(detail.firstGameList);
+  const holdem = Number(record.roomType) === 19;
+  const replay = detail.replay as Record<string, unknown> | undefined;
+  const normalizedFirstGameList = normalizeReplayPlayers(
+    detail.firstGameList ?? (holdem ? replay?.firstGameList : undefined),
+    holdem,
+  );
   const normalizedDetail: UserCenterRecord["detail"] = {
     ...detail,
     firstGameList: normalizedFirstGameList,
@@ -85,12 +92,18 @@ export function recordHandRow(record: UserCenterRecord): UserCenterHandRow {
       };
     }
   }
-  const replay = detail.replay;
   if (replay && typeof replay === "object") {
     normalizedDetail.replay = {
-      ...(replay as Record<string, unknown>),
-      firstGameList: normalizeReplayPlayers((replay as Record<string, unknown>).firstGameList),
+      ...replay,
+      firstGameList: normalizeReplayPlayers(replay.firstGameList, holdem),
     };
+  }
+  if (holdem) {
+    // The player-center header reads the selected hand, not the action timeline.
+    // Pre-existing reports may only have the pot under replay and premiums on seats.
+    normalizedDetail.pot = Number(replay?.pot ?? detail.pot) || 0;
+    normalizedDetail.totalInsurance = totalPremium(normalizedFirstGameList) ||
+      Number(detail.totalInsurance ?? replay?.totalInsurance ?? replay?.insurance) || 0;
   }
   const cards = [19, 25].includes(Number(record.roomType))
     ? holdemUserCenterDetail(

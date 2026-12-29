@@ -365,6 +365,10 @@ test("one Redis allocation supplies the room and both owners, including serial z
   } };
   f.results[0].insuranceBet = 18;
   f.results[0].insuranceProfit = 108;
+  f.table.hand.insurance = {
+    offers: new Map([[42, { fullPool: 53, outs: [11, 12] }]]),
+    purchases: new Map([[42, { amount: 18, profit: 108, hit: true }]]),
+  };
   recordRoomHistory(f.table, f.table.hand, f.results);
   f.table.recordUserCenter(f.results);
   await new Promise<void>((resolve) => setImmediate(resolve));
@@ -377,6 +381,13 @@ test("one Redis allocation supplies the room and both owners, including serial z
   for (const row of f.persisted) {
     assert.equal(row.detail.replay.publicRoundId, id);
     assert.equal(row.inning, 3);
+    assert.equal(row.detail.pot, 200);
+    assert.equal(row.detail.totalInsurance, 18);
+    assert.equal(row.detail.insurePot, row.userId === 42 ? 53 : undefined);
+    assert.equal(row.detail.insuranceBet, row.userId === 42 ? 18 : undefined);
+    assert.equal(row.detail.insuranceProfit, row.userId === 42 ? 108 : undefined);
+    assert.equal(row.detail.insuranceHit, row.userId === 42 ? true : undefined);
+    assert.equal(row.detail.outs, undefined);
   }
   const replay = await queryHoldemReplay(f.runtime, f.session, { roomId: f.table.roomId, roomType: 19 });
   assert.equal(replay.playBackList[0].publicRoundId, id);

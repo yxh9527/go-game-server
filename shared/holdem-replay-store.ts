@@ -20,6 +20,7 @@ import { formatHoldemReplayList, formatHoldemReplayDetail } from "./holdem-repla
 import { queryHistory } from "./history-query";
 import { roundEndTime } from "./round-time";
 import { publicRoundFields } from "./public-round";
+import { holdemInsurance } from "./holdem-insurance";
 
 const fail = (status: number, message: string) =>
   Object.assign(new Error(message), { status, code: status });
@@ -54,11 +55,7 @@ export function captureHoldemReplay(
         openingPoint: m.openingPoint || 0,
         score: result.score || 0,
         isWin: Boolean(result.isWin),
-        insuranceBet: Number(result.insuranceBet) || 0,
-        insuranceProfit: Number(result.insuranceProfit) || 0,
-        winInsurance: Number(result.insuranceProfit) || 0,
-        totalInsuranceAmount: Number(result.insuranceBet) || 0,
-        winInsuranceScore: Number(result.insuranceProfit) || 0,
+        ...holdemInsurance(result),
         cardTypeId: result.cardTypeId || 0,
         cardTypeInfo: result.cardTypeInfo,
         showCards: holes,
