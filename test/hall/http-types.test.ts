@@ -12,7 +12,7 @@ import { createHttpHandlers } from "../../hall/src/http-handlers";
 import type { Application } from "express";
 import { createApp } from "../../hall/src/create-app";
 import { createMatchStore, createRoomStore } from "../../hall/src/store";
-import type { GameRuntime } from "../../shared/types";
+import type { GameRuntime, NormalizedHistoryQuery } from "../../shared/types";
 import type {
   HallHttpRuntime,
   HallHttpRequest,
@@ -72,6 +72,34 @@ async function listen(t: TestContext, current: () => Application) {
     },
   };
 }
+
+test("funds and tickets accept the hall's midnight-based 30-day preset through the HTTP route", async (t) => {
+  const { runtime } = fixture();
+  const reads: NormalizedHistoryQuery[] = [];
+  Object.assign(runtime.gateway!, {
+    async getUserCenter(query: NormalizedHistoryQuery) {
+      reads.push(query);
+      return { logs: [{ id: "entry", createTime: query.endTime }], total: 1, paged: true };
+    },
+  });
+  const app = await createApp(runtime as GameRuntime);
+  const server = await listen(t, () => app);
+  for (const op of ["39", "40"]) {
+    const param = Buffer.from(
+      "uid=10&clubId=0&pageSize=15&pageNum=1&fromClub=false&startTime=2026-11-29 00:00:00" +
+      "&endTime=2026-12-29 12:01:53&type=-1&op=" + op,
+    ).toString("base64");
+    const { body } = await server.query({ op, userId: "10", token: "issued", param });
+    assert.equal(body.msgCode, 200);
+    const endTime = Date.UTC(2026, 11, 29, 4, 1, 53);
+    assert.deepEqual(body.data, { count: 1, pageNum: 1, logs: [{ id: "entry", createTime: endTime }] });
+    const read = reads.at(-1)!;
+    assert.equal(read.kind, op === "39" ? "funds" : "tickets");
+    assert.equal(read.startTime, Date.UTC(2026, 10, 29, 4, 1, 53));
+    assert.equal(read.endTime, endTime);
+    assert.equal(read.size, 15);
+  }
+});
 
 test("hall HTTP contracts retain unknown caller fields and match actual development module exports", () => {
   const records: HallDevelopmentRecords = devRecords;

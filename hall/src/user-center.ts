@@ -18,6 +18,7 @@ import { queryHistory } from "../../shared/history-query";
 const failure = (code: number, message: string) => Object.assign(new Error(message), { code });
 const DAY = 86400000,
   OFFSET = 8 * 3600000;
+const chinaMidnight = (time: number) => Math.floor((time + OFFSET) / DAY) * DAY - OFFSET;
 function integer(value: unknown, fallback: number, min: number, max: number): number {
   const n = value == null || value === "" ? fallback : Number(value);
   if (!Number.isSafeInteger(n) || n < min || n > max)
@@ -54,7 +55,7 @@ export function userCenterQuery(
   const page = integer(params.pageNum, 1, 1, 1000),
     size = integer(params.pageSize, [39, 40].includes(op) ? 15 : 10, 1, 100);
   if ((page - 1) * size >= 10000) throw failure(400, "User-center page exceeds query limit");
-  const today = Math.floor((now + OFFSET) / DAY) * DAY - OFFSET;
+  const today = chinaMidnight(now);
   let startTime = timestamp(params.startTime),
     endTime = timestamp(params.endTime);
   const relativeStart = startTime == null;
@@ -66,7 +67,12 @@ export function userCenterQuery(
     const days = integer(params.endDateDiff, 0, 0, 30);
     endTime = days ? today - (days - 1) * DAY - 1 : now;
   }
-  if (relativeStart && endTime - startTime > 30 * DAY) startTime = endTime - 30 * DAY;
+  // The funds and tickets tabs send midnight 30 dates ago through the
+  // current second. Match the rolling window used by relative queries.
+  const thirtyDayPreset =
+    (op === 39 || op === 40) && startTime === chinaMidnight(endTime) - 30 * DAY;
+  if ((relativeStart || thirtyDayPreset) && endTime - startTime > 30 * DAY)
+    startTime = endTime - 30 * DAY;
   if (startTime > endTime || endTime - startTime > 30 * DAY)
     throw failure(400, "Invalid user-center date range");
   const roomInstanceId = String(params.roomInstanceId || "").toLowerCase();

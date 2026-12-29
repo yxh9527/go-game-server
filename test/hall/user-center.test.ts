@@ -71,6 +71,24 @@ test("user-center date filters use China time and bounded pagination", () => {
   assert.equal(hand.sortDesc, false);
   assert.ok(now - hand.startTime <= 30 * 86400000);
 });
+test("only the 30-day funds preset trims the extra partial day", () => {
+  const endTime = "2026-12-29 12:01:53";
+  for (const op of [39, 40]) {
+    for (const day of [29, 22]) {
+      const startTime = "2026-12-" + day + " 00:00:00";
+      const range = userCenterQuery(op, { startTime, endTime });
+      assert.equal(range.startTime, Date.UTC(2026, 11, day - 1, 16));
+    }
+    const yesterday = userCenterQuery(op, {
+      startTime: "2026-12-28 00:00:00", endTime: "2026-12-29 00:00:00",
+    });
+    assert.equal(yesterday.endTime - yesterday.startTime, 86400000);
+    for (const startTime of ["2026-11-28 00:00:00", "2026-11-29 00:00:01", "2026-12-30 00:00:00"])
+      assert.throws(() => userCenterQuery(op, { startTime, endTime }), { code: 400 });
+  }
+  assert.throws(() => userCenterQuery(27, { startTime: "2026-11-29 00:00:00", endTime }), { code: 400 });
+});
+
 test("normal battle groups, totals and hand pagination match native envelopes", () => {
   const records = [
     record(),
