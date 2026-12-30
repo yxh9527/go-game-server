@@ -189,13 +189,30 @@ export function adaptHallHoldemInsurance(source: string): string {
   );
 }
 
+// The exported filenames only hash the original assets. Version both the
+// loader and its lazy chunk so a cached hand list cannot keep the old label.
+const handListVersion = "hand-id-2";
+export function versionHallHandListLoader(html: string): string {
+  return html.replace(
+    /(src="\/_next\/static\/(?:chunks\/webpack-[a-f0-9]+|[\w-]+\/_buildManifest)\.js)"/g,
+    '$1?v=' + handListVersion + '"',
+  );
+}
+function versionHallHandListChunk(source: string): string {
+  // Next's route loader classifies scripts by the .js suffix.
+  return source.replace(
+    /(static\/chunks\/2795[-.][a-f0-9]+)\.js(?=["'])/g,
+    "$1." + handListVersion + ".js",
+  );
+}
+
 export function adaptHallReplayRoundId(source: string): string {
   // The hand list uses the same local variable for the label and clipboard.
   // Keep currInning intact for the hand ordinal, verification and reporting.
   const handId = roundIdExpression("e.gameRoomId", "e.currInning", "e");
   source = source.replace(
-    'let l="".concat(e.gameRoomId,"-").concat(e.currInning),a=',
-    "let l=" + handId + ",a=",
+    /""\.concat\((\w+)\.gameRoomId,"-"\)\.concat\(\1\.currInning\)/g,
+    (_match, row: string) => roundIdExpression(row + ".gameRoomId", row + ".currInning", row),
   ).replace(
     'children:["小局ID：",e.gameRoomId,"-",e.currInning]',
     'children:["小局ID：",' + handId + ']',
@@ -337,13 +354,15 @@ export function mountHallAssets(
     pattern: RegExp,
     prefix: string,
     adapt: (source: string) => string,
+    alias?: (name: string) => string,
   ) {
     if (!fs.existsSync(directory)) return;
     for (const name of fs.readdirSync(directory).filter((file) => pattern.test(file))) {
       const file = path.join(directory, name);
       let modified = -1;
       let adapted: string | undefined;
-      app.get(prefix + name, (_req, res) => {
+      const routes = alias ? [prefix + name, prefix + alias(name)] : prefix + name;
+      app.get(routes, (_req, res) => {
         const current = fs.statSync(file).mtimeMs;
         if (modified !== current) {
           adapted = adapt(fs.readFileSync(file, "utf8"));
@@ -362,11 +381,21 @@ export function mountHallAssets(
     source = adaptHallIframeStartup(source);
     return localElectronicGames ? adaptLocalElectronicGameUrl(source) : source;
   });
+  mountScripts(chunks, /^webpack-[a-f0-9]+\.js$/, "/_next/static/chunks/", versionHallHandListChunk);
+  const nextStatic = path.dirname(chunks);
+  if (fs.existsSync(nextStatic)) {
+    for (const entry of fs.readdirSync(nextStatic, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !/^[\w-]+$/.test(entry.name)) continue;
+      mountScripts(path.join(nextStatic, entry.name), /^_buildManifest\.js$/,
+        `/_next/static/${entry.name}/`, versionHallHandListChunk);
+    }
+  }
   mountScripts(
     chunks,
-    /^2795-[a-f0-9]+\.js$/,
+    /^2795[-.][a-f0-9]+\.js$/,
     "/_next/static/chunks/",
     (source) => adaptHallUserCenterRoomInstance(adaptHallReplayRoundId(adaptHallHoldemInsurance(source))),
+    (name) => name.replace(/\.js$/, "." + handListVersion + ".js"),
   );
   mountScripts(chunks, /^3835-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptHallUserCenterRoomInstance);
   mountScripts(chunks, /^main-[a-f0-9]+\.js$/, "/_next/static/chunks/", adaptHallBootstrap);

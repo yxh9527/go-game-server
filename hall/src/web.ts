@@ -17,7 +17,7 @@ import {
   selectGameServer,
 } from "../../shared/game-server-routing";
 import { env } from "../../shared/rpc/env";
-import { adaptClientOrigin } from "../../shared/hall-assets";
+import { adaptClientOrigin, versionHallHandListLoader } from "../../shared/hall-assets";
 
 export { adaptClientOrigin, clientVersion };
 export function publicGameServerDomain(
@@ -202,7 +202,9 @@ export function withLoginQuery(url: string, version: string): string {
 }
 
 export function mountWeb(app: IRouter, runtime: HallWebRuntime): void {
-  const template = fs.readFileSync(path.join(staticRoot, "hall/21/0/index.html"), "utf8");
+  const template = versionHallHandListLoader(
+    fs.readFileSync(path.join(staticRoot, "hall/21/0/index.html"), "utf8"),
+  );
   const version = clientVersion();
   const endpoints = browserEndpoints(runtime.config);
   const port = runtime.config.server_port || 11042;

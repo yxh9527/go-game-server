@@ -172,8 +172,10 @@ export async function queryHistory(
   }
   // Old grouped responses contain only the last hand and cannot reconstruct
   // the viewer's insurance net. Leave unrelated history caches in place.
-  const prefix = query.kind === "battles" && query.roomType === 19
-    ? "history-query:v4:" : "history-query:v3:";
+  const prefix = query.kind === "hands" || query.kind === "round"
+    ? "history-query:v5:"
+    : query.kind === "battles" && query.roomType === 19
+      ? "history-query:v4:" : "history-query:v3:";
   const key = prefix + createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
   const state: HistoryQueryState = (runtime.historyQueries ||= {
     pending: new Map<string, Promise<HistoryResult>>(),

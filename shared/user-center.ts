@@ -72,6 +72,8 @@ export function recordHandRow(record: UserCenterRecord): UserCenterHandRow {
   const detail = record.detail || {};
   const holdem = Number(record.roomType) === 19;
   const replay = detail.replay as Record<string, unknown> | undefined;
+  // The public settlement ID is independent of the ordinal used by op=46/52.
+  const publicRoundId = record.publicRoundId || detail.publicRoundId || replay?.publicRoundId;
   const normalizedFirstGameList = normalizeReplayPlayers(
     detail.firstGameList ?? (holdem ? replay?.firstGameList : undefined),
     holdem,
@@ -118,7 +120,7 @@ export function recordHandRow(record: UserCenterRecord): UserCenterHandRow {
   return {
     ...cards,
     ...normalizedDetail,
-    ...(record.publicRoundId ? { publicRoundId: record.publicRoundId } : {}),
+    ...(typeof publicRoundId === "string" && publicRoundId ? { publicRoundId } : {}),
     gameRoomId: record.roomId,
     currInning: record.inning,
     currentInningNum: record.inning,

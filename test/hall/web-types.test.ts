@@ -513,11 +513,20 @@ test("player center room summary separates my insurance net from the cumulative 
 
 test("served hand list displays and copies the stored public ID while keeping the desk ordinal", async (t) => {
   const app = express();
-  mountHallAssets(app, fileURLToPath(new URL("../../static/", import.meta.url)));
-  const chunks = new URL("../../static/hall/_next/static/chunks/", import.meta.url);
-  const name = fs.readdirSync(chunks).find((file) => /^2795-[a-f0-9]+\.js$/.test(file))!;
-  const { status, body } = await listen(t, () => app).then(get => get("/_next/static/chunks/" + name));
+  mountWeb(app, { config: { public: { hall_url: "http://one.example:11042" } } });
+  const get = await listen(t, () => app);
+  const html = await get("/21/0?userId=12&openId=12&userToken=fixture&v=2.0.1279");
+  const loaderPath = html.body.match(/src="(\/_next\/static\/chunks\/webpack-[a-f0-9]+\.js\?v=hand-id-\d+)"/)?.[1];
+  const manifestPath = html.body.match(/src="(\/_next\/static\/[\w-]+\/_buildManifest\.js\?v=hand-id-\d+)"/)?.[1];
+  assert.ok(loaderPath);
+  assert.ok(manifestPath);
+  const loader = await get(loaderPath);
+  const chunkPath = loader.body.match(/static\/chunks\/2795[-.][a-f0-9]+\.hand-id-\d+\.js/)?.[0];
+  assert.ok(chunkPath);
+  assert.ok((await get(manifestPath)).body.includes(chunkPath));
+  const { status, body, headers } = await get("/_next/" + chunkPath);
   assert.equal(status, 200);
+  assert.equal(headers["cache-control"], "no-store");
   assert.equal(adaptHallReplayRoundId(body), body);
   assert.doesNotMatch(body, /e\.gameRoomId,"-",e\.currInning/);
   const start = body.indexOf("x.map((e,r)=>{let l=(function roundLabel(");
@@ -545,6 +554,19 @@ test("served hand list displays and copies the stored public ID while keeping th
     copy.onClick({ stopPropagation() {} });
     assert.equal(copied, id);
   }
+  const [first] = projectUserCenter({ records: [{
+    ...hand, roomInstanceId: "0ee4a8fd-2098-4c56-8612-7f6da6a994e6",
+    inning: 1, endedAt: 1798600978318, net: -639,
+    publicRoundId: "700000123", detail: { currInning: 1, replay: { pot: 1278 } },
+  }] }, { ...account, kind: "hands", page: 1, size: 20, startTime: 1798600916211, endTime: 1798600978324 }).infoList;
+  const [header, summary] = render(first, 0).children;
+  assert.equal(header.children[1].children.join(""), "第1手");
+  const [label, value, copy] = summary.children[0].children;
+  assert.equal(label + value, "小局ID: 700000123");
+  copy.onClick({ stopPropagation() {} });
+  assert.equal(copied, "700000123");
+  assert.equal(first.currInning, 1);
+  assert.equal(first.pot, 1278);
 });
 
 test("all three served op=52 callers forward the selected room instance to the request helper", async (t) => {
