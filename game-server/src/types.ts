@@ -272,7 +272,7 @@ export interface RoomEntryContext {
   ): GameContext<RoomState>;
   lifecycle: Pick<typeof import("./core/room/lifecycle"), "isExpired">;
   fair: Pick<typeof import("./core/fair/fair-code"), "currentFairCode">;
-  cashWallet: Pick<ReturnType<typeof import("./wallet/index").walletOf>, "checkCashEntry">;
+  cashWallet: Pick<ReturnType<typeof import("./wallet/index").walletOf>, "checkCashEntry" | "prepareEntry">;
   playerPanel: Pick<
     Awaited<ReturnType<typeof import("./core/history/player-panel").createPlayerPanel>>,
     "syncRoomBots"
@@ -342,6 +342,7 @@ export interface DepartureRuntime {
       meta: { operation: DepartureLedger },
     ): unknown;
     persist(session: DepartureSession): unknown;
+    prepareEntry?(session: WalletSession, room?: object): Promise<void>;
   };
   log?: { error?(...values: unknown[]): void };
 }
@@ -429,10 +430,11 @@ export interface MessageProcessingContext {
 }
 
 export interface RequestDispatchRuntime {
+  log?: { warn?(...values: unknown[]): void };
   env?: string;
   scratchTickets?: { authoritative?: unknown };
   cashRequestAdmission?: { pending: number };
-  wallet: { authoritative?: unknown; run(work: () => unknown, runtime: object): unknown };
+  wallet: { authoritative?: unknown; run(work: () => unknown, runtime: object, scope?: "entry"): unknown };
   bus?: { gameSessions?: unknown };
 }
 export interface RequestDispatchSessions {

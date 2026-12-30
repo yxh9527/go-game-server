@@ -109,7 +109,7 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
   });
   state.readSerial ??= 0;
   state.bankerNetTypes ||= new Set<number>(state.bankerNetEnabled ? bankerNetRoomTypes : []);
-  function retainedSessions(table: AuthorityTable): WalletSession[] {
+  function retainedSessions(table: AuthorityTable, includeDetached = false): WalletSession[] {
     const list: (WalletSession | undefined)[] = [...(table.playerSessions?.values() || [])];
     const participants: BoundMember[] = [
       ...(table.members || []),
@@ -123,8 +123,11 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
       for (const member of participants) list.push(member.casinoWalletSession);
       for (const wager of table.hand?.sideWagers?.values() || []) list.push(wager.session);
     }
-    for (const member of state.members)
-      if (member[memberKey]?.table === table) list.push(member[memberKey].session);
+    // Whole-server transactions already include state.members once.
+    if (includeDetached) {
+      for (const member of state.members)
+        if (member[memberKey]?.table === table) list.push(member[memberKey].session);
+    }
     for (const bankers of [table.hundredBankers, table.casinoBankers]) {
       for (const entry of bankers?.entries || []) list.push(entry.session);
       for (const refund of bankers?.refunds || []) list.push(refund.session || refund.e?.session);
@@ -181,6 +184,8 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
     const key = identity(session),
       t = tx(),
       stored = state.accounts.get(key);
+    if (t?.entryOnly && !t.loadedAccounts.has(key))
+      throw fail("Cash account was not refreshed for room entry");
     if (!stored) throw new Error("Load authoritative cash account before use");
     if (!t) return stored;
     if (!t.accounts.has(key))
@@ -257,7 +262,9 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
       serial = ++state.readSerial;
     const result = await rpc.common.cashRead(account);
     if (identity(session) !== key) throw fail("资金查询账户已变化，请重新加载钱包");
-    return cacheObservation(accountObservation(account, result, startedAt, serial));
+    const observed = cacheObservation(accountObservation(account, result, startedAt, serial));
+    tx()?.loadedAccounts.add(key);
+    return observed;
   }
   function attach(session: WalletSession): void {
     Object.defineProperties(session, {
@@ -890,15 +897,20 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
   async function execute<T>(
     action: () => T | PromiseLike<T>,
     runtime: AuthorityRuntime,
+    entryOnly: boolean,
   ): Promise<T> {
     const attached = new Map<string, WalletSession>();
     const include = (s: WalletSession | undefined): void => {
       if (s && !s.bot && s.userId && s.agentId) attached.set(identity(s), s);
     };
-    for (const s of runtime.registry!.sessions.values()) if (s.authenticated !== false) include(s);
-    for (const member of state.members) include(member[memberKey]?.session);
-    for (const table of runtime.registry!.tables.values())
-      for (const s of retainedSessions(table)) include(s);
+    // Login authenticates before wallet.load. Entry and disconnect paths
+    // explicitly prepare the affected tables after resolving their identity.
+    if (!entryOnly) {
+      for (const s of runtime.registry!.sessions.values()) if (s.authenticated !== false) include(s);
+      for (const member of state.members) include(member[memberKey]?.session);
+      for (const table of runtime.registry!.tables.values())
+        for (const s of retainedSessions(table)) include(s);
+    }
     const loadedAccounts = new Set<string>();
     await Promise.all(
       [...attached].map(async ([key, session]) => {
@@ -907,6 +919,7 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
       }),
     );
     const t: CashTransaction = {
+      entryOnly,
       accounts: new Map(),
       loadedAccounts,
       keys: new Map(),
@@ -1294,9 +1307,25 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
     managed(): boolean {
       return Boolean(tx());
     },
-    run<T>(action: () => T | PromiseLike<T>, runtime: AuthorityRuntime): Promise<T> {
+    async prepareEntry(session: WalletSession, room?: object): Promise<void> {
+      const current = tx();
+      if (!current?.entryOnly) return;
+      const accounts = new Map<string, WalletSession>();
+      const include = (s: WalletSession) => {
+        if (!s.bot && s.userId && s.agentId && !current.loadedAccounts.has(identity(s)))
+          accounts.set(identity(s), s);
+      };
+      include(session);
+      if (room) {
+        for (const s of retainedSessions(room as AuthorityTable, true)) include(s);
+      }
+      await Promise.all([...accounts.values()].map(read));
+    },
+    run<T>(
+      action: () => T | PromiseLike<T>, runtime: AuthorityRuntime, scope?: "entry",
+    ): Promise<T> {
       if (tx()) return Promise.resolve().then(action);
-      const task = state.tail.catch(() => {}).then(() => execute(action, runtime));
+      const task = state.tail.catch(() => {}).then(() => execute(action, runtime, scope === "entry"));
       state.tail = task;
       return task;
     },

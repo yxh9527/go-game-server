@@ -33,6 +33,7 @@ import type {
 } from "./types";
 import type { RoomState, SessionClaimResult, SessionFlag, GameRuntime } from "../../shared/types";
 import { createHash, randomUUID } from "node:crypto";
+import { SEND as ROOM_MESSAGES } from "./messages";
 import { seatFundingOf } from "./core/seat/funding-policy";
 import { currentWagerWindow, markReceivedWager } from "./core/hundred/wager-window";
 import { rememberSessionAuthToken } from "./core/session-renewal";
@@ -399,7 +400,12 @@ export function createRequestDispatcher({
     // Hall's room-pool list is an authenticated read-only control request. It
     // must remain available while player cash work is saturated, otherwise
     // room discovery can be rejected as a game message before its handler runs.
+    const messageId = raw.length >= 8 && raw[0] === 0xc0 ? raw.readInt16BE(2) : 0;
+    const login = messageId === SEND.ROOM_LOGIN;
+    const entering = login || messageId === ROOM_MESSAGES.SEND_JOIN_ROOM ||
+      messageId === ROOM_MESSAGES.LOGIN_ROOM;
     let roomPoolList = false;
+    let roomLookup = false;
     if (raw.length <= 8192 && raw[0] === 0x7b) {
       try {
         const control = JSON.parse(raw.toString("utf8")) as {
@@ -407,6 +413,9 @@ export function createRequestDispatcher({
           action?: unknown;
         };
         roomPoolList = control.type === "room-pool" && control.action === "list";
+        roomLookup = control.type === "room-pool" &&
+          (control.action === "carry-room" || control.action === "hundred-owner" ||
+           control.action === "allocate");
       } catch {
         // The original message processor owns malformed JSON handling.
       }
@@ -422,9 +431,13 @@ export function createRequestDispatcher({
     }
     if (admission) admission.pending++;
     const receivedWindow = currentWagerWindow(); // Before either the session or wallet queue.
+    const started = entering ? performance.now() : 0;
     const action = () =>
       cashRequest
-        ? runtime.wallet.run(() => processMessage(ws, data, receivedWindow), runtime)
+        ? runtime.wallet.run(
+            () => processMessage(ws, data, receivedWindow), runtime,
+            entering || roomLookup ? "entry" : undefined,
+          )
         : processMessage(ws, data, receivedWindow);
     socket.pendingMessages = (socket.pendingMessages || 0) + 1;
     let task: Promise<unknown>;
@@ -440,10 +453,14 @@ export function createRequestDispatcher({
     const finished = () => {
       socket.pendingMessages!--;
       if (admission) admission.pending--;
+      if (entering) {
+        const durationMs = Math.round(performance.now() - started);
+        if (durationMs >= 300)
+          runtime.log?.warn?.("slow room entry", { messageId, durationMs });
+      }
     };
     task.then(finished, finished);
     // Closing waits for business actions that already passed authentication.
-    const login = raw.length >= 8 && raw[0] === 0xc0 && raw.readInt16BE(2) === SEND.ROOM_LOGIN;
     if (!login) {
       const tasks = (socket.actions ||= new Set<Promise<unknown>>());
       tasks.add(task);
@@ -459,7 +476,7 @@ export function createRequestDispatcher({
     const task = Promise.resolve().then(async () => {
       if (!runtime.wallet.authoritative) await Promise.allSettled([...(socket.actions || [])]);
       return runtime.wallet.authoritative
-        ? runtime.wallet.run(() => closeSession(ws), runtime)
+        ? runtime.wallet.run(() => closeSession(ws), runtime, "entry")
         : closeSession(ws);
     });
     socket.closeTask = task;
@@ -536,6 +553,7 @@ export function createRoomDeparture({
       cash: 0,
     });
     const task = (async () => {
+      await runtime.wallet.prepareEntry?.(session, table);
       if (!state.detached) {
         if (table.kind !== "hundred") leaveHundred(session);
         await game.beforeLeave?.(ctxOf(ws, session, table));
@@ -601,8 +619,9 @@ export function createRoomDeparture({
         session.roomLeave.table,
         gameOf(session.roomLeave.table.roomType, session.roomLeave.table)!,
       );
-    leaveHundred(session);
     const table = runtime.registry.getTable(session.roomId, session.agentId, session.gameId);
+    await runtime.wallet.prepareEntry?.(session, table ?? undefined);
+    leaveHundred(session);
     const game = table ? gameOf(table.roomType, table) : null;
     if (table && game && session.inRoom !== false) {
       if (table.kind === "normal" && game.onDisconnect?.(ctxOf(ws, session, table))) {
@@ -910,7 +929,11 @@ export function createRoomEntry({
         table = runtime.registry.getTable(session.roomId, session.agentId, session.gameId);
       }
       const game = table ? gameOf(table.roomType, table) : null;
-      if (table && game) await game.afterRound?.(ctxOf(ws, session, table));
+      if (table && game) {
+        await cashWallet.prepareEntry?.(session, table);
+        if (!currentSession()) return;
+        await game.afterRound?.(ctxOf(ws, session, table));
+      }
       if (!currentSession()) return;
       if (table?.kind === "normal" && lifecycle.isExpired(table) && table.phase !== "playing") {
         await expireRoom(table);
@@ -948,6 +971,8 @@ export function createRoomEntry({
           send(ws, PUSH.ROOM_DISSMISS, { roomId });
           return;
         }
+        await cashWallet.prepareEntry?.(session, table);
+        if (!currentSession()) return;
         let carryToken: string | undefined;
         if (
           table.kind === "normal" &&

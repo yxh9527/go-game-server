@@ -655,3 +655,12 @@ test("in-flight allocation retains its provider while a separate query uses its 
     release();
   }
 });
+
+test("room lookup returns only the requested pool when candidates are requested", async () => {
+  const f = fixture();
+  const args = { action: "carry-room", includeCandidates: true, gameRoomConfigId: 70, roomType: 19 };
+  assert.deepEqual((await f.request(args)).data, [room]);
+  assert.deepEqual((await f.request({ ...args, gameRoomConfigId: 71 })).data, []);
+  assert.deepEqual((await f.request({ ...args, roomType: 24 })).data, []);
+  assert.equal((await f.request({action: "carry-room"})).data, null);
+});

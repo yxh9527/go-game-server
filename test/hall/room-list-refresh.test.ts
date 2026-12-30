@@ -296,7 +296,7 @@ test("served hall components refresh lists and resolve direct room or electronic
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const list = await fetch(`${origin}/_next/static/chunks/${bundle}`);
   assert.equal(list.status, 200);
-  assert.equal(list.headers.get("cache-control"), "no-store");
+  assert.equal(list.headers.get("cache-control"), "private, no-cache");
   assert.equal(await list.text(), adaptRoomListRefresh(source));
   assert.equal(fs.readFileSync(bundleFile, "utf8"), source);
   const get = async (path: string) => {

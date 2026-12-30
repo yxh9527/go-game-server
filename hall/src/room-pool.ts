@@ -117,9 +117,13 @@ function samePool(
 async function allRooms(
   nodes: readonly Readonly<GameServerNode>[],
   params: HallPoolCredentials,
+  candidates?: ReadonlyMap<string, HallPoolRoom[]>,
 ): Promise<HallPoolRoom[]> {
   const rows = await Promise.all(
-    nodes.map(async (node) => ({ node, rooms: await requestNode(node, params, "list") })),
+    nodes.map(async (node) => ({
+      node,
+      rooms: candidates?.get(node.id) ?? await requestNode(node, params, "list"),
+    })),
   );
   return rows.flatMap(({ node, rooms }) =>
     (rooms || []).map((room) => withOwner(room, node) as HallPoolRoom),
@@ -152,8 +156,21 @@ async function allocate(
   params: HallPoolCredentials,
   selection: HallPoolSelection,
 ) {
+  // New nodes can return candidates with the carry check, avoiding a
+  // second connection and authentication on each node. Older nodes return
+  // null when no carry exists and still receive the original list request.
+  const roomLists = new Map<string, HallPoolRoom[]>();
   if (nodes.length > 1 || runtime.config?.game_server_directory) {
-    const carries = await Promise.all(nodes.map((node) => requestNode(node, params, "carry-room")));
+    const carries = await Promise.all(nodes.map(async (node) => {
+      const result = await requestNode(node, params, "carry-room", {
+        includeCandidates: true,
+        gameRoomConfigId: selection.gameRoomConfigId,
+        roomType: selection.roomType,
+      });
+      if (!Array.isArray(result)) return result;
+      roomLists.set(node.id, result);
+      return null;
+    }));
     const carried = carries.find((row) => row && !row.carryUnresolved);
     if (carried) {
       if (!samePool(carried, selection))
@@ -166,7 +183,7 @@ async function allocate(
       throw Object.assign(new Error("原牌桌状态不可用，尚有未释放带入"), { code: 503 });
   }
 
-  const rooms = await allRooms(nodes, params);
+  const rooms = await allRooms(nodes, params, roomLists);
   const candidates = rooms.filter((room) => samePool(room, selection));
   if (selection.reconnectRoomId) {
     const original = candidates.find(
@@ -224,14 +241,16 @@ export function requestRoomPool<
   params: HallPoolCredentials,
   action: A,
   selection?: S,
+  directory?: readonly Readonly<GameServerNode>[],
 ): Promise<HallPoolResults[A]>;
 export async function requestRoomPool(
   runtime: HallPoolRuntime,
   params: HallPoolCredentials,
   action: HallPoolAction,
   selection: HallPoolSelection = {},
+  directory?: readonly Readonly<GameServerNode>[],
 ): Promise<unknown> {
-  const nodes = await discoverGameServers(runtime as GameRuntime);
+  const nodes = directory ?? await discoverGameServers(runtime as GameRuntime);
   if (!nodes.length) throw Object.assign(new Error("没有可用的游戏服实例"), { code: 503 });
   if (nodes.length === 1 && !runtime.config?.game_server_directory) {
     const node =

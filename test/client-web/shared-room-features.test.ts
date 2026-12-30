@@ -17,6 +17,7 @@ import {
   beginHand,
   createTexasTable,
   onTexasAction,
+  tickPlaying,
   texasRoomInfo,
   texasConf,
 } from "../../game-server/src/games/holdem/engine";
@@ -856,7 +857,13 @@ test("original verification view reads proof code and maps burned slots to actua
   table.observers = [{ uid: 99 }];
   const io = { env: "dev", broadcast() {}, send() {}, forEachPlayer() {} };
   beginHand(io, table);
+  let turns = 0;
   while (table.phase === "playing") {
+    assert.ok(++turns <= 40, "hand must finish after any insurance window");
+    if (table.hand.street === "BET_TURN" && table.hand.insurance?.offers.size) {
+      tickPlaying(io, table, table.hand.deadline);
+      continue;
+    }
     const actor = table.members.find((member) => member.uid === table.hand.actorUid);
     onTexasAction(
       io,
@@ -963,7 +970,13 @@ test("adapted verify button groups real hand and board cards and masks folded op
     const io = { env: "dev", broadcast() {}, send() {}, forEachPlayer() {} };
     beginHand(io, table);
     const foldedUid = table.hand.actorUid;
+    let turns = 0;
     while (table.phase === "playing") {
+      assert.ok(++turns <= 40, "hand must finish after any insurance window");
+      if (table.hand.street === "BET_TURN" && table.hand.insurance?.offers.size) {
+        tickPlaying(io, table, table.hand.deadline);
+        continue;
+      }
       const actor = table.members.find((member) => member.uid === table.hand.actorUid);
       onTexasAction(
         io,

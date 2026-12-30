@@ -326,6 +326,7 @@ export interface RoomQueryRequest {
   userId?: unknown;
   token?: unknown;
   action?: unknown;
+  includeCandidates?: boolean;
   request?: unknown;
   roomId?: unknown;
   inningNum?: unknown;

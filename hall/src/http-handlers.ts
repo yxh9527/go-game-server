@@ -73,6 +73,17 @@ const electronicCatalog = [
   },
 ];
 
+// Only fixed phase names and elapsed times are exposed, never request data.
+type EntryDurations = Record<string, number>;
+async function timed<T>(times: EntryDurations, phase: string, work: () => Promise<T>) {
+  const start = performance.now();
+  try {
+    return await work();
+  } finally {
+    times[phase] = Math.round(performance.now() - start);
+  }
+}
+
 export async function createHttpHandlers(
   runtime: HallHttpRuntime,
   financeRoutes: FinanceRouteIndex | null,
@@ -378,6 +389,8 @@ export async function createHttpHandlers(
     }
     const userId = decode.num(params.userId ?? req.query.userId, 0);
     let data: unknown;
+    const started = performance.now();
+    const times: EntryDurations = {};
     try {
       // Separate dev processes have separate in-memory buses. Production receives Redis snapshots.
       if (
@@ -392,7 +405,11 @@ export async function createHttpHandlers(
           runtime.log.error("dev match refresh failed", (error as HallHttpError).message);
         }
       }
-      data = await dispatch(op, params, userId, req);
+      data = await dispatch(op, params, userId, req, times);
+      if (op === 53 || op === 45 || op === 54) {
+        times.total = Math.round(performance.now() - started);
+        res.set("Server-Timing", Object.entries(times).map(([name, ms]) => name + ";dur=" + ms).join(", "));
+      }
     } catch (error) {
       if (([38, 45, 49, 53].includes(op) && (error as HallHttpError).code) || op === 44) {
         res.set("Cache-Control", "no-store").json({
@@ -405,6 +422,11 @@ export async function createHttpHandlers(
         return;
       }
       throw error;
+    } finally {
+      if (op === 53 || op === 45 || op === 54) {
+        const duration = Math.round(performance.now() - started);
+        if (duration >= 300) runtime.log.warn?.("slow hall entry", { op, durationMs: duration, ...times });
+      }
     }
     res.set("Cache-Control", "no-store").json({ msgCode: 200, errMsg: null, data });
   }
@@ -414,6 +436,7 @@ export async function createHttpHandlers(
     params: HallHttpParams,
     userId: number,
     req: HallHttpRequest,
+    times: EntryDurations,
   ) {
     switch (op) {
       case 35:
@@ -430,13 +453,13 @@ export async function createHttpHandlers(
       case 63:
         return [];
       case 45:
-        return enterRoom(params, req);
+        return enterRoom(params, req, times);
       case 49:
         return clubInfo(params, userId);
       case 53:
-        return loginInfo(params, userId);
+        return loginInfo(params, userId, times);
       case 54:
-        return wallet(userId, params);
+        return wallet(userId, params, times);
       default:
         return [];
     }
@@ -603,7 +626,7 @@ export async function createHttpHandlers(
     return signed;
   }
 
-  async function enterRoom(params: HallHttpParams, req: HallHttpRequest) {
+  async function enterRoom(params: HallHttpParams, req: HallHttpRequest, times: EntryDurations) {
     if (Number(params.gameType) === electronicGameType)
       return { gameUrl: await getSlotsGameUrl(params, req) };
     const selected = rooms.findRoom(runtime.roomStore.list(), params);
@@ -618,24 +641,25 @@ export async function createHttpHandlers(
     if (!row) throw new Error("No ordinary room is configured for this hundred-game host");
     if (row !== selected) resolveRoomGameRoute(financeRoutes, row);
     if (Number(row.room_type) === 19) assertHoldemPlayable(row);
-    let allocation: HallPoolRoom | null = null;
+    // One directory snapshot for this request only. Owner resolution and
+    // ordinary seat allocation do not depend on each other's replies.
     const multi =
       runtime.config.game_server_directory || (runtime.config.game_servers?.length as number) > 1;
-    const hundredOwner = multi
-      ? await roomPool.requestRoomPool(runtime, params, "hundred-owner")
-      : null;
-    if ((multi ? POOLED_ROOM_TYPES : [19, 24, 25, 32]).includes(Number(row.room_type))) {
-      allocation = await roomPool.requestRoomPool(runtime, params, "allocate", {
+    const gameServerNodes = await timed(times, "directory", () => discoverGameServers(runtime as GameRuntime));
+    const pooled = (multi ? POOLED_ROOM_TYPES : [19, 24, 25, 32]).includes(Number(row.room_type));
+    const [hundredOwner, allocation] = await Promise.all([
+      multi ? timed(times, "owner", () =>
+        roomPool.requestRoomPool(runtime, params, "hundred-owner", {}, gameServerNodes)) : null,
+      pooled ? timed(times, "allocate", () => roomPool.requestRoomPool(runtime, params, "allocate", {
         gameRoomConfigId: Number(row.game_room_config_id),
         roomType: Number(row.room_type),
         roomIndex: openHundredGame
           ? (row.room_index ?? 0)
           : (params.roomIndex ?? row.room_index ?? 0),
         ...(multi && params.roomId ? { reconnectRoomId: Number(params.roomId) } : {}),
-      });
-    }
+      }, gameServerNodes)) : null,
+    ]);
     const roomId = allocation?.roomId || rooms.assignRoomId(row);
-    const gameServerNodes = await discoverGameServers(runtime as GameRuntime);
     const owner =
       isHundredRoomType(row.room_type) && hundredOwner
         ? hundredOwner
@@ -701,41 +725,42 @@ export async function createHttpHandlers(
     return rows;
   }
 
-  async function wallet(userId: number, params: HallHttpParams = {}) {
-    let walletAmount = 0;
-    let ticketNums = 0;
-    if (userId) {
+  async function wallet(userId: number, params: HallHttpParams, times: EntryDurations) {
+    if (!userId) return { walletAmount: 0, ticketNums: 0 };
+    async function readBalance() {
       try {
-        if (
-          runtime.env === "dev" &&
-          runtime.config.game_server &&
-          (params.token || params.userToken)
-        ) {
-          walletAmount =
-            Number(
-              (await roomPool.requestRoomPool(runtime, { ...params, userId }, "wallet"))
-                .walletAmount,
-            ) || 0;
-        } else walletAmount = Number(await runtime.rpc.common.getBalance(userId)) || 0;
+        if (runtime.env === "dev" && runtime.config.game_server && (params.token || params.userToken)) {
+          const result = await roomPool.requestRoomPool(runtime, { ...params, userId }, "wallet");
+          return Number(result.walletAmount) || 0;
+        }
+        return Number(await runtime.rpc.common.getBalance(userId)) || 0;
       } catch (err) {
         runtime.log.error("wallet balance failed", (err as HallHttpError).message);
-      }
-      try {
-        ticketNums = Number(await runtime.rpc.lobby.countUnusedTickets(userId)) || 0;
-      } catch (err) {
-        runtime.log.error("wallet ticket query failed", (err as HallHttpError).message);
+        return 0;
       }
     }
+    async function readTickets() {
+      try {
+        return Number(await runtime.rpc.lobby.countUnusedTickets(userId)) || 0;
+      } catch (err) {
+        runtime.log.error("wallet ticket query failed", (err as HallHttpError).message);
+        return 0;
+      }
+    }
+    const [walletAmount, ticketNums] = await Promise.all([
+      timed(times, "balance", readBalance),
+      timed(times, "tickets", readTickets),
+    ]);
     return { walletAmount, ticketNums };
   }
 
-  async function loginInfo(params: HallHttpParams, userId: number) {
+  async function loginInfo(params: HallHttpParams, userId: number, times: EntryDurations) {
     const token = params.token || params.userToken || "";
     let uid = userId;
     let userName: unknown = "";
     let clubId = decode.num(params.clubId, 0);
     if (runtime.gateway) {
-      const auth = await runtime.gateway!.authenticate!(token, userId);
+      const auth = await timed(times, "auth", () => runtime.gateway!.authenticate!(token, userId));
       if (!auth.success) {
         return {
           userId: 0,
@@ -749,11 +774,15 @@ export async function createHttpHandlers(
         };
       }
       uid = auth.userId || userId;
-      const profile = await runtime.gateway!.getLoginData!(uid);
+    }
+    const [profile, w] = await Promise.all([
+      runtime.gateway ? timed(times, "profile", () => runtime.gateway!.getLoginData!(uid)) : null,
+      wallet(uid, params, times),
+    ]);
+    if (profile) {
       userName = profile.userName || "";
       clubId ||= Number(profile.clubId || profile.agentId) || 0;
     }
-    const w = await wallet(uid, params);
     return {
       userId: uid,
       uid,

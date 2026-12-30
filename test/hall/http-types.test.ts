@@ -300,6 +300,10 @@ test("typed login and wallet routes preserve independent query failures, origina
       userToken: string;
       openId: string;
     };
+  const timings = result.response.headers.get("server-timing")!;
+  for (const phase of ["auth", "profile", "balance", "tickets", "total"])
+    assert.ok(timings.includes(phase + ";dur="));
+  assert.equal(timings.includes("issued"), false);
   assert.equal(data.name, "original");
   assert.equal(data.walletAmount, 0);
   assert.equal(data.ticketNums, 3);
@@ -463,4 +467,39 @@ test("publishing while a JSON upload is incomplete cannot change that request's 
     upload.destroy();
     await completed.promise.catch(() => {});
   }
+});
+
+test("op 53 waits for authentication, then starts independent reads together", async (t) => {
+  const f = fixture();
+  const calls: string[] = [];
+  let release!: () => void;
+  const blocked = new Promise<void>((resolve) => { release = resolve; });
+  let started!: () => void;
+  const ready = new Promise<void>((resolve) => { started = resolve; });
+  async function observe(name: string) {
+    calls.push(name);
+    if (calls.length === 3) started();
+    await blocked;
+  }
+  f.runtime.gateway!.getLoginData = async () => {
+    await observe("profile");
+    return { agentId: 7, userName: "owner" };
+  };
+  f.runtime.rpc.common.getBalance = async () => { await observe("balance"); return 900; };
+  f.runtime.rpc.lobby.countUnusedTickets = async () => { await observe("tickets"); return 3; };
+  const app = await createApp(f.runtime as GameRuntime), server = await listen(t, () => app);
+  const params = { op: "53", userId: "42", token: "issued" };
+  await server.query({ ...params, token: "invalid" });
+  assert.deepEqual(calls, []);
+  const pending = server.query(params);
+  const timer = setTimeout(release, 3000);
+  try {
+    await Promise.race([ready, blocked]);
+    assert.deepEqual(calls.sort(), ["balance", "profile", "tickets"]);
+  } finally {
+    clearTimeout(timer);
+    release();
+    await pending;
+  }
+  assert.equal((await pending).body.msgCode, 200);
 });

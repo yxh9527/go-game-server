@@ -198,6 +198,7 @@ export type AuthorityCapabilities = Pick<
   | "renewLottery"
   | "guardExternalMoney"
   | "managed"
+  | "prepareEntry"
   | "run"
   | "deliver"
 >;
@@ -588,6 +589,7 @@ export type CashOrder =
       context?: CashOperationContext;
     };
 export interface CashTransaction {
+  entryOnly?: boolean;
   accounts: Map<string, CachedCashAccount>;
   loadedAccounts: Set<string>;
   keys: Map<string, number>;

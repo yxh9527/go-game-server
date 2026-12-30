@@ -4,7 +4,8 @@ import test from "node:test";
 import WebSocket, { WebSocketServer } from "ws";
 import { requestRoomPool } from "../../hall/src/room-pool";
 
-async function fixture(t, initial) {
+async function fixture(t, initial, candidateNodes: number[] = []) {
+  const lookups = [];
   const servers = [],
     counts = [0, 0],
     records = [];
@@ -24,8 +25,10 @@ async function fixture(t, initial) {
     server.on("connection", (socket) =>
       socket.on("message", (raw) => {
         const request = JSON.parse(raw.toString());
+        lookups.push([slot, request.action]);
         if (request.action === "carry-room") {
-          socket.send(JSON.stringify({ type: "room-pool-result", code: 200, data: null }));
+          const data = request.includeCandidates && candidateNodes.includes(slot) ? rooms : null;
+          socket.send(JSON.stringify({ type: "room-pool-result", code: 200, data }));
           return;
         }
         if (request.action === "list") {
@@ -86,7 +89,7 @@ async function fixture(t, initial) {
       },
     },
   };
-  return { runtime, nodes, counts, records, servers };
+  return { runtime, nodes, counts, records, servers, lookups };
 }
 
 const selection = { gameRoomConfigId: 70, roomType: 19, roomIndex: 0 };
@@ -174,4 +177,15 @@ test("an unavailable owner fails closed without trying another instance", async 
     (error: any) => error.code === 503,
   );
   assert.deepEqual(state.counts, [0, 0]);
+});
+
+test("entry lists only old nodes when the carry check returned candidates", async (t) => {
+  const original = { ...selection, roomId: 700001, totalPeople: 7, maxPeople: 7 };
+  const s = await fixture(t, [[], [original]], [1]);
+  const room = await requestRoomPool(s.runtime, params, "allocate", {
+    ...selection, reconnectRoomId: original.roomId,
+  });
+  assert.equal(room.gameServerId, "gs-1");
+  assert.deepEqual(s.lookups.filter(([, op]) => op === "list"), [[0, "list"]]);
+  assert.equal(s.records.length, 0);
 });

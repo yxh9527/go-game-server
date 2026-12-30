@@ -43,7 +43,7 @@ async function listen(t: TestContext, currentApp: () => Application) {
         server.close(() => resolve());
       }),
   );
-  return (url: string, host = "lobby.example") =>
+  return (url: string, host = "lobby.example", etag?: string) =>
     new Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }>(
       (resolve, reject) => {
         http
@@ -52,7 +52,7 @@ async function listen(t: TestContext, currentApp: () => Application) {
               host: "127.0.0.1",
               port: (server.address() as AddressInfo).port,
               path: url,
-              headers: { host },
+              headers: { host, ...(etag ? { "If-None-Match": etag } : {}) },
             },
             (res) => {
               let body = "";
@@ -224,14 +224,20 @@ test("independent hall apps adapt refreshed assets for their own iframe origins"
     url = "/_next/static/chunks/pages/" + pageName;
   const before = await get(url);
   assert.ok(before.body.includes(JSON.stringify("http://old.example:4000")));
-  assert.equal(before.headers["cache-control"], "no-store");
+  assert.equal(before.headers["cache-control"], "private, no-cache");
+  assert.ok(before.headers.etag);
+  const unchanged = await get(url, undefined, before.headers.etag);
+  assert.equal(unchanged.status, 304);
+  assert.equal(unchanged.body, "");
   const pending = get(url + "?hold=yes");
   await pendingStarted;
   try {
     const second = express();
     mountWeb(second, config("http://new.example:4001"));
     app = second;
-    const current = await get(url);
+    const current = await get(url, undefined, before.headers.etag);
+    assert.equal(current.status, 200);
+    assert.notEqual(current.headers.etag, before.headers.etag);
     assert.ok(current.body.includes(JSON.stringify("http://new.example:4001")));
     changed = true;
     assert.match((await get(url)).body, /changed asset/);
@@ -526,7 +532,7 @@ test("served hand list displays and copies the stored public ID while keeping th
   assert.ok((await get(manifestPath)).body.includes(chunkPath));
   const { status, body, headers } = await get("/_next/" + chunkPath);
   assert.equal(status, 200);
-  assert.equal(headers["cache-control"], "no-store");
+  assert.equal(headers["cache-control"], "private, no-cache");
   assert.equal(adaptHallReplayRoundId(body), body);
   assert.doesNotMatch(body, /e\.gameRoomId,"-",e\.currInning/);
   const start = body.indexOf("x.map((e,r)=>{let l=(function roundLabel(");

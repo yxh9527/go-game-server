@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import express from "express";
@@ -361,14 +362,18 @@ export function mountHallAssets(
       const file = path.join(directory, name);
       let modified = -1;
       let adapted: string | undefined;
+      let etag = "";
       const routes = alias ? [prefix + name, prefix + alias(name)] : prefix + name;
       app.get(routes, (_req, res) => {
         const current = fs.statSync(file).mtimeMs;
         if (modified !== current) {
           adapted = adapt(fs.readFileSync(file, "utf8"));
+          // An adaptation or origin change can change bytes under the same
+          // upstream filename. Validate the served content, not just the URL.
+          etag = 'W/"' + createHash("sha256").update(adapted).digest("hex") + '"';
           modified = current;
         }
-        res.set("Cache-Control", "no-store").type("js").send(adapted);
+        res.set("Cache-Control", "private, no-cache").set("ETag", etag).type("js").send(adapted);
       });
     }
   }

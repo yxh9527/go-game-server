@@ -103,6 +103,7 @@ export interface HallPoolCredentials {
   userToken?: unknown;
 }
 export interface HallPoolSelection {
+  includeCandidates?: boolean;
   gameRoomConfigId?: unknown;
   roomType?: unknown;
   roomIndex?: unknown;
@@ -167,7 +168,7 @@ export interface HallPoolHundredRoom {
 export interface HallPoolResults {
   list: HallPoolRoom[];
   allocate: HallPoolRoom;
-  "carry-room": HallPoolRoom | HallPoolUnresolvedCarry | null;
+  "carry-room": HallPoolRoom | HallPoolUnresolvedCarry | HallPoolRoom[] | null;
   "hundred-owner": GameServerNode & { agentId: number };
   "hundred-list": HallPoolHundredRoom[];
   wallet: { walletAmount: unknown };
@@ -535,7 +536,7 @@ export interface HallHttpRuntime {
   config: HallHttpConfig;
   matchStore: HallMatchStore;
   roomStore: { list(): HallSelectionRow[] };
-  log: { error(...values: unknown[]): void };
+  log: { error(...values: unknown[]): void; warn?(...values: unknown[]): void };
   gateway?: HallHttpGateway;
   bus?: HallPoolRuntime["bus"];
   rpc: {

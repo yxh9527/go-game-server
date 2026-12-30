@@ -839,7 +839,11 @@ export function createRoomQuery({
               }
             : carry
               ? { carryUnresolved: true, roomId, roomType: 0 }
-              : null,
+              : body.includeCandidates === true
+                ? rooms.filter((item) =>
+                    item.gameRoomConfigId === Number(body.gameRoomConfigId) &&
+                    item.roomType === Number(body.roomType))
+                : null,
         });
         return;
       }
