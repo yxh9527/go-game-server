@@ -156,6 +156,7 @@ export interface SssDealRow {
   evalResult?: HandResult | null;
 }
 export interface SssSettlement {
+  tax?: number;
   uid: number;
   pos: number;
   point: number;

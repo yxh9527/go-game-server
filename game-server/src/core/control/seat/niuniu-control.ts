@@ -1,3 +1,4 @@
+import { roomFee } from "../../seat/room-fee";
 import { randomUUID } from "node:crypto";
 import { shuffle } from "../../cards/deck";
 import { scoreToMoney } from "../../../wallet/money-format";
@@ -97,7 +98,7 @@ export function humanLiability(table: NiuniuTable, human: NiuniuPlayer, score: n
   // SEAT_NET PrePay reserves system net payout = human net win, not stake+win.
   return {
     betScore,
-    payoutScore: Math.max(0, score),
+    payoutScore: Math.max(0, score - roomFee(score)),
   };
 }
 

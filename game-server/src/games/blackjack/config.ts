@@ -1,3 +1,4 @@
+import { CASH_ROOM_TAX } from "../../core/seat/room-fee";
 import { seatView } from "./seat-view";
 
 export default {
@@ -88,8 +89,6 @@ export function roomRules(row: Record<string, unknown> = {}) {
     randomSit: !casino,
     banTalk: true,
     banSameIP: false,
-    taxType: 0,
-    taxPercent: 0,
-    maxTax: 0,
+    ...CASH_ROOM_TAX,
   };
 }

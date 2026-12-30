@@ -1,3 +1,4 @@
+import { CASH_ROOM_TAX } from "../../core/seat/room-fee";
 import type { MahjongFamily } from "./tiles";
 export default {
   id: "mahjong",
@@ -63,7 +64,6 @@ export function roomRules(row: Record<string, unknown> = {}) {
     dealTimeMs: n("deal_time_ms", "dealTimeMs", 5000, 3000, 10000),
     randomSit: true,
     banTalk: true,
-    taxType: 2,
-    taxPercent: n("tax_percent", "taxPercent", 500, 0, 10000),
+    ...CASH_ROOM_TAX,
   };
 }

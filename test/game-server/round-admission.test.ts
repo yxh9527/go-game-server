@@ -139,7 +139,7 @@ for (const roomType of [19, 25]) {
       assert.equal(row.carryOutPoint, result.point);
       assert.equal(row.totalPoint, 500);
       assert.equal(row.onTableFlag, 0);
-      assert.equal(actor.session.wallet + winner.session.wallet + winner.member.point, 3000);
+      assert.equal(actor.session.wallet + winner.session.wallet + winner.member.point + (table.taxCollected || 0), 3000);
       await handler.tick();
       assert.equal(credits.length, 1);
       await handler.onClose(actor.ws);

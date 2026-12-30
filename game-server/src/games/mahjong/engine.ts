@@ -1,3 +1,4 @@
+import { roomFee } from "../../core/seat/room-fee";
 import type {
   MahjongTable,
   MahjongHand,
@@ -1851,7 +1852,7 @@ function finishHandSettle(io: MahjongIO, table: MahjongTable, now = Date.now()) 
   }
   h.settled = true;
   const results = h.players.map((p) => {
-    const take = p.delta > 0 ? Math.floor((p.delta * r.taxPercent) / 10000) : 0;
+    const take = roomFee(p.delta);
     p.member.point -= take;
     p.member.state = 2;
     const score = p.delta - take;
@@ -1955,7 +1956,6 @@ function finishHandSettle(io: MahjongIO, table: MahjongTable, now = Date.now()) 
   fair.beginFairHand(io, table, h.players, 0, undefined, { replace: true, persist: true });
   // Settlement releases all remaining hands, not future wall tiles.
   io.broadcast(proto(table).settle, payload);
-  table.taxCollected = (table.taxCollected || 0) + results.reduce((n, p) => n + p.take, 0);
   features.finishHandStats(table, results, payload);
   fair.finishFairHand(table, results);
   history.record(table, h, payload);

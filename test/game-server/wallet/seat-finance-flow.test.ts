@@ -33,6 +33,14 @@ import type { NiuniuTable } from "../../../game-server/src/games/niuniu/types";
 import type { SssTable } from "../../../game-server/src/games/sss/types";
 import type { MahjongTable } from "../../../game-server/src/games/mahjong/types";
 
+function checkRoomFee(item: { pump: string; profit: string; record: string }) {
+  const record = JSON.parse(item.record);
+  const fee = moneyToScore(item.pump);
+  assert.equal(fee, record.tax ?? record.take);
+  const gross = signedFinanceScore(item.profit) + fee - (record.insuranceProfit || 0);
+  assert.equal(fee, Math.floor(Math.max(0, gross) / 20));
+}
+
 type SeatTables = {
   19: HoldemTable;
   24: NiuniuTable;
@@ -201,6 +209,7 @@ for (const type of [19, 25] as const)
       assert.equal(final.request.mode, "NORMAL");
       assert.ok(final.request.items.every((i) => i.carry?.token));
       for (const item of final.request.items) {
+        checkRoomFee(item);
         const report = JSON.parse(item.record).completedDisplayReport;
         assert.ok(report);
         assert.equal(moneyToScore(item.betAmount), report.effectiveBet);
@@ -212,7 +221,7 @@ for (const type of [19, 25] as const)
         assert.equal(member.point, f.authority.account(session.userId).carry.amount);
       }
       assert.equal(
-        f.sessions.reduce((sum, s) => sum + s.wallet, 0),
+        f.sessions.reduce((sum, s) => sum + s.wallet, 0) + (f.table.taxCollected || 0),
         200000,
         "heads-up fold conserves funded money",
       );
@@ -296,8 +305,9 @@ test("AOF fixed auto wager and showdown use the original carry-bound Bet and Set
   const settlements = f.authority.calls.filter((c) => c.method === "settlement");
   assert.equal(settlements.length, 1);
   assert.ok(settlements[0].request.items.every((i) => i.betAmount === "1.00" && i.carry?.token));
+  settlements[0].request.items.forEach(checkRoomFee);
   assert.equal(
-    f.sessions.reduce((sum, s) => sum + s.wallet, 0),
+    f.sessions.reduce((sum, s) => sum + s.wallet, 0) + (f.table.taxCollected || 0),
     300000,
   );
   for (const session of f.sessions) {
@@ -318,7 +328,9 @@ test("actual three-public-card game settles original wagers and credits each car
   for (let i = 0; i < 5 && f.table.hand; i++)
     await f.run(() => sgay.tick(f.io, f.engineTable, f.table.hand.deadline));
   assert.equal(f.table.hand, null);
-  assert.equal(f.authority.calls.filter((c) => c.method === "settlement").length, 1);
+  const finals = f.authority.calls.filter((c) => c.method === "settlement");
+  assert.equal(finals.length, 1);
+  finals[0].request.items.forEach(checkRoomFee);
   for (const s of f.sessions)
     assert.equal(
       f.table.members.find((m) => m.uid === s.userId).point,
@@ -485,7 +497,7 @@ for (const type of [24, 31] as const) {
       assert.equal(table.currentInning, inning);
       assert.ok(table.hand!.seatRejectedPrepayOutcome);
     }
-    const payout = type === 24 ? "0.20" : "2.50";
+    const payout = type === 24 ? "0.19" : "2.43";
     assert.deepEqual(requests.map((r) => r.payouts), [[payout]]);
     assert.equal(f.authority.calls.filter((call) => call.method === "settlement").length, 0);
     assert.equal(f.authority.account(42).balance, type === 24 ? 100000 : 99900);
@@ -570,6 +582,7 @@ for (const type of [24, 27, 26, 28, 30] as const)
       assert.equal(settlements.length, 1);
       assert.equal(settlements[0].request.mode, "SEAT_NET");
       for (const item of settlements[0].request.items) {
+        checkRoomFee(item);
         const effective = moneyToScore(item.betAmount),
           net = signedFinanceScore(item.netScore);
         assert.equal(effective, Math.abs(net));
@@ -631,6 +644,51 @@ test("the final settlement and immediate release of a departing funded seat pres
     .find((c) => c.method === "settlement")
     .request.items.find((i) => i.userId === actor.userId);
   assert.equal(actor.wallet, 100000 + signedFinanceScore(item.profit));
+});
+
+test("insured showdown reserves the exact net credit and never taxes the insurance payout", async () => {
+  const f = await fixture(19, 2);
+  const table = f.engineTable;
+  await f.run(() => holdem.beginHand(f.io, table));
+  const hand = table.hand!;
+  const [actor, other] = hand.participants!;
+  const boardAt = actor.hole.length + other.hole.length;
+  const river = hand.deck[boardAt + 7];
+  hand.board = [1, 2, 3, 5].map((offset) => hand.deck[boardAt + offset]);
+  hand.deckPos = boardAt + 6;
+  hand.street = "BET_TURN";
+  hand.deadline = Date.now() + 15000;
+  const offer = { outs: [river], odds: 6, fullPool: 20, baoBen: 20 };
+  hand.insurance = {
+    offers: new Map([[actor.uid, offer], [other.uid, offer]]),
+    purchases: new Map(), resolved: new Set(), announced: true,
+  };
+  const session = f.sessions.find((s) => s.userId === actor.uid)!;
+  await f.run(() => holdem.onTexasInsurance(f.io, table, session, {
+    amount: 20, mainIndex: 1, mainPool: 20,
+  }));
+  assert.equal(hand.insurance.purchases.size, 1);
+  hand.board.push(river);
+  hand.deckPos = boardAt + 8;
+  hand.street = "BET_RIVER";
+  actor.streetBet = other.streetBet = hand.currentBet = 0;
+  hand.actorUid = actor.uid;
+  hand.acted = new Set([other.uid]);
+  await f.run(() => holdem.onTexasAction(f.io, table, session, { operation: OP.PASS }));
+  const reservations = f.authority.calls.filter((call) => call.method === "prePay");
+  const settlements = f.authority.calls.filter((call) => call.method === "settlement");
+  assert.equal(reservations.length, 1);
+  assert.equal(settlements.length, 1);
+  for (const item of settlements[0].request.items) {
+    checkRoomFee(item);
+    const reserved = reservations[0].request.items.find((r) => r.userId === item.userId);
+    assert.equal(reserved.payout, item.payout);
+    if (item.userId === actor.uid) {
+      assert.equal(JSON.parse(item.record).insuranceProfit, 120);
+      assert.equal(moneyToScore(item.betAmount), actor.totalBet + 20);
+    }
+    assert.equal(f.authority.account(item.userId).balance, 100000 + signedFinanceScore(item.profit));
+  }
 });
 
 for (const trigger of ["message", "timeout"] as const) {

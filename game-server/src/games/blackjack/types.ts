@@ -243,6 +243,7 @@ export type BlackjackBetError =
   "ILLEGAL_OPERATION" | "BET_FAILED" | "BET_OVER_MAX_LIMIT" | "CLUB_USER_POINT_NOT_ENOUGH";
 export type BlackjackSettlement = BlackjackPlayerRow &
   BlackjackRank & {
+    tax?: number;
     score: number;
     gameScore: number;
     xiaZhuData: number;
@@ -274,6 +275,7 @@ export interface BlackjackSnapshot {
   settleList?: (BlackjackSettlement | CasinoObserverSettlement)[];
 }
 export interface BlackjackHistoryPlayer {
+  tax?: number;
   observerSideBet?: boolean;
   uid: number;
   name: string;
@@ -428,6 +430,7 @@ export interface CasinoBankerList {
   specialTotalBet: number;
 }
 export interface CasinoSeatInput {
+  tax?: number;
   uid: number;
   pos?: number;
   betAmount?: number;
@@ -464,6 +467,7 @@ export interface CasinoSideAccount {
   seats: Map<BlackjackPlayer, CasinoSideStake>;
 }
 export interface CasinoSideResult {
+  tax?: number;
   uid: number;
   name: string;
   icon: string;
@@ -485,6 +489,7 @@ export interface CasinoObserverSettlement extends CasinoSideResult {
 /** The reviewed interface used by casino callers. The shared wallet
  * implementation remains a separate, progressively typed migration boundary. */
 export interface CasinoFinanceResult {
+  pump?: number;
   session: BlackjackSession;
   payout: number;
   record: unknown;

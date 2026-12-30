@@ -314,14 +314,14 @@ test("zjh robot games terminate with normal settlement and conserved chips", (t)
       tickPlaying(io, table, Number.MAX_SAFE_INTEGER);
     assert.ok(turns < 200, "robot must finish its actions");
     assert.equal(
-      table.members.reduce((sum, member) => sum + member.point, 0),
+      table.members.reduce((sum, member) => sum + member.point, 0) + (table.taxCollected || 0),
       initialChips,
     );
     assert.ok(table.members.every((member) => Number.isFinite(member.point) && member.point >= 0));
     const result = messages.find((message) => message.msgid === ZJH_PUSH.INNING_RESULT);
     assert.ok(result);
     assert.equal(
-      result.payload.reduce((sum, member) => sum + member.score, 0),
+      result.payload.reduce((sum, member) => sum + member.score + member.tax, 0),
       0,
     );
     if (messages.some((m) => m.msgid === ZJH_PUSH.ROUND_INFO && m.payload >= 3))
@@ -402,14 +402,14 @@ test("mixed human and bot games settle in normal, look-one and look-two modes", 
     }
     assert.ok(turns < 200, "mixed game must settle without rejected or stuck actions");
     assert.equal(
-      table.members.reduce((sum, member) => sum + member.point, 0),
+      table.members.reduce((sum, member) => sum + member.point, 0) + (table.taxCollected || 0),
       initial,
     );
     assert.ok(table.members.every((member) => Number.isFinite(member.point) && member.point >= 0));
     const result = messages.find((message) => message.msgid === ZJH_PUSH.INNING_RESULT);
     assert.ok(result);
     assert.equal(
-      result.payload.reduce((sum, member) => sum + member.score, 0),
+      result.payload.reduce((sum, member) => sum + member.score + member.tax, 0),
       0,
     );
     const winner = result.payload.find((player) => player.score > 0);

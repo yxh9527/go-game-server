@@ -120,6 +120,8 @@ export function finishHandStats<R extends RoomResult>(
   if (seatFundingOf(table) === "carry-net")
     for (const result of results) result.xiaZhuData = Math.abs(Number(result.score));
   table.finishSeatFinance?.(table.hand, results, publicResult);
+  table.taxCollected = number(table.taxCollected) +
+    results.reduce((sum, row) => sum + number(row.tax ?? row.take), 0);
   const participants =
     table.hand?.statsPlayers || (table.members || []).filter((member) => member.hole?.length);
   const holdemVoluntary = holdemVoluntaryPlayers(table);
@@ -224,8 +226,8 @@ export function ranking(table: RoomStatsTable, now = Date.now()) {
     averagePot: data.totalHands ? Math.round(data.totalPot / data.totalHands) : 0,
     gameTime: lifecycle.ROOM_LIFETIME_SECONDS,
     lastTime: lifecycle.remainingSeconds(table, now),
-    taxType: number(table.roomRules?.taxType ?? table.config?.taxType),
-    taxPercent: number(table.roomRules?.taxPercent ?? table.config?.taxPercent),
+    taxType: Number(table.roomType) === 101 ? 0 : number(table.roomRules?.taxType ?? table.config?.taxType),
+    taxPercent: Number(table.roomType) === 101 ? 0 : number(table.roomRules?.taxPercent ?? table.config?.taxPercent),
     insuranceProfit: number(data.insuranceProfit),
   };
 }

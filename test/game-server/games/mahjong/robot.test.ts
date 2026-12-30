@@ -102,7 +102,7 @@ test("all three Mahjong families complete mixed two/four-player hands with conse
     assert.equal(table.hand, null, "mixed hand must finish without rejected actions");
     assert.ok(table.members.every((p) => p.point >= 0 && Number.isSafeInteger(p.point)));
     assert.equal(
-      table.members.reduce((sum, p) => sum + p.point, 0),
+      table.members.reduce((sum, p) => sum + p.point, 0) + (table.taxCollected || 0),
       table.members.length * 100000,
     );
   }

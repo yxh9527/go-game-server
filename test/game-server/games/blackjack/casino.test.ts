@@ -522,9 +522,9 @@ test("observer follow and side bets use the selected display seat and restore na
   assert.equal(f.table.hand.deadline, deadline);
   for (let i = 0; i < 80 && !f.table.hand.settled; i++)
     engine.tick(f.io, f.table, f.table.hand.deadline);
-  assert.equal(observer.wallet, 1107);
+  assert.equal(observer.wallet, 1102);
   const settled = f.messages.findLast((m) => m.id === 4551 && m.uid === 99)?.data;
-  assert.equal(settled.settleList.find((p) => p.uid === 99)?.score, 107);
+  assert.equal(settled.settleList.find((p) => p.uid === 99)?.score, 102);
   assert.deepEqual(settled.players[0].betAreaResults, [1, 1, 0, 1]);
 });
 

@@ -331,14 +331,14 @@ test("seeded robot tables reach later streets, settle and conserve chips", (t) =
     }
     assert.ok(turns < 200, "each hand must finish without a stuck actor");
     assert.equal(
-      table.members.reduce((sum, member) => sum + member.point, 0),
+      table.members.reduce((sum, member) => sum + member.point, 0) + (table.taxCollected || 0),
       initialChips,
     );
     assert.ok(table.members.every((member) => Number.isFinite(member.point) && member.point >= 0));
     const result = messages.find((message) => message.msgid === PUSH.DZPK_INNING_RESULT_PUSH);
     assert.ok(result, "normal settlement must be sent");
     assert.equal(
-      result.payload.reduce((sum, player) => sum + player.score, 0),
+      result.payload.reduce((sum, player) => sum + player.score + player.tax, 0),
       0,
     );
     assert.equal(table.history.length, 1);
@@ -398,14 +398,14 @@ test("mixed human and robot hands settle through shared actions and conserve chi
     }
     assert.ok(turns < 200, "mixed hand must settle without a stuck action");
     assert.equal(
-      table.members.reduce((sum, member) => sum + member.point, 0),
+      table.members.reduce((sum, member) => sum + member.point, 0) + (table.taxCollected || 0),
       initial,
     );
     assert.ok(table.members.every((member) => Number.isFinite(member.point) && member.point >= 0));
     const result = messages.find((message) => message.msgid === PUSH.DZPK_INNING_RESULT_PUSH);
     assert.ok(result);
     assert.equal(
-      result.payload.reduce((sum, player) => sum + player.score, 0),
+      result.payload.reduce((sum, player) => sum + player.score + player.tax, 0),
       0,
     );
     assert.equal(table.history.length, 1);

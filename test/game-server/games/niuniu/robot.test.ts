@@ -79,7 +79,7 @@ test("all ordinary, blind and wild robot tables settle without exceeding legal m
       }
       assert.equal(table.hand, null);
       assert.equal(
-        table.members.reduce((sum, p) => sum + p.point, 0),
+        table.members.reduce((sum, p) => sum + p.point, 0) + (table.taxCollected || 0),
         30000,
       );
       assert.ok(table.members.every((p) => p.point >= 0));

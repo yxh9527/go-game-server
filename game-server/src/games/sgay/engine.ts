@@ -337,7 +337,7 @@ function finishSettle(io: SgayIO, table: SgayTable, now = Date.now()): boolean {
   // and exclude the deposit from winnings/tax instead of restoring an old stack.
   const r = rules(table),
     balances = h.players.map((p) => ({ ...p, openingPoint: p.member.point + p.bet }));
-  const paid = new Map(payouts(balances, r.ante, r.taxPercent, r.maxTax).map((p) => [p.uid, p]));
+  const paid = new Map(payouts(balances, r.ante).map((p) => [p.uid, p]));
   const results = h.players.map((p) => {
     const payout = paid.get(p.uid)!,
       profile = userInfoOf(p.member);
@@ -376,7 +376,6 @@ function finishSettle(io: SgayIO, table: SgayTable, now = Date.now()): boolean {
     };
   });
   h.settled = true;
-  table.taxCollected = (table.taxCollected || 0) + results.reduce((n, p) => n + p.tax, 0);
   io.broadcast(3263, "SETTLE");
   io.broadcast(MSG.SETTLE, results);
   features.finishHandStats(table, results);

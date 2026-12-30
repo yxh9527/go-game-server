@@ -94,7 +94,7 @@ test("four/eight-joker mixed tables retain physical cards, legal piles and conse
         assert.equal(p.result.isWater, false);
       }
       assert.equal(
-        table.members.reduce((n, p) => n + p.point, 0),
+        table.members.reduce((n, p) => n + p.point, 0) + (table.taxCollected || 0),
         table.members.length * 10000,
       );
     }

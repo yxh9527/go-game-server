@@ -1,3 +1,4 @@
+import { roomFee } from "../../seat/room-fee";
 import { randomUUID } from "node:crypto";
 import { makeDeck, shuffle } from "../../cards/deck";
 import { scoreToMoney } from "../../../wallet/money-format";
@@ -116,7 +117,8 @@ export function evaluateZjhShowdown(table: ZjhTable): ZjhShowdownEval {
   for (const p of participants(table)) {
     if (!isHuman(p)) continue;
     betScore += p.totalBet;
-    payoutScore += payouts.get(p.uid) || 0;
+    const won = payouts.get(p.uid) || 0;
+    payoutScore += won - roomFee(won - p.totalBet);
   }
   return { ranked, payouts, liability: { betScore, payoutScore } };
 }
@@ -340,9 +342,12 @@ export function buildZjhPrepayItems(table: ZjhTable, io?: ZjhIO): FinanceSettlem
       book?.session ||
       io?.sessionFor?.(player.uid) ||
       ({ userId: player.uid, currency: "CNY", bot: false } as FinanceSettlementInput["session"]);
+    const won = payouts.get(player.uid) || 0;
+    const pump = roomFee(won - player.totalBet);
     items.push({
       session,
-      payout: payouts.get(player.uid) || 0,
+      pump,
+      payout: won - pump,
     });
   }
   return items;

@@ -12,14 +12,12 @@ interface DecisionPlayer {
 }
 interface DecisionHand {
   players: DecisionPlayer[];
-  rules: { taxPercent: number; maxTax: number };
 }
 export interface SgayDecisionContext {
   hand: object;
   uid: number;
   opponents: CardOpponent[];
   players: DecisionPlayer[];
-  rules: { taxPercent: number; maxTax: number };
 }
 export interface MultipleDecision {
   cards: readonly number[];
@@ -44,7 +42,6 @@ export function decisionContext(
       openingPoint: p.openingPoint,
       bet: p.bet,
     })),
-    rules: h.rules,
   };
 }
 export function chooseMultiple(
@@ -77,7 +74,7 @@ export function chooseMultiple(
           result: result[i],
           bet: i === 0 ? ante * multiple : (p.bet ?? Math.min(p.openingPoint, ante * 2)),
         }));
-        const score = payouts(players, ante, context.rules.taxPercent, context.rules.maxTax).find(
+        const score = payouts(players, ante).find(
           (p) => p.uid === context.uid,
         )!.score;
         total += score;

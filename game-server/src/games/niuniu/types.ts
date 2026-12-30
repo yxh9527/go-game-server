@@ -124,6 +124,7 @@ export interface NiuniuInfo {
   handCardListWithLaiZi: number[];
 }
 export interface NiuniuSettlement extends NiuniuInfo {
+  tax?: number;
   uid: number;
   pos: number;
   handPais: number[];

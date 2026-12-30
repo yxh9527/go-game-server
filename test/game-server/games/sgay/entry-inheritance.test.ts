@@ -93,7 +93,7 @@ test("typed sgay inheritance retains original bets, public opening balances and 
     );
     assert.equal(wallet.carryRecord(sessions[0]), null);
     assert.equal(
-      sessions.reduce((sum, session) => sum + session.wallet, 0),
+      sessions.reduce((sum, session) => sum + session.wallet, 0) + (table.taxCollected || 0),
       200000,
     );
   }

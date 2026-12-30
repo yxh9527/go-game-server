@@ -418,7 +418,7 @@ test("room ranking keeps all players through leaving, re-entry for its entire li
   assert.equal(afterLeave.lastTime, 14400);
   assert.equal(afterLeave.totalTakeIn, 2000);
   assert.equal(
-    afterLeave.userList.reduce((sum, row) => sum + row.carryOutPoint, 0),
+    afterLeave.userList.reduce((sum, row) => sum + row.carryOutPoint, 0) + (table.taxCollected || 0),
     2000,
   );
   assert.ok(afterLeave.userList.every((row) => row.totalHands === 1 && row.onTableFlag === 0));

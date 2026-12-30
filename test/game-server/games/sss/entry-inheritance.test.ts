@@ -107,7 +107,7 @@ test("typed sss inheritance preserves submitted piles and carry owners until the
       "releasing a reservation does not credit again",
     );
     assert.equal(
-      balances.reduce((sum, balance) => sum + balance, 0),
+      balances.reduce((sum, balance) => sum + balance, 0) + (table.taxCollected || 0),
       200000,
     );
   }

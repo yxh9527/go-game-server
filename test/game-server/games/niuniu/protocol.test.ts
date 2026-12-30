@@ -292,11 +292,11 @@ for (const [mode, see] of [
     finish(f);
     const results = f.messages.find((m) => m.id === PUSH.SETTLE).data;
     assert.equal(
-      results.reduce((s, p) => s + p.score, 0),
+      results.reduce((s, p) => s + p.score + p.tax, 0),
       0,
     );
     assert.equal(
-      f.table.members.reduce((s, p) => s + p.point, 0),
+      f.table.members.reduce((s, p) => s + p.point, 0) + (f.table.taxCollected || 0),
       30000,
     );
     assert.ok(results.every((p) => p.handPais.length === 5 && Number.isFinite(p.point)));

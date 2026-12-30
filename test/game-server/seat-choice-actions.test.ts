@@ -272,7 +272,7 @@ for (const [type, gameId] of [
         if (round.type === 24) {
           assert.equal(facts.filter((row) => row.seatChoices.betOpportunity).length, 1);
           assert.equal(
-            round.table.members.reduce((total, p) => total + p.point, 0),
+            round.table.members.reduce((total, p) => total + p.point, 0) + (round.table.taxCollected || 0),
             20000,
           );
         }

@@ -176,7 +176,7 @@ for (const [mode, visible] of [
     );
     while (f.table.hand) f.act(OP.CALL);
     assert.equal(
-      f.table.members.reduce((s, p) => s + p.point, 0),
+      f.table.members.reduce((s, p) => s + p.point, 0) + (f.table.taxCollected || 0),
       3000,
     );
   });
@@ -399,7 +399,7 @@ test("last comparison settles only after the animation and a concurrent departur
   assert.equal(f.table.hand, null);
   assert.equal(f.messages.filter((m) => m.id === MSG.INNING_RESULT).length, 1);
   assert.equal(
-    f.table.members.reduce((sum, p) => sum + p.point, 0),
+    f.table.members.reduce((sum, p) => sum + p.point, 0) + (f.table.taxCollected || 0),
     2000,
   );
 });
@@ -415,11 +415,11 @@ test("folding and removed seats preserve committed chips and all participant res
   assert.equal(results.length, 3);
   assert.equal(results.find((p) => p.uid === departed.uid).score, -10);
   assert.equal(
-    results.reduce((sum, p) => sum + p.score, 0),
+    results.reduce((sum, p) => sum + p.score + p.tax, 0),
     0,
   );
   assert.equal(
-    f.table.members.reduce((sum, p) => sum + p.point, cash),
+    f.table.members.reduce((sum, p) => sum + p.point, cash) + (f.table.taxCollected || 0),
     3000,
   );
   assert.equal(f.table.roomFeatures.players.get(departed.uid).totalHands, 1);
@@ -499,12 +499,12 @@ test("short stack all-in completes with finite nonnegative balances and conserve
   while (f.table.hand && turns++ < 100) f.act(OP.CALL);
   assert.ok(turns < 100);
   assert.equal(
-    f.table.members.reduce((s, p) => s + p.point, removed),
+    f.table.members.reduce((s, p) => s + p.point, removed) + (f.table.taxCollected || 0),
     3000,
   );
   const result = f.messages.find((m) => m.id === MSG.INNING_RESULT).data;
   assert.equal(
-    result.reduce((s, p) => s + p.score, 0),
+    result.reduce((s, p) => s + p.score + p.tax, 0),
     0,
   );
 });

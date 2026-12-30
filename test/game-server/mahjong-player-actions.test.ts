@@ -265,7 +265,7 @@ for (const [type, mode] of [
         assert.equal(row.voluntary, false);
       }
       assert.equal(
-        table.members.reduce((sum, p) => sum + p.point, 0),
+        table.members.reduce((sum, p) => sum + p.point, 0) + (table.taxCollected || 0),
         table.members.length * 100000,
       );
     },

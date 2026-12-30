@@ -404,18 +404,22 @@ test("uncollateralized exposure remains with the system dealer and real bankers 
   f.game.onSitDown(fixtureGameContext({ ...c, body: { position: 1 } }));
   engine.begin(f.io, f.table, 1000, [9, 6, 0, 9, ...makeShoe()]);
   assert.ok(engine.act(f.io, f.table, 2, SEND.BET, { betAmount: 10000 }, 1001));
+  engine.tick(f.io, f.table, f.table.hand.deadline);
+  // Pin the settled hand independently of any opening redeal.
+  const hand = f.table.hand;
+  hand.dealer = [9, 6];
+  hand.players[0].hands[0].cards = hand.players[0].hole = [0, 9];
+  hand.players[0].hands[0].stood = true;
   finish(f);
   const frozen = f.table.hand.bankers[0];
   assert.equal(frozen.cap, 10000);
   assert.equal(frozen.denominator, 60000);
-  assert.equal(
-    f.table.hand.results[0].score,
-    15000,
-    "player receives full original blackjack payout",
-  );
+  assert.equal(hand.results[0].gameScore, 15000);
+  assert.equal(hand.results[0].tax, 750);
+  assert.equal(hand.results[0].score, 14250);
   assert.equal(frozen.score, -2500);
   assert.equal(entry(f).amount, 7500);
-  assert.equal(f.table.houseNetScore, -12500, "system covers the uncollateralized share");
+  assert.equal(f.table.houseNetScore, -11750, "system covers the residual and receives the fee");
   assert.equal(
     f.ctx(1).session.wallet +
       entry(f).amount +

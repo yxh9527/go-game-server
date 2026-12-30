@@ -1,3 +1,5 @@
+import { CASH_ROOM_TAX } from "../../core/seat/room-fee";
+import { holdemSettlement } from "./settlement";
 import type {
   RoomConfig,
   ReplayDetail,
@@ -142,8 +144,7 @@ export function dzpkParams(table: HoldemTable) {
     carryMax: -1,
     betTime: table.config.betTime,
     observed: true,
-    taxType: 0,
-    taxPercent: 0,
+    ...(table.mtt || Number(table.roomType) === 101 ? { taxType: 0, taxPercent: 0 } : CASH_ROOM_TAX),
     banTalk: false,
     openAuditCarry: false,
     openTaxNoLimit: true,
@@ -1357,25 +1358,18 @@ function finishSettle(io: HoldemIO, table: PlayingHoldemTable, contenders: Holde
     awards.pots.map((pot) => pot.amount),
   );
   const insuranceResults = new Map<number, { bet: number; profit: number; hit: boolean }>();
-  for (const [uid, purchase] of hand.insurance?.purchases || []) {
-    const hit =
-      !participants.find((item) => item.uid === uid)?.folded &&
-      hand.board.length === 5 &&
-      hand.board[4] != null &&
-      (hand.insurance?.offers.get(uid)?.outs.includes(hand.board[4]) || false);
-    const profit = hit ? Math.ceil(purchase.amount * purchase.odds) : -purchase.amount;
-    purchase.hit = hit;
-    purchase.profit = profit;
-    insuranceResults.set(uid, { bet: purchase.amount, profit, hit });
-  }
   const results: HoldemResult[] = participants.map((m) => {
     const row = ranked.find((r) => r.member.uid === m.uid);
     const won = awards.winners.has(m.uid);
     const payout = awards.payout.get(m.uid) || 0;
-    const insurance = insuranceResults.get(m.uid);
-    const score = payout - m.totalBet + (insurance?.profit || 0);
-    m.point += payout;
-    if (insurance?.hit) m.point += insurance.bet + insurance.profit;
+    const payment = holdemSettlement(table, m, payout, hand.insurance, hand.board[4]);
+    const purchase = hand.insurance?.purchases.get(m.uid);
+    if (purchase) {
+      purchase.hit = payment.hit;
+      purchase.profit = payment.profit;
+      insuranceResults.set(m.uid, { bet: payment.bet, hit: payment.hit, profit: payment.profit });
+    }
+    m.point += payment.payout;
     const evals = row?.eval;
     // Uncontested pots require no showdown. Folded holes must stay private
     // through every field, including the nested cardTypeInfo fallback.
@@ -1387,7 +1381,8 @@ function finishSettle(io: HoldemIO, table: PlayingHoldemTable, contenders: Holde
     const shownEval =
       reveal && hand.board.length === 5 ? evals || evaluate7([...m.hole, ...hand.board]) : null;
     return {
-      xiaZhuData: m.totalBet + (insurance?.bet || 0),
+      xiaZhuData: m.totalBet + payment.bet,
+      tax: payment.tax,
       ...(shownEval
         ? {
             cardTypeInfo: {
@@ -1398,11 +1393,11 @@ function finishSettle(io: HoldemIO, table: PlayingHoldemTable, contenders: Holde
           }
         : {}),
       cardTypeId: shownEval?.cardTypeId || 0,
-      insuranceBet: insurance?.bet || 0,
-      insuranceProfit: insurance?.profit || 0,
+      insuranceBet: payment.bet,
+      insuranceProfit: payment.profit,
       isWin: won,
       uid: m.uid,
-      score,
+      score: payment.score,
       point: m.point,
       handPais: shownEval ? shownEval.best5 : [],
       showCards: reveal

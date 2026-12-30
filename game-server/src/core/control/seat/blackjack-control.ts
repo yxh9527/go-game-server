@@ -1,3 +1,4 @@
+import { roomFee } from "../../seat/room-fee";
 import { randomUUID } from "node:crypto";
 import { scoreToMoney } from "../../../wallet/money-format";
 import { walletOf } from "../../../wallet/index";
@@ -567,6 +568,7 @@ export function buildBlackjackPrepayItems(
     hand as { lotterySeatBooks?: Map<number, { session?: FinanceSettlementInput["session"] }> } | null | undefined
   )?.lotterySeatBooks;
   const byUid = new Map<number, FinanceSettlementInput>();
+  const net = new Map<number, number>();
   for (const player of humans(table)) {
     const book = books?.get(Number(player.uid));
     const session =
@@ -574,6 +576,7 @@ export function buildBlackjackPrepayItems(
       io?.sessionFor?.(player.uid) ||
       ({ userId: player.uid, currency: "CNY", bot: false } as FinanceSettlementInput["session"]);
     const score = evaled.scores.get(player.uid) || 0;
+    net.set(player.uid, score);
     // Carry-wager settle payout = stake returned + net score (floored at 0).
     byUid.set(Number(player.uid), {
       session,
@@ -581,7 +584,13 @@ export function buildBlackjackPrepayItems(
     });
   }
 
-  if (!isCasino(table) || !hand) return [...byUid.values()];
+  function netItems() {
+    return [...byUid].map(([uid, item]) => {
+      const fee = roomFee(net.get(uid) || 0);
+      return { ...item, payout: item.payout - fee, pump: hand?.bankers?.length ? 0 : fee };
+    });
+  }
+  if (!isCasino(table) || !hand) return netItems();
 
   const mainGameScores = new Map<number, number>();
   for (const p of players(table)) {
@@ -603,6 +612,7 @@ export function buildBlackjackPrepayItems(
       specialSideProfit += side.pairProfit + side.notPairProfit;
     }
     const key = Number(uid);
+    net.set(key, (net.get(key) || 0) + profit);
     const prior = byUid.get(key);
     if (prior) {
       prior.payout = Math.max(0, prior.payout + bet + profit);
@@ -614,7 +624,7 @@ export function buildBlackjackPrepayItems(
     }
   }
 
-  const items: FinanceSettlementInput[] = [...byUid.values()];
+  const items: FinanceSettlementInput[] = netItems();
   if (!hand.bankers?.length) return items;
 
   const wallet = io ? walletOf(io) : undefined;

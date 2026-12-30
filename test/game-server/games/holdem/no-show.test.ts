@@ -140,7 +140,7 @@ test("uncontested no-show pot hides all holes in settlement, replay and observer
   act(f, OP.ABANDON);
   const result = f.messages.find((m) => m.msgid === PUSH.DZPK_INNING_RESULT_PUSH).payload;
   assert.equal(
-    result.reduce((s, p) => s + p.score, 0),
+    result.reduce((s, p) => s + p.score + p.tax, 0),
     0,
   );
   for (const row of result) {
@@ -219,7 +219,7 @@ test("all-in runs out every public street before the settlement message", () => 
   assert.equal(events[1].payload.cardList.length, 1);
   assert.equal(events[2].payload.cardList.length, 1);
   assert.equal(
-    events[3].payload.reduce((sum, row) => sum + row.point, 0),
+    events[3].payload.reduce((sum, row) => sum + row.point + row.tax, 0),
     2000,
   );
 });
@@ -291,14 +291,14 @@ test("unequal all-in stacks settle main and side pots separately", () => {
   assert.deepEqual(
     result.map((p) => [p.uid, p.point, p.score]),
     [
-      [1, 1500, 1000],
+      [1, 1450, 950],
       [2, 1000, 0],
       [3, 0, -1000],
     ],
   );
   assert.deepEqual(f.messages.filter((m) => m.msgid === 3434).at(-1).payload, [1500, 1000]);
   assert.equal(
-    result.reduce((sum, p) => sum + p.score, 0),
+    result.reduce((sum, p) => sum + p.score + p.tax, 0),
     0,
   );
 });
@@ -318,7 +318,7 @@ test("departed folded bets remain in payout and history without crediting the de
   const result = finish(f);
   assert.equal(result.find((p) => p.uid === uid).score, -committed);
   assert.equal(
-    f.table.members.reduce((sum, p) => sum + p.point, returned),
+    f.table.members.reduce((sum, p) => sum + p.point, returned) + (f.table.taxCollected || 0),
     3000,
   );
   assert.ok(texasHistoryPayload(f.table).playBackList[0].firstGameList.some((p) => p.uid === uid));

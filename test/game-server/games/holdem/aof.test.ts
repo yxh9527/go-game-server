@@ -107,11 +107,11 @@ test("AOF captured fixed wagers replace blinds and betting controls; cards remai
   const results = f.messages.find((m) => m.id === PUSH.DZPK_INNING_RESULT_PUSH).payload;
   assert.ok(results.every((p) => p.xiaZhuData === 100));
   assert.equal(
-    results.reduce((n, p) => n + p.score, 0),
+    results.reduce((n, p) => n + p.score + p.tax, 0),
     0,
   );
   assert.equal(
-    f.table.members.reduce((n, p) => n + p.point, 0),
+    f.table.members.reduce((n, p) => n + p.point, 0) + (f.table.taxCollected || 0),
     600,
   );
   const reveals = f.messages.filter((m) => m.id === PUSH.DZPK_ACTION_SHOWCARD_PUSH);

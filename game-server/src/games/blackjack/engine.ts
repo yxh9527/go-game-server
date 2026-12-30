@@ -857,10 +857,17 @@ export function settle(io: BlackjackIO, table: BlackjackTable, now = Date.now())
   h.state = STATE.SETTLE;
   h.deadline = now + h.rules.settleTime;
   h.stateStart = now;
-  const results = h.players.map((p): BlackjackSettlement => {
+  const hands = h.players.map((p) => {
     for (const hand of p.hands) hand.score = cards.profit(hand, h.dealer);
-    const gameScore = p.hands.reduce((n, h) => n + h.score, 0);
-    const score = gameScore + p.insuranceProfit;
+    return { uid: p.uid, gameScore: p.hands.reduce((n, hand) => n + hand.score, 0) };
+  });
+  casino.settleSideWagers(h, hands);
+  const results = h.players.map((p, index): BlackjackSettlement => {
+    const gameScore = hands[index].gameScore;
+    const gross = gameScore + p.insuranceProfit;
+    const side = casino.sideReview(h, p.uid)?.totalProfit || 0;
+    const { mainTax: tax } = casino.splitFee(gross, side);
+    const score = gross - tax;
     p.member.point += totalBet(p) + p.insuranceAmount + score;
     p.member.state = 2;
     p.member.winStreak = score > 0 ? (p.member.winStreak || 0) + 1 : 0;
@@ -868,6 +875,7 @@ export function settle(io: BlackjackIO, table: BlackjackTable, now = Date.now())
     return {
       ...row(table, p),
       score,
+      tax,
       gameScore,
       xiaZhuData: totalBet(p) + p.insuranceAmount,
       handResults: handResults(p),
@@ -879,7 +887,6 @@ export function settle(io: BlackjackIO, table: BlackjackTable, now = Date.now())
   });
   h.results = results;
   h.pot = results.reduce((n, r) => n + r.xiaZhuData, 0);
-  casino.settleSideWagers(h, results);
   for (const p of h.players) actionRow(table, p, ACTION.SETTLE);
   // The original client starts its player animation before banker overlays.
   // Banker accounting is appended below after 4551, using the same hand.

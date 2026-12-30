@@ -131,7 +131,7 @@ test("captured four-player and three-player settlements match original 5% tax re
       openingPoint: 15000,
       bet: bets[pos],
     }));
-    const result = payouts(ps, 500, 500);
+    const result = payouts(ps, 500);
     assert.deepEqual(
       result.map((p) => p.score),
       expected,
@@ -153,7 +153,7 @@ test("ranked-pot caps and triple bonuses conserve chips without negative balance
         bet: 500 * (1 + (k % 10)),
         result: evaluate(deck.slice(pos * 3, pos * 3 + 3)),
       }));
-      const result = payouts(ps, 500, k % 2 ? 500 : 0);
+      const result = payouts(ps, 500);
       assert.ok(result.every((p) => Number.isSafeInteger(p.point) && p.point >= 0));
       assert.equal(
         result.reduce((n, p) => n + p.point + p.tax, 0),
@@ -166,7 +166,7 @@ test("ranked-pot caps and triple bonuses conserve chips without negative balance
   ].map((hole, pos) => ({ uid: pos, pos, openingPoint: 5000, bet: 500, result: evaluate(hole) }));
   assert.deepEqual(
     payouts(ps, 500).map((p) => p.score),
-    [1000, -1000],
+    [950, -1000],
   );
 });
 test("private two-card deal, hidden third, observer masks, original betting options and validated actions", () => {

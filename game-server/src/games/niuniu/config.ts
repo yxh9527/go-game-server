@@ -1,3 +1,4 @@
+import { CASH_ROOM_TAX } from "../../core/seat/room-fee";
 import { PUSH } from "./messages";
 
 export default {
@@ -83,9 +84,7 @@ export function roomRules(row: Record<string, unknown> = {}, _table: unknown = {
     randomSit: flag("randomSit", true),
     banTalk: flag("banTalk", true),
     banEmulator: flag("banEmulator", false),
-    taxType: num("tax_type", "taxType", 0),
-    taxPercent: num("tax_percent", "taxPercent", 0, 0, 10000),
-    maxTax: num("max_tax", "maxTax", 0),
+    ...CASH_ROOM_TAX,
     grabBankerTime: num("grab_banker_time", "grabBankerTime", 5000, 1000, 30000),
     raiseTime: num("raise_time", "raiseTime", 5000, 1000, 30000),
     fastTime: num("fast_time", "fastTime", 5000, 1000, 30000),

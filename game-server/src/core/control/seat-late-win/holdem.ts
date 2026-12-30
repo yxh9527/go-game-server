@@ -1,3 +1,4 @@
+import { holdemSettlement } from "../../../games/holdem/settlement";
 import { randomUUID } from "node:crypto";
 import { makeDeck, shuffle } from "../../cards/deck";
 import { scoreToMoney } from "../../../wallet/money-format";
@@ -143,8 +144,9 @@ export function evaluateHoldemShowdown(
     payoutScore = 0;
   for (const p of all) {
     if (!isHuman(p)) continue;
-    betScore += p.totalBet;
-    payoutScore += awards.payout.get(p.uid) || 0;
+    const payment = holdemSettlement(table, p, awards.payout.get(p.uid) || 0, hand.insurance, board[4]);
+    betScore += p.totalBet + payment.bet;
+    payoutScore += payment.payout;
   }
   return {
     ranked,
@@ -501,7 +503,7 @@ export async function selectHoldemLateWin(
 }
 
 /**
- * Camp human net = Σ(human awards − human bets). System owes when positive.
+ * Camp human net = Σ(net payouts − stakes including premiums). System owes when positive.
  * Controllability is camp-total, not per-human must-lose.
  */
 export function humanNetWin(table: PlayingHoldemTable | HoldemTable): number {
@@ -515,7 +517,8 @@ export function buildHoldemPrepayItems(
     sessionFor?(userId: number): { userId?: number; currency?: string; bot?: boolean };
   },
 ): FinanceSettlementInput[] {
-  const evaled = evaluateHoldemShowdown(table);
+  const board = projectedBoard(table.hand!);
+  const evaled = evaluateHoldemShowdown(table, board);
   const books = (
     table.hand as { lotterySeatBooks?: Map<number, { session?: FinanceSettlementInput["session"] }> } | null | undefined
   )?.lotterySeatBooks;
@@ -527,10 +530,10 @@ export function buildHoldemPrepayItems(
       book?.session ||
       io?.sessionFor?.(player.uid) ||
       ({ userId: player.uid, currency: "CNY", bot: false } as FinanceSettlementInput["session"]);
-    items.push({
-      session,
-      payout: evaled.payouts.get(player.uid) || 0,
-    });
+    const payment = holdemSettlement(
+      table, player, evaled.payouts.get(player.uid) || 0, table.hand?.insurance, board[4],
+    );
+    items.push({ session, payout: payment.payout, pump: payment.tax });
   }
   return items;
 }

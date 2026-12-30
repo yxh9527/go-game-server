@@ -1,3 +1,4 @@
+import { roomFee } from "../../core/seat/room-fee";
 import type {
   ZjhTable,
   ZjhSeat,
@@ -603,7 +604,8 @@ function finishSettle(io: ZjhIO, table: ZjhTable): void {
   io.broadcast(PUSH.BRNN_GAME_STATE_PUSH, "SETTLE");
   const results = players.map((p): ZjhSettlement => {
     const won = payouts.get(p.uid) || 0;
-    p.point += won;
+    const tax = roomFee(won - p.totalBet);
+    p.point += won - tax;
     const publicCards = p.publicCards || table.forceShowCard || (ranked.length > 1 && !p.folded);
     const cards = publicCards
       ? p.hole.slice()
@@ -618,7 +620,8 @@ function finishSettle(io: ZjhIO, table: ZjhTable): void {
       pos: p.pos,
       banker: p.dealer,
       xiaZhuData: p.totalBet,
-      score: won - p.totalBet,
+      score: won - p.totalBet - tax,
+      tax,
       point: p.point,
       isWin: won > 0,
       handPais: visible ? cards.slice() : [],
@@ -633,7 +636,7 @@ function finishSettle(io: ZjhIO, table: ZjhTable): void {
       multipleAnte: 0,
       totalScore: 0,
       finallyScore: 0,
-      take: 0,
+      take: tax,
     };
   });
   features.finishHandStats(table, results);

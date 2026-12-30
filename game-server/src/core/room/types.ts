@@ -128,6 +128,7 @@ export interface RoomResult {
   insuranceProfit?: number;
 }
 export interface RoomStatsTable extends RoomLifecycle {
+  taxCollected?: number;
   roomFeatures?: RoomStats;
   hand?: RoomStatsHand | null;
   currentActivePoint?: number;
@@ -160,6 +161,7 @@ export interface SeatRobotTraffic {
 }
 /** Shared initialization guarantees without an arbitrary game-state index. */
 export interface SeatCreationState extends GameTableSeed {
+  taxCollected?: number;
   createdAt: number;
   expiresAt: number;
   currentInning: number;

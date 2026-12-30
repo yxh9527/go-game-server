@@ -157,11 +157,11 @@ test("critical short stacks are all-in capped, finish automatically and conserve
     assert.equal(f.table.hand, null);
     const results = f.messages.find((m) => m.msgid === PUSH.DZPK_INNING_RESULT_PUSH).payload;
     assert.equal(
-      results.reduce((sum, p) => sum + p.score, 0),
+      results.reduce((sum, p) => sum + p.score + p.tax, 0),
       0,
     );
     assert.equal(
-      f.table.members.reduce((sum, p) => sum + p.point, 0),
+      f.table.members.reduce((sum, p) => sum + p.point, 0) + (f.table.taxCollected || 0),
       stacks.reduce((a, b) => a + b, 0),
     );
     assert.ok(results.every((p) => Number.isSafeInteger(p.point) && p.point >= 0));
@@ -187,7 +187,7 @@ test("critical reconnect and replay preserve per-hand mode and ante and do not c
   assert.equal(f.table.criticalAt, at);
   const results = finish(f);
   assert.equal(
-    results.reduce((sum, p) => sum + p.score, 0),
+    results.reduce((sum, p) => sum + p.score + p.tax, 0),
     0,
   );
   const replay = texasHistoryPayload(f.table).playBackList[0];

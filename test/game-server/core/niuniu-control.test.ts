@@ -127,7 +127,7 @@ test("niuniu upgrade finds stronger unshown banker cards when human xian would w
   const natural = evaluateNiuniuShowdown(table);
   assert.ok((natural.scores.get(human.uid) || 0) > 0);
   // SEAT_NET: payoutScore is net win (system liability), not stake+win.
-  assert.equal(natural.liability.payoutScore, Math.max(0, natural.scores.get(human.uid) || 0));
+  assert.equal(natural.liability.payoutScore, 570);
   assert.ok(natural.liability.payoutScore > 0);
 
   const upgrade = findNiuniuRobotUpgrade(table);
@@ -337,7 +337,7 @@ test("PrePay items payout equals human net win (not stake+win)", () => {
   const items = buildNiuniuPrepayItems(table);
   const human = items.find((item) => Number(item.session.userId) === 71);
   assert.ok(human);
-  assert.equal(human!.payout, score);
+  assert.equal(human!.payout, score - Math.floor(score / 20));
 });
 
 test("successful PrePay stores seatReserveOutcome for settle reuse", async () => {

@@ -1,3 +1,4 @@
+import { roomFee } from "../../core/seat/room-fee";
 import type {
   NiuniuTable,
   NiuniuPlayer,
@@ -458,7 +459,9 @@ function finishSettle(io: NiuniuIO, table: NiuniuTable, now = Date.now()): void 
   hand.settled = true;
   const scores = payouts(table);
   const results = hand.players.map((p): NiuniuSettlement => {
-    const score = scores.get(p.uid)!;
+    const gross = scores.get(p.uid)!;
+    const tax = roomFee(gross);
+    const score = gross - tax;
     p.member.point += score;
     p.member.state = 2;
     return {
@@ -471,13 +474,14 @@ function finishSettle(io: NiuniuIO, table: NiuniuTable, now = Date.now()): void 
       grabBankerPoint: p.grab || 0,
       raiseMultiple: p.bet || 0,
       multipleAnte: table.ante * (p.bet || 0),
+      tax,
       xiaZhuData: Math.abs(score),
       insurance: 0,
       score,
       point: p.member.point,
     };
   });
-  hand.pot = results.reduce((sum, p) => sum + Math.max(0, p.score), 0);
+  hand.pot = results.reduce((sum, p) => sum + Math.max(0, p.score + (p.tax || 0)), 0);
   io.broadcast(MSG.SETTLE, results);
   features.finishHandStats(table, results);
   fair.finishFairHand(table, results);

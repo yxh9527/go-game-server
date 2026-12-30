@@ -89,7 +89,7 @@ test("typed niuniu inheritance retains banker liability and original carry owner
     assert.equal(wallet.carryRecord(sessions[0]), null);
     assert.equal(wallet.carryRecord(sessions[1])!.token, tokens[1]);
     assert.equal(
-      sessions.reduce((sum, session) => sum + session.wallet, 0),
+      sessions.reduce((sum, session) => sum + session.wallet, 0) + (table.taxCollected || 0),
       200000,
     );
   }

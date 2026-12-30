@@ -142,6 +142,6 @@ test("room policy overrides stay consistent across seats, ranking and informatio
   assert.equal(info.disusePoint, 800);
   assert.equal(info.ctjh.randomSit, false);
   assert.equal(info.ctjh.banTalk, false);
-  assert.equal(ranking(table).taxPercent, 250);
+  assert.equal(ranking(table).taxPercent, 500, "legacy rate cannot override 5%");
   assert.equal(game.sit(table, { userId: 1 }, {}, { pos: 2, buyIn: 0 }).pos, 2);
 });

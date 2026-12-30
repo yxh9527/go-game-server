@@ -1,3 +1,4 @@
+import { roomFee } from "../../core/seat/room-fee";
 import type { SgayRank } from "./hand";
 import { compareHands } from "./hand";
 
@@ -22,8 +23,6 @@ export interface SgayPayout {
 export function payouts(
   players: readonly SgayPayoutPlayer[],
   ante: number,
-  taxPercent = 0,
-  maxTax = 0,
 ): SgayPayout[] {
   const order = players.slice().sort((a, b) => compareHands(b.result, a.result) || a.pos - b.pos);
   let pot = players.reduce((sum, p) => sum + p.bet, 0);
@@ -50,8 +49,7 @@ export function payouts(
   }
   return players.map((p) => {
     const beforeTax = balances.get(p.uid)! - p.openingPoint;
-    const computedTax = Math.floor((Math.max(0, beforeTax) * taxPercent) / 10000);
-    const tax = maxTax > 0 ? Math.min(maxTax, computedTax) : computedTax;
+    const tax = roomFee(beforeTax);
     return {
       uid: p.uid,
       gross: gross.get(p.uid)!,

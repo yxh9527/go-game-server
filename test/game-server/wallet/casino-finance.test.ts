@@ -154,8 +154,8 @@ for (const withBanker of [false, true])
     assert.equal(settlement.request.mode, withBanker ? "BANKER_NET" : "NORMAL");
     assert.equal(member.point, 0);
     assert.equal(result.gameScore, 100);
-    assert.equal(authority.account(43).balance, 1000000 + result.score + 2500);
-    assert.equal(authority.account(44).balance, 1002500);
+    assert.equal(authority.account(43).balance, 1000000 + 2600 - 130);
+    assert.equal(authority.account(44).balance, 1002375);
     const observerItems = settlement.request.items.filter((i) => i.userId === 44);
     assert.equal(observerItems.length, 1);
     const observer = JSON.parse(observerItems[0].record);
@@ -170,7 +170,12 @@ for (const withBanker of [false, true])
       seatProfit: 2500,
     });
     assert.equal(observer.completedDisplayReport.effectiveBet, 300);
-    assert.equal(observer.completedDisplayReport.net, 2500);
+    assert.equal(observer.tax, 125);
+    assert.equal(observerItems[0].pump, withBanker ? "0.00" : "1.25");
+    const mainItem = settlement.request.items.find((i) => i.userId === 43);
+    assert.equal(JSON.parse(mainItem.record).tax, 130);
+    assert.equal(mainItem.pump, withBanker ? "0.00" : "1.30");
+    assert.equal(observer.completedDisplayReport.net, 2375);
     assert.equal(observer.completedDisplayReport.detail.nativeHistory, undefined);
     assert.equal(observer.completedDisplayReport.detail.firstGameList, undefined);
     assert.equal(observer.completedDisplayReport.detail.personalPlayer?.uid, 44);

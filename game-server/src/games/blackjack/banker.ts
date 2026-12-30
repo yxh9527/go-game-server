@@ -1,3 +1,4 @@
+import { roomFee } from "../../core/seat/room-fee";
 import type {
   BlackjackTable,
   BlackjackMember,
@@ -564,6 +565,7 @@ export function previewTransfers(
     value.cap += b.cap;
     byUid.set(b.uid, value);
   }
+  for (const value of byUid.values()) value.score -= roomFee(value.score);
   return byUid;
 }
 
@@ -620,6 +622,23 @@ export function settle(
     if (samples.length > 10) samples.shift();
   }
   const stats = [...byUid.values()];
-  for (const row of stats) row.xiaZhuData = Math.abs(row.score);
+  for (const row of stats) {
+    row.take = roomFee(row.score);
+    row.score -= row.take;
+    row.xiaZhuData = Math.abs(row.score);
+    let remaining = row.take;
+    for (const area of row.areas) {
+      if (!remaining || area.score <= 0) continue;
+      const share = h.bankers.find((b) => b.uid === row.uid && b.bankerType === area.bankerType)!;
+      const fee = Math.min(remaining, area.score);
+      area.take = fee;
+      area.score -= fee;
+      share.score -= fee;
+      share.entry.amount -= fee;
+      share.entry.totalWinLoseAmount -= fee;
+      table.houseNetScore! += fee;
+      remaining -= fee;
+    }
+  }
   return stats;
 }

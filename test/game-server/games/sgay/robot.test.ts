@@ -73,7 +73,7 @@ test("mixed Sgay tables choose legal multiples and settle with conserved chips",
     }
     assert.equal(table.hand, null);
     assert.equal(
-      table.members.reduce((n, p) => n + p.point, 0),
+      table.members.reduce((n, p) => n + p.point, 0) + (table.taxCollected || 0),
       initial,
     );
     assert.ok(table.members.every((p) => p.point >= 0 && Number.isSafeInteger(p.point)));

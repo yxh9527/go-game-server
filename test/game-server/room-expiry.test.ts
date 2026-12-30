@@ -103,10 +103,10 @@ test("expiry waits for the active hand, rejects new seats, then cashes out exact
   assert.equal(registry.getTable(table.roomId, 1, "holdem"), null);
   assert.equal(table.currentInning, inning);
   assert.equal(
-    credits.reduce((sum, [, amount]: any[]) => sum + amount, 0),
+    credits.reduce((sum, [, amount]: any[]) => sum + amount, 0) + (table.taxCollected || 0),
     2000,
   );
-  assert.equal(a.session.wallet + b.session.wallet, 3000);
+  assert.equal(a.session.wallet + b.session.wallet + (table.taxCollected || 0), 3000);
   for (const client of [a, b, observer]) {
     assert.equal(client.session.inRoom, false);
     assert.equal(client.received.filter((frame) => frame.msgid === PUSH.ROOM_DISSMISS).length, 1);

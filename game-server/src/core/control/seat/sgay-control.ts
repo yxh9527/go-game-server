@@ -81,7 +81,7 @@ export function computeSgayPayouts(table: SgayTable): Map<number, number> {
     openingPoint: p.member.point + (p.bet as number),
     result: p.result,
   }));
-  for (const payout of payouts(balances, r.ante, r.taxPercent, r.maxTax)) {
+  for (const payout of payouts(balances, r.ante)) {
     scores.set(payout.uid, payout.score);
   }
   return scores;

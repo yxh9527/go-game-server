@@ -61,7 +61,7 @@ test("typed mahjong engines share the original response window across replacemen
       balances,
     );
     assert.equal(
-      balances.reduce((sum, point) => sum + point, 0),
+      balances.reduce((sum, point) => sum + point, 0) + (table.taxCollected || 0),
       40000,
     );
   }

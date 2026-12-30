@@ -1,3 +1,4 @@
+import { CASH_ROOM_TAX } from "../../core/seat/room-fee";
 import { PUSH } from "../../messages";
 
 export default {
@@ -21,6 +22,5 @@ export default {
   // animations followed by table reset). Leave a buffer before dealing again.
   nextHandDelayMs: 6000,
   openInsurance: true,
-  taxType: 0,
-  taxPercent: 0,
+  ...CASH_ROOM_TAX,
 };

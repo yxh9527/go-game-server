@@ -114,6 +114,7 @@ export interface CriticalTable {
   bigBlind?: number;
 }
 export interface HoldemTable extends CriticalTable {
+  taxCollected?: number;
   gameId: string;
   kind: "normal";
   roomId: number;
@@ -192,6 +193,7 @@ export interface HoldemHistoryAdapter {
   texasHistoryDetail(table: ReplayFormatTable, inning: unknown): ReplayDetail | null;
 }
 export interface HoldemResult {
+  tax?: number;
   xiaZhuData: number;
   cardTypeInfo?: { pokerEnumList: string[]; handCardList: number[]; cardTypeId: number };
   cardTypeId: number;

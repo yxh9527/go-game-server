@@ -1,3 +1,4 @@
+import { roomFee } from "../../core/seat/room-fee";
 import type {
   BlackjackTable,
   BlackjackMember,
@@ -145,7 +146,21 @@ export function sideStakeProfit(
   };
 }
 
-export function settleSideWagers(hand: BlackjackRound, results: readonly BlackjackSettlement[]) {
+// One fee per account. Split it between the two credits without making either
+// credit negative, even if the main hand loses and the side bets win.
+export function splitFee(main: number, side: number) {
+  const tax = roomFee(main + side);
+  const sideTax = Math.min(tax, Math.max(0, side));
+  return { tax, sideTax, mainTax: tax - sideTax };
+}
+
+export function sideSettlement(row: Pick<CasinoSeatInput, "score" | "tax">, side: number) {
+  const gross = (row.score || 0) + (row.tax || 0) + side;
+  const tax = roomFee(gross);
+  return { score: gross - tax, tax };
+}
+
+export function settleSideWagers(hand: BlackjackRound, results: readonly Pick<BlackjackSettlement, "uid" | "gameScore">[]) {
   const main = new Map(results.map((result) => [result.uid, result.gameScore]));
   for (const { seats } of hand.sideWagers?.values() || []) {
     for (const [target, stake] of seats) {
@@ -226,16 +241,20 @@ export function settleFinance(
   for (const [uid, { session, seats }] of hand.sideWagers || []) {
     const review = sideReview(hand, uid)!;
     const bet = [...seats.values()].reduce((n, stake) => n + sideTotal(stake), 0);
-    const payout = bet + review.totalProfit;
-    const totals = reviewTotals(review);
-    table.houseNetScore! -= review.totalProfit;
-    hand.pot! += bet;
     const own = combined.get(uid);
+    const main = own ? own.score + (own.tax || 0) : 0;
+    const { tax, sideTax } = splitFee(main, review.totalProfit);
+    const sideNet = review.totalProfit - sideTax;
+    const payout = bet + sideNet;
+    const totals = reviewTotals(review);
+    table.houseNetScore! -= sideNet;
+    hand.pot! += bet;
     if (own) {
       combined.set(uid, {
         ...own,
         ...totals,
-        score: own.score + review.totalProfit,
+        score: own.score + sideNet,
+        tax,
         xiaZhuData: own.xiaZhuData + bet,
       });
     } else {
@@ -244,7 +263,8 @@ export function settleFinance(
         name: String(session.name || uid),
         icon: String(session.icon || ""),
         ...totals,
-        score: review.totalProfit,
+        score: sideNet,
+        tax,
         xiaZhuData: bet,
         observerSideBet: true,
       };
@@ -267,6 +287,9 @@ export function settleFinance(
     financial.push({
       session,
       payout,
+      // BANKER_NET requires pump=0 for every account. The fee is included
+      // in the net payout and retained in the player record in both modes.
+      pump: hand.bankers?.length ? 0 : result.tax,
       record: JSON.parse(JSON.stringify({ ...result, ...(review && { sideBetReview: review }) })),
     });
     if (review?.observerSideBet) io.sendUser?.(uid, 9212, session.wallet);
@@ -285,7 +308,11 @@ export function settleFinance(
     byUid.set(b.uid, value);
   }
   // The Lottery branch uses the configured authoritative provider's methods.
-  for (const value of byUid.values()) financial.push(wallet.bankerResult!(table, value, true));
+  for (const [uid, value] of byUid) {
+    const item = wallet.bankerResult!(table, value, true);
+    const banker = bankerResults.find((r) => r.uid === uid);
+    financial.push({ ...item, record: { ...(item.record as object), tax: banker?.take || 0 } });
+  }
   // Wallet-mode casino settles here (finishSeatFinance no-ops). Reuse the
   // PrePay outcome so settleLottery outcomeHash matches the reservation.
   const reserved = (hand as { seatReserveOutcome?: unknown }).seatReserveOutcome;
@@ -383,7 +410,7 @@ export function nativeState<T extends CasinoStateInput>(
       ownReview && row.uid === uid
         ? {
             ...row,
-            score: (row.score || 0) + ownReview.totalProfit,
+            ...sideSettlement(row, ownReview.totalProfit),
             point: availablePoint(hand?.players.find((p) => p.uid === uid)?.member),
           }
         : row,
@@ -396,7 +423,7 @@ export function nativeState<T extends CasinoStateInput>(
       observerSideBet: true,
       name: String(own.session.name || uid),
       icon: String(own.session.icon || ""),
-      score: ownReview.totalProfit,
+      ...sideSettlement({}, ownReview.totalProfit),
       point: own.session.wallet || 0,
       xiaZhuData: [...own.seats.values()].reduce((n, stake) => n + sideTotal(stake), 0),
     };

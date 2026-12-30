@@ -156,6 +156,7 @@ export interface ZjhOption {
   data: { score: number; isEnable: boolean };
 }
 export interface ZjhSettlement {
+  tax?: number;
   uid: number;
   name: string;
   icon: string;

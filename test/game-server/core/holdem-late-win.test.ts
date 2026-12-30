@@ -348,7 +348,8 @@ test("camp humanNetWin sums all humans (not a single-seat gate)", () => {
   let payout = 0;
   for (const p of hand.participants!.filter((x) => !x.bot)) {
     bet += p.totalBet;
-    payout += evaled.payouts.get(p.uid) || 0;
+    const award = evaled.payouts.get(p.uid) || 0;
+    payout += award - Math.floor(Math.max(0, award - p.totalBet) / 20);
   }
   assert.equal(evaled.liability.betScore, bet);
   assert.equal(evaled.liability.payoutScore, payout);

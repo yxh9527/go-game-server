@@ -158,7 +158,7 @@ for (const Game of [ZjhGame, NiuniuGame]) {
       [0, 4],
     );
     assert.equal(
-      result.reduce((n, p) => n + p.score, 0),
+      result.reduce((n, p) => n + p.score + p.tax, 0),
       0,
     );
     assert.deepEqual(

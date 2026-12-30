@@ -120,7 +120,7 @@ test("no-show binary flow shares seats, buy-in, settlement, replay and exit acro
   for (const peer of peers) {
     const result = peer.messages.find((m) => m.msgid === PUSH.DZPK_INNING_RESULT_PUSH).payload;
     assert.equal(
-      result.reduce((sum, p) => sum + p.score, 0),
+      result.reduce((sum, p) => sum + p.score + p.tax, 0),
       0,
     );
     assert.ok(result.every((p) => p.showCards.length === 0 && !p.cardTypeInfo));
@@ -140,7 +140,7 @@ test("no-show binary flow shares seats, buy-in, settlement, replay and exit acro
     await request(peer, SEND.SEND_LEVEL_OUT);
   }
   assert.equal(
-    peers.reduce((sum, p) => sum + registry.session(p.ws).wallet, 0),
+    peers.reduce((sum, p) => sum + registry.session(p.ws).wallet, 0) + (table.taxCollected || 0),
     30000,
   );
   assert.equal(table.members.length, 0);

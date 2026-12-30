@@ -189,6 +189,7 @@ function fixture(t, type = 19, overrides: Record<string, any> = {}) {
     await game.afterRound(fixtureGameContext(ctx));
   };
   const funds = () =>
+    (table.taxCollected || 0) +
     [...(table.robotTraffic?.profiles.values() || [])].reduce(
       (sum, p) => sum + p.session.wallet,
       0,

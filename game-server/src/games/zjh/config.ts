@@ -1,3 +1,4 @@
+import { CASH_ROOM_TAX } from "../../core/seat/room-fee";
 import { ZJH_PUSH } from "./messages";
 
 export default {
@@ -71,8 +72,6 @@ export function roomRules(
     randomSit: flag("random_sit", "randomSit", true),
     banTalk: flag("ban_talk", "banTalk", true),
     banEmulator: flag("ban_emulator", "banEmulator", false),
-    taxType: number("tax_type", "taxType", lookTwo ? 2 : 0),
-    taxPercent: number("tax_percent", "taxPercent", lookTwo ? 500 : 0, 0, 10000),
-    maxTax: number("max_tax", "maxTax", 0),
+    ...CASH_ROOM_TAX,
   };
 }

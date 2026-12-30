@@ -1,3 +1,4 @@
+import { CASH_ROOM_TAX } from "../../core/seat/room-fee";
 import { PUSH } from "./messages";
 
 export default {
@@ -61,8 +62,6 @@ export function roomRules(row: Record<string, unknown> = {}) {
     revealTimeMs: n("reveal_time_ms", "revealTimeMs", 8000, 1000, 30000),
     dealTimeMs: n("deal_time_ms", "dealTimeMs", 1200, 500, 5000),
     settleTimeMs: n("settle_time_ms", "settleTimeMs", 5000, 4000, 15000),
-    taxType: n("tax_type", "taxType", 2),
-    taxPercent: n("tax_percent", "taxPercent", 500, 0, 10000),
-    maxTax: n("max_tax", "maxTax", 0),
+    ...CASH_ROOM_TAX,
   };
 }

@@ -122,7 +122,7 @@ test("settlement conserves chips, publishes animation structures and is idempote
   const f = fixture();
   finish(f);
   assert.equal(
-    f.table.members.reduce((s, p) => s + p.point, 0),
+    f.table.members.reduce((s, p) => s + p.point, 0) + (f.table.taxCollected || 0),
     40000,
   );
   assert.ok(f.table.members.every((p) => Number.isSafeInteger(p.point) && p.point >= 0));
@@ -135,7 +135,7 @@ test("settlement conserves chips, publishes animation structures and is idempote
     assert.ok(Number.isFinite(cmp.playerStatsMap[p.uid].score));
   }
   assert.equal(
-    Object.values<any>(cmp.scoreMap).reduce((s, n) => s + n, 0),
+    Object.values<any>(cmp.scoreMap).reduce((s, n) => s + n, 0) + (f.table.taxCollected || 0),
     0,
   );
   const points = f.table.members.map((p) => p.point);
@@ -170,7 +170,7 @@ test("bankroll limits hold when simultaneous pair losses exceed opening balance"
   for (const p of f.table.hand.players) p.openingPoint = p.member.point = 1;
   finish(f);
   assert.equal(
-    f.table.members.reduce((s, p) => s + p.point, 0),
+    f.table.members.reduce((s, p) => s + p.point, 0) + (f.table.taxCollected || 0),
     4,
   );
   assert.ok(f.table.members.every((p) => p.point >= 0));

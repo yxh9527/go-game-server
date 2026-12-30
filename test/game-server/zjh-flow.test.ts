@@ -128,7 +128,7 @@ test("Zjh binary flow: spectator, seat, carry, circle, reconnect, settle, replay
   assert.equal(table.hand, null);
   const settlement = peers[2].messages.find((m) => m.msgid === ZJH_PUSH.INNING_RESULT).payload;
   assert.equal(
-    settlement.reduce((sum, p) => sum + p.score, 0),
+    settlement.reduce((sum, p) => sum + p.score + p.tax, 0),
     0,
   );
   assert.ok(settlement.every((p) => p.handPais.length === 3 && p.icon));
@@ -144,7 +144,7 @@ test("Zjh binary flow: spectator, seat, carry, circle, reconnect, settle, replay
     await request(peer, SEND.SEND_LEVEL_OUT);
   }
   assert.equal(
-    peers.reduce((sum, p) => sum + registry.session(p.ws).wallet, 0),
+    peers.reduce((sum, p) => sum + registry.session(p.ws).wallet, 0) + (table.taxCollected || 0),
     30000,
   );
   assert.equal(table.members.length, 0);

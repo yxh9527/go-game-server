@@ -9,7 +9,7 @@ import type {
   BlackjackHistoryRequest,
   BlackjackHistoryPayload,
 } from "./types";
-import { displaySeat, isCasino, reviewTotals, sideReview, type SideReview } from "./casino";
+import { displaySeat, isCasino, reviewTotals, sideReview, sideSettlement, type SideReview } from "./casino";
 export function record(
   table: BlackjackTable,
   hand: BlackjackRound,
@@ -28,6 +28,7 @@ export function record(
       icon: profile.icon,
       banker: false,
       score: r.score,
+      tax: r.tax,
       insuranceBet: r.insuranceAmount,
       insuranceProfit: r.insuranceProfit,
       handResults: structuredClone(r.handResults),
@@ -38,14 +39,14 @@ export function record(
     const review = (sideBetReviews[uid] = sideReview(hand, uid)!);
     const own = players.find((p) => p.uid === uid);
     const totals = reviewTotals(review);
-    if (own) Object.assign(own, totals, { score: own.score + review.totalProfit });
+    if (own) Object.assign(own, totals, sideSettlement(own, review.totalProfit));
     else
       players.push({
         uid,
         name: String(session.name || uid),
         icon: String(session.icon || ""),
         banker: false,
-        score: review.totalProfit,
+        ...sideSettlement({}, review.totalProfit),
         insuranceBet: 0,
         insuranceProfit: 0,
         ...totals,

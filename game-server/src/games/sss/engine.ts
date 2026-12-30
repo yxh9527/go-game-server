@@ -1,3 +1,4 @@
+import { roomFee } from "../../core/seat/room-fee";
 import type {
   SssTable,
   SssPlayer,
@@ -281,7 +282,10 @@ function finishSettle(io: SssIO, table: SssTable, now = Date.now()): boolean {
   hand.comparison = result;
   hand.deadline = now + Math.min(14000, Math.max(rules(table).settleTime, animationTime));
   const results = hand.players.map((p): SssSettlement => {
-    const score = result.scoreMap[p.uid];
+    const gross = result.scoreMap[p.uid];
+    const tax = roomFee(gross);
+    const score = gross - tax;
+    result.scoreMap[p.uid] = result.playerStatsMap[p.uid].score = score;
     p.member.point += score;
     p.member.state = 2;
     return {
@@ -289,6 +293,7 @@ function finishSettle(io: SssIO, table: SssTable, now = Date.now()): boolean {
       pos: p.pos,
       point: p.member.point,
       score,
+      tax,
       xiaZhuData: Math.abs(score),
       handPais: p.hole.slice(),
       showCards: p.hole.slice(),
@@ -299,8 +304,13 @@ function finishSettle(io: SssIO, table: SssTable, now = Date.now()): boolean {
       totalWater: result.totalWaterMap[p.uid],
     };
   });
+  for (const row of result.specialResults) row.specialScore = { ...result.scoreMap };
+  for (const row of result.scoopRelations) {
+    row[2] = result.scoreMap[row[0]];
+    row[3] = result.scoreMap[row[1]];
+  }
   hand.results = results;
-  hand.pot = results.reduce((sum, p) => sum + Math.max(0, p.score), 0);
+  hand.pot = results.reduce((sum, p) => sum + Math.max(0, p.score + (p.tax || 0)), 0);
   features.finishHandStats(table, results);
   fair.finishFairHand(table, results);
   history.record(table, hand, results);
