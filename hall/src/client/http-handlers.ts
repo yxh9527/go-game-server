@@ -1,3 +1,4 @@
+import { adaptClientStartup, startupScript } from "./startup-response";
 import fs from "node:fs";
 import path from "node:path";
 import express from "express";
@@ -96,24 +97,27 @@ if (window.__webHallEarly) {
       .send(`${source}\n${earlyBridge}\n`);
   });
 
+  const entry = path.join(clientDir, "js/index.js");
+  if (fs.existsSync(entry)) {
+    app.get(["/" + version + "/js/index.js", "/js/index.js"], startupScript(entry, adaptClientStartup));
+  }
+  const engineFiles = fs.existsSync(clientDir) ? fs.readdirSync(clientDir) : [];
+  for (const engine of engineFiles) {
+    if (!/^cocos2d-js-min\.[a-f0-9]+\.js$/i.test(engine)) continue;
+    app.get(
+      ["/" + version + "/" + engine, "/" + engine],
+      startupScript(path.join(clientDir, engine), (source) => source, "public, max-age=31536000, immutable"),
+    );
+  }
+
   const mainDir = path.join(clientDir, "assets/main");
   if (fs.existsSync(mainDir))
     for (const name of fs.readdirSync(mainDir).filter((file) => /^index\.[^.]+\.js$/.test(file))) {
       const file = path.join(mainDir, name);
-      let modified = -1,
-        adapted: string | undefined;
-      app.get(["/" + version + "/assets/main/" + name, "/assets/main/" + name], (_req, res) => {
-        const current = fs.statSync(file).mtimeMs;
-        if (current !== modified) {
-          adapted = adaptHundredCleanupResponse(
-            adaptRoomUiResponse(
-              adaptPlayerPanelResponse(adaptHoldemReplayResponse(fs.readFileSync(file, "utf8"))),
-            ),
-          );
-          modified = current;
-        }
-        res.set("Cache-Control", "public, max-age=0, must-revalidate").type("js").send(adapted);
-      });
+      app.get(["/" + version + "/assets/main/" + name, "/assets/main/" + name],
+        startupScript(file, (source) => adaptHundredCleanupResponse(
+          adaptRoomUiResponse(adaptPlayerPanelResponse(adaptHoldemReplayResponse(source))),
+        )));
     }
 
   for (const bundle of [

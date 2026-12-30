@@ -53,6 +53,12 @@ export function adaptClientOrigin(source: string, origin: string): string {
 
 export function adaptHallIframeStartup(source: string): string {
   const error = "Hall iframe startup layout changed; verify the new client before adapting it";
+  // Schedule the iframe on the next turn, after React registers the message
+  // listener. The existing handshake still gates delivery of openGame.
+  source = source.replace(
+    '"&isWebHall=1").concat(y).concat(x))},1e3);return()=>clearTimeout(e)',
+    '"&isWebHall=1").concat(y).concat(x))},0);return()=>clearTimeout(e)',
+  );
   // This export owns its queue and 90-second timeout. Deliver an already
   // queued entry on the early handshake, leaving its onLoad fallback intact.
   const current = "if(12===Number(l.location))return void(0,g.N$)();";

@@ -662,6 +662,7 @@ test("asset adapters preserve source text, escape embedded origins and reject ch
   const adapted: string = adaptClientOrigin(original, origin);
   const startupAdapted = adaptHallIframeStartup(original);
   assert.ok(adapted.includes(JSON.stringify(origin).replaceAll("<", "\\u003c")));
+  assert.ok(startupAdapted.includes('"&isWebHall=1").concat(y).concat(x))},0);return()=>clearTimeout(e)'));
   assert.match(startupAdapted, /"webHallReady"===[al]\.type/);
   assert.match(startupAdapted, /"webHallClientReady"===[al]\.type/);
   assert.match(startupAdapted, /n\.origin!==b|t\.origin!==e/);
