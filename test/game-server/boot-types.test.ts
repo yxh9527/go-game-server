@@ -298,6 +298,23 @@ test("configuration errors drain before exit, but failed ready registration cann
   assert.deepEqual(live.exits, [1]);
 });
 
+test("graceful shutdown waits for confirmed history before closing RPC or releasing the lease", async (t) => {
+  const done = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
+  const f = await boot(t, { handler: {
+    onMessage() {}, tick() {},
+    drainHistory() { started.resolve(); return done.promise; },
+  } });
+  const stopping = f.signals.get("SIGTERM")!();
+  await started.promise;
+  assert.equal(f.closed, 0);
+  assert.equal(f.released, 0);
+  done.resolve();
+  await stopping;
+  assert.equal(f.closed, 1);
+  assert.equal(f.released, 1);
+});
+
 test("graceful log draining holds the game lease until the listener has stopped", async (t) => {
   const { promise, resolve } = Promise.withResolvers<void>();
   const error = Error("lease release failed");

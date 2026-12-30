@@ -1,7 +1,7 @@
 import type { GameRuntime } from "../../../../shared/types";
 import { randomUUID } from "node:crypto";
 import { roundEndTime } from "../../../../shared/round-time";
-import { allocatePublicRound } from "../../../../shared/public-round";
+import { allocatePublicRound, beginPublicRound, bindPublicRounds, openedRound } from "../../../../shared/public-round";
 import type {
   ReportSession,
   ReportMember,
@@ -147,39 +147,33 @@ export function installUserCenter(host: GameRuntime) {
     }
     const task = Promise.resolve()
       .then(async () => {
-        const attempts: Promise<unknown>[] = [];
-        if (batch.length) {
+        // One missing or synchronously failing adapter must not prevent
+        // the other write. Record the failed destination independently.
+        async function writePlayers() {
+          if (!batch.length) return;
           if (!gateway?.writeUserCenter) throw new Error("玩家统计写入入口未配置");
-          attempts.push(
-            gateway.writeUserCenter(batch).then((receipt) => {
-              if (receipt?.durable !== true || receipt.stored !== batch.length)
-                throw new Error("玩家统计持久化回执未确认");
-            }),
-          );
+          const receipt = await gateway.writeUserCenter(batch);
+          if (receipt?.durable !== true || receipt.stored !== batch.length)
+            throw new Error("玩家统计持久化回执未确认");
         }
-        if (roomBatch.length) {
+        async function writeRooms() {
+          if (!roomBatch.length) return;
           if (!gateway?.writeRoomHandHistory) throw new Error("房间详情写入入口未配置");
-          attempts.push(
-            gateway.writeRoomHandHistory(roomBatch).then((receipt) => {
-              if (
-                receipt?.durable !== true ||
-                receipt.indexed !== true ||
-                receipt.stored !== roomBatch.length
-              )
-                throw new Error("房间详情 ES 回执未确认");
-            }),
-          );
+          const receipt = await gateway.writeRoomHandHistory(roomBatch);
+          if (receipt?.durable !== true || receipt.indexed !== true || receipt.stored !== roomBatch.length)
+            throw new Error("房间详情 ES 回执未确认");
         }
-        const results = await Promise.allSettled(attempts);
-        const failed = results.find((result) => result.status === "rejected");
-        if (failed?.status === "rejected") throw failed.reason;
-      })
-      .catch((error: unknown) => {
-        runtime.log.error("user-center ES write failed; no retry", {
-          message: messageOf(error),
-          recordIds: batch.map((r) => r.id),
-          roomRecordIds: roomBatch.map((r) => r.id),
-        });
+        const [players, rooms] = await Promise.allSettled([writePlayers(), writeRooms()]);
+        if (rooms.status === "rejected")
+          runtime.log.error("room history ES write failed; no retry", {
+            message: messageOf(rooms.reason),
+            roomRecordIds: roomBatch.map((r) => r.id),
+          });
+        if (players.status === "rejected")
+          runtime.log.error("user-center player statistics write failed; no retry", {
+            message: messageOf(players.reason),
+            recordIds: batch.map((r) => r.id),
+          });
       })
       .finally(() => {
         for (const r of batch) if (state.outgoing.get(r.id) === r) state.outgoing.delete(r.id);
@@ -214,37 +208,33 @@ export function installUserCenter(host: GameRuntime) {
       void flush();
     };
     const publish = () => {
-      const first = records[0],
-        redis = runtime.bus?.redis || runtime.rpc?.bus?.redis;
-      if (!first || !redis?.eval) return save();
-      if (table.kind === "slots" && !first.detail?.serialFull) return save();
-      const identity = table.kind === "slots"
-        ? "ticket:" + first.agentId + ":" + first.detail?.serialFull
-        : "hand:" + first.inningId;
-      // Run only after financial confirmation. Neither a slow Redis request
-      // nor a numbering error may cancel a completed hand or its report.
-      void allocatePublicRound(redis, first.roomId, identity)
-        .then((publicRoundId) => {
-          const stamp = (value: unknown) => {
-            if (value && typeof value === "object") Object.assign(value, { publicRoundId });
-          };
-          const stampDetail = (detail?: Record<string, unknown>) => {
-            stamp(detail);
-            stamp(detail?.replay);
-            stamp((detail?.nativeHistory as { row?: unknown } | undefined)?.row);
-          };
-          for (const record of records) stampDetail(record.detail);
-          for (const record of personalReports) stampDetail(record.detail);
-          for (const detail of Object.values(roomHistory?.detailsByUser || {})) stampDetail(detail);
-          if (table.kind === "slots") return;
-          const inning = first.inning;
-          stamp(table.history?.findLast((r) => (r.inning ?? r.currentInningNum) === inning));
-          stamp(table.hundredHistory?.findLast((r) => r.inning === inning));
-          stamp(table.mahjongHistory?.findLast((r) => r.inning === inning));
-          stamp(table.fairCodes?.get(inning));
-        })
-        .catch((error: unknown) => runtime.log.error("Public round allocation failed", error))
-        .finally(save);
+      // Queue confirmed history immediately. Never hold a write behind Redis.
+      save();
+      const first = records[0];
+      if (!first) return;
+      if (table.kind === "slots") {
+        const redis = runtime.bus?.redis || runtime.rpc?.bus?.redis;
+        if (redis?.eval && first.detail?.serialFull)
+          void allocatePublicRound(redis, first.roomId, "ticket:" + first.agentId + ":" + first.detail.serialFull)
+            .then((id) => { first.publicRoundId = id; })
+            .catch((error: unknown) => runtime.log.error("Ticket number allocation failed", error));
+        return;
+      }
+      const inning = first.inning;
+      const round = openedRound(table, inning);
+      if (!round) return;
+      const show = (publicRoundId?: string) => {
+        if (!publicRoundId) return;
+        for (const row of records) row.publicRoundId = publicRoundId;
+        for (const row of [
+          table.history?.findLast((r) => (r.inning ?? r.currentInningNum) === inning),
+          table.hundredHistory?.findLast((r) => r.inning === inning),
+          table.mahjongHistory?.findLast((r) => r.inning === inning),
+          table.fairCodes?.get(inning),
+        ]) if (row) Object.assign(row, { publicRoundId });
+      };
+      if (round.id) show(round.id);
+      else void round.ready.then(show).catch((error: unknown) => runtime.log.error("Round display failed", error));
     };
     if (runtime.wallet?.deliver) runtime.wallet.deliver(publish);
     else publish();
@@ -260,6 +250,7 @@ export function installUserCenter(host: GameRuntime) {
     };
     const records: UserCenterReport[] = [];
     const inning = Number(extra.inning ?? table.currentInning ?? table.inning) || 1;
+    const publicRoundId = openedRound(table, inning)?.id;
     const endedAt = table.kind === "slots"
       ? (isScore(extra.endedAt) && extra.endedAt > 0 ? extra.endedAt : Date.now())
       : roundEndTime(table, inning);
@@ -333,6 +324,12 @@ export function installUserCenter(host: GameRuntime) {
       };
       const native = seat?.nativeHistory?.capture(table, hand, players, uid, extra.publicResult);
       if (native) detail.nativeHistory = native;
+      if (publicRoundId) {
+        detail.publicRoundId = publicRoundId;
+        if (detail.replay && typeof detail.replay === "object")
+          Object.assign(detail.replay, { publicRoundId });
+        if (native?.row) native.row.publicRoundId = publicRoundId;
+      }
       const roomInstanceId = table.userCenterRoomInstanceId || randomUUID(),
         inningId = `${roomInstanceId}:${inning}`;
       const id =
@@ -470,6 +467,7 @@ export function installUserCenter(host: GameRuntime) {
         privateRoom: latest.privateRoom || false,
         room: {
           ...structuredClone(latest.room || {}),
+          ...(publicRoundId ? { publicRoundId } : {}),
           ...(Number(table.roomType) === 19 && table.roomFeatures
             ? {
                 roomResults: holdemRoomHighlights(
@@ -547,6 +545,21 @@ export function installUserCenter(host: GameRuntime) {
         value: randomUUID(),
         configurable: true,
       });
+    if (!table.mtt && Number(table.roomType) !== 101 && table.kind !== "slots") {
+      bindPublicRounds(table, async (inning) => {
+        const redis = runtime.bus?.redis || runtime.rpc?.bus?.redis;
+        if (!redis?.eval) return;
+        const identity = "hand:" + table.userCenterRoomInstanceId + ":" + inning;
+        try {
+          return await allocatePublicRound(redis, Number(table.roomId), identity);
+        } catch (error) {
+          runtime.log.error("Opening public round allocation failed", identity, error);
+        }
+      });
+      // Card-shoe tables can already be open to bets on registration.
+      if (table.roomType === 58 || table.roomType === 59)
+        beginPublicRound(table, Number(table.inning));
+    }
     if (table.mtt || Number(table.roomType) === 101) {
       delete table[tournamentReportsKey];
       Object.defineProperty(table, "userCenterReportsReady", {
@@ -574,6 +587,10 @@ export function installUserCenter(host: GameRuntime) {
   for (const table of runtime.registry.tables.values()) attach(table);
   return {
     flush,
+    async drain() {
+      if (runtime.env !== "prod") return;
+      while (state.writeTask || state.outgoing.size || state.roomOutgoing.size) await flush();
+    },
     query(query: ReportQuery) {
       prune();
       const records = [...state.records.values()].filter(

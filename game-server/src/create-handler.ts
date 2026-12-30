@@ -457,6 +457,7 @@ export async function createHandler(rawRuntime: GameRuntime) {
   return {
     onMessage,
     tick,
+    drainHistory: userCenter.drain,
     onClose,
     games,
     getDevHoldemRecordDetail,

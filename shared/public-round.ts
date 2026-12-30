@@ -23,8 +23,7 @@ export async function allocatePublicRound(
   identity: string,
 ) {
   const prefix = "gogame:{public-round}:";
-  // An offline shared connection can queue commands indefinitely. Bound
-  // the time the history publisher holds a finished table and its snapshots.
+  // Bound the wait on a disconnected shared Redis connection.
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error("Redis public round timeout")), 2000);
@@ -40,6 +39,37 @@ export async function allocatePublicRound(
   } finally {
     clearTimeout(timer);
   }
+}
+
+// The table survives a gameplay reload. Neither this binding nor its
+// pending request belongs in client frames, wallet snapshots or replay JSON.
+const binding = Symbol.for("gogame.public-round.binding");
+const current = Symbol.for("gogame.public-round.current");
+interface PublicRound {
+  inning: number;
+  id?: string;
+  ready: Promise<string | undefined>;
+}
+interface NumberedTable {
+  [binding]?: (inning: number) => Promise<string | undefined>;
+  [current]?: PublicRound;
+}
+
+export function bindPublicRounds(table: object, allocate: NonNullable<NumberedTable[typeof binding]>) {
+  Object.defineProperty(table, binding, { value: allocate, configurable: true });
+}
+
+export function openedRound(table: object, inning: number): PublicRound | undefined {
+  const round = (table as NumberedTable)[current];
+  return round?.inning === inning ? round : undefined;
+}
+
+export function beginPublicRound(table: object, inning: number) {
+  const allocate = (table as NumberedTable)[binding];
+  if (!allocate || !Number.isSafeInteger(inning) || inning < 1 || openedRound(table, inning)) return;
+  const round: PublicRound = { inning, ready: allocate(inning) };
+  Object.defineProperty(table, current, { value: round, configurable: true });
+  void round.ready.then((id) => { round.id = id; });
 }
 
 export function publicRoundFields(row?: object | null) {

@@ -1,4 +1,5 @@
 import type { RoomState, PlayerSession } from "../../../../../shared/types";
+import { beginPublicRound } from "../../../../../shared/public-round";
 import type {
   HundredBet,
   HundredHistoryTable,
@@ -188,6 +189,7 @@ export function createBairenEngine(adapter: BairenAdapter) {
       return;
     }
     table.hand = createHand(table, rng);
+    beginPublicRound(table, table.inning);
     table.hand.betReserveFactor = table.config.betBalanceFactor || 1;
     adapter.prepareRound?.(table, table.hand);
     table.hand.createdAt = now;

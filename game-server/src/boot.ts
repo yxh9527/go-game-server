@@ -229,6 +229,10 @@ async function main() {
     sockets.close();
     server.close();
     // Drain while we still own the lease, not after another process can acquire it.
+    if (!lease || lease.isValid()) {
+      await tickLoop.task;
+      await handler.drainHistory?.();
+    }
     if (lease?.isValid()) await flush();
     clearInterval(leaseTimer);
     if (lease) await lease.release().catch((error: unknown) => fatal(error));

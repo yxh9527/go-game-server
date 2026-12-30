@@ -12,6 +12,7 @@ import { PUSH } from "../../messages";
 import { settleCardBets, reserveCardBets, reserveCardBetsAsync } from "../../core/hundred/card-shoe/payout";
 import { commitShoeHand, finishShoeHand } from "../../core/hundred/card-shoe/fair-proof";
 import { openWagerWindow } from "../../core/hundred/wager-window";
+import { beginPublicRound } from "../../../../shared/public-round";
 import { cutDeck, makeDeck, shuffle } from "../../core/cards/deck";
 import { baccaratValue, drawBaccarat, winningAreas, winningOdds, pointStages, supplyState } from "./rules";
 import config from "./config";
@@ -327,6 +328,7 @@ export function onBaccaratEnter(send: GameSend, table: BaccaratTable, session: P
 export function applyCycle(io: TableIO, rawTable: BaccaratTable, cycle: number) {
   const table = rawTable;
   if (cycle === 0 || cycle === 1) {
+    beginPublicRound(table, table.inning);
     table.state = cycle === 1 ? 1 : 2;
     if (cycle === 0) openWagerWindow(table);
     prepareHand(io, table);

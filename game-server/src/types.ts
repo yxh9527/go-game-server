@@ -25,6 +25,7 @@ import type { RobotPolicyStore } from "./core/robot/policy-types";
 
 /** The dispatcher internals remain a separate migration boundary. */
 export interface GameBootHandler {
+  drainHistory?(): Promise<void>;
   onMessage(socket: GameSocket, data: Buffer): unknown;
   onClose?(socket: GameSocket): unknown;
   tick(): unknown;

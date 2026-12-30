@@ -6,6 +6,8 @@ import { loadGames } from "../../game-server/src/games/catalog";
 import { seedRooms } from "../../cache/rpc/seed";
 import { createRegistry } from "../../game-server/src/registry";
 import { installUserCenter } from "../../game-server/src/core/history/user-center";
+import { beginHandStats } from "../../game-server/src/core/room/features";
+import { beginPublicRound, openedRound } from "../../shared/public-round";
 import * as hundredHistory from "../../game-server/src/core/hundred/room-history";
 import type { HundredHistoryRow } from "../../game-server/src/core/hundred/types";
 import { nativeHistory as niuniuHistory } from "../../game-server/src/games/niuniu/history";
@@ -184,6 +186,12 @@ for (const game of games.list.filter((g) => g.kind === "hundred"))
       typeof game.createTable
     > & { hundredHistory?: HundredHistoryRow[] };
     table.agentId = 7;
+    const registry = createRegistry();
+    let allocated = 0;
+    installUserCenter({ env: "prod", registry, bus: {
+      redis: { async eval() { allocated++; return ["120"]; } },
+    }, log: { error: (err) => assert.fail(String(err)) } });
+    registry.setTable(table.roomId, table, 7, game.id);
     const io = { broadcast() {}, sendUser() {}, send() {}, forEachPlayer() {} };
     for (let i = 0; i < 12 && !table.hundredHistory?.length; i++) {
       await game.tick({ table, io });
@@ -191,6 +199,8 @@ for (const game of games.list.filter((g) => g.kind === "hundred"))
     }
     assert.equal(table.hundredHistory?.length, 1);
     const row = table.hundredHistory[0];
+    assert.equal(allocated, 1);
+    assert.equal(await openedRound(table, row.inning)?.ready, String(table.roomId) + "120");
     assert.deepEqual(row.viewers, []);
     const replay = hundredHistory.detail(
       { roomId: 700000 + roomType, hundredHistory: table.hundredHistory },
@@ -354,7 +364,7 @@ test("all player reports and the replay share the hand timestamp across a second
   assert.equal(f.table.history[1].innerEndTime, now);
 });
 
-test("one Redis allocation supplies the room and both owners, including serial zero", async () => {
+test("one opening allocation supplies the room and both owners, including serial zero", async () => {
   const f = fixture(games.byRoomType.get(19), 19);
   const calls: unknown[][] = [];
   f.runtime.bus = { redis: {
@@ -363,6 +373,14 @@ test("one Redis allocation supplies the room and both owners, including serial z
       return ["0"];
     },
   } };
+  beginHandStats(f.table, f.table.members);
+  beginHandStats(f.table, f.table.members);
+  assert.equal(calls.length, 1);
+  await openedRound(f.table, 3)!.ready;
+  assert.equal(openedRound(f.table, 3)?.id, String(f.table.roomId) + "0");
+  installUserCenter(f.runtime);
+  beginPublicRound(f.table, 3);
+  assert.equal(calls.length, 1);
   f.results[0].insuranceBet = 18;
   f.results[0].insuranceProfit = 108;
   f.table.hand.insurance = {
@@ -393,6 +411,32 @@ test("one Redis allocation supplies the room and both owners, including serial z
   assert.equal(replay.playBackList[0].publicRoundId, id);
   assert.equal(replay.playBackList[0].insurance, 18);
   assert.equal(calls.length, 1);
+  f.table.currentInning++;
+  beginHandStats(f.table, f.table.members);
+  assert.equal(calls.length, 2);
+});
+
+test("a slow opening allocation cannot delay the confirmed room write or change the next hand", async () => {
+  const f = fixture(games.byRoomType.get(19), 19);
+  const pending = Promise.withResolvers<string[]>();
+  let calls = 0, writes = 0;
+  f.runtime.bus = { redis: { eval: () => ++calls === 1 ? pending.promise : Promise.resolve(["121"]) } };
+  const write = f.runtime.gateway.writeRoomHandHistory;
+  f.runtime.gateway.writeRoomHandHistory = (batch) => { writes++; return write(batch); };
+  beginHandStats(f.table, f.table.members);
+  recordRoomHistory(f.table, f.table.hand, f.results);
+  f.table.recordUserCenter(f.results);
+  await f.runtime.userCenterState.writeTask;
+  assert.equal(writes, 1);
+  assert.equal(calls, 1);
+  f.table.currentInning++;
+  beginHandStats(f.table, f.table.members);
+  await openedRound(f.table, 4)!.ready;
+  pending.resolve(["120"]);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(openedRound(f.table, 4)?.id, String(f.table.roomId) + "121");
+  assert.equal(f.table.history[0].publicRoundId, String(f.table.roomId) + "120");
+  assert.equal(writes, 1);
 });
 
 test("production holdem replay preserves own holes and masks folded opponent cards after original report persistence", async () => {

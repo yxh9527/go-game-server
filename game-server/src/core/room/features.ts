@@ -13,6 +13,7 @@ import * as lifecycle from "./lifecycle";
 import { recordRoomPlayerHand } from "../history/player-panel-records";
 import { seatFundingOf } from "../seat/funding-policy";
 import { totalPremium } from "../../../../shared/holdem-insurance";
+import { beginPublicRound } from "../../../../shared/public-round";
 
 const number = (value: unknown): number => (Number.isFinite(Number(value)) ? Number(value) : 0);
 const holdemPreflopState = 4;
@@ -100,6 +101,7 @@ export function recordCarryOut(table: RoomStatsTable, member: RoomPerson, amount
 }
 
 export function beginHandStats(table: RoomStatsTable, players: readonly RoomPerson[]): void {
+  beginPublicRound(table, Number(table.currentInning));
   syncMembers(table);
   // Keep participant references when somebody leaves before this hand settles.
   // Their committed bets still belong to this hand, even after seat removal.

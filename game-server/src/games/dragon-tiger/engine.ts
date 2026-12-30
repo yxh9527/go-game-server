@@ -11,6 +11,7 @@ import type {
 } from "./types";
 import { PUSH } from "../../messages";
 import { openWagerWindow } from "../../core/hundred/wager-window";
+import { beginPublicRound } from "../../../../shared/public-round";
 import { cutDeck, makeDeck, shuffle } from "../../core/cards/deck";
 import config from "./config";
 import { areaIds, point, winningAreas, netScore } from "./rules";
@@ -221,6 +222,7 @@ export function phasesFor(rawTable: DragonTigerTable) {
 export function applyCycle(io: TableIO, rawTable: DragonTigerTable, cycle: number) {
   const table = rawTable;
   if ([0, 1].includes(cycle)) {
+    beginPublicRound(table, table.inning);
     table.state = cycle === 1 ? 1 : 2;
     if (cycle === 0) openWagerWindow(table);
     prepareHand(io, table);

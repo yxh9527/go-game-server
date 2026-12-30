@@ -234,8 +234,10 @@ for (const type of [19, 25] as const)
 test("the unified settlement carries the real completed holdem report before asynchronous delivery", async () => {
   const f = await fixture(19);
   const roomReports: unknown[] = [];
+  let allocations = 0;
+  f.runtime.bus = { redis: { async eval() { allocations++; return ["120"]; } } };
   f.runtime.gateway = {
-    writeUserCenter: async () => {
+    writeUserCenter: () => {
       throw Error("record delivery unavailable");
     },
     writeRoomHandHistory: async (records) => {
@@ -245,6 +247,8 @@ test("the unified settlement carries the real completed holdem report before asy
   };
   installUserCenter(f.runtime);
   await f.run(() => holdem.beginHand(f.io, f.engineTable));
+  assert.equal(allocations, 1);
+  const publicRoundId = String(f.table.roomId) + "120";
   const actor = f.sessions.find((s) => s.userId === f.table.hand.actorUid);
   await f.run(() =>
     holdem.onTexasAction(f.io, f.engineTable, actor, { operation: OP.ABANDON, operationData: 0 }),
@@ -260,6 +264,7 @@ test("the unified settlement carries the real completed holdem report before asy
     assert.equal(report.agentId, 7);
     assert.equal(report.roomId, f.table.roomId);
     assert.equal(report.roomType, 19);
+    assert.equal(report.detail.publicRoundId, publicRoundId);
     assert.equal(report.detail.replay, undefined);
     assert.equal(report.detail.firstGameList, undefined);
     assert.match(report.roomInstanceId, /^[0-9a-f-]{36}$/i);
@@ -267,6 +272,8 @@ test("the unified settlement carries the real completed holdem report before asy
   }
   await f.runtime.userCenterState.writeTask;
   assert.equal(roomReports.length, 1);
+  assert.equal(allocations, 1);
+  assert.equal((roomReports[0] as { room: { publicRoundId: string } }).room.publicRoundId, publicRoundId);
   const [room] = roomReports as { roomInstanceId: string; inning: number; players: unknown[] }[];
   assert.equal(room.inning, 1);
   assert.equal(room.players.length, 2);
