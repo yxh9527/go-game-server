@@ -121,6 +121,7 @@ export function snapshot(table: SssTable, session: SssSession) {
 export function pushSnapshot(send: GameSend, table: SssTable, session: SssSession): void {
   if (table.hand) {
     table.hand.viewers.add(Number(session.userId));
+    fair.watchFairHand(table, session.userId);
     send(PUSH.SNAPSHOT, snapshot(table, session));
   }
   send(PUSH.STATE, gameState(table));

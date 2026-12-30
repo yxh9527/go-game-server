@@ -310,7 +310,7 @@ for (const type of [19, 25]) {
   );
 
   test(
-    type + ": the last seated human's disconnected fold counts its settlement as hand one",
+    type + ": the last disconnected seat keeps its turn and counts settlement as hand one",
     async (t) => {
       const f = await fixture(t, type);
       f.bots();
@@ -318,8 +318,16 @@ for (const type of [19, 25]) {
       await f.join();
       f.game.sit(f.table, f.session, f.ctx, { pos: 1, buyIn: 200 });
       f.game.startRound(fixtureGameContext(f.ctx));
+      const original = f.table.hand;
       await f.handler.onClose(f.ws);
+      assert.equal(f.table.hand, original);
+      assert.equal(f.table.members.find((m) => m.uid === f.session.userId)?.disconnected, true);
+      for (let i = 0; f.table.hand && i < 40; i++) {
+        f.advance(30000);
+        await f.handler.tick();
+      }
       assert.equal(f.table.hand, null);
+      assert.ok(!f.table.members.some((m) => m.uid === f.session.userId));
       assert.equal(f.table.roomFeatures.totalHands, 1);
       assert.equal(f.table.emptySinceHands, 0);
       assert.equal(f.table.suspendedAt, undefined);

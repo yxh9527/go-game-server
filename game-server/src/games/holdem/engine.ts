@@ -1,3 +1,4 @@
+import { missedOfflineTurn } from "../../core/seat/reconnect";
 import { CASH_ROOM_TAX } from "../../core/seat/room-fee";
 import { holdemSettlement } from "./settlement";
 import type {
@@ -306,7 +307,7 @@ export function tickPlaying(io: HoldemIO, room: HoldemTable, now = Date.now()) {
   }
   if (room.hand.controlTask) return room.hand.controlTask;
   const table = room as PlayingHoldemTable;
-  if (table.hand.insurance?.announced) {
+  if (table.hand.street === "BET_TURN" && table.hand.insurance?.announced && table.hand.insurance.offers.size) {
     const insurance = table.hand.insurance;
     if (now < table.hand.deadline) return;
     for (const uid of insurance.offers.keys()) insurance.resolved.add(uid);
@@ -331,7 +332,8 @@ export function tickPlaying(io: HoldemIO, room: HoldemTable, now = Date.now()) {
   )
     return botAction;
   if (now >= table.hand.deadline) {
-    const canCheck = actor.streetBet >= table.hand.currentBet;
+    const canCheck = actor.streetBet >= table.hand.currentBet &&
+      !missedOfflineTurn(actor, table.hand.deadline);
     return applyAction(io, table, actor.uid, canCheck ? OP.PASS : OP.ABANDON, 0);
   }
 }
@@ -349,6 +351,7 @@ export function onTexasAction(
   const table = room as PlayingHoldemTable;
   if (
     table.hand.aof ||
+    (table.hand.street === "BET_TURN" && table.hand.insurance?.offers.size) ||
     table.closing ||
     table.hand.settled ||
     !["BET_PERFLOP", "BET_FLOP", "BET_TURN", "BET_RIVER"].includes(table.hand.street) ||
@@ -743,51 +746,61 @@ function announceInsurance(io: HoldemIO, table: PlayingHoldemTable): void {
   for (const player of players) {
     const offer = offers.get(player.uid);
     if (!offer || !io.sendUser) continue;
-    io.sendUser(player.uid, PUSH.DZPK_PUSH_INSURANCE_TIPS_MSG, {
-      uid: player.uid,
-      outs: offer.outs.length,
-      commonPokerList: [...hand.board, -1],
-      poolTipsList: [
-        {
-          outCardsList: offer.outs,
-          odds: Math.round(offer.odds * 100),
-          pot: hand.pot,
-          totalPot: hand.pot,
-          bet: player.totalBet,
-          baoBen: offer.baoBen,
-          fullPool: offer.fullPool,
-          minInsurance: 0,
-          index: 1,
-          insurePot: offer.fullPool,
-          riverMinAmount: 0,
-          forceAmount: 0,
-          handCard: players.map((item) => ({
-            uid: item.uid,
-            nickName: String(item.name || item.uid),
-            outsLen: remaining.filter((card) => {
-              const own = evaluate7([...item.hole, ...hand.board, card]);
-              return Boolean(
-                own &&
-                players
-                  .filter((other) => other.uid !== item.uid)
-                  .every((other) => {
-                    const rank = evaluate7([...other.hole, ...hand.board, card]);
-                    return rank && compareRank(own, rank) > 0;
-                  }),
-              );
-            }).length,
-            handCard: item.uid === player.uid ? item.hole : [-1, -1],
-          })),
-        },
-      ],
-      opTime: 25,
-      leftTime: 25,
-      leftCardNum: remaining.length,
-      stage: 1,
-      switchOn: false,
-      ratio: 0,
-    });
+    sendInsuranceOffer((id, body) => io.sendUser!(player.uid, id, body), table, player);
   }
+}
+
+function sendInsuranceOffer(send: HoldemSend, table: PlayingHoldemTable, player: HoldemPlayer) {
+  const hand = table.hand;
+  const offer = hand.insurance?.offers.get(player.uid);
+  if (!offer || hand.insurance?.resolved.has(player.uid) || hand.deadline <= Date.now()) return;
+  const players = live(table);
+  const known = new Set([...hand.board, ...players.flatMap((m) => m.hole)]);
+  const remaining = Array.from({ length: 52 }, (_, card) => card).filter((card) => !known.has(card));
+  send(PUSH.DZPK_PUSH_INSURANCE_TIPS_MSG, {
+    uid: player.uid,
+    outs: offer.outs.length,
+    commonPokerList: [...hand.board, -1],
+    poolTipsList: [
+      {
+        outCardsList: offer.outs,
+        odds: Math.round(offer.odds * 100),
+        pot: hand.pot,
+        totalPot: hand.pot,
+        bet: player.totalBet,
+        baoBen: offer.baoBen,
+        fullPool: offer.fullPool,
+        minInsurance: 0,
+        index: 1,
+        insurePot: offer.fullPool,
+        riverMinAmount: 0,
+        forceAmount: 0,
+        handCard: players.map((item) => ({
+          uid: item.uid,
+          nickName: String(item.name || item.uid),
+          outsLen: remaining.filter((card) => {
+            const own = evaluate7([...item.hole, ...hand.board, card]);
+            return Boolean(
+              own &&
+              players
+                .filter((other) => other.uid !== item.uid)
+                .every((other) => {
+                  const rank = evaluate7([...other.hole, ...hand.board, card]);
+                  return rank && compareRank(own, rank) > 0;
+                }),
+            );
+          }).length,
+          handCard: item.uid === player.uid ? item.hole : [-1, -1],
+        })),
+      },
+    ],
+    opTime: 25,
+    leftTime: Math.max(0, Math.ceil((hand.deadline - Date.now()) / 1000)),
+    leftCardNum: remaining.length,
+    stage: 1,
+    switchOn: false,
+    ratio: 0,
+  });
 }
 
 export function onTexasInsurance(
@@ -805,6 +818,7 @@ export function onTexasInsurance(
   if (
     !hand ||
     !insurance ||
+    insurance.resolved.has(uid) ||
     !offer ||
     !player ||
     hand.street !== "BET_TURN" ||
@@ -1277,6 +1291,29 @@ export function pushPlayingSnapshot(send: HoldemSend, room: HoldemTable, session
   sendSnapshot(send, table, session);
 }
 
+// Only the joining client needs controls. Ordinary seat list refreshes also
+// call pushPlayingSnapshot and must not reopen insurance or the action panel.
+export function restoreControls(send: HoldemSend, room: HoldemTable, session: HoldemSession) {
+  if (room.phase !== "playing" || !room.hand) return;
+  const table = room as PlayingHoldemTable;
+  const hand = table.hand;
+  if (hand.controlTask || hand.settled || hand.aof || hand.advanceStreetAfterDeparture) return;
+  const uid = Number(session.userId);
+  if (hand.street === "BET_TURN" && hand.insurance?.offers.size) {
+    const player = live(table).find((m) => m.uid === uid);
+    if (player) sendInsuranceOffer(send, table, player);
+    return;
+  }
+  const actor = currentActor(table);
+  if (actor && actor.uid === uid && canAct(actor) && hand.deadline > Date.now()) {
+    send(PUSH.DZPK_OPERATION_PLAYER_PUSH, {
+      uid, leftTime: (hand.deadline - Date.now()) / 1000,
+      buyDelayCount: 0, delayLeftCount: 0, isByDelay: false,
+    });
+    send(PUSH.DZPK_OPERATION_PUSH, actionOptions(table, actor));
+  }
+}
+
 function sendSnapshot(send: HoldemSend, table: PlayingHoldemTable, session: HoldemSession) {
   const hand = table.hand;
   send(PUSH.NIUNIU_INNING_BEGIN_INFO, {
@@ -1285,11 +1322,13 @@ function sendSnapshot(send: HoldemSend, table: PlayingHoldemTable, session: Hold
     smallBlind: table.smallBlind,
     bigBlind: table.bigBlind,
     gameState: hand.street,
-    gameStateStartTime: Date.now(),
+    gameStateStartTime: hand.aof ? hand.startTime :
+      Math.max(hand.startTime, hand.deadline -
+        (hand.street === "BET_TURN" && hand.insurance?.offers.size ? 25000 : table.config.betTime * 1000)),
     pot: hand.pot,
     uidList: live(table).map((m) => m.uid),
     currentOperatorId: hand.actorUid,
-    leftTime: Math.max(0, Math.floor((hand.deadline - Date.now()) / 1000)),
+    leftTime: Math.max(0, Math.ceil((hand.deadline - Date.now()) / 1000)),
     currentInning: table.currentInning,
     flopPokerList: hand.board.slice(0, 3),
     turnPoker: hand.board[3] ?? -1,

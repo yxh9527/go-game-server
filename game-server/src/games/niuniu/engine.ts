@@ -122,7 +122,7 @@ export function snapshot(table: NiuniuTable, session: NiuniuSession) {
         remarkName: info.remarkName,
         sex: info.sex,
         regionCode: info.regionCode,
-        isOnLine: !member.pendingDeparture,
+        isOnLine: !member.pendingDeparture && !member.disconnected,
         banker: p?.uid === hand?.bankerUid,
         cardIndex: -1,
         grabBankerMax: p ? grabMax(table, p) : 0,
@@ -154,6 +154,7 @@ export function pushSnapshot(send: GameSend, table: NiuniuTable, session: Niuniu
   send(2225, Boolean(table.members.find((m) => m.uid === session.userId)?.standAfterRound));
   if (table.hand) {
     table.hand.viewers.add(Number(session.userId));
+    fair.watchFairHand(table, session.userId);
     send(PUSH.NIUNIU_INNING_BEGIN_INFO, snapshot(table, session));
     if (table.playMode === 7) send(MSG.LAIZI, laiZiValue(table));
   }

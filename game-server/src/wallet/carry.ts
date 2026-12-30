@@ -30,6 +30,19 @@ export const cashTableKey = (t: CarryTable): string =>
   `${Number(t.agentId) || 0}:${t.gameId}:${Number(t.roomId)}`;
 export const hasCarry = (member: unknown): boolean =>
   member != null && Boolean((member as BoundMember)[memberKey]);
+// Both the local and authoritative point accessors close over this binding.
+// Keep its identity, token, revision and any active net hand intact.
+export function rebindCarrySession(
+  member: object, table: object, session: WalletSession, token: string | undefined,
+): boolean {
+  const binding = (member as BoundMember)[memberKey];
+  if (!binding) return true;
+  if (binding.token !== token || binding.table !== table || binding.released || binding.expired ||
+      binding.pendingDeparture || accountKey(binding.session) !== accountKey(session)) return false;
+  binding.session = session;
+  return true;
+}
+
 const fail = (message: string) => Object.assign(new Error(message), { code: "CARRY_CONFLICT" });
 function money(amount: unknown): asserts amount is number {
   if (typeof amount !== "number" || !Number.isSafeInteger(amount) || amount < 0)

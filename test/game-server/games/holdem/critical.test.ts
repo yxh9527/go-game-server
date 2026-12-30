@@ -6,6 +6,7 @@ import {
   beginHand,
   createTexasTable,
   onTexasAction,
+  tickPlaying,
   pushPlayingSnapshot,
   texasConf,
   texasHistoryDetail,
@@ -61,6 +62,10 @@ function fixture({
 }
 function finish(f) {
   for (let n = 0; f.table.hand && n < 50; n++) {
+    if (f.table.hand.street === "BET_TURN" && f.table.hand.insurance?.offers.size) {
+      tickPlaying(f.io, f.table, f.table.hand.deadline);
+      continue;
+    }
     const hand = f.table.hand,
       actor = f.table.members.find((p) => p.uid === hand.actorUid);
     assert.ok(actor && !actor.allIn);

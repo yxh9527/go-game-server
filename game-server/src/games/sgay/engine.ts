@@ -118,7 +118,7 @@ export function pushSnapshot(send: GameSend, table: SgayTable, session: SgaySess
   h.viewers.add(Number(session.userId));
   fair.watchFairHand(table, session.userId);
   send(3260, snapshot(table, session));
-  send(MSG.OPERATION, operation(table, session.userId));
+  send(MSG.OPERATION, h.deadline > Date.now() && !h.settled ? operation(table, session.userId) : []);
 }
 export function begin(
   io: SgayIO,

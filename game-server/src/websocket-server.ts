@@ -1,12 +1,35 @@
 import uws from "uWebSockets.js";
 import type { WebSocket } from "uWebSockets.js";
-import type { GameSocket } from "../../shared/types";
+import type { GameSocket, GameRegistry } from "../../shared/types";
 import { MAX_FRAME_BYTES } from "./codec";
 
 type NativeSocket = WebSocket<unknown>;
 
 class Peer implements GameSocket {
   #native: NativeSocket | null;
+  #nextProbe = 0;
+  #unanswered = 0;
+
+  received() {
+    this.#unanswered = 0;
+  }
+
+  checkSeat(active: boolean, now: number) {
+    if (!active) {
+      this.#nextProbe = this.#unanswered = 0;
+      return;
+    }
+    if (!this.#native || now < this.#nextProbe) return;
+    // Count actual probes, not elapsed ticks. A stalled event loop must
+    // never turn a single delayed pong into a cascade of disconnects.
+    this.#nextProbe = now + 2000;
+    if (this.#unanswered >= 3) {
+      this.#native.close();
+      return;
+    }
+    this.#unanswered++;
+    this.#native.ping();
+  }
 
   constructor(native: NativeSocket) {
     this.#native = native;
@@ -33,7 +56,7 @@ export function listenGameWebSockets(
   host: string,
   port: number,
   handlers: { onMessage(socket: GameSocket, data: Buffer): void; onClose(socket: GameSocket): void },
-): { port: number; close(): void } {
+): { port: number; close(): void; checkSeats?(registry: GameRegistry, now?: number): void } {
   const peers = new WeakMap<NativeSocket, Peer>();
   const app = uws.App().ws<unknown>("/*", {
     maxPayloadLength: MAX_FRAME_BYTES,
@@ -46,7 +69,12 @@ export function listenGameWebSockets(
     },
     message(ws, data) {
       // The dispatcher queues work past this callback, when uWS detaches data.
-      handlers.onMessage(peers.get(ws)!, Buffer.copyBytesFrom(new Uint8Array(data)));
+      const peer = peers.get(ws)!;
+      peer.received();
+      handlers.onMessage(peer, Buffer.copyBytesFrom(new Uint8Array(data)));
+    },
+    pong(ws) {
+      peers.get(ws)?.received();
     },
     close(ws) {
       const peer = peers.get(ws)!;
@@ -60,5 +88,18 @@ export function listenGameWebSockets(
     if (listener) boundPort = uws.us_socket_local_port(listener);
   });
   if (boundPort < 0) throw new Error(`Cannot listen on ws://${host}:${port}`);
-  return { port: boundPort, close: () => app.close() };
+  return {
+    port: boundPort,
+    close: () => app.close(),
+    checkSeats(registry, now = Date.now()) {
+      for (const [peer, session] of registry.sessions) {
+        if (!(peer instanceof Peer)) continue;
+        const table = session.inRoom && session.roomId && session.loginRole !== "hundred"
+          ? registry.getTable(session.roomId, session.agentId, session.gameId)
+          : null;
+        peer.checkSeat(Boolean(table?.kind === "normal" &&
+          table.members?.some((m) => m.uid === session.userId && !m.bot)), now);
+      }
+    },
+  };
 }

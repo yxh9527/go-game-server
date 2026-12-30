@@ -297,6 +297,9 @@ return redis.call('INCRBY',KEYS[1],ARGV[1])`;
     );
     const usable = (table: PoolTable) => openToHuman(table, options.userId);
     let table =
+      candidates.find((item) => options.userId && item.members?.some(
+        (member) => !member.bot && member.uid === Number(options.userId),
+      )) ||
       candidates.find((item) => item.roomId === template.roomId && usable(item)) ||
       candidates
         .filter(usable)
@@ -816,9 +819,16 @@ export function createRoomQuery({
             .at(-1),
         );
         const node = gameServerSlot(runtime.config || {});
+        const rooms = pool.list(agentId);
+        // Live 21 uses the wallet directly and has no cash carry to locate.
+        // Look up the verified player's seat even on a full remote table.
         const room = roomId
-          ? pool.list(agentId).find((item) => Number(item.roomId) === roomId)
-          : null;
+          ? rooms.find((item) => Number(item.roomId) === roomId)
+          : rooms.find((item) => {
+              if (item.roomType !== 31 || item.playMode !== 1) return false;
+              const table = runtime.registry.getTable(item.roomId, agentId, item.gameId);
+              return table?.members?.some((m) => !m.bot && m.uid === uid);
+            });
         respond({
           code: 200,
           data: room

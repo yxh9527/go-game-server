@@ -193,6 +193,7 @@ async function main() {
   const tickLoop = (runtime.residentTick ||= { task: null });
   const tickTimer = setInterval(() => {
     if (lease && !lease.isValid()) return;
+    sockets.checkSeats?.(registry);
     void runResidentTick(
       tickLoop,
       () => handler.tick(),

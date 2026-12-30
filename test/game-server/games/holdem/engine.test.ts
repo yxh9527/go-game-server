@@ -11,6 +11,7 @@ import {
   ensureBots,
   onGtoReq,
   onTexasAction,
+  tickPlaying,
   texasConf,
   texasHistoryDetail,
   texasHistoryPayload,
@@ -204,6 +205,10 @@ test("holdem replay records action order, deal streets, and client detail amount
   beginHand(io, table);
 
   for (let count = 0; table.hand && count < 20; count += 1) {
+    if (table.hand.street === "BET_TURN" && table.hand.insurance?.offers.size) {
+      tickPlaying(io, table, table.hand.deadline);
+      continue;
+    }
     const actor = table.members.find((player) => player.uid === table.hand.actorUid);
     const operation = actor.streetBet < table.hand.currentBet ? OP.FOLLOW : OP.PASS;
     onTexasAction(

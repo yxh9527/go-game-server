@@ -382,6 +382,10 @@ test("mixed human and robot hands settle through shared actions and conserve chi
     beginHand(io, table);
     let turns = 0;
     while (table.phase === "playing" && turns++ < 200) {
+      if (table.hand.street === "BET_TURN" && table.hand.insurance?.offers.size) {
+        tickPlaying(io, table, table.hand.deadline);
+        continue;
+      }
       const actor = table.members.find((member) => member.uid === table.hand.actorUid);
       assert.ok(actor);
       if (actor.bot) tickPlaying(io, table, Number.MAX_SAFE_INTEGER);

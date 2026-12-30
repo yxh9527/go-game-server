@@ -40,6 +40,7 @@ export interface CatalogGame {
   ): boolean | void | Promise<unknown>;
   tick(ctx: TableContext<RoomState>): GameTask;
   onLeave(ctx: GameContext<RoomState>): number;
+  onDisconnect?(ctx: GameContext<RoomState>): boolean;
   // The generic cash-table caller selects these only for seat games. Other
   // game families are loaded through the same legacy dispatcher boundary.
   sit?(

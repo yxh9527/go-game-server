@@ -1,3 +1,4 @@
+import { missedOfflineTurn } from "../../core/seat/reconnect";
 import { roomFee } from "../../core/seat/room-fee";
 import type {
   ZjhTable,
@@ -545,7 +546,7 @@ export function tickPlaying(io: ZjhIO, table: ZjhTable, now = Date.now()): void 
   if (p.preFold) {
     return asTick(applyAction(io, table, p.uid, OP.FOLD));
   }
-  if (p.followAlways) {
+  if (p.followAlways && !missedOfflineTurn(p, table.hand.deadline!)) {
     const op = p.point >= callAmount(table, p) ? OP.CALL : OP.ALL_IN;
     return asTick(applyAction(io, table, p.uid, op));
   }
@@ -802,7 +803,8 @@ export function pushPlayingSnapshot(send: GameSend, table: ZjhTable, session: Zj
     send(PUSH.DZPK_HAND_CARD_RES, { handCard: ownerCards(table, self), commonCard: [] });
   }
   send(MSG.ROUND_INFO, hand.round);
-  if (hand.comparisonPause || hand.advanceAfterDeparture !== undefined) return;
+  if (hand.comparisonPause || hand.advanceAfterDeparture !== undefined || hand.controlTask ||
+      hand.settled || !beforeWagerDeadline(hand.deadline)) return;
   send(MSG.OPERATION_PLAYER, turnPayload(table));
   if (Number(session.userId) === hand.actorUid)
     send(MSG.OPERATION, actionOptions(table, actorOf(table)!));

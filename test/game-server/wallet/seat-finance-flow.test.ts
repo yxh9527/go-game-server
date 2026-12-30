@@ -1,3 +1,5 @@
+import { resumeSeat, retainDisconnectedSeat } from "../../../game-server/src/core/seat/reconnect";
+import type { SeatDepartureTable } from "../../../game-server/src/core/seat/types";
 import type { GameRuntime, PlayerSession } from "../../../shared/types";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -829,3 +831,48 @@ test("a committed SEAT_NET timeout retries the original settlement without anoth
       100000 + signedFinanceScore(item.netScore),
     );
 });
+
+for (const type of [19, 24] as const) {
+  test("reconnect retains one real carry and the in-flight seat book for " + type, async () => {
+    const f = await fixture(type, 2);
+    await f.run(() => f.type === 19
+      ? holdem.beginHand(f.io, f.engineTable)
+      : niuniu.begin(f.io, f.engineTable));
+    const original = f.sessions[0];
+    const seat = f.table.members.find((m) => m.uid === original.userId);
+    const table = f.table as unknown as SeatDepartureTable;
+    const book = f.table.hand.lotterySeatBooks.get(original.userId);
+    const points = seat.point;
+    const before = f.wallet.carryRecord(original);
+    assert.ok(before);
+    assert.equal(retainDisconnectedSeat(table, original), true);
+    const replacement: PlayerSession = {
+      userId: original.userId, agentId: 7, currency: "CNY", authenticated: true,
+      roomId: f.table.roomId, gameId: f.game.id,
+    };
+    await f.wallet.load(replacement);
+    const previousBets = f.authority.calls.filter((c) => c.method === "bet").length;
+    await f.run(() => {
+      assert.equal(resumeSeat(table, replacement, "invalid"), false);
+      assert.equal(resumeSeat(table, { ...replacement, currency: "USD" }, before.token), false);
+      assert.equal(book.session, original);
+      assert.equal(resumeSeat(table, replacement, before.token), true);
+      assert.equal(book.session, replacement);
+      assert.equal(seat.point, points);
+    });
+    f.sessions[0] = replacement;
+    assert.equal(f.wallet.carryRecord(replacement)?.token, before.token);
+    assert.equal(f.authority.calls.filter((c) => c.method === "bet").length, previousBets);
+    if (f.type === 19) {
+      const actor = f.sessions.find((s) => s.userId === f.table.hand.actorUid);
+      await f.run(() => holdem.onTexasAction(f.io, f.engineTable, actor, { operation: OP.ABANDON }));
+    } else {
+      const room = f.engineTable;
+      for (let i = 0; room.hand && i < 20; i++)
+        await f.run(() => niuniu.tick(f.io, room, room.hand!.deadline));
+    }
+    assert.equal(f.authority.calls.filter((c) => c.method === "settlement").length, 1);
+    assert.equal(seat.point, f.authority.account(original.userId).carry.amount);
+    assert.equal(replacement.wallet, f.authority.account(original.userId).balance);
+  });
+}

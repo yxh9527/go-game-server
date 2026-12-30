@@ -1,4 +1,5 @@
 export interface MemberIdentity {
+  disconnected?: boolean;
   uid?: number;
   name?: unknown;
   icon?: unknown;
@@ -83,7 +84,7 @@ export function userInfoOf(member: MemberIdentity): UserInfo {
     icon: normalizeAvatar(member.icon, member.uid),
     sex: 0,
     level: 0,
-    isOnLine: true,
+    isOnLine: !member.disconnected,
     coin: 0,
     isGaming: true,
     remarkName: "",

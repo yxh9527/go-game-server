@@ -27,6 +27,7 @@ import type { DepartureSession, DepartureGame, DepartureTable, ControlSocket } f
 import type { GameReleaseRounds } from "../../game-release";
 
 export interface RoomPerson extends SeatDisplayMember {
+  departureSession?: WalletSession;
   bot?: boolean;
   pendingDeparture?: boolean;
   openingPoint?: number;

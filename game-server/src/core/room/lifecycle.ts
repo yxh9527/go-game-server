@@ -51,7 +51,7 @@ export function remainingSeconds(table: RoomLifecycle, now = Date.now()): number
 
 export function hasHumanPresence(table: RoomLifecycle): boolean {
   return (
-    (table.members || []).some((member) => !member.bot && !member.pendingDeparture) ||
+    (table.members || []).some((member) => !member.bot && !member.pendingDeparture && !member.disconnected) ||
     (table.observers || []).some((member) => !member.bot)
   );
 }
@@ -236,6 +236,7 @@ export function createRoomExpiry({
       for (const payout of closure.payouts.values()) {
         if (!payout.session) {
           payout.session =
+            table.members.find((m) => m.uid === payout.uid)?.departureSession ||
             closure.sessions!.find(([, session]) => Number(session.userId) === payout.uid)?.[1] ||
             [...runtime.registry.sessions.values()].find(
               (session: ExpirySession) =>

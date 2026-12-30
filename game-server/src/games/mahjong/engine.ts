@@ -401,7 +401,26 @@ export function pushSnapshot(send: GameSend, table: MahjongTable, session: Mahjo
   if (!table.hand) return;
   table.hand!.viewers.add(Number(session.userId));
   fair.watchFairHand(table, session.userId);
-  send(proto(table).snapshot, snapshot(table, session));
+  const state = snapshot(table, session);
+  send(proto(table).snapshot, state);
+  const h = table.hand;
+  const p = player(table, session.userId);
+  if (!p || !state || h.settled || h.controlTask || state.leftTime <= 0) return;
+  const mine = state.memberDeskInfos.find((seat) => seat.uid === p.uid);
+  if (!mine) return;
+  // Blood-flow listens to a separate private operation panel. Reuse the
+  // current offers, never re-open an already answered window or its clock.
+  if (h.rules.family === "hzxl" &&
+      ((h.stage === "turn" && h.actorUid === p.uid) ||
+       (h.stage === "response" && !h.responses[p.uid] && h.offers[p.uid]))) {
+    send(3868, { uid: p.uid, card: h.stage === "turn" ? p.drawn ?? -1 : h.lastOut?.card ?? -1,
+      operatorList: mine.operatorList });
+  }
+  if (h.rules.family === "csmj" && h.stage === "turn" && h.actorUid === p.uid) {
+    const outs = Object.keys(mine.tingListMap);
+    send(4211, { uid: p.uid, canQueryTing: outs.length > 0, defaultOutCard: Number(outs[0] ?? -1),
+      tingListMap: mine.tingListMap, isFirstBigHuTing: false, isFirstSmallHuTing: false });
+  }
 }
 function event(
   io: MahjongIO,
@@ -1382,14 +1401,19 @@ function applyAction(
       p.passedHu = true;
       h.responses[p.uid] = { type, card, chiUseCards: use };
       closeOp(io, table, p, type, body.isAuto as boolean);
-      // 过胡：VOID 可胡子局，释放短预留后再推进应答。
+      // A timeout with no outstanding reservation can advance synchronously.
+      // Never leave the old task installed while opening the next turn.
+      if (!h.mahjongHuOffer) {
+        clearMahjongHuOfferFinance(table);
+        return finishResponses(io, table, now) || true;
+      }
       const task = (async () => {
         try {
           await voidMahjongHuOffer(io, table);
-          await finishResponses(io, table, now);
         } finally {
-          if (table.hand) table.hand.controlTask = null;
+          h.controlTask = null;
         }
+        if (table.hand === h && !h.settled) await finishResponses(io, table, now);
       })();
       h.controlTask = task;
       return task;
@@ -1411,11 +1435,15 @@ function applyAction(
       p.passedHu = true;
       if (r.family === "hzxl") p.passedTurnActions = true;
       closeOp(io, table, p, type);
+      if (!h.mahjongHuOffer) {
+        clearMahjongHuOfferFinance(table);
+        return true;
+      }
       const task = (async () => {
         try {
           await voidMahjongHuOffer(io, table);
         } finally {
-          if (table.hand) table.hand.controlTask = null;
+          h.controlTask = null;
         }
       })();
       h.controlTask = task;

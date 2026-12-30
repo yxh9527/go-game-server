@@ -1,3 +1,5 @@
+import { resumeSeat } from "./core/seat/reconnect";
+import type { SeatDepartureTable } from "./core/seat/types";
 import type {
   TableMessageContext,
   TableMessageRuntime,
@@ -603,7 +605,11 @@ export function createRoomDeparture({
     const table = runtime.registry.getTable(session.roomId, session.agentId, session.gameId);
     const game = table ? gameOf(table.roomType, table) : null;
     if (table && game && session.inRoom !== false) {
-      await leaveTable(ws, session, table, game);
+      if (table.kind === "normal" && game.onDisconnect?.(ctxOf(ws, session, table))) {
+        session.inRoom = false;
+      } else {
+        await leaveTable(ws, session, table, game);
+      }
     } else if (session.inRoom !== false) {
       await persist(session);
     }
@@ -891,7 +897,18 @@ export function createRoomEntry({
       session = rawSession as RoomEntrySession;
     if (msgid === SEND.LOGIN_ROOM) {
       session.roomHydrating = false;
-      const table = runtime.registry.getTable(session.roomId, session.agentId, session.gameId);
+      let table = runtime.registry.getTable(session.roomId, session.agentId, session.gameId);
+      // A foreground restore can send 2111 directly after 1105. Only an
+      // existing offline seat may use this shortcut. Reuse all 2102 checks.
+      if (session.inRoom === false && table?.kind === "normal" &&
+          (!payload?.roomId || Number(payload.roomId) === table.roomId) &&
+          table.members?.some((m) => m.uid === session.userId && m.disconnected && !m.bot)) {
+        await processRoomMessage(ws, SEND.SEND_JOIN_ROOM, {
+          roomId: table.roomId, roomType: table.roomType,
+        }, rawSession, currentSession);
+        if (!currentSession() || !session.inRoom) return;
+        table = runtime.registry.getTable(session.roomId, session.agentId, session.gameId);
+      }
       const game = table ? gameOf(table.roomType, table) : null;
       if (table && game) await game.afterRound?.(ctxOf(ws, session, table));
       if (!currentSession()) return;
@@ -931,13 +948,14 @@ export function createRoomEntry({
           send(ws, PUSH.ROOM_DISSMISS, { roomId });
           return;
         }
+        let carryToken: string | undefined;
         if (
           table.kind === "normal" &&
           Number(table.roomType) !== 101 &&
           seatFundingOf(table) !== "wallet"
         ) {
           try {
-            await cashWallet.checkCashEntry(session, table);
+            carryToken = (await cashWallet.checkCashEntry(session, table))?.token;
           } catch (error) {
             send(ws, 9999, { msgCode: 0, errorMsg: (error as { message?: unknown }).message });
             return;
@@ -963,6 +981,11 @@ export function createRoomEntry({
           await leaveTable(ws, session, previous, gameOf(previous.roomType, previous));
         }
         if (!currentSession()) return;
+        if (table.kind === "normal" && Number(table.roomType) !== 101 &&
+            !resumeSeat(table as unknown as SeatDepartureTable, session, carryToken)) {
+          send(ws, 9999, { msgCode: 0, errorMsg: "原座位账户不匹配或正在结算，请稍后重试" });
+          return;
+        }
         session.openHundredGame = Boolean(body.openHundredGame ?? session.openHundredGame);
         session.roomId = roomId;
         session.gameId = table.gameId;

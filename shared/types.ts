@@ -133,6 +133,7 @@ export interface RoomConfig extends Record<string, unknown> {
 }
 export interface RoomMember {
   uid: UserId;
+  disconnected?: boolean;
   pos?: number;
   point?: Score;
   bot?: boolean;

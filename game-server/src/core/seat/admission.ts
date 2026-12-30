@@ -175,7 +175,8 @@ export function afterRound(
     const players = table.members.filter(
       (member) =>
         !(member.carryDeadline! > now && member.point === 0) &&
-        (member.standAfterRound ||
+        (member.disconnected ||
+          member.standAfterRound ||
           member.pendingDeparture ||
           game.shouldStandAfterRound(table, member)),
     );
@@ -242,7 +243,7 @@ export function afterRound(
         payout.persisted = true;
       }
       table.members = table.members.filter((item) => item !== member);
-      if (!member.pendingDeparture) {
+      if (!member.pendingDeparture && !member.disconnected) {
         game.watch(table, member.bot ? { ...payout.session, bot: true } : payout.session);
         if (member.bot) table.observers.find((item) => item.uid === member.uid)!.bot = true;
       }
@@ -677,6 +678,10 @@ export function onLoginRoom(game: SeatProtocolGame, ctx: SeatProtocolContext): v
   ctx.send(PUSH.ROOM_INFO, game.roomInfo(ctx.table));
   features.handleRoomFeature(ctx, SEND.SEND_GAME_RANKING_REQ);
   game.onPlayingSnapshot(ctx);
+  // Niuniu's native snapshot already includes 2225, even for observers.
+  if (Number(ctx.table.roomType) !== 24 && Number(ctx.table.roomType) !== 101 &&
+      ctx.table.members.some((m) => m.uid === ctx.session.userId && m.standAfterRound))
+    ctx.send(PUSH.NEXT_ROUND_STANDUP_RES, true);
 }
 
 export function pushRoomSnapshot(game: SeatProtocolGame, ctx: SeatProtocolTableContext): void {

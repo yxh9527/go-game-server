@@ -117,6 +117,12 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
       ...(table.hand?.statsPlayers || []),
     ].map((p) => p.member || p);
     for (const member of participants) if (member[memberKey]) list.push(member[memberKey].session);
+    // Wallet-funded casino chairs and observer wagers don't have a carry.
+    // Refresh them even if the owning socket is gone when the dealer settles.
+    if (Number(table.roomType) === 31 && table.playMode === 1) {
+      for (const member of participants) list.push(member.casinoWalletSession);
+      for (const wager of table.hand?.sideWagers?.values() || []) list.push(wager.session);
+    }
     for (const member of state.members)
       if (member[memberKey]?.table === table) list.push(member[memberKey].session);
     for (const bankers of [table.hundredBankers, table.casinoBankers]) {

@@ -120,6 +120,16 @@ test("allocation reuses standby rooms and never revives an expired room identity
   assert.equal(next.expiresAt, 3000 + ROOM_LIFETIME_MS);
 });
 
+test("a returning player keeps their full table even when another table has space", () => {
+  const { pool, cfg, fill } = fixture();
+  const full = pool.create(700001, 19, 1, cfg, false, 1000);
+  fill(full);
+  pool.create(700000, 19, 1, cfg, false, 1000);
+  const uid = full.members[0].uid;
+  assert.equal(pool.allocate(1, cfg, 0, 2000, { userId: uid }).roomId, full.roomId);
+  assert.equal(pool.allocate(1, cfg, 0, 2000, { userId: uid + 1 }).roomId, 700000);
+});
+
 test("allocation groups by the game's effective default play mode", () => {
   const registry = createRegistry();
   const game = new ZjhGame();

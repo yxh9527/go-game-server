@@ -231,6 +231,7 @@ export interface RoomEntrySession extends MessageSession {
   hasJoined?: boolean;
 }
 export interface RoomEntryTable extends DepartureTable {
+  members?: Pick<import("../../shared/types").RoomMember, "uid" | "disconnected" | "bot">[];
   agentId?: number;
   playMode?: number;
   phase?: string;
@@ -346,7 +347,7 @@ export interface DepartureRuntime {
 }
 export type DepartureGame = Pick<
   CatalogGame,
-  "beforeLeave" | "afterRound" | "onLeave" | "canExitRoom"
+  "beforeLeave" | "afterRound" | "onLeave" | "onDisconnect" | "canExitRoom"
 >;
 export interface RoomDepartureContext {
   runtime: DepartureRuntime;
@@ -451,7 +452,6 @@ export interface RequestDispatchContext {
 }
 
 export interface TableMessageTable extends RoomEntryTable {
-  members?: { uid?: number }[];
   mtt?: { fault?: unknown };
   fairPersistence?: FairPersistence;
 }

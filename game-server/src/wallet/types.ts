@@ -481,6 +481,7 @@ export interface CashRpc {
   common: CashCommon;
 }
 export interface AuthorityMember {
+  casinoWalletSession?: WalletSession;
   uid?: number;
   point?: number;
   openingPoint?: number;
@@ -500,6 +501,7 @@ export interface SeatBook {
   creditCarry?: FinanceCarry;
 }
 export interface AuthorityRound {
+  sideWagers?: ReadonlyMap<number, { session: WalletSession }>;
   lotterySeatBooks?: Map<number, SeatBook>;
   bankerAccounts?: Map<number, { cap: number }>;
   participants?: AuthorityMember[];

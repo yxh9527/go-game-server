@@ -6,6 +6,7 @@ import {
   beginHand,
   createTexasTable,
   onTexasAction,
+  tickPlaying,
   pushPlayingSnapshot,
   texasConf,
   texasHistoryDetail,
@@ -64,6 +65,10 @@ function act(f, operation) {
 
 function finish(f) {
   for (let count = 0; f.table.hand && count < 40; count++) {
+    if (f.table.hand.street === "BET_TURN" && f.table.hand.insurance?.offers.size) {
+      tickPlaying(f.io, f.table, f.table.hand.deadline);
+      continue;
+    }
     const p = f.table.members.find((p) => p.uid === f.table.hand.actorUid);
     act(f, p.streetBet < f.table.hand.currentBet ? OP.FOLLOW : OP.PASS);
   }

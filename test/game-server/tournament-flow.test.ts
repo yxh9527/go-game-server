@@ -94,6 +94,7 @@ async function fixture() {
     peers,
     moneyCalls: () => moneyCalls,
     tick: () => handler.tick(),
+    close: handler.onClose,
   };
 }
 test("tournament service commands require unmodified fresh signatures", () => {
@@ -225,6 +226,29 @@ test("automatic pause retains previous blinds and resumes at the next level once
   );
   assert.equal((await f.control("status")).data.clock.autoPauseIndex, null);
 });
+test("disconnected tournament player restores the assigned chair and clock without cash-out", async () => {
+  const f = await fixture();
+  const roomId = (await f.start(2)).data.tables[0].room_id;
+  const old = await f.join(10001, roomId);
+  const table = f.runtime.registry.getTable(roomId, 1, "holdem");
+  table.startAt = 0;
+  await f.tick();
+  const hand = table.hand;
+  const deadline = hand.deadline;
+  const seat = table.members.find((p) => p.uid === old.uid);
+  const points = seat.point;
+  await f.close(old.ws);
+  assert.equal(seat.disconnected, true);
+  const fresh = await f.join(old.uid, roomId);
+  await f.request(fresh, SEND.LOGIN_ROOM);
+  assert.equal(table.hand, hand);
+  assert.equal(table.hand.deadline, deadline);
+  assert.equal(seat.disconnected, undefined);
+  assert.equal(seat.point, points);
+  assert.equal(f.moneyCalls(), 0);
+  for (const id of [3260, 4110, 20009]) assert.ok(fresh.messages.some((m) => m.msgid === id));
+});
+
 test("native MTT joins use preassigned chips and carry, stand, and exit never cash them out", async () => {
   const f = await fixture();
   const denied = await f.control("start", {}, "0".repeat(64));

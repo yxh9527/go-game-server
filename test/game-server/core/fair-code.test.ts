@@ -5,6 +5,7 @@ import {
   beginHand,
   createTexasTable,
   onTexasAction,
+  tickPlaying,
 } from "../../../game-server/src/games/holdem/engine";
 import { OP } from "../../../game-server/src/games/holdem/op";
 import { PUSH } from "../../../game-server/src/messages";
@@ -179,6 +180,10 @@ test("normal and all-in runouts: final fair matches board and precedes remaining
     );
     let turns = 0;
     while (table.phase === "playing" && turns++ < 30) {
+      if (table.hand.street === "BET_TURN" && table.hand.insurance?.offers.size) {
+        tickPlaying(io, table, table.hand.deadline);
+        continue;
+      }
       const actor = table.members.find((member) => member.uid === table.hand.actorUid);
       const operation = allIn
         ? OP.ALL_IN

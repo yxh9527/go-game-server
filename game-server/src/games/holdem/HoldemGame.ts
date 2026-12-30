@@ -93,6 +93,7 @@ export class HoldemGame extends SeatGame<HoldemEntryTable> {
   onLoginRoom(ctx: HoldemGameContext) {
     ctx.send(PUSH.DZPK_PUSH_GAME_SETTING, { result: true, type: 0 });
     super.onLoginRoom(ctx);
+    engine.restoreControls(ctx.send, ctx.table, ctx.session);
     if (ctx.table.mtt) {
       ctx.send(4110, {
         mttId: ctx.table.mtt.id,

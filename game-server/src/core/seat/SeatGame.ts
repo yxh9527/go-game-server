@@ -1,3 +1,6 @@
+import { PUSH } from "../../messages";
+import { retainDisconnectedSeat } from "./reconnect";
+import * as lifecycle from "../room/lifecycle";
 import type {
   SeatGameSettings,
   SeatConfigGame,
@@ -188,6 +191,23 @@ export class SeatGame<TTable extends object = GameTable> extends GameBase<TTable
     return false;
   }
 
+  onDisconnect(ctx: GameContext<TTable>): boolean {
+    const table = ctx.table as unknown as SeatDepartureTable;
+    if (table.mtt || Number(table.roomType) === 101) {
+      const member = table.members.find((m) => m.uid === ctx.session.userId && !m.bot);
+      if (!member) return false;
+      // Match owns this seat across hands, breaks and table moves.
+      member.disconnected = true;
+      ctx.io.broadcast(PUSH.USER_ONLINE_CHANGE, { uid: member.uid, state: false });
+      return true;
+    }
+    if (!this.isUnsettledParticipant(ctx.table, ctx.session.userId)) return false;
+    if (!retainDisconnectedSeat(table, ctx.session)) return false;
+    lifecycle.noteDeparture(table, ctx.session, table.roomFeatures?.totalHands || 0);
+    ctx.io.broadcast(PUSH.USER_ONLINE_CHANGE, { uid: ctx.session.userId, state: false });
+    return true;
+  }
+
   isUnsettledParticipant(table: TTable, uid: number | undefined): boolean {
     return admission.isUnsettledParticipant(table as unknown as SeatDepartureTable, uid);
   }
@@ -234,10 +254,16 @@ export class SeatGame<TTable extends object = GameTable> extends GameBase<TTable
 
   onJoin(ctx: GameContext<TTable>) {
     const { table, session } = ctx;
-    // Entering a seat game is always spectating. The player must explicitly
-    // request a seat and complete the carry-in flow before joining a hand.
+    const room = table as unknown as SeatDepartureTable;
+    const seated = room.members.find((member) => member.uid === session.userId && !member.bot);
+    if (seated && (room.mtt || Number(room.roomType) === 101)) delete seated.disconnected;
     this.watch(table, session);
     super.onJoin(ctx);
+    if (seated) {
+      // 2111 hydrates this client privately. Never reset other players' UI.
+      ctx.io.broadcast(PUSH.USER_ONLINE_CHANGE, { uid: session.userId, state: true });
+      return;
+    }
     this.pushRoomSnapshot(ctx);
     features.pushObservers(ctx);
   }

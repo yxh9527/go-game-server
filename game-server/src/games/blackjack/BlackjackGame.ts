@@ -190,6 +190,9 @@ export class BlackjackGame extends SeatGame<BlackjackTable> {
   }
   onJoin(ctx: BlackjackGameContext): void {
     banker.bind(ctx.table, ctx.session);
+    // A seated player or an observer can own existing side wagers.
+    const wager = ctx.table.hand?.sideWagers?.get(Number(ctx.session.userId));
+    if (wager && !ctx.table.hand?.settled) wager.session = ctx.session;
     if (casino.isCasino(ctx.table))
       casino.bindWalletSeat(
         ctx.table.members.find((m) => m.uid === ctx.session.userId),
