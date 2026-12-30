@@ -71,7 +71,7 @@ export function ctjhParams(table: ZjhTable) {
     compareRule: 1,
     maxRounds: table.maxRounds,
     maxSingleBet: 0,
-    mustMenRound: 1,
+    mustMenRound: 0,
     compareRound: 0,
     compareTime: 2,
     allowCompareMen: false,
@@ -249,6 +249,8 @@ export function callAmount(table: ZjhTable, player: ZjhPlayer): number {
 
 export function actionOptions(table: ZjhTable, player: ZjhPlayer): ZjhOption[] {
   const score = callAmount(table, player);
+  const rules = ctjhParams(table);
+  const compareCost = score * rules.compareTime;
   const item = (operation: number, amount = 0, isEnable = true): ZjhOption => ({
     operation,
     data: { score: amount, isEnable },
@@ -258,13 +260,14 @@ export function actionOptions(table: ZjhTable, player: ZjhPlayer): ZjhOption[] {
     item(OP.CALL, score, player.point >= score),
     item(OP.RAISE, score * 2, player.point >= score * 2),
   ];
-  if (!player.looked && table.hand!.round > ctjhParams(table).mustMenRound)
-    opts.push(item(OP.LOOK));
+  if (!player.looked && table.hand!.round > rules.mustMenRound) opts.push(item(OP.LOOK));
   opts.push(
     item(
       OP.COMPARE,
-      score * 2,
-      table.hand!.round > 1 && player.looked && player.point >= score * 2 && live(table).length > 1,
+      compareCost,
+      player.looked &&
+        validWager(compareCost, player.point) &&
+        live(table).length > 1,
     ),
   );
   if (player.point < score) opts.push(item(OP.ALL_IN, player.point, player.point > 0));

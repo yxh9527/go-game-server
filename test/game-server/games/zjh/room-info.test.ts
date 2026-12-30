@@ -56,7 +56,7 @@ test("look-two information renders the reference values through the original cli
     seat_count: "7",
     zjh_bpgz_: "suit",
     zjh_zdqs_: "8",
-    zjh_bmqs_: "1",
+    zjh_bmqs_: "0",
     zjh_bpqs_: "unlimited",
     zjh_bpbs_: "double",
     zjh_mjxz_: "forbidden",

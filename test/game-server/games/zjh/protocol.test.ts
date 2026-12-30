@@ -3,7 +3,7 @@ import test from "node:test";
 import fs from "node:fs";
 import vm from "node:vm";
 import { ZjhGame } from "../../../../game-server/src/games/zjh/ZjhGame";
-import { ZJH_OP as OP, ZJH_PUSH as MSG } from "../../../../game-server/src/games/zjh/messages";
+import { ZJH_OP as OP, ZJH_PUSH as MSG, ZJH_SEND } from "../../../../game-server/src/games/zjh/messages";
 import * as engine from "../../../../game-server/src/games/zjh/engine";
 import { compareWithSuit, evaluate3 } from "../../../../game-server/src/games/zjh/hand";
 import { fairCodeDetail } from "../../../../game-server/src/core/fair/fair-code";
@@ -242,8 +242,71 @@ test("unknown, nonfinite, spoofed and stale amount actions cannot move chips or 
   f.act(900);
   f.act(OP.CALL, 0.1, { uid: 99 });
   f.act(OP.CALL, 0.1, {}, 99);
-  f.act(OP.LOOK); // First circle is mandatory blind.
+  f.act(OP.LOOK, 0, {}, 99);
   assert.equal(JSON.stringify(f.table), initial);
+});
+
+for (const play_mode of [2, 3, 5]) {
+  test("first circle allows looking and only then comparing in mode " + play_mode, () => {
+    const f = fixture(3, { play_mode, force_show_card: false });
+    const option = (op: number) => f.messages.findLast(m => m.id === MSG.OPERATION).data
+      .find(item => item.operation === op)?.data;
+    const actor = f.table.members.find(p => p.uid === f.table.hand.actorUid);
+    const rival = f.table.members.find(p => p !== actor);
+    const before = actor.point, pot = f.table.hand.pot;
+    assert.equal(engine.zjhConf(f.table).ctjhParams.mustMenRound, 0);
+    assert.equal(engine.extraRoomInfo(f.table).ctjh.allowCompareMen, false);
+    assert.equal(option(OP.LOOK).isEnable, true);
+    assert.deepEqual(option(OP.COMPARE), { score: 20, isEnable: false });
+    assert.equal(f.act(OP.COMPARE, 0, { targetUid: rival.uid }), false);
+    assert.equal(f.act(OP.LOOK), true);
+    assert.equal(f.table.hand.actorUid, actor.uid);
+    assert.equal(f.table.hand.round, 1);
+    assert.equal(option(OP.LOOK), undefined);
+    assert.deepEqual(option(OP.COMPARE), { score: 40, isEnable: true });
+    assert.deepEqual(f.messages.filter(m => m.id === MSG.SEE_CARD).map(m => m.uid), [actor.uid]);
+    const reconnect = [];
+    engine.pushPlayingSnapshot((id, data) => reconnect.push({ id, data }), f.table, { userId: actor.uid });
+    assert.deepEqual(reconnect.find(m => m.id === MSG.OPERATION).data
+      .find(item => item.operation === OP.COMPARE).data, { score: 40, isEnable: true });
+    assert.equal(f.act(OP.COMPARE, 0, { targetUid: actor.uid }, rival.uid), false);
+    assert.equal(f.act(OP.COMPARE, 0, { targetUid: 99 }), false);
+    assert.equal(actor.point, before);
+    assert.equal(f.act(OP.COMPARE, 0, { targetUid: rival.uid }), true);
+    assert.equal(actor.point, before - 40);
+    assert.equal(f.table.hand.pot, pot + 40);
+    assert.equal(f.messages.filter(m => m.id === MSG.BIPAI_RESULT).length, 1);
+  });
+}
+
+test("waiting several circles never enables a blind comparison", () => {
+  const f = fixture(2);
+  while (f.table.hand.round < 4) f.act(OP.CALL);
+  const actor = engine.participants(f.table).find(p => p.uid === f.table.hand.actorUid)!;
+  const targetUid = f.table.members.find(p => p !== actor).uid;
+  const pot = f.table.hand.pot;
+  assert.equal(engine.actionOptions(f.table, actor).find(o => o.operation === OP.COMPARE).data.isEnable, false);
+  assert.equal(f.act(OP.COMPARE, 0, { targetUid }), false);
+  assert.equal(f.table.hand.pot, pot);
+  assert.equal(f.act(OP.LOOK), true);
+  assert.equal(f.act(OP.COMPARE, 0, { targetUid }), true);
+});
+
+test("comparison after looking still requires enough chips after a raise", () => {
+  const f = fixture(2);
+  f.act(OP.RAISE);
+  f.act(OP.LOOK);
+  const actor = engine.participants(f.table).find(p => p.uid === f.table.hand.actorUid)!;
+  const targetUid = f.table.members.find(p => p !== actor).uid;
+  actor.point = 79;
+  const compare = () => engine.actionOptions(f.table, actor).find(o => o.operation === OP.COMPARE).data;
+  assert.deepEqual(compare(), { score: 80, isEnable: false });
+  assert.equal(f.act(OP.COMPARE, 0, { targetUid }), false);
+  assert.equal(actor.point, 79);
+  actor.point = 80;
+  assert.deepEqual(compare(), { score: 80, isEnable: true });
+  assert.equal(f.act(OP.COMPARE, 0, { targetUid }), true);
+  assert.equal(actor.point, 0);
 });
 
 test("compare uses targetUid, validates it before payment, resolves suits and marks loser as disused", () => {
@@ -574,17 +637,63 @@ function originalMethod(name, globals) {
   return vm.runInNewContext("(" + bundle.slice(start, end) + ")", globals);
 }
 
+test("original client compares in the first circle after looking, directly or by selecting a rival", () => {
+  for (const count of [2, 3]) {
+    const f = fixture(count, { force_show_card: 0 });
+    assert.equal(f.act(OP.LOOK), true);
+    const uid = f.table.hand.actorUid;
+    const rivals = f.table.members.filter(p => p.uid !== uid);
+    const marks = rivals.map(() => {
+      const event = { customEventData: 0 };
+      return { active: false, event, getComponent: () => ({ clickEvents: [event] }) };
+    });
+    const ui = {
+      bipaiMarks: { active: false, children: marks },
+      playButtonClick() {},
+      getLocalIndex: (id) => id - 1,
+      seatPosToPos: () => ({}),
+    };
+    const globals = {
+      cc: {
+        Button: {},
+        app: { gameRoom: { getJoinGameMembers: () => f.table.members.map(p => ({
+          userInfo: { uid: p.uid }, lastOperation: p.lastOperation,
+        })) } },
+        Canvas: { instance: { getComponentInChildren: () => ({ seatList: f.table.members }) } },
+      },
+      N: { default: {} }, J: { default: { userData: { uid } } },
+      E: { default: { ZJH_BANDON: OP.FOLD, ZJH_DISUSE: OP.DISUSE } },
+      R: { ZJH_COMPARE_CARD: OP.COMPARE },
+      G: { default: { SEND: { ZJH_SEND_ACTION: ZJH_SEND.ACTION } } },
+      F: { default: { instance: { send(id, request) {
+        assert.equal(id, ZJH_SEND.ACTION);
+        assert.equal(request.uid, uid);
+        assert.equal(request.targetUid, rivals.at(-1).uid);
+        assert.equal(engine.onZjhAction(f.io, f.table, { userId: uid }, request), true);
+      } } } },
+    };
+    originalMethod("onBipaiClick", globals).call(ui, {});
+    if (count === 3) {
+      assert.ok(ui.bipaiMarks.active && marks.every(mark => mark.active));
+      originalMethod("onTouchBipaiMark", globals).call(ui, {}, marks.at(-1).event.customEventData);
+    }
+    assert.equal(f.messages.filter(m => m.id === MSG.BIPAI_RESULT).length, 1);
+    assert.equal(ui.bipaiMarks.active, false);
+  }
+});
+
 test("original client action handler renders server amounts without NaN", () => {
   const f = fixture();
-  f.roundTwo();
   const p = f.table.members.find((p) => p.uid === f.table.hand.actorUid);
-  const component = { interactable: true, node: {} };
-  const node = () => ({
-    active: false,
-    getComponent: () => component,
-    getComponentInChildren: () => component,
-    parent: { getComponentsInChildren: () => [] },
-  });
+  const node = () => {
+    const component = { interactable: false, node: {} };
+    return {
+      active: false,
+      getComponent: () => component,
+      getComponentInChildren: () => component,
+      parent: { getComponentsInChildren: () => [] },
+    };
+  };
   const ui: {
     actionBtns: any;
     preActionToggles: any;
@@ -662,6 +771,8 @@ test("original client action handler renders server amounts without NaN", () => 
   };
   render();
   assert.equal(ui.genzhuLabel.string, "0.1");
+  assert.equal(ui.bipaiBtn.getComponent().interactable, false);
+  assert.equal(ui.bipaiLabel.string, "0.2");
   assert.equal(ui._reqCount, 0.2);
   assert.equal(ui.lookBtn.active, true);
   assert.equal(ui.jiazhuBtn.active, true);
@@ -674,6 +785,8 @@ test("original client action handler renders server amounts without NaN", () => 
   f.messages.length = 0;
   f.act(OP.LOOK);
   render();
+  assert.equal(ui.bipaiBtn.getComponent().interactable, true);
+  assert.equal(ui.bipaiLabel.string, "0.4");
   assert.equal(ui.lookBtn.active, false);
   assert.equal(
     ui.preActionToggles.node.active,
