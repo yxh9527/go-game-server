@@ -52,13 +52,64 @@ test("公共防毒脚本去掉注释后仍可执行", () => {
   assert.ok(stripped.includes("guardGameContext"));
   assert.ok(stripped.includes("Alert.Show"));
   assert.ok(stripped.includes("Game.StopAutoplay"));
-  assert.ok(stripped.includes("isDemoStopAutoplay"));
-  assert.ok(stripped.includes('stack.indexOf("K3D")'));
-  assert.ok(stripped.includes('stack.indexOf("m0a")'));
+  assert.ok(stripped.includes("pendingStops"));
+  assert.ok(stripped.includes("releasePendingStops"));
+  assert.ok(!stripped.includes('stack.indexOf("K3D")'));
+  assert.ok(!stripped.includes('stack.indexOf("m0a")'));
   assert.ok(stripped.includes('General.DemoMessage'));
   assert.ok(stripped.includes("__slotsDemoGuardDismissed"));
   assert.ok(stripped.includes("__slotsDemoStopAutoplaySuppressed"));
   new Function(stripped);
+});
+
+test("试玩弹窗同步调用链会取消 StopAutoplay，手动停止仍转发", async () => {
+  const stripped = slotPoisonGuardScript(slotsRoot);
+  const forwarded: string[] = [];
+  const timers: (() => void)[] = [];
+  let demoResponse: unknown;
+  const context = {
+    emit(type: string, _payload?: unknown, done?: unknown) {
+      forwarded.push(type);
+      if (type === "Alert.Show" && typeof done === "function") done({ response: 1 });
+    },
+  };
+  const shell = {
+    getGameContext: () => context,
+    I18n: { t: (key: string) => (key === "General.DemoMessage" ? "您正处于试玩模式" : key) },
+  };
+  let interval: (() => void) | undefined;
+  const windowObject: Record<string, unknown> = {
+    shell,
+    addEventListener() {},
+  };
+  vm.runInNewContext(stripped, {
+    window: windowObject,
+    setInterval(fn: () => void) {
+      interval = fn;
+      return 1;
+    },
+    clearInterval() {},
+    setTimeout(fn: () => void) {
+      timers.push(fn);
+      return timers.length;
+    },
+  });
+  interval?.();
+  const emit = context.emit;
+  emit("Game.StopAutoplay");
+  emit("Alert.Show", { content: "您正处于试玩模式" }, (value: unknown) => {
+    demoResponse = value;
+  });
+  await Promise.resolve();
+  while (timers.length > 0) timers.shift()?.();
+  assert.deepEqual(forwarded, []);
+  assert.equal((demoResponse as { response?: unknown } | undefined)?.response, 0);
+  assert.equal(windowObject.__slotsDemoStopAutoplaySuppressed, 1);
+  assert.equal(windowObject.__slotsDemoGuardDismissed, 1);
+
+  emit("Game.StopAutoplay");
+  await Promise.resolve();
+  assert.deepEqual(forwarded, ["Game.StopAutoplay"]);
 });
 
 test("所有游戏入口渲染时内联去注释的公共防毒脚本", () => {

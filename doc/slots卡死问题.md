@@ -99,7 +99,7 @@ A/B/C/D 的共同直接原因：导出的 PG 客户端在多个 bundle（wallet�
 - `x2()` 返回 `shell.getGameContext()`；`N6()` 通过该对象的 `emit("Alert.Show", payload, done)` 请求 UI 渲染弹窗（实测 `payload` 为 `{title, content, actions:[{label, handler:0}, ...]}`，`done` 为回调）；定时器中用 `guardGameContext()` 在 `getGameContext().emit` 出现后包装并记住原始 `emit`；
 - 命中条件：`type === "Alert.Show"`、`typeof done === "function"`、`payload.content` 规范化后等于当前语言 `window.shell.I18n.t("General.DemoMessage")` 或 `I18n.phrases["General.DemoMessage"]`，另保留 zh/en 文案子串回退（Unicode 转义避免源码嵌中文）；
 - 命中时不转发事件，UI 不会创建任何 `.alert_holder` DOM；异步调用 `done({ response: 0 })`。`N6` 的回调读取 `arguments[0][0].response` 作为 `actions` 索引并执行对应 handler，索引 0 正是第一按钮（继续/Continue），会执行原 `finalCallback(true) + I0J()`；设置 `window.__slotsDemoGuardDismissed` 计数供验证；
-- 同一包装器对 `type === "Game.StopAutoplay"` 检查调用栈：仅当栈中同时包含 demo 回调 `K3D` 与调用它的 `m0a` 时丢弃该事件，并累加 `window.__slotsDemoStopAutoplaySuppressed`；用户手动停止或其他来源的 `Game.StopAutoplay` 原样转发；
+- 同一包装器对 `type === "Game.StopAutoplay"` 延迟到微任务转发：两套共享页面框架（24/60 的 `e02b9bf0d2/51353bae0e.bac06.js` 与其余 24 款的 `b4d9192613/321ac46ae6.93302.js`）在试玩计数归零时都会在同一同步调用链里先 emit `Game.StopAutoplay`、再 emit 试玩 `Alert.Show`；若同一链随后命中试玩 `Alert.Show`，取消待转发的停止事件并累加 `window.__slotsDemoStopAutoplaySuppressed`，否则微任务照常转发手动停止或其他来源的 `Game.StopAutoplay`。不再依赖 `K3D`/`m0a` 等混淆函数名，两套框架都覆盖；
 - 其他事件和普通 `Alert.Show` 弹窗仍原样转发；旧 DOM `MutationObserver` + 模拟点击逻辑已删除；
 - 轮询定时器在事件锁定、`guardGameContext()` 成功且全部 Cocos 目标就绪后 `clearInterval`，不再常驻（`window.__slotsPoisonGuardDone = true`）。
 
@@ -128,7 +128,8 @@ A/B/C/D 的共同直接原因：导出的 PG 客户端在多个 bundle（wallet�
 | 真实浏览器英文版（60，`l=en`，同样强制 1 次 Spin） | `dismissed=1`、`alert=0`、`phase=idle`、`guardDone=true`、`demoDom=[]`；未创建试玩 DOM |
 | 1000 局挂机 + 强制 demo（60，自动旋转面板选 `1000`） | CDP 在 `A1D` 将 `U83[776]=0` 后 1 次 Spin 触发 demo：`dismissed=1`、`suppressed=1`、`alert=0`；自动旋转继续从第 1 把跑到第 3 把；随后手动 `emit("Game.StopAutoplay")` 仍触发 `Game.AutoplayStateChanged Stop` |
 | 1000 局挂机 + 自然 demo（60，不强制计数，直接 URL 刷新后测试） | 第 33 把自然触发：`dismissed=1`、`suppressed=1`、`alert=0`、`demoDom=[]`；自动旋转继续到第 35 把；手动 `Game.StopAutoplay` 仍触发 `Game.AutoplayStateChanged Stop` |
-| 源码/脚本回归 | `slots-poison-guard` 去注释后仍可执行并包含 `guardGameContext`/`Alert.Show`/`General.DemoMessage`；`test/slots/slot-poison-guard.test.ts` 等 72 项相关回归通过 |
+| 源码/脚本回归 | `slots-poison-guard` 去注释后仍可执行并包含 `guardGameContext`/`Alert.Show`/`General.DemoMessage`；`test/slots/slot-poison-guard.test.ts` 等 73 项相关回归通过（含同链取消/手动停止行为测试） |
+| 两套共享框架真实回归（2026-12-30） | 24/60 使用 `e02b9bf0d2/51353bae0e.bac06.js`，其余 24 款使用 `b4d9192613/321ac46ae6.93302.js`。60 强制第 2 把触发 demo：`dismissed=1`、`suppressed=1`、`alert=0`，自动旋转继续到第 4 把；手动 `emit("Game.StopAutoplay")` 仍触发 `Game.AutoplayStateChanged Stop`。旧框架 48 自动旋转选 `1000`，第 26 把自然触发：`dismissed=1`、`suppressed=1`、`alert=false`，继续到第 28 把；手动 `emit("Game.StopAutoplay")` 监听 `immediate=0 → after=1` |
 | 生产产物验证 | `npm run build:prodJs` 后 `dist/production/static/client/slots/common/slots-poison-guard.js` 含 `guardGameContext`/`Alert.Show`/`General.DemoMessage`；渲染 `/60/index.html` 含 `slots-poison-guard`、`slots-api-origin`，不含开发脚本 |
 | 直接改 bundle 实验（2026-12-29） | 原文件可加载；外层 IIFE 内改 `m0a` 或插入无害分号均报 `加载资源失败... [0%]`；仅文件末尾（IIFE 外）追加空格/分号/注释仍可加载；已恢复原文件 MD5 `57f58016196a7c9c11cba562708a07c9` |
 
