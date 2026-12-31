@@ -52,6 +52,7 @@ import {
   shouldSeatBotsVacate,
 } from "../robot/policy";
 import { seatFundingOf } from "./funding-policy";
+import { autoCarrySettings, replenishAfterHand, switchAutoCarry } from "./auto-carry";
 
 function standSeatedBots(game: SeatTickGame, ctx: SeatTickContext): void {
   const table = ctx.table;
@@ -165,6 +166,7 @@ export function afterRound(
   if (!table.roundAdmission) {
     if (!inning || inning <= (table.admissionCheckedInning || 0) || lifecycle.isExpired(table))
       return;
+    if (replenishAfterHand(game, ctx)) return Promise.resolve();
     // Settlement finished: if humans ≥ 3, bots leave through this same cash-out path.
     if (shouldSeatBotsVacate(table)) {
       for (const member of table.members) {
@@ -401,8 +403,7 @@ export function carryPanel(
     leftTime,
     freezePoint: 0,
     carryInMultiple: 5,
-    carryType: 0,
-    carryCustom: carryMin,
+    ...autoCarrySettings(table, member),
     isByServerSettle: leftTime > 0,
   };
 }
@@ -744,6 +745,10 @@ export function onMessage(
   // Preserve the decoded payload for existing game hooks. This assertion is
   // only the legacy message boundary; individual raw fields remain unknown.
   ctx.body = (payload || {}) as SeatProtocolRequest;
+  if (msgid === SEND.CARRYIN_SWITCH_REQ) {
+    switchAutoCarry(ctx);
+    return true;
+  }
   if (msgid === SEND.CARRY_OUT_REQ) return game.onCarryOut(ctx);
   if (msgid === SEND.SEND_NEXT_ROUND_STANDUP) {
     const member = ctx.table.members.find((item) => item.uid === ctx.session.userId);

@@ -114,6 +114,10 @@ export class NiuniuGame extends SeatGame<NiuniuTable> {
     ctx.session.niuniuHydrateUntil = Date.now() + 2000;
     super.onLoginRoom(ctx);
   }
+  onAutoCarry(member: NiuniuMember, amount: number): void {
+    // Replenishment is not profit for the auto-play stop-win/stop-loss limits.
+    if (member.niuniuAuto?.status) member.niuniuAuto.startPoint += amount;
+  }
   onPlayingSnapshot(ctx: NiuniuGameContext): void {
     engine.pushSnapshot(ctx.send, ctx.table, ctx.session);
   }

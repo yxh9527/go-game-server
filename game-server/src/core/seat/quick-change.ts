@@ -59,7 +59,8 @@ function supported(table: Desk) {
     !lifecycle.isExpired(table);
 }
 function blocked(table: Desk) {
-  return table.roundAdmission || table.partialCarryOut || table.admissionTask ||
+  return (!table.hand && (table.roomFeatures?.settledInning || 0) > (table.admissionCheckedInning || 0)) ||
+    table.roundAdmission || table.partialCarryOut || table.admissionTask ||
     table.casinoWalletTask || table.fairPersistence?.pending.size || table.hand?.controlTask;
 }
 export function createQuickChange(deps: Dependencies) {

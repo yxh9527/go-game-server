@@ -124,6 +124,8 @@ export function finishHandStats<R extends RoomResult>(
     results.reduce((sum, row) => sum + number(row.tax ?? row.take), 0);
   const participants =
     table.hand?.statsPlayers || (table.members || []).filter((member) => member.hole?.length);
+  // Retain only identities for post-hand admission, not a hand or its cards.
+  data.lastParticipants = new Set(participants.map((member) => Number(member.uid)));
   const holdemVoluntary = holdemVoluntaryPlayers(table);
   const byUid = new Map(results.map((result) => [Number(result.uid), result]));
   let stream = 0;

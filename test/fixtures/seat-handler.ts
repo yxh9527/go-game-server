@@ -12,7 +12,7 @@ import { SEND } from "../../game-server/src/messages";
 import type { GameRuntime } from "../../shared/types";
 
 export async function setup(configId: number, players = 2, start = true,
-  authority?: ReturnType<typeof seatFinanceAuthority>, errors?: unknown[]) {
+  authority?: ReturnType<typeof seatFinanceAuthority>, errors?: unknown[], carryIn = 1000) {
   const configs = seedRooms();
   const cfg = configs.find((r) => r.game_room_config_id === configId)!;
   const roomType = Number(cfg.room_type);
@@ -62,7 +62,7 @@ export async function setup(configId: number, players = 2, start = true,
   for (let i = 0; i < seats; i++) {
     if (i) users.push(await connect(71 + i));
     await users[i].send(SEND.SEND_SITDOWN, { position: configId === 3110 ? i + 1 : i });
-    if (configId !== 3110) await users[i].send(SEND.SEND_CARRY_SCORE, { carryIn: 1000 });
+    if (configId !== 3110) await users[i].send(SEND.SEND_CARRY_SCORE, { carryIn });
   }
   assert.equal(table.members.length, seats);
   if (!start) return { table, handler, users, wallet, registry, connect };

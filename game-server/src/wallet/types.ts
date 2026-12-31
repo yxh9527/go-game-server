@@ -202,6 +202,7 @@ export type AuthorityCapabilities = Pick<
   | "renewLottery"
   | "guardExternalMoney"
   | "managed"
+  | "settlementPending"
   | "prepareEntry"
   | "run"
   | "deliver"

@@ -1308,6 +1308,9 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
         });
       }
     },
+    settlementPending(): boolean {
+      return tx()?.financeSettlement === true;
+    },
     managed(): boolean {
       return Boolean(tx());
     },

@@ -83,6 +83,7 @@ export interface SeatCashMember extends RoomPerson {
   uid: number;
   point: number;
   quickChangePending?: boolean;
+  autoCarry?: { enabled: boolean; target: number };
   standAfterRound?: boolean;
   departureSession?: SeatCashSession;
 }
@@ -107,6 +108,7 @@ export interface SeatAdmissionTable extends RoomStatsTable {
   observers: RoomPerson[];
   carryMin?: number;
   admissionCheckedInning?: number;
+  aofBet?: number;
   partialCarryOut?: PartialSeatPayout;
   partialCarryOutTask?: Promise<void>;
   roundAdmission?: { inning: number; payouts: RoundSeatPayout[] };
@@ -130,6 +132,7 @@ export interface SeatAdmissionContext {
   };
 }
 export interface SeatAdmissionGame {
+  onAutoCarry?(member: SeatCashMember, amount: number): void;
   flushPartialCarryOut(ctx: SeatAdmissionContext): Promise<void> | undefined;
   watch(table: SeatAdmissionTable, session: SeatCashSession): void;
   seated(table: SeatAdmissionTable): readonly SeatCashMember[];
@@ -163,6 +166,8 @@ export interface SeatFundingRequest {
   position?: unknown;
   pos?: unknown;
   carryIn?: unknown;
+  carryType?: unknown;
+  carryCustom?: unknown;
 }
 export interface SeatFundingTableContext extends SeatAdmissionContext {
   table: SeatFundingTable;

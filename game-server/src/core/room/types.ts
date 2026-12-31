@@ -99,6 +99,7 @@ export interface RoomPlayerStats {
   userIcon?: string;
 }
 export interface RoomStats {
+  lastParticipants?: ReadonlySet<number>;
   players: Map<number, RoomPlayerStats>;
   startedAt: number;
   totalHands: number;
