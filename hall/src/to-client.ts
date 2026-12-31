@@ -18,9 +18,14 @@ export const MATCH_STATE_RUNNING = 2;
 export const MATCH_STATE_FINISHED = 3;
 export const MATCH_STATE_CANCELLED = 4;
 
-export function isListedMatch(row: HallMatchRow | null | undefined): boolean {
-  const state = num(row?.state, MATCH_STATE_DRAFT);
-  return state === MATCH_STATE_REGISTERING || state === MATCH_STATE_RUNNING;
+export function isListedMatch(row: HallMatchRow | null | undefined, now = Date.now()): boolean {
+  if (!row || row.invalidated === true || row.terminatedByAdmin === true) return false;
+  const end = asMs(row.end_time);
+  if (end > 0 && end <= now) return false;
+  const state = num(row.state, MATCH_STATE_DRAFT);
+  // A delayed match snapshot must not reopen registration after the deadline.
+  if (state === MATCH_STATE_REGISTERING) return asMs(row.start_time) > now;
+  return state === MATCH_STATE_RUNNING;
 }
 
 function configuredList<T = unknown>(value: unknown): T[] {

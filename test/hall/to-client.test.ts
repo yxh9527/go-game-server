@@ -4,7 +4,22 @@ import { MATCH_STATE_DRAFT, MATCH_STATE_REGISTERING, isListedMatch, toClientMatc
 
 test("draft matches stay out of hall list", () => {
   assert.equal(isListedMatch({ state: MATCH_STATE_DRAFT }), false);
-  assert.equal(isListedMatch({ state: MATCH_STATE_REGISTERING }), true);
+  assert.equal(isListedMatch({ state: MATCH_STATE_REGISTERING, start_time: Date.now() + 60_000 }), true);
+});
+
+test("registration disappears at the start instant, while live tournaments remain visible", () => {
+  const now = Date.parse("2026-12-31T12:00:00+08:00");
+  const open = { state: MATCH_STATE_REGISTERING, start_time: now };
+  assert.equal(isListedMatch(open, now - 1), true);
+  assert.equal(isListedMatch(open, now), false);
+  assert.equal(isListedMatch(open, now + 1), false);
+  assert.equal(isListedMatch({ ...open, start_time: String(now / 1000) }, now - 1), true);
+  assert.equal(isListedMatch({ ...open, start_time: 0 }, now), false);
+  const live = { ...open, state: 2 };
+  assert.equal(isListedMatch(live, now + 1), true);
+  assert.equal(isListedMatch({ ...live, end_time: now }, now), false);
+  assert.equal(isListedMatch({ ...live, invalidated: true }, now), false);
+  assert.equal(isListedMatch({ ...live, terminatedByAdmin: true }, now), false);
 });
 
 test("client match keeps championshipName as json string", () => {

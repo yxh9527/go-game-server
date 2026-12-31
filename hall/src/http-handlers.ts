@@ -484,12 +484,13 @@ export async function createHttpHandlers(
   }
 
   function listMatches(params: HallHttpParams, userId: number) {
+    const now = Date.now();
     return runtime.matchStore
       .listMatches()
       .filter(
         (row) => Number(row.agent_id || (runtime.env === "dev" ? 1 : 0)) === params._matchAgent,
       )
-      .filter((row) => toClient.isListedMatch(row))
+      .filter((row) => toClient.isListedMatch(row, now))
       .sort(
         (a, b) =>
           decode.num(a.sort_index, 0) - decode.num(b.sort_index, 0) ||

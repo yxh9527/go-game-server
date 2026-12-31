@@ -160,8 +160,8 @@ test("hall HTTP contracts retain unknown caller fields and match actual developm
 test("real typed hall list and detail routes override spoofed agent scope and honor query-over-base64 precedence", async (t) => {
   const f = fixture();
   f.store.replaceMatches([
-    { id: 7, agent_id: 7, state: 1, championship_name: "own" },
-    { id: 8, agent_id: 8, state: 1, championship_name: "other" },
+    { id: 7, agent_id: 7, state: 1, start_time: Date.now() + 60_000, championship_name: "own" },
+    { id: 8, agent_id: 8, state: 1, start_time: Date.now() + 60_000, championship_name: "other" },
   ]);
   const app = await createApp(f.runtime as GameRuntime),
     server = await listen(t, () => app);
@@ -607,4 +607,30 @@ test("op=53 returns one verified offline room on its original node, without allo
   hang = true;
   assert.equal(await login(), undefined);
   assert.ok(calls.every((method) => method === "resume-seat"));
+});
+
+test("op 35 hides stale daily signups without deleting history or relying on a new snapshot", async (t) => {
+  let now = Date.parse("2026-12-31T13:00:11+08:00");
+  t.mock.method(Date, "now", () => now);
+  const { runtime, store } = fixture();
+  const daily = (id: number, date: string, state = 1) => ({
+    id, agent_id: 7, state, start_time: Date.parse(date + "T12:00:00+08:00"),
+  });
+  store.replaceMatches([
+    daily(6, "2026-12-29", 3), daily(7, "2026-12-29", 4),
+    daily(8, "2026-12-30"), daily(9, "2026-12-31"), daily(10, "2027-01-01"),
+  ]);
+  const app = await createApp(runtime as GameRuntime);
+  const server = await listen(t, () => app);
+  const list = async () => {
+    const { body } = await server.query({ op: "35", userId: "42", token: "issued" });
+    assert.equal(body.msgCode, 200);
+    return (body.data as { id: number }[]).map((row) => row.id);
+  };
+  assert.deepEqual(await list(), [10]);
+  now = Date.parse("2027-01-01T12:00:00+08:00");
+  assert.deepEqual(await list(), []);
+  assert.equal(store.listMatches().length, 5);
+  store.applyEnvelope({ event: "match_snapshot", data: { match: daily(10, "2027-01-01", 2) } });
+  assert.deepEqual(await list(), [10]);
 });
