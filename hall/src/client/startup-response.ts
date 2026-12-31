@@ -1,3 +1,4 @@
+import { sceneMetadataLoader } from "./scene-assets";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { promisify } from "node:util";
@@ -18,7 +19,13 @@ export function adaptClientStartup(source: string): string {
     !source.includes("ee<Wn?setTimeout(()=>{cc.game.run(w,f)},Wn-ee)")
   )
     return source;
-  return source
+  const init =
+    "cc.assetManager.init({bundleVers:s.bundleVers,remoteBundles:s.remoteBundles,server:s.server});";
+  const script = source.includes(init)
+    ? sceneMetadataLoader +
+      source.replace(init, init + "__useHallSceneFiles(cc.assetManager.downloader);")
+    : source;
+  return script
     .replace(timer, "const Bt=window,Wn=Bt.__webHallEarly?0:5e3;var Kn=0;")
     .replace(
       loader,
@@ -59,7 +66,7 @@ export function startupScript(
         return;
       }
       if (req.acceptsEncodings("gzip", "identity") === "gzip") {
-        revision.compressed ??= compress(revision.source, { level: 3 });
+        revision.compressed ??= compress(revision.source, { level: 6 });
         const data = await revision.compressed;
         res.set("Content-Encoding", "gzip").send(data);
       } else {

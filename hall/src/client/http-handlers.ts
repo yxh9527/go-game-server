@@ -1,3 +1,4 @@
+import { mountSceneAssets } from "./scene-assets";
 import { adaptClientStartup, startupScript } from "./startup-response";
 import fs from "node:fs";
 import path from "node:path";
@@ -97,6 +98,7 @@ if (window.__webHallEarly) {
       .send(`${source}\n${earlyBridge}\n`);
   });
 
+  mountSceneAssets(app, version, clientDir);
   const entry = path.join(clientDir, "js/index.js");
   if (fs.existsSync(entry)) {
     app.get(["/" + version + "/js/index.js", "/js/index.js"], startupScript(entry, adaptClientStartup));
@@ -142,21 +144,11 @@ if (window.__webHallEarly) {
         .readdirSync(bundleDir)
         .filter((file) => /^index\.[^.]+\.js$/.test(file))) {
         const file = path.join(bundleDir, name);
-        let modified = -1,
-          adapted: string | undefined;
         app.get(
           ["/" + version + "/assets/" + bundle + "/" + name, "/assets/" + bundle + "/" + name],
-          (_req, res) => {
-            const current = fs.statSync(file).mtimeMs;
-            if (current !== modified) {
-              adapted = adaptHundredCleanupResponse(
-                adaptRoomUiResponse(adaptHoldemReplayResponse(fs.readFileSync(file, "utf8"))),
-              );
-              adapted = adaptSeatStartPrompt(adapted);
-              modified = current;
-            }
-            res.set("Cache-Control", "no-store").type("js").send(adapted);
-          },
+          startupScript(file, (source) => adaptSeatStartPrompt(
+            adaptHundredCleanupResponse(adaptRoomUiResponse(adaptHoldemReplayResponse(source))),
+          )),
         );
       }
   }

@@ -148,7 +148,9 @@ test("Zjh script serves a clean inning diagnostic without rewriting original sta
     );
     const source = await response.text();
     assert.equal(response.status, 200);
-    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(response.headers.get("cache-control"), "public, max-age=0, must-revalidate");
+    assert.equal(response.headers.get("content-encoding"), "gzip");
+    assert.ok(response.headers.get("etag"));
     assert.ok(source.includes("console['log']('----------',az)"));
     assert.ok(source.includes("this['replayRoomId']"), "serves the selected-hand ID fix");
     assert.ok(source.includes("['roomState']!==2"), "wait UI remains visible until actual play");

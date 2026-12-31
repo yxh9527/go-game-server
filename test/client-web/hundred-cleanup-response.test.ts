@@ -580,7 +580,7 @@ test("native cleanup response compiles, is idempotent, and serves both routes wi
           "/assets/BairenMultyBet/index.74b50.js",
       );
       assert.equal(response.status, 200);
-      assert.equal(response.headers.get("cache-control"), "no-store");
+      assert.equal(response.headers.get("cache-control"), "public, max-age=0, must-revalidate");
       assert.equal(await response.text(), adapted);
     }
     const multiFile = new URL(

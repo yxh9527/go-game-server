@@ -558,7 +558,9 @@ export const CLIENT_DEV_PATCH = `<script>
         }
         if (result && typeof result.then === "function") {
           // 缺少原生加载面板的入口可能一直等场景完成才释放通知。
-          var deadline = setTimeout(fallback, 1500);
+          // Slow downloads can keep the native scene loader busy well
+          // beyond 1.5s. Do not start a second deserialize while it owns it.
+          var deadline = setTimeout(fallback, findSceneManager() ? 30000 : 1500);
           return result.finally(function () {
             clearTimeout(deadline);
             fallback();
