@@ -108,7 +108,7 @@ function componentHarness() {
   };
   // Load the real menu, request builder, op=38 response processing and list cache from _app.
   // Only transport and rendering dependencies are substituted.
-  const applicationModules = new Set([1163, 2627, 3226, 3313, 3596, 4988, 6606, 7654]);
+  const applicationModules = new Set([1163, 2627, 3226, 3313, 3596, 4988, 6606, 7654, 7839]);
   const require = (id) => {
     if (id in modules) return modules[id];
     if (!applicationModules.has(id)) return generic;
@@ -187,6 +187,31 @@ function displayedPeople(tree) {
   visit(tree);
   return spans;
 }
+
+test("Texas tournament cards use the configured name regardless of prize pool", () => {
+  const localized = JSON.stringify([
+    { lang: "en", championshipName: "Freeroll" },
+    { lang: "zh_cn", championshipName: "德州每日免费赛" },
+  ]);
+  for (const [championshipName, totalPot, registerGold, expected] of [
+    [localized, 0, 0, "德州每日免费赛"],
+    ["周末挑战赛", 50000, 100, "周末挑战赛"],
+    ["[]", 0, 0, "德州每日免费赛"],
+    ["[]", 300, 10, "每日德州付费赛"],
+  ] as const) {
+    const h = componentHarness();
+    const match = { id: 10, championshipName, totalPot, registerGold, serviceGold: 0,
+      currentPlayer: 5, championshipStatus: 1, startTime: Date.now() + 3600000 };
+    Object.assign(h.props, { subTypeIndex: 1, roomInfoData: [match] });
+    const card = h.mount().props.children.props.children[1].props.children[0];
+    const row = card.type(card.props);
+    const title = row.props.children.find((child) => child?.type === "h3");
+    assert.equal(title.props.children, expected);
+    assert.equal(title.props.title, expected);
+    assert.equal(row.props.children.at(-1).props.children.at(-1), 5);
+    h.unmount();
+  }
+});
 
 test("ordinary list renders the refreshed population from a silent op=38 response", async () => {
   const adapted = componentHarness();

@@ -16,6 +16,23 @@ function replaceAnchor(source: string, anchor: string, replacement: string, erro
 
 // Retain the exported hall's polling and iframe behavior on the response.
 export function adaptRoomListRefresh(source: string): string {
+  // Use the same localized name and free/paid fallback as the tournament
+  // detail dialog. The admin form also accepts a plain-text name.
+  const titleError = "Hall tournament card layout changed";
+  source = replaceAnchor(
+    source,
+    "let{match:l,receivedAt:n,onClick:a}=e,",
+    'let{match:l,receivedAt:n,onClick:a}=e,rawName=typeof l.championshipName==="string"?l.championshipName.trim():"",' +
+      'matchTitle=rawName&&!rawName.startsWith("[")?rawName:(0,j.d7)(l),',
+    titleError,
+  );
+  source = replaceAnchor(
+    source,
+    '(0,t.jsxs)("h3",{children:[(0,t.jsx)("span",{children:"奖池"}),y(l.totalPot).toLocaleString("en-US")]}),',
+    '(0,t.jsx)("h3",{title:matchTitle,style:{display:"block",flex:1,minWidth:0,marginRight:"2.72rem",' +
+      'fontSize:".32rem",lineHeight:1.3,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"},children:matchTitle}),',
+    titleError,
+  );
   const error = "Hall room-list refresh layout changed; verify the new client before adapting it";
   // Use the export's menu/request builder: the same gameType can contain both cash and MTT tabs.
   source = replaceAnchor(
