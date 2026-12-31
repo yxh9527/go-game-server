@@ -477,6 +477,7 @@ export interface TableMessageRuntime {
   };
 }
 export interface TableMessageContext {
+  quickChange?: ReturnType<typeof import("./core/seat/quick-change").createQuickChange>["request"];
   runtime: GameRuntime;
   SEND: typeof import("./messages").SEND;
   PUSH: typeof import("./messages").PUSH;

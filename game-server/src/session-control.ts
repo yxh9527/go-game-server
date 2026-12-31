@@ -1064,6 +1064,7 @@ export function createRoomEntry({
 }
 
 export function createTableMessages({
+  quickChange,
   runtime: rawRuntime,
   SEND,
   PUSH,
@@ -1165,6 +1166,11 @@ export function createTableMessages({
       if (typeof game!.onLoginRoom === "function") {
         game!.onLoginRoom(ctxOf(ws, session, table as unknown as RoomState, payload || {}));
       }
+      return;
+    }
+    if (quickChange && (msgid === SEND.QUICK_CHANGE_TABLE ||
+        (msgid === SEND.COMMON_SWITCH_REQ && Number(payload?.setType) === 2))) {
+      quickChange(ws, rawSession, table, msgid, Number(payload?.opType || 0));
       return;
     }
     if (msgid === SEND.COMMON_SWITCH_REQ) {

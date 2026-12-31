@@ -1,63 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createRegistry, findConfig } from "../../game-server/src/registry";
-import { seedRooms } from "../../cache/rpc/seed";
-import { createWallet } from "../../game-server/src/wallet/index";
-import { createHandler } from "../../game-server/src/create-handler";
-import { encodeFrame, decodeFrame } from "../../game-server/src/codec";
 import { SEND, PUSH } from "../../game-server/src/messages";
 import { OP } from "../../game-server/src/games/holdem/op";
 import { ZJH_SEND, ZJH_OP } from "../../game-server/src/games/zjh/messages";
-import type { GameRuntime } from "../../shared/types";
-
-async function setup(configId: number) {
-  const configs = seedRooms();
-  const cfg = configs.find((r) => r.game_room_config_id === configId)!;
-  const roomType = Number(cfg.room_type);
-  const roomId = configId * 10000 + Number(cfg.room_index || 0);
-  const registry = createRegistry();
-  const wallet = createWallet({ mode: "local", local_balance: 1000000000 });
-  const runtime: GameRuntime = {
-    env: "dev", registry, configs, findConfig, wallet,
-    gateway: {
-      validateToken: async (token) => token !== "bad",
-      getLoginData: async () => ({ agentId: 9 }),
-    },
-    log: { info() {}, error(...args) { assert.fail(String(args[0])); } },
-  };
-  const handler = await createHandler(runtime);
-  async function connect(uid: number, token = "ok", foreground = false) {
-    const frames = [];
-    const ws = {
-      readyState: 1,
-      send(raw: Buffer) { frames.push(decodeFrame(raw)); },
-      close() { this.readyState = 3; },
-    };
-    const send = (id: number, body = {}) => handler.onMessage(ws, encodeFrame(id, body));
-    await send(SEND.ROOM_LOGIN, { userId: uid, userToken: token, roomId });
-    if (token !== "bad") {
-      if (!foreground) await send(SEND.SEND_JOIN_ROOM, { roomType, roomId });
-      await send(SEND.LOGIN_ROOM, { roomId, backForground: foreground });
-    }
-    return { uid, ws, frames, send, session: registry.session(ws) };
-  }
-  const users = [await connect(71)];
-  const table = registry.getTable(roomId, 9)!;
-  if (roomType === 61 || roomType === 63)
-    return { table, handler, users, wallet, registry, connect };
-  const seats = [26, 28, 30].includes(roomType) ? table.roomRules.maxPeople : 2;
-  for (let i = 0; i < seats; i++) {
-    if (i) users.push(await connect(71 + i));
-    await users[i].send(SEND.SEND_SITDOWN, { position: configId === 3110 ? i + 1 : i });
-    if (configId !== 3110) await users[i].send(SEND.SEND_CARRY_SCORE, { carryIn: 1000 });
-  }
-  assert.equal(table.members.length, seats);
-  table.phase = "starting";
-  table.startAt = 0;
-  await handler.tick();
-  assert.ok(table.hand, "must start a real hand");
-  return { table, handler, users, wallet, registry, connect };
-}
+import { setup } from "../fixtures/seat-handler";
 
 for (const configId of [
   70, 1924, 1921, 1928, 1927, 2501, 134, 2503, 71, 19, 2410, 2406,

@@ -14,6 +14,7 @@ import { SEND, PUSH } from "../../messages";
 import { SeatGame } from "../../core/seat/SeatGame";
 import { playerPanel } from "./player-panel";
 import * as engine from "./engine";
+import { OP } from "./op";
 import { holdemRoomSettings, assertHoldemPlayable } from "../../../../shared/holdem-room";
 import { initializeCritical } from "./critical";
 import * as tournamentBlinds from "../../../../shared/tournament-blinds";
@@ -81,6 +82,13 @@ export class HoldemGame extends SeatGame<HoldemEntryTable> {
   seated(table: HoldemEntryTable): HoldemSeat[] {
     const members = super.seated(table) as HoldemSeat[];
     return table.playMode === 9 ? members.filter((p) => p.point >= table.aofBet) : members;
+  }
+
+  canQuickChangeDuringHand(table: HoldemEntryTable, member: HoldemSeat): boolean {
+    const hand = table.hand;
+    return Boolean(hand?.participants?.some((p) =>
+      p === member && p.folded && p.lastOperation === OP.ABANDON,
+    ) && !hand.insurance?.purchases.has(member.uid));
   }
 
   shouldStandAfterRound(table: HoldemEntryTable, member: HoldemSeat): boolean {

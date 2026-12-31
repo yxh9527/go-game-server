@@ -9,7 +9,7 @@ import type {
 } from "./types";
 
 import { SEND, PUSH } from "../../messages";
-import { ZJH_SEND } from "./messages";
+import { ZJH_OP, ZJH_SEND } from "./messages";
 import config, { roomRules } from "./config";
 import { SeatGame } from "../../core/seat/SeatGame";
 import { playerPanel } from "./player-panel";
@@ -85,6 +85,13 @@ export class ZjhGame extends SeatGame<ZjhTable> {
 
   defaultBuyIn(table: ZjhTable): number {
     return Math.max(table.carryMin, table.ante * this.config.buyInMultiple);
+  }
+
+  canQuickChangeDuringHand(table: ZjhTable, member: ZjhSeat): boolean {
+    // A comparison loss also sets folded but still owns the comparison animation.
+    return engine.participants(table).some((p) =>
+      p === member && p.folded && p.lastOperation === ZJH_OP.FOLD,
+    );
   }
 
   holdSeatUntilRoundEnd(table: ZjhTable, member: Pick<ZjhSeat, "uid">): boolean {

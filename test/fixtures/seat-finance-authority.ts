@@ -158,7 +158,16 @@ export function seatFinanceAuthority() {
         for (const item of request.items) {
           const next = account(item.userId),
             carry = next.carry;
-          if (item.carry) {
+          const detached = item.carry && item.carry.token !== carry?.token;
+          if (detached) {
+            // A zero-credit wager closes against its accepted bet, even if
+            // the player has since moved their remaining chips to another desk.
+            assert.equal(request.mode, "NORMAL");
+            assert.equal(moneyToScore(item.payout), 0);
+            const original = [...round.bets.values()].find((b) => b.item.userId === item.userId);
+            assert.equal(item.carry.token, original.item.carry.token);
+            assert.equal(item.carry.tableKey, original.item.carry.tableKey);
+          } else if (item.carry) {
             assert.equal(item.carry.token, carry.token);
             assert.equal(item.carry.tableKey, carry.tableKey);
             assert.equal(Number(item.carry.revision), carry.revision);
@@ -177,7 +186,7 @@ export function seatFinanceAuthority() {
             assert.equal(effective, round.accounts.get(item.userId));
             delta = moneyToScore(item.payout);
           }
-          assert.ok(next.balance + delta >= 0 && (!item.carry || carry.amount + delta >= 0));
+          assert.ok(next.balance + delta >= 0 && (!item.carry || detached || carry.amount + delta >= 0));
           if (delta || request.mode === "SEAT_NET" || request.mode === "BANKER_NET") {
             next.balance += delta;
             next.revision++;

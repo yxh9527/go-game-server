@@ -326,6 +326,22 @@ return redis.call('INCRBY',KEYS[1],ARGV[1])`;
     return describe(table, now);
   }
 
+  function quickTarget(source: PoolTable, accept: (table: PoolTable) => boolean) {
+    if (runtime.gameServerDraining || !eligible(source)) return null;
+    const key = lifecycle.capacityGroupKey(source);
+    const ready = (table: PoolTable) =>
+      table !== source && !table.retired && !table.hand && table.phase !== "playing" &&
+      lifecycle.capacityGroupKey(table) === key && openToHuman(table) && accept(table);
+    const target = active().filter(ready).sort((a, b) =>
+      Number(b.phase === "starting") - Number(a.phase === "starting") ||
+      humanMembers(b).length - humanMembers(a).length ||
+      (b.members?.length || 0) - (a.members?.length || 0),
+    )[0];
+    if (target) return target;
+    const reserve = createNext(source);
+    return ready(reserve) ? reserve : null;
+  }
+
   function describe(table: PoolTable, now = Date.now()): PoolRoomSummary {
     const members = table.members || [];
     return {
@@ -354,6 +370,7 @@ return redis.call('INCRBY',KEYS[1],ARGV[1])`;
     eligible,
     create,
     createNext,
+    quickTarget,
     expand,
     allocate,
     list,

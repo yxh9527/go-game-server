@@ -627,12 +627,16 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
           Number(result.score) !== book.payout - book.bet
         )
           throw fail("Seat settlement does not match actual wager and payout");
-        const l = fundedLease(book.member),
-          carry = book.creditCarry || {
-            token: l.carry.token,
-            tableKey: l.carry.tableKey,
-            revision: l.carry.revision,
-          };
+        // A folded hand may finish after its uncommitted stack has moved.
+        // Only a zero-credit result can close against the original wager binding.
+        let carry = book.foldedCarry;
+        if (carry) {
+          if (book.payout !== 0 || book.creditCarry || Number(result.score) !== -book.bet)
+            throw fail("A transferred seat cannot receive a payout");
+        } else {
+          const l = fundedLease(book.member);
+          carry = book.creditCarry || fields(l.binding, l.carry);
+        }
         financial.push({
           session: book.session,
           payout: book.payout,
@@ -1412,6 +1416,40 @@ export function createAuthoritativeWallet(rpc: CashRpc) {
       if (!old || old.released) bind(session, member, table, token);
       installSeatFinance(table);
       return { ok: true, balance: value.balance, carry: value.carry.amount };
+    },
+    transferCarry(
+      session: WalletSession, from: AuthorityTable, member: BoundMember,
+      to: AuthorityTable, next: BoundMember,
+    ): void {
+      const t = requireTransaction();
+      const { binding, carry, value } = fundedLease(member);
+      const book = from.hand?.lotterySeatBooks?.get(Number(member.uid));
+      if (t.steps.length || t.financeActions.length || binding.table !== from ||
+          binding.session !== session || binding.pendingDeparture || carry.tableKey !== tableKey(from) ||
+          !carry.amount || member.point !== carry.amount || next.point !== carry.amount ||
+          next.uid !== member.uid || next[memberKey] || tableKey(from) === tableKey(to) ||
+          from.roomType !== to.roomType || from.playMode !== to.playMode || to.hand ||
+          (from.hand && (!member.folded ||
+            ![19, 25].includes(Number(from.roomType)) ||
+            (seatLotteryFunding(from) && !book))) ||
+          (book && (book.member !== member || book.netActive || book.payout || book.creditCarry)))
+        throw fail("Seat cannot change tables");
+      this.lotteryFor(to);
+      const original = fields(binding, carry);
+      const token = randomUUID(), target = tableKey(to);
+      // One revision-checked cashApply. Never expose a released seat or attach
+      // a new one on a failed submission, or mix these steps with Lottery.
+      stage(session, "release", carry.amount, { fields: original });
+      stage(session, "reserve", carry.amount, { fields: { token, tableKey: target } });
+      value.carry = { token, tableKey: target, amount: carry.amount, revision: 1 };
+      value.expiresAt = Date.now() + TTL;
+      this.deliver(() => {
+        if (book) book.foldedCarry = original;
+        binding.released = true;
+        state.members.delete(member);
+        bind(session, next, to, token);
+        installSeatFinance(to);
+      });
     },
     releaseCarry(
       session: WalletSession,

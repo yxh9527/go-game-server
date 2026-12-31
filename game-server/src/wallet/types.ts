@@ -113,6 +113,10 @@ export interface CarryMethods {
     table: CarryTable,
     amount: unknown,
   ): WalletResult;
+  transferCarry?(
+    session: WalletSession, from: CarryTable, member: CarryMember,
+    to: CarryTable, next: CarryMember,
+  ): void;
   releaseCarry(
     session: WalletSession,
     member: CarryMember | undefined,
@@ -482,6 +486,7 @@ export interface CashRpc {
   common: CashCommon;
 }
 export interface AuthorityMember {
+  folded?: boolean;
   casinoWalletSession?: WalletSession;
   uid?: number;
   point?: number;
@@ -500,6 +505,7 @@ export interface SeatBook {
   registered?: boolean;
   netActive?: boolean;
   creditCarry?: FinanceCarry;
+  foldedCarry?: FinanceCarry;
 }
 export interface AuthorityRound {
   sideWagers?: ReadonlyMap<number, { session: WalletSession }>;

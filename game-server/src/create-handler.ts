@@ -57,6 +57,7 @@ import { createRoomAccess, createRoomPool, createRoomQuery } from "./core/room/p
 import { createRoomTransport } from "./core/room/transport";
 import { createRpcScratchTickets } from "./core/scratch/rpc-tickets";
 import * as seatView from "./core/seat/view";
+import { createQuickChange } from "./core/seat/quick-change";
 import { createTournamentControl } from "./core/tournament/control";
 import { createGameReleases } from "./game-release";
 import { loadGames } from "./games/catalog";
@@ -239,7 +240,10 @@ export async function createHandler(rawRuntime: GameRuntime) {
     closeSession,
   });
   function onMessage<TSocket extends ControlSocket>(ws: TSocket, data: unknown) {
-    return requestDispatcher.onMessage(ws, data);
+    return requestDispatcher.onMessage(ws, data).then(async (result) => {
+      await quickChange.flush(ws);
+      return result;
+    });
   }
 
   function finishPendingJoin(session: PlayerSession) {
@@ -360,7 +364,11 @@ export async function createHandler(rawRuntime: GameRuntime) {
     return handlerDisplay.processRoomMessage(ws, msgid, payload, session, currentSession);
   }
 
+  const quickChange = createQuickChange({
+    runtime, pool, sessions, gameOf, ctxOf, send, sendWalletPoint, wallet: cashWallet,
+  });
   const tableMessages = createTableMessages({
+    quickChange: quickChange.request,
     runtime,
     SEND,
     PUSH,
@@ -434,10 +442,16 @@ export async function createHandler(rawRuntime: GameRuntime) {
     logGameServerFault,
   });
   function tick(onlyTable?: RoomState) {
-    return roomTick.tick(onlyTable as unknown as TickTable | undefined);
+    const task = roomTick.tick(onlyTable as unknown as TickTable | undefined);
+    if (!quickChange.hasPending()) return task;
+    return Promise.resolve(task).then(async (result) => {
+      await quickChange.flush();
+      return result;
+    });
   }
 
   function onClose<TSocket extends ControlSocket>(ws: TSocket) {
+    quickChange.cancel(ws);
     return requestDispatcher.onClose(ws);
   }
 

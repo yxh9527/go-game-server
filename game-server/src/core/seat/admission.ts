@@ -289,8 +289,31 @@ export function sit(
   const buyIn =
     opts.buyIn !== undefined ? Math.max(Number(opts.buyIn) || 0, 0) : game.buyIn(table, session);
   Object.defineProperty(session, "cashWallet", { value: walletOf(host), configurable: true });
-  const used = new Set(table.members.map((item) => item.pos));
-  let pos = Number(opts.pos);
+  const member = prepareSeat(game, table, session, buyIn, opts.pos);
+  if (!member) return null;
+  const reserved =
+    !session.bot &&
+    !table.mtt &&
+    Number(table.roomType) !== 101 &&
+    seatFundingOf(table) !== "wallet";
+  if (reserved) walletOf(host).assertCashEntry(session, table);
+  if (!reserved && buyIn > 0 && !walletSucceeded(debit(session, buyIn, host))) return null;
+  if (reserved && buyIn > 0 && !walletOf(host).reserveCarry(session, member, table, buyIn).ok)
+    return null;
+  attachSeat(game, table, session, member, buyIn);
+  return member;
+}
+
+export function prepareSeat(
+  game: SeatFundingGame, table: SeatFundingTable, session: SeatFundingSession,
+  buyIn: number, position?: unknown,
+): SeatFundingMember | null {
+  // A folded player can already be at another table. Keep their seat index
+  // unique until this hand's result and replay have been emitted.
+  const departed = table.hand?.statsPlayers?.filter((p) => p.departureSession) || [];
+  if (departed.some((p) => p.uid === session.userId)) return null;
+  const used = new Set([...table.members, ...departed].map((item) => item.pos));
+  let pos = Number(position);
   if (game.roomPolicy(table).randomSit) {
     const free = Array.from({ length: game.maxPeople(table) }, (_, i) => i).filter(
       (i) => !used.has(i),
@@ -299,16 +322,10 @@ export function sit(
   }
   if (!Number.isInteger(pos) || pos < 0 || pos >= game.maxPeople(table) || used.has(pos)) {
     pos = game.nextSeat(table);
+    while (used.has(pos)) pos++;
   }
   if (pos >= game.maxPeople(table)) return null;
-  const reserved =
-    !session.bot &&
-    !table.mtt &&
-    Number(table.roomType) !== 101 &&
-    seatFundingOf(table) !== "wallet";
-  if (reserved) walletOf(host).assertCashEntry(session, table);
-  if (!reserved && buyIn > 0 && !walletSucceeded(debit(session, buyIn, host))) return null;
-  const member = {
+  return {
     uid: session.userId,
     name: session.name,
     icon: session.icon,
@@ -324,8 +341,12 @@ export function sit(
     // Reopening the panel cannot restart the buy-in deadline stored on the seat.
     carryDeadline: buyIn > 0 ? 0 : Date.now() + INITIAL_CARRY_TIMEOUT_MS,
   };
-  if (reserved && buyIn > 0 && !walletOf(host).reserveCarry(session, member, table, buyIn).ok)
-    return null;
+}
+
+export function attachSeat(
+  game: SeatFundingGame, table: SeatFundingTable, session: SeatFundingSession,
+  member: SeatFundingMember, buyIn: number,
+): void {
   table.members.push(member);
   features.recordCarryIn(table, member, buyIn);
   table.observers = (table.observers || []).filter((item) => item.uid !== session.userId);
@@ -334,7 +355,6 @@ export function sit(
     game.afterSit(table, member, session);
     game.queueStart(table);
   }
-  return member;
 }
 
 export function watch(
@@ -813,7 +833,9 @@ export function tick(game: SeatTickGame, ctx: SeatTickContext): GameTask {
     table.phase = "idle";
   game.queueStart(table);
   if (table.phase === "starting" && now >= table.startAt) {
-    if (ctx.deferReleaseStart) return;
+    // Blackjack can re-enter this tick immediately after settlement.
+    // Let the dedicated transfer transaction finish before dealing again.
+    if (ctx.deferReleaseStart || table.members.some((m) => m.quickChangePending)) return;
     clearBotsWhenDisabled(game, ctx);
     // mode=off: wait until bots have stood; do not start a bot-mixed hand.
     if (!seatRobotsEnabled(table) && table.members.some((member) => member.bot)) return;

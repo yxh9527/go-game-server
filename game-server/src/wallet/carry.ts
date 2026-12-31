@@ -206,6 +206,21 @@ export function enableCarry<W extends CarrySource>(
       touch(entry);
       return { ok: true, balance: session.wallet, carry: entry.amount };
     },
+    transferCarry(session, from, member: BoundMember, to, next: BoundMember) {
+      const entry = member[memberKey];
+      if (wallet.mode === "online" || !entry || entry !== current(session) ||
+          entry.session !== session || entry.table !== from || !entry.amount ||
+          next.uid !== member.uid || next.point !== entry.amount || entry.pendingDeparture)
+        throw fail("Seat cannot change tables");
+      const replacement = {
+        ...entry, table: to, tableKey: cashTableKey(to), token: randomUUID(),
+        expiresAt: Date.now() + CARRY_TTL_MS,
+      };
+      bind(replacement, next);
+      state.entries.set(accountKey(session), replacement);
+      entry.amount = 0;
+      entry.released = true;
+    },
     releaseCarry(
       session: WalletSession,
       member: BoundMember | undefined,

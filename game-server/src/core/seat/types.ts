@@ -82,6 +82,7 @@ export interface SeatCashSession extends WalletSession {
 export interface SeatCashMember extends RoomPerson {
   uid: number;
   point: number;
+  quickChangePending?: boolean;
   standAfterRound?: boolean;
   departureSession?: SeatCashSession;
 }
