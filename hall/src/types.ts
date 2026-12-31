@@ -165,7 +165,16 @@ export interface HallPoolHundredRoom {
   hundredDomain?: string;
   [field: string]: unknown;
 }
+export interface HallResumeSeat {
+  roomId: number;
+  roomType: number;
+  playMode: number;
+  gameRoomConfigId?: number;
+  roomIndex?: number;
+  mttId?: number;
+}
 export interface HallPoolResults {
+  "resume-seat": HallResumeSeat[];
   list: HallPoolRoom[];
   allocate: HallPoolRoom;
   "carry-room": HallPoolRoom | HallPoolUnresolvedCarry | HallPoolRoom[] | null;

@@ -95,6 +95,7 @@ async function fixture() {
     moneyCalls: () => moneyCalls,
     tick: () => handler.tick(),
     close: handler.onClose,
+    handler,
   };
 }
 test("tournament service commands require unmodified fresh signatures", () => {
@@ -239,6 +240,20 @@ test("disconnected tournament player restores the assigned chair and clock witho
   const points = seat.point;
   await f.close(old.ws);
   assert.equal(seat.disconnected, true);
+  const replies = [];
+  const socket = { readyState: 1, send: (frame) => replies.push(JSON.parse(String(frame))) };
+  await f.handler.onMessage(
+    socket,
+    Buffer.from(
+      JSON.stringify({
+        type: "room-pool",
+        action: "resume-seat",
+        userId: old.uid,
+        token: "dev",
+      }),
+    ),
+  );
+  assert.deepEqual(replies[0].data, [{ roomId, roomType: 101, playMode: 0, mttId: 99 }]);
   const fresh = await f.join(old.uid, roomId);
   await f.request(fresh, SEND.LOGIN_ROOM);
   assert.equal(table.hand, hand);

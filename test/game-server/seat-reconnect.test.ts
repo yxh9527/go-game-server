@@ -75,6 +75,20 @@ for (const configId of [
     await handler.onClose(old.ws);
     assert.equal(registry.session(old.ws), null);
     assert.equal(member.disconnected, true);
+    const hints = [];
+    const query = async () => {
+      const socket = { readyState: 1, send: (raw) => hints.push(JSON.parse(String(raw))) };
+      await handler.onMessage(socket, Buffer.from(JSON.stringify({
+        type: "room-pool", action: "resume-seat", userId: old.uid, token: "ok",
+      })));
+      await handler.onClose(socket);
+      return hints.at(-1).data;
+    };
+    assert.deepEqual(await query(), [{
+      roomId: table.roomId, roomType: table.roomType, playMode: table.playMode || 0,
+      gameRoomConfigId: configId, roomIndex: table.roomId % 10000,
+    }]);
+    assert.equal(member.disconnected, true, "checking the seat must not claim it");
     assert.equal(member.pendingDeparture, undefined);
     assert.equal(member.point, point);
     const fresh = await connect(old.uid, "replacement");
@@ -87,6 +101,7 @@ for (const configId of [
     assert.equal(member.point, point);
     assert.equal(member.disconnected, undefined);
     assert.equal(member.departureSession, undefined);
+    assert.deepEqual(await query(), [], "a connected seat cannot trigger auto-return");
     assert.equal(fresh.session.wallet, sessionBalance);
     assert.equal(wallet.carryRecord(fresh.session)?.token, carried);
     assert.equal(table.observers.some((o) => o.uid === old.uid), false);

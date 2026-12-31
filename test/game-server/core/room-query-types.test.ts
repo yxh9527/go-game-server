@@ -664,3 +664,55 @@ test("room lookup returns only the requested pool when candidates are requested"
   assert.deepEqual((await f.request({ ...args, roomType: 24 })).data, []);
   assert.equal((await f.request({action: "carry-room"})).data, null);
 });
+
+test("resume lookup excludes expired, settled and unrelated seats without returning player data", async () => {
+  const f = fixture();
+  const owner = { userId: 42, agentId: 7, currency: "USD", wallet: 200 };
+  const chair = { uid: 42, disconnected: true, departureSession: owner, hole: [1, 2] };
+  const table: RoomQueryTable = {
+    kind: "normal",
+    roomId: 700002,
+    roomType: 19,
+    playMode: 1,
+    agentId: 7,
+    gameId: "holdem",
+    cfg: { game_room_config_id: 70 },
+    members: [chair],
+    hand: { statsPlayers: [chair] },
+  };
+  f.tables.push(table);
+  const query = () => f.request({ action: "resume-seat", roomId: 9999 });
+  assert.equal((await f.request({ action: "resume-seat", token: "invalid" })).code, 401);
+  assert.deepEqual((await query()).data, [
+    {
+      roomId: 700002,
+      roomType: 19,
+      playMode: 1,
+      gameRoomConfigId: 70,
+      roomIndex: 2,
+    },
+  ]);
+  for (const override of [
+    { hand: null },
+    { hand: { settled: true, statsPlayers: [chair] } },
+    { hand: { statsPlayers: [] } },
+    { members: [] },
+    { members: [{ ...chair, disconnected: false }] },
+    { members: [{ ...chair, bot: true }] },
+    { members: [{ ...chair, pendingDeparture: true }] },
+    { members: [{ ...chair, departureSession: { ...owner, currency: "CNY" } }] },
+    { members: [{ ...chair, departureSession: { ...owner, agentId: 8 } }] },
+    { agentId: 8 },
+    { closing: true },
+    { retired: true },
+    { roundAdmission: {} },
+    { expiresAt: Date.now() - 1 },
+    { roomType: 50 },
+    { roomType: 61 },
+    { roomType: 63 },
+  ]) {
+    f.tables[0] = { ...table, ...override };
+    assert.deepEqual((await query()).data, []);
+  }
+  assert.equal(f.calls.length, 0);
+});

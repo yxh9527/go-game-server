@@ -370,6 +370,12 @@ export interface RoomQuerySession extends PanelSession, HundredSubscriptionSessi
   loginRole?: "primary" | "hundred";
 }
 export interface RoomQueryTable extends PanelServiceTable {
+  mtt?: { id?: number; finished?: boolean; closed?: boolean; fault?: unknown };
+  kind?: GameKind;
+  retired?: boolean;
+  expiresAt?: number;
+  roundAdmission?: unknown;
+  hand?: (NonNullable<PanelServiceTable["hand"]> & { settled?: boolean }) | null;
   closing?: boolean;
   hundredHistory?: ReadonlyArray<{ inning: number; viewers: readonly number[] }>;
 }

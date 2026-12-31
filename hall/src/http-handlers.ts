@@ -457,7 +457,7 @@ export async function createHttpHandlers(
       case 49:
         return clubInfo(params, userId);
       case 53:
-        return loginInfo(params, userId, times);
+        return loginInfo(params, userId, times, req);
       case 54:
         return wallet(userId, params, times);
       default:
@@ -754,7 +754,96 @@ export async function createHttpHandlers(
     return { walletAmount, ticketNums };
   }
 
-  async function loginInfo(params: HallHttpParams, userId: number, times: EntryDurations) {
+  async function resumeRoom(
+    params: HallHttpParams,
+    uid: number,
+    agentId: number,
+    req: HallHttpRequest,
+  ) {
+    const config = runtime.config;
+    if (
+      !agentId ||
+      (!config.game_server_directory && !config.game_servers?.length && !config.game_server)
+    )
+      return;
+    const found = await roomPool.findResumeSeat(runtime, {
+      userId: uid,
+      token: params.token || params.userToken,
+    });
+    if (!found) return;
+    const { seat, node } = found;
+    if (
+      !Number.isSafeInteger(seat.roomId) ||
+      seat.roomId <= 0 ||
+      (Number(params.roomId) > 0 && Number(params.roomId) !== seat.roomId) ||
+      (Number(params.mttId) > 0 && Number(params.mttId) !== seat.mttId)
+    )
+      return;
+    const multi = config.game_server_directory || (config.game_servers?.length || 0) > 1;
+    const domain =
+      web.publicGameServerDomain(node) || (!multi && web.publicWsHost(req, config, runtime.env));
+    if (!domain) return;
+    const hundredDomain = multi
+      ? web.publicGameServerDomain(
+          await hundredGameServerForAgent(runtime as GameRuntime, agentId),
+          true,
+        )
+      : web.publicHundredWsHost(req, config, runtime.env) || domain;
+    if (!hundredDomain) return;
+    if (seat.roomType === 101) {
+      if (!seat.mttId) return;
+      const match = runtime.matchStore.getMatch(seat.mttId);
+      const player = runtime.matchStore.getPlayer(seat.mttId, uid);
+      const assignment = runtime.matchStore
+        .getTables(seat.mttId)
+        .find((table) => Number(table.room_id) === seat.roomId);
+      if (
+        Number(match?.agent_id) !== agentId ||
+        ![2, 3].includes(Number(match?.state)) ||
+        Number(player?.room_id) !== seat.roomId ||
+        (match?.game_server_instance_id === "distributed" && assignment?.gameServerId !== node.id)
+      )
+        return;
+      return {
+        roomId: seat.roomId,
+        roomType: 101,
+        mttId: seat.mttId,
+        playMode: 0,
+        domain,
+        shield: domain,
+        hundredDomain,
+      };
+    }
+    if (
+      !POOLED_ROOM_TYPES.includes(seat.roomType) ||
+      !seat.gameRoomConfigId ||
+      Math.floor(seat.roomId / 10000) !== seat.gameRoomConfigId
+    )
+      return;
+    const row = runtime.roomStore
+      .list()
+      .find(
+        (item) =>
+          Number(item.state ?? 1) === 1 &&
+          Number(item.room_type) === seat.roomType &&
+          Number(item.game_room_config_id) === seat.gameRoomConfigId,
+      );
+    if (!row) return;
+    resolveRoomGameRoute(financeRoutes, row);
+    const entry = rooms.enterRoomPayload(
+      row,
+      { roomIndex: seat.roomId % 10000 },
+      { ...config, game_server: domain, hundred_server: hundredDomain },
+    );
+    return { ...entry, roomId: seat.roomId, playMode: seat.playMode, shield: domain };
+  }
+
+  async function loginInfo(
+    params: HallHttpParams,
+    userId: number,
+    times: EntryDurations,
+    req: HallHttpRequest,
+  ) {
     const token = params.token || params.userToken || "";
     let uid = userId;
     let userName: unknown = "";
@@ -775,9 +864,35 @@ export async function createHttpHandlers(
       }
       uid = auth.userId || userId;
     }
-    const [profile, w] = await Promise.all([
-      runtime.gateway ? timed(times, "profile", () => runtime.gateway!.getLoginData!(uid)) : null,
+    const profileTask = runtime.gateway
+      ? timed(times, "profile", () => runtime.gateway!.getLoginData!(uid))
+      : null;
+    const resume = async () => {
+      if (!profileTask || !token || uid !== userId) return;
+      const profile = await profileTask;
+      return timed(times, "resume", async () => {
+        let timeout: ReturnType<typeof setTimeout> | undefined;
+        try {
+          return await Promise.race([
+            resumeRoom(params, uid, Number(profile.agentId), req),
+            new Promise<undefined>((resolve) => {
+              timeout = setTimeout(() => resolve(undefined), 700);
+            }),
+          ]);
+        } catch {
+          // Lookup is optional. A missing, ambiguous or unreachable owner
+          // must leave the authenticated player in the hall.
+          runtime.log.warn?.("hall resume lookup unavailable");
+          return undefined;
+        } finally {
+          clearTimeout(timeout);
+        }
+      });
+    };
+    const [profile, w, roomInfo] = await Promise.all([
+      profileTask,
       wallet(uid, params, times),
+      resume(),
     ]);
     if (profile) {
       userName = profile.userName || "";
@@ -791,6 +906,7 @@ export async function createHttpHandlers(
       openId: params.openId || String(uid || ""),
       clubId: clubId || (runtime.env === "dev" ? 1 : 0),
       hideGameMenus: null,
+      ...(roomInfo && { roomInfo }),
       walletAmount: w.walletAmount,
       ticketNums: w.ticketNums,
     };

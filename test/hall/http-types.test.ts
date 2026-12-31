@@ -1,3 +1,4 @@
+import { WebSocketServer } from "ws";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { TestContext } from "node:test";
@@ -502,4 +503,108 @@ test("op 53 waits for authentication, then starts independent reads together", a
     await pending;
   }
   assert.equal((await pending).body.msgCode, 200);
+});
+
+test("op=53 returns one verified offline room on its original node, without allocating", async (t) => {
+  const f = fixture();
+  const calls: string[] = [];
+  const original = {
+    roomId: 700009,
+    roomType: 19,
+    gameRoomConfigId: 70,
+    playMode: 1,
+    domain: "ignored.invalid",
+    hand: [12, 15],
+  };
+  const answers: unknown[][] = [[], [original]];
+  let hang = false;
+  const nodes: import("../../shared/types").GameServerNode[] = [];
+  f.runtime.config.game_servers = nodes;
+  for (const slot of [0, 1]) {
+    const node = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+    await once(node, "listening");
+    t.after(() => {
+      for (const socket of node.clients) socket.terminate();
+      node.close();
+    });
+    nodes.push({
+      id: "gs-" + slot,
+      slot,
+      address: "127.0.0.1:" + (node.address() as AddressInfo).port,
+      public_ws_url: "ws://gs-" + slot + ".example:1234",
+      public_hundred_ws_url: "ws://gs-" + slot + ".example:1234/hundred",
+    });
+    node.on("connection", (ws) =>
+      ws.on("message", (raw) => {
+        const request = JSON.parse(String(raw));
+        calls.push(request.action);
+        assert.equal(request.userId, 42);
+        assert.equal(request.token, "issued");
+        if (hang && slot === 1) return;
+        ws.send(
+          JSON.stringify({
+            type: "room-pool-result",
+            instanceId: "gs-" + slot,
+            code: 200,
+            data: answers[slot],
+          }),
+        );
+      }),
+    );
+  }
+  f.roomStore.replace([
+    {
+      game_room_config_id: 70,
+      room_type: 19,
+      game_type: 19,
+      game_number: 91019,
+      state: 1,
+      small_blind: 10,
+      big_blind: 20,
+      carry_min: 500,
+      play_mode: 0,
+    },
+  ]);
+  f.runtime.rpc.lobby.listFinanceGames = async () => [
+    { number: 91019, gameType: 19, roomType: 19, symbol: "dzpk", state: 1, isFrozen: 0 },
+  ];
+  const app = await createApp(f.runtime as GameRuntime);
+  const server = await listen(t, () => app);
+  const login = async (params: Record<string, string> = {}) => {
+    const response = await server.query({ op: "53", userId: "42", token: "issued", ...params });
+    assert.equal(response.body.msgCode, 200);
+    return (response.body.data as { roomInfo?: Record<string, unknown> }).roomInfo;
+  };
+  assert.equal(await login({ token: "invalid" }), undefined);
+  assert.deepEqual(calls, []);
+  const room = await login();
+  assert.equal(room.roomId, 700009);
+  assert.equal(room.roomIndex, 9);
+  assert.equal(room.domain, "gs-1.example:1234");
+  assert.equal(room.shield, room.domain);
+  assert.equal(room.hand, undefined);
+  assert.equal(room.playMode, 1);
+  assert.equal(await login({ roomId: "700111" }), undefined);
+  answers[0] = [original];
+  assert.equal(await login(), undefined);
+  answers[0] = [];
+  answers[1] = [];
+  assert.equal(await login(), undefined);
+  answers[1] = [{ roomId: 650001, roomType: 101, playMode: 0, mttId: 99 }];
+  assert.equal(await login(), undefined);
+  f.store.replaceMatches([{ id: 99, agent_id: 7, state: 2 }]);
+  f.store.replacePlayers([{ match_id: 99, player_id: 42, room_id: 650001 }]);
+  assert.equal((await login()).mttId, 99);
+  f.store.replaceMatches([
+    { id: 99, agent_id: 7, state: 2, game_server_instance_id: "distributed" },
+  ]);
+  f.store.replaceTables([{ match_id: 99, room_id: 650001, gameServerId: "gs-0" }]);
+  assert.equal(await login(), undefined);
+  f.store.replaceTables([{ match_id: 99, room_id: 650001, gameServerId: "gs-1" }]);
+  assert.equal((await login()).mttId, 99);
+  f.store.replacePlayers([{ match_id: 99, player_id: 42, room_id: 650002 }]);
+  assert.equal(await login(), undefined);
+  hang = true;
+  assert.equal(await login(), undefined);
+  assert.ok(calls.every((method) => method === "resume-seat"));
 });

@@ -178,6 +178,11 @@ test("authenticated room-pool list controls remain available when the player cas
     await dispatch.onMessage(sockets[4], control);
     assert.equal(f.processed.length, 1);
     assert.equal(f.processed[0], control);
+    const resume = Buffer.from(JSON.stringify({
+      type: "room-pool", action: "resume-seat", userId: 42, token: "valid-token",
+    }));
+    await dispatch.onMessage(sockets[4], resume);
+    assert.equal(f.processed[1], resume);
     assert.equal(queued, 256);
     assert.equal(f.runtime.cashRequestAdmission!.pending, 256);
     assert.equal(f.states.get(sockets[4])!.pendingMessages, 0);

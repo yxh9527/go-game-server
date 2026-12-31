@@ -25,6 +25,7 @@ function requestNode<A extends HallPoolAction>(
   params: HallPoolCredentials,
   action: A,
   selection: HallPoolSelection = {},
+  timeoutMs = ROOM_POOL_TIMEOUT_MS,
 ): Promise<HallPoolResults[A]> {
   const endpoint = new URL(/^wss?:\/\//.test(node.address) ? node.address : "ws://" + node.address);
   const socket = new WebSocket(endpoint);
@@ -41,7 +42,7 @@ function requestNode<A extends HallPoolAction>(
     const timer = setTimeout(() => {
       finish(Object.assign(new Error("游戏服房间请求超时"), { code: 503 }));
       socket.terminate();
-    }, ROOM_POOL_TIMEOUT_MS);
+    }, timeoutMs);
     socket.on("error", () => finish(Object.assign(new Error("房间服务暂不可用"), { code: 503 })));
     socket.on("close", () => {
       if (!settled) finish(Object.assign(new Error("房间服务暂不可用"), { code: 503 }));
@@ -84,6 +85,21 @@ function requestNode<A extends HallPoolAction>(
       finish(null, response.data);
     });
   });
+}
+
+// A hall login must not wait for the normal 20-second allocation timeout.
+// Existing rooms may live on draining nodes. No list/allocate fallback here.
+export async function findResumeSeat(runtime: HallPoolRuntime, params: HallPoolCredentials) {
+  const nodes = await discoverGameServers(runtime as GameRuntime);
+  const results = await Promise.all(
+    nodes.map(async (node) => {
+      const seats = await requestNode(node, params, "resume-seat", {}, 600);
+      if (!Array.isArray(seats)) throw new Error("Invalid seat lookup response");
+      return seats.map((seat) => ({ seat, node }));
+    }),
+  );
+  const matches = results.flat();
+  return matches.length === 1 ? matches[0] : null;
 }
 
 function withOwner(data: unknown, node: Readonly<GameServerNode>): unknown {

@@ -23,6 +23,7 @@ import type { RoomState } from "../../../../shared/types";
 import type { GameRuntime, RoomConfig } from "../../../../shared/types";
 
 import * as lifecycle from "./lifecycle";
+import { POOLED_ROOM_TYPES } from "../../../../shared/game-server-routing";
 import { publicHundredProof } from "../fair/fair-code";
 import { listHundredLobbyRooms } from "../hundred/lobby";
 import { bindRoomGame, boundRoomGame } from "../../game-release";
@@ -499,6 +500,49 @@ export function createRoomAccess({
   return { ensureTable, registeredHundredGame, hundredTable };
 }
 
+// This is a read-only hint for the hall. 1105/2102 still authenticate the
+// returning socket and check the original carry before transferring control.
+function offlineSeat(table: RoomQueryTable, uid: number, agentId: number, currency: string) {
+  if (
+    table.kind !== "normal" ||
+    table.agentId !== agentId ||
+    table.closing ||
+    table.retired ||
+    table.roundAdmission ||
+    !table.roomId
+  )
+    return null;
+  const member = table.members?.find((m) => m.uid === uid && !m.bot);
+  if (!member?.disconnected || member.pendingDeparture || member.carryDeadline) return null;
+  const roomType = Number(table.roomType);
+  if (roomType === 101) {
+    const match = table.mtt;
+    if (!match?.id || match.finished || match.closed || match.fault) return null;
+    return { roomId: table.roomId, roomType, playMode: 0, mttId: match.id };
+  }
+  const owner = member.departureSession;
+  const hand = table.hand;
+  if (
+    !POOLED_ROOM_TYPES.includes(roomType) ||
+    table.mtt ||
+    !hand ||
+    hand.settled ||
+    (table.expiresAt && table.expiresAt <= Date.now()) ||
+    owner?.userId !== uid ||
+    owner.agentId !== agentId ||
+    (owner.currency || "CNY") !== currency ||
+    !hand.statsPlayers?.some((p) => p.uid === uid)
+  )
+    return null;
+  return {
+    roomId: table.roomId,
+    roomType,
+    playMode: Number(table.playMode || 0),
+    gameRoomConfigId: Number(table.cfg?.game_room_config_id),
+    roomIndex: table.roomId % 10000,
+  };
+}
+
 export function createRoomQuery({
   runtime: rawRuntime,
   gameOf,
@@ -543,6 +587,20 @@ export function createRoomQuery({
       }
       const profile = await runtime.gateway.getLoginData(uid);
       const agentId = Number(profile?.agentId) || 0;
+      if (body.action === "resume-seat") {
+        if (!Number.isSafeInteger(agentId) || agentId <= 0) {
+          respond({ code: 403, error: "缺少有效代理身份" });
+          return;
+        }
+        const currency = profile?.currency?.symbol || profile?.currencyType || "CNY";
+        const seats = runtime.registry
+          .listAgentGameRooms(agentId)
+          .map((table) => offlineSeat(table, uid, agentId, currency))
+          .filter((seat) => seat !== null);
+        // Never pick an arbitrary room when more than one seat is eligible.
+        respond({ code: 200, data: seats });
+        return;
+      }
       if (body.action === "hundred-owner") {
         const owner = await hundredOwner(agentId, true);
         respond({ code: 200, data: { ...owner, agentId } });
