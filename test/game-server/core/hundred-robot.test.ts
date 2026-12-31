@@ -503,3 +503,19 @@ test("random stakes always fit public limits and never need private card data", 
     );
   }
 });
+
+test("hundred rooms use distinct nicknames at maximum capacity independent of gameplay RNG", (t) => {
+  const f = fixture(t);
+  Object.assign(f.table.cfg.robot_behavior, { initialRobots: 100, targetRobots: 100, maxRobots: 100 });
+  const visits = t.mock.method(f.ctx.io, "forEachPlayer");
+  f.game.tickRobots(f.ctx);
+  assert.ok(visits.mock.callCount() <= 2, "batch arrivals share one list of names");
+  const sessions = [...f.table.hundredRobots.profiles.values()].map((p) => p.session);
+  assert.equal(sessions.length, 100);
+  const names = sessions.map((s) => s.name);
+  assert.equal(new Set(names).size, 100);
+  assert.ok(sessions.every((s) => s.bot && s.name && !/^bot/i.test(String(s.name))));
+  f.advance();
+  f.game.tickRobots(f.ctx);
+  assert.deepEqual(sessions.map((s) => s.name), names);
+});

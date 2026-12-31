@@ -298,6 +298,9 @@ test("robot thinking time varies and is bounded by the action deadline", () => {
 test("filling robot vacancies preserves unique ids, seats and human members", () => {
   const table: HoldemRobotTable = { bigBlind: 20, carryMin: 500, members: [] };
   ensureBots(table, 4);
+  const names = table.members.map((p) => String(p.name));
+  assert.equal(new Set(names).size, 4);
+  assert.ok(names.every((name) => name.length >= 2 && !/^bot/i.test(name)));
   const removed = table.members.splice(1, 1)[0];
   table.members.push({ uid: 42, pos: 6, point: 0 });
   ensureBots(table);

@@ -1,3 +1,4 @@
+import { createRobotNamePicker } from "../../../game-server/src/core/robot/nickname";
 import type { HoldemEntryTable } from "../../../game-server/src/games/holdem/types";
 import type { ZjhCreatedTable, ZjhTable } from "../../../game-server/src/games/zjh/types";
 import { fixtureGameContext } from "../../fixtures/game-context";
@@ -329,6 +330,11 @@ for (const type of [19, 25]) {
     const uid = member.uid;
     const opening = member.point;
     const profile = f.table.robotTraffic.profiles.get(uid);
+    const nickname = String(member.name);
+    assert.ok(nickname.length >= 2 && !/^bot/i.test(nickname));
+    assert.equal(profile.session.name, nickname);
+    assert.equal(profile.session.bot, true);
+    assert.equal(f.table.roomFeatures.players.get(uid).userName, nickname);
     const total = f.funds();
     (f.table.cfg.robot_behavior as Record<string, unknown>).leaveProbability = 1;
     (f.table.cfg.robot_behavior as Record<string, unknown>).joinProbability = 0;
@@ -346,6 +352,8 @@ for (const type of [19, 25]) {
     assert.equal(f.funds(), total);
     assert.equal(profile.session.wallet, total - opening);
     assert.equal(f.table.roomFeatures.players.get(uid).totalPoint, opening * 2);
+    assert.equal(f.table.members[0].name, nickname);
+    assert.equal(f.table.roomFeatures.players.get(uid).userInfo.name, nickname);
     assert.equal(f.table.roomFeatures.players.get(uid).carryOutPoint, opening);
   });
 
@@ -621,4 +629,62 @@ test("already seated bots keep their chips without minting reserve funds", (t) =
   f.traffic(1000);
   assert.equal(profile.session.wallet, 777);
   assert.equal(f.table.members.length, 0);
+});
+
+test("old numbered robot names change between hands without renaming humans or custom bots", (t) => {
+  const f = fixture(t, 19, { joinProbability: 0 });
+  f.table.members.push(
+    { uid: 90000001, pos: 0, point: 777, bot: true, name: "Bot1" },
+    { uid: 90000002, pos: 1, point: 888, bot: true, name: "老许" },
+  );
+  f.table.observers[0].name = "Bot2";
+  f.traffic();
+  const [first, second] = f.table.members;
+  assert.doesNotMatch(String(first.name), /^bot/i);
+  assert.notEqual(first.name, second.name);
+  assert.equal(f.table.robotTraffic.profiles.get(first.uid).session.name, first.name);
+  assert.equal(first.point, 777);
+  assert.equal(second.name, "老许");
+  assert.equal(f.table.observers[0].name, "Bot2");
+});
+
+test("robot nicknames avoid occupied names and do not use the game random stream", (t) => {
+  t.mock.method(Math, "random", () => assert.fail("nickname selection consumed a gameplay draw"));
+  const taken = new Set(["阿杰", "leo", "小满", "安安", "小白"]);
+  const pick = createRobotNamePicker(["阿杰", " LEO ", "小满", "安安", "小白"]);
+  for (let i = 0; i < 100; i++) {
+    const name = pick();
+    assert.match(name, /^[a-zA-Z\u4e00-\u9fff]{2,6}$/u);
+    assert.ok(!taken.has(name.toLowerCase()));
+    taken.add(name.toLowerCase());
+  }
+});
+
+test("robot names cover ten thousand distinct short nicknames without numeric suffixes", () => {
+  const pick = createRobotNamePicker([]);
+  const seen = new Set<string>();
+  for (let i = 0; i < 10000; i++) {
+    const name = pick();
+    assert.match(name, /^[a-zA-Z\u4e00-\u9fff]{2,6}$/u);
+    seen.add(name.toLowerCase());
+  }
+  assert.equal(seen.size, 10000);
+});
+
+test("new arrivals avoid recent names even after the old profiles are retired", () => {
+  const room = {};
+  const names = new Set<string>();
+  for (let i = 0; i < 1024; i++) {
+    const name = createRobotNamePicker([], room)();
+    assert.ok(!names.has(name));
+    names.add(name);
+  }
+  // Other games rotate the process-wide list without clearing this room.
+  const elsewhere = createRobotNamePicker([], {});
+  for (let i = 0; i < 1024; i++) elsewhere();
+  const next = createRobotNamePicker([], room);
+  for (let i = 0; i < 100; i++) {
+    assert.ok(!names.has(next()));
+    names.delete(names.values().next().value!);
+  }
 });

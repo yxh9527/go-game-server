@@ -18,6 +18,7 @@ import type {
 import { applyCredit, applyDebit } from "../../wallet/WalletAdapter";
 
 import { PUSH } from "../../messages";
+import { createRobotNamePicker, needsRobotNickname } from "./nickname";
 import * as lifecycle from "../room/lifecycle";
 import {
   hundredBotsEnabled,
@@ -228,21 +229,33 @@ export function tickHundredRoom(
     if (table.visitors!.delete(profile.session.userId))
       table.people = Math.max(0, table.people - 1);
   };
+  // Gather human IDs and display names only when new identities are needed.
+  const humans = new Set<number>();
+  let pickName: (() => string) | undefined;
+  const newName = () => {
+    if (!pickName) {
+      const names = [...state.profiles.values()].map((p) => p.session.name);
+      for (const player of table.playerSessions!.values()) names.push(player.name);
+      io.forEachPlayer?.((session) => {
+        if (!session.bot) humans.add(Number(session.userId));
+        names.push(session.name);
+      });
+      pickName = createRobotNamePicker(names, table);
+    }
+    return pickName();
+  };
   const join = () => {
     let profile = [...state.profiles.values()].find(
       (p) => !p.inRoom && now >= p.canJoinAt && p.session.wallet >= options.minBet,
     );
     if (!profile) {
-      const humans = new Set<number>();
-      io.forEachPlayer?.((session: SeatFundingSession) => {
-        if (!session.bot) humans.add(Number(session.userId));
-      });
+      const name = newName();
       while (humans.has(state.nextUid) || table.playerSessions!.has(state.nextUid))
         state.nextUid += 1;
       const uid = state.nextUid++;
       const opening = Math.min(Number.MAX_SAFE_INTEGER, options.minBet * settings.bankrollBets);
       profile = {
-        session: { userId: uid, name: "Bot" + (uid - 91000000), bot: true, wallet: opening },
+        session: { userId: uid, name, bot: true, wallet: opening },
         openingWallet: opening,
         inRoom: false,
         canJoinAt: now,
@@ -258,6 +271,8 @@ export function tickHundredRoom(
     changed = settings.initialRobots > 0;
   }
   for (const [uid, profile] of state.profiles) {
+    if (profile.inning !== table.inning && needsRobotNickname(profile.session.name))
+      profile.session.name = newName();
     // mode=off / bots disabled: leave as soon as there is no unsettled bet.
     if (
       profile.inRoom &&
@@ -420,10 +435,26 @@ export function tickRoom(
       if (id === PUSH.JOIN_ROOM) io.broadcast(id, payload);
     },
   });
+  let pickName: (() => string) | undefined;
+  const newName = () => {
+    pickName ??= createRobotNamePicker([
+      ...table.members.map((m) => m.name),
+      ...table.observers.map((m) => m.name),
+      ...[...state.profiles.values()].map((p) => p.session.name),
+    ], table);
+    return pickName();
+  };
   // See any bots seated by the game before the traffic scheduler runs.
   // Observer points represent carried-out simulated funds.
   for (const person of [...table.members, ...table.observers]) {
-    if (!person.bot || state.profiles.has(person.uid!)) continue;
+    if (!person.bot) continue;
+    const existing = state.profiles.get(person.uid!);
+    if (!table.hand && needsRobotNickname(person.name)) {
+      person.name = existing && !needsRobotNickname(existing.session.name)
+        ? existing.session.name : newName();
+      if (existing) existing.session.name = person.name;
+    }
+    if (existing) continue;
     const inSeat = Boolean(seated(person.uid!));
     state.profiles.set(person.uid!, {
       session: {
@@ -519,7 +550,7 @@ export function tickRoom(
     profile = {
       session: {
         userId: uid,
-        name: "Bot" + (uid - FIRST_UID + 1),
+        name: newName(),
         bot: true,
         wallet: Math.round(opening * settings.walletBuyIns),
       },

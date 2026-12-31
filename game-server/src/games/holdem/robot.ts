@@ -8,9 +8,9 @@ import gameConfig from "./config";
 import { makeDeck, rankValue } from "../../core/cards/deck";
 import { compareRank, evaluate7 } from "./cards";
 import { OP } from "./op";
+import { createRobotNamePicker } from "../../core/robot/nickname";
 
 export const BOT_UID = 90000001;
-const BOT_NAME = "Bot";
 const EQUITY_SAMPLES = 64;
 // Weak keys let completed hands (including their cached estimates) be collected.
 const estimates = new WeakMap<object, Map<number, { key: string; value: HoldemEstimate }>>();
@@ -39,6 +39,11 @@ export function ensureBots(table: HoldemRobotTable, count?: unknown, rng = Math.
     finite(table.bigBlind, gameConfig.defaultBigBlind) * gameConfig.buyInBb,
   );
   let countNow = table.members.filter((member) => member.bot).length;
+  if (countNow >= table.botTarget || table.members.length >= maxPeople) return;
+  const pickName = createRobotNamePicker(
+    [...table.members, ...(table.observers || [])].map((m) => m.name),
+    table,
+  );
   while (countNow < table.botTarget && table.members.length < maxPeople) {
     const pos = Array.from({ length: maxPeople }, (_, index) => index).find(
       (index) => !usedPositions.has(index),
@@ -48,7 +53,7 @@ export function ensureBots(table: HoldemRobotTable, count?: unknown, rng = Math.
     while (usedIds.has(uid)) uid += 1;
     table.members.push({
       uid,
-      name: uid === BOT_UID ? BOT_NAME : BOT_NAME + (uid - BOT_UID + 1),
+      name: pickName(),
       point,
       pos,
       state: 1,
